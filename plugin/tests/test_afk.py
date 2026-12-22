@@ -2221,6 +2221,13 @@ class SessionTests(StartHarness):
             "a record whose updated time isn't newer is hidden by the Code list",
         )
         self.assertGreaterEqual(entry["at"], value["updatedAt"], "the change clock is the record's")
+        self.assertEqual(value["task"]["number"], self.task["number"])
+        labels = self.task.get("labels")
+        self.assertEqual(
+            value["task"]["labels"],
+            [name for name in labels if isinstance(name, str)] if isinstance(labels, list) else [],
+            "the card reads the issue's number and labels from the chat record",
+        )
 
     def test_the_session_names_the_task_it_works(self) -> None:
         self.start()

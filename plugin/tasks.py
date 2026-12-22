@@ -27,8 +27,20 @@ PAGE_SIZE = 100
 MAX_PAGES = 50
 BLOCKED_BY_RE = re.compile(r"^\s*(?:[-*]\s*)?blocked\s+by:?\s*(.+)$", re.IGNORECASE | re.MULTILINE)
 NUMBER_RE = re.compile(r"#(\d+)")
+CHECKLIST_RE = re.compile(r"^\s*[-*]\s+\[([ xX])\]", re.MULTILINE)
 REPOSITORY_URL_RE = re.compile(r"/repos/([^/]+/[^/]+)$")
 LINK_NEXT_RE = re.compile(r'<([^>]+)>\s*;\s*rel="next"')
+
+
+def checklist_tasks(body: Any) -> Dict[str, int]:
+    """How many markdown task items a body holds, and how many are ticked.
+
+    ``- [x]`` and ``* [X]`` both count as done, ``- [ ]`` as open; nothing else is a task.
+    """
+    if not isinstance(body, str):
+        return {"done": 0, "total": 0}
+    boxes = CHECKLIST_RE.findall(body)
+    return {"done": len([box for box in boxes if box.strip()]), "total": len(boxes)}
 
 
 def parse_blocked_by(body: Any) -> List[int]:
@@ -50,7 +62,18 @@ def parse_blocked_by(body: Any) -> List[int]:
 
 # What a task row keeps once the rule has decided where it goes. The frontier is the ready group
 # (GLOSSARY.md); the other two are the tasks that are out of it, with why.
-SHOWN = ("repo", "number", "title", "url", "created_at", "assignees", "blockers")
+SHOWN = (
+    "repo",
+    "number",
+    "title",
+    "url",
+    "created_at",
+    "updated_at",
+    "labels",
+    "tasks",
+    "assignees",
+    "blockers",
+)
 
 
 def issue_url(task: Dict[str, Any]) -> str:
@@ -79,6 +102,14 @@ def groups(tasks: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
             continue
         row = {key: task.get(key) for key in SHOWN}
         row["title"] = row["title"] or ""
+        row["labels"] = [name for name in row.get("labels") or [] if isinstance(name, str)]
+        tasks = row.get("tasks")
+        if (
+            not isinstance(tasks, dict)
+            or not isinstance(tasks.get("done"), int)
+            or not isinstance(tasks.get("total"), int)
+        ):
+            row["tasks"] = {"done": 0, "total": 0}
         row["assignees"] = list(row["assignees"] or [])
         if _claimed(labels, row["assignees"]):
             row["blockers"] = []
@@ -231,15 +262,18 @@ def _task(
     ]
     # A claimed task is out of the frontier whatever it blocks, so its blockers aren't read.
     blockers = [] if _claimed(labels, assignees) else _blockers(repo, row, auth, edges, looked_up)
+    body = _body(row.get("body"))
     return {
         "repo": repo,
         "number": row.get("number"),
         "title": row.get("title") or "",
         "url": row.get("html_url"),
-        "body": _body(row.get("body")),
+        "body": body,
         "state": row.get("state") or "open",
         "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
         "labels": labels,
+        "tasks": checklist_tasks(body),
         "assignees": assignees,
         "blockers": blockers,
     }

@@ -9,6 +9,7 @@ import {
   dayWords,
   flowOfBoard,
   lastLineOf,
+  monthYearOf,
   newestFiles,
   projectOrder,
   projectsIn,
@@ -358,10 +359,71 @@ test("a card says when it last moved and marks finished work done, while issues 
     when,
     botName: "Hermes",
   })
-  assert.equal(board.needs[0].stamp, "Updated today")
-  assert.equal(board.working[0].stamp, `Updated ${when(NOW - DAY).on}`)
+  assert.equal(board.needs[0].stamp, "Updated Dec 2026")
+  assert.equal(board.working[0].stamp, `Updated ${monthYearOf(NOW - DAY)}`)
   assert.equal(board.done[0].done, true)
-  assert.equal(board.done[0].stamp, `Updated ${when(NOW - 2 * DAY).on}`)
+  assert.equal(board.done[0].stamp, `Updated ${monthYearOf(NOW - 2 * DAY)}`)
   assert.equal(board.todo[0].stamp, undefined, "an issue has no timestamp to invent")
   assert.ok(!board.needs.some((c) => c.done), "only finished cards are done")
+})
+
+test("a card carries its issue number, labels, task progress, last update and pull requests", () => {
+  assert.equal(monthYearOf(new Date(2024, 10, 5).getTime()), "Nov 2024")
+  const issues = readyIssuesIn({
+    ready: [
+      {
+        repo: "o/r",
+        number: 231,
+        title: "Dark mode",
+        url: "u",
+        labels: ["bug", "app-next", "needs design", "extra"],
+        updated_at: "2024-11-05T12:00:00Z",
+        tasks: { done: 1, total: 3 },
+        blockers: [],
+      },
+    ],
+    blocked: [],
+  })
+  assert.deepEqual(issues.ready[0].labels, ["bug", "app-next", "needs design", "extra"])
+  assert.deepEqual(issues.ready[0].tasks, { done: 1, total: 3 })
+  assert.equal(monthYearOf(issues.ready[0].updatedAt), "Nov 2024")
+  const board = boardOf({
+    sessions: [
+      session({
+        id: "s1",
+        bot: "p1",
+        issueNumber: 265,
+        labels: ["ready-for-agent", "enhancement"],
+        tasks: { done: 2, total: 4 },
+        prs: [pr({ number: 212 })],
+        wait: { kind: "plan", text: "Plan ready" },
+      }),
+    ],
+    issues: {
+      ready: [
+        {
+          repo: "o/r",
+          number: 231,
+          title: "Dark mode",
+          url: "u",
+          labels: ["bug"],
+          updatedAt: new Date(2024, 10, 5).getTime(),
+          tasks: { done: 1, total: 3 },
+          blockers: [],
+        },
+      ],
+      blocked: [],
+    },
+    now: NOW,
+    when,
+    botName: "Hermes",
+  })
+  assert.equal(board.needs[0].issueNumber, 265)
+  assert.deepEqual(board.needs[0].labels, ["ready-for-agent", "enhancement"])
+  assert.deepEqual(board.needs[0].tasks, { done: 2, total: 4 })
+  assert.equal(board.needs[0].prs?.[0].number, 212)
+  assert.equal(board.todo[0].issueNumber, 231)
+  assert.deepEqual(board.todo[0].labels, ["bug"])
+  assert.deepEqual(board.todo[0].tasks, { done: 1, total: 3 })
+  assert.equal(board.todo[0].stamp, "Updated Nov 2024")
 })

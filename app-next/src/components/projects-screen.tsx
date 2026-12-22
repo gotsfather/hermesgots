@@ -57,7 +57,6 @@ import {
   SHELVES,
   USAGE,
   flowOf,
-  type CardAct,
   type Lane,
   type LaneCardData,
   type Project,
@@ -129,7 +128,7 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
   const [started, setStarted] = useState<{ title: string; from: string }[]>(
     start === "started" ? [{ title: "Dark mode for Canvas", from: "#231" }] : [],
   )
-  const [took, setTook] = useState<string[]>(start === "started" ? ["i231"] : [])
+  const [took] = useState<string[]>(start === "started" ? ["i231"] : [])
   const [ticked, setTicked] = useState<string[]>([])
   const [byItself, setByItself] = useState(false)
   const [pinned, setPinned] = useState(true)
@@ -141,13 +140,21 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
   const todo = GOTS_BOARD.todo.filter((c) => !took.includes(c.id))
   const needs = GOTS_BOARD.needs
   const working: LaneCardData[] = [
-    ...started.map((s, i) => ({
-      id: `started-${i}`,
-      title: s.title,
-      sub: s.from ? `Just started · from ${s.from}` : "Just started",
-      tone: "green" as const,
-      spin: true,
-    })),
+    ...started.map((s, i) => {
+      const issue = s.from.match(/#(\d+)/)?.[1]
+      return {
+        id: `started-${i}`,
+        title: s.title,
+        sub: s.from ? `Just started · from ${s.from}` : "Just started",
+        tone: "green" as const,
+        spin: true,
+        ...(issue ? { issueNumber: Number(issue) } : {}),
+        ...(issue === "231"
+          ? { labels: ["app-next", "canvas", "dark-mode", "design"], tasks: { done: 1, total: 2 } }
+          : {}),
+        stamp: "Updated Nov 2026",
+      }
+    }),
     ...GOTS_BOARD.working,
   ]
   const doneAll: LaneCardData[] = [...GOTS_BOARD.done]
@@ -155,22 +162,6 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
   const cards: Record<Lane, LaneCardData[]> = { needs, working, todo, done }
   const count = (k: Lane) => (k === "done" ? doneAll.length : cards[k].length)
 
-  const act = (card: LaneCardData, a: CardAct) => {
-    switch (a) {
-      case "start":
-        setTook([...took, card.id])
-        setStarted([{ title: card.title, from: card.source?.from ?? "" }, ...started])
-        say("Started a session on this to-do")
-        return
-      case "github":
-        say("Opens #212 on GitHub")
-        return
-      case "plan":
-      case "open":
-      case "failed":
-        say(`Opens ${card.title}`)
-    }
-  }
   const create = (project: Project) => {
     setSheet("")
     setOnBoard(false)
@@ -326,7 +317,6 @@ export function ProjectsScreen({ start = "home" }: { start?: ProjectsStart }) {
                   setTicked(on ? ticked.filter((x) => x !== c.id) : [...ticked, c.id])
                   if (!on) say("Ticked off on this device only. Keeping it needs plugin work.")
                 }}
-                onAct={(a) => act(c, a)}
               />
             ))}
           </LaneColumn>

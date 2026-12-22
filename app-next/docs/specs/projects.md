@@ -76,7 +76,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Project card: 24 px corners, a 52 px letter Coin and up to three status pills.
 - Board: four 20 px-cornered lanes on a tablet or desktop. On a phone they sit in a row that scrolls sideways, one lane to a screen, the next one peeking in by 40 px. No lane chips: the lanes are the filter.
 - Cards in a lane: 18 px corners. Buttons are 34 px pills. Ticks are 32 px.
-- A lane card reads top to bottom as the issue card it follows: the source id or bot name on the left beside the bot's coin on the right; the title led by its status mark (a spinner while running, a blue dot ring for needs you, a purple check for done, a slashed circle for blocked, a hollow circle at rest, and the tick control on a meeting item); the source label and the status sentence as small bordered pills; the action pills; and when it last moved at the foot. A card with no timestamp draws no foot line. Cards still carry the lane's blue edge for needs you, and fade when resting, done or ticked.
+- A lane card reads top to bottom row by row: `#issue` on the left beside the bot's coin on the right; the title led by its status mark (a spinner while running, a blue dot ring for needs you, a purple check for done, a slashed circle for blocked, a hollow circle at rest, and the tick control on a meeting item); the labels as small bordered pills, at most three then one `+X labels` pill, with a task pill carrying a progress ring and `X/Y` where X is done tasks and Y is total tasks; and `Updated Nov 2024` (month-year) on the foot's left. When the card has pull requests, a PR icon sits at the foot's right and opens them in a bottom sheet on phone or tablet and a dropdown on desktop; each row opens the pull request on GitHub. A card with no timestamp draws no foot line, no labels or tasks draws no facts row, and no PRs draws no PR icon. Cards still carry the lane's blue edge for needs you, and fade when resting, done or ticked.
 - The box at the bottom: 56 px high, at most 720 px wide.
 
 ### The board, top to bottom
@@ -86,7 +86,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The bots sheet lists the local bots on the host with a switch each, leaving at least one attached; agents attached on the host but not paired on this device are shown read-only.
 - Made lately: the last three files the bot filed, then All files.
 - Needs you: a plan to read, failed checks, a pull request whose checks passed. There is no Merge in the app.
-- Working: what’s running and with how many sub-agents. Resting sessions fade.
+- Working: running cards spin their status mark; resting sessions fade.
 - Every session card wears its bot’s coin with the bot’s name read out, so a shared project’s board shows which bot is working on what.
 - To do, then Done for this week. The box starts a new session here.
 
@@ -122,5 +122,5 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Works today: projects, cloning, Library, Usage, pull request states, the … menu, action items, auto-closing when its pull request merges.
 - New in the app: the gallery, the board, Made lately, To do in the project, the box that starts a session.
-- Needs plugin work: a done flag for action items, and the live words (“Running the tests”) on board cards.
+- Needs plugin work: a done flag for action items.
 - Future: a super agent that shows every server’s projects.

@@ -4,7 +4,6 @@
  * card a spinner; a resting or finished one fades.
  */
 import {
-  AudioLinesIcon,
   CheckIcon,
   CircleCheckIcon,
   CircleDotIcon,
@@ -12,19 +11,33 @@ import {
   CircleSlashIcon,
   FileTextIcon,
   GitBranchIcon,
+  GitPullRequestIcon,
   PinIcon,
   UsersIcon,
   XIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { Switch } from "@/components/ui/switch"
+import { openLink } from "@/lib/open-link"
+import { prLine } from "@/lib/session-work"
+import type { PullRequest } from "@/lib/project-board"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { Acts, SectionHead } from "./page-frame"
-import { flowWord, flowWords, type CardAct, type LaneCardData, type Project } from "./projects-data"
-import { FlowPill, GREEN_FILL, GREEN_TEXT, LetterCoin, WorkSpinner, type Tone } from "./work-marks"
+import { OptionsMenu } from "./options-menu"
+import { SectionHead } from "./page-frame"
+import { flowWord, flowWords, type LaneCardData, type Project } from "./projects-data"
+import { SheetRow } from "./sheets"
+import {
+  FlowPill,
+  GREEN_FILL,
+  GREEN_TEXT,
+  LetterCoin,
+  StepRing,
+  WorkSpinner,
+  type Tone,
+} from "./work-marks"
 
 /** One project on the home: its Coin, name and goal, what it is doing, and its latest news. */
 export function ProjectCard({
@@ -140,8 +153,8 @@ export function NewProjectCard({ onClick }: { onClick?: () => void }) {
   )
 }
 
-/** One card in a lane: the card's id and bot coin on top, its status-marked title, fact pills, its
- * actions, and when it last moved. */
+/** One card in a lane, row by row: the issue number and bot coin; the status-marked title; the
+ * label pills and task progress; and the month-year update beside the PR icon's menu. */
 export function LaneCard({
   card,
   ticked,
@@ -149,7 +162,6 @@ export function LaneCard({
   bot,
   fresh,
   onTick,
-  onAct,
   onOpen,
 }: {
   card: LaneCardData
@@ -160,14 +172,18 @@ export function LaneCard({
   /** Just moved here, so it rises in. */
   fresh?: boolean
   onTick?: () => void
-  onAct?: (act: CardAct) => void
   /** Opens what the card stands for: its session, or its issue. */
   onOpen?: () => void
 }) {
   const coin = bot ?? (face ? botById(face) : undefined)
-  const SourceIcon = card.source?.kind === "meeting" ? AudioLinesIcon : CircleDotIcon
-  const head = card.source ? card.source.from : (coin?.name ?? "Session")
   const title = cn("block text-left font-semibold", ticked && "line-through")
+  const labels = card.labels ?? []
+  const shownLabels = labels.slice(0, 3)
+  const hiddenLabels = labels.length - shownLabels.length
+  const tasks = card.tasks && card.tasks.total > 0 ? card.tasks : undefined
+  const prs = card.prs ?? []
+  const hasFacts = shownLabels.length > 0 || hiddenLabels > 0 || Boolean(tasks)
+  const hasFoot = Boolean(card.stamp) || prs.length > 0
   return (
     <div
       data-lane-card
@@ -180,7 +196,9 @@ export function LaneCard({
       )}
     >
       <div className="flex min-h-6 items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">{head}</span>
+        <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
+          {card.issueNumber ? `#${card.issueNumber}` : ""}
+        </span>
         {coin && <CoinFace coin={coin} size={24} label={coin.name} className="shrink-0" />}
       </div>
       <div data-card-title className="flex items-start gap-2">
@@ -220,65 +238,94 @@ export function LaneCard({
           )}
         </span>
       </div>
-      {(card.source || card.sub) && (
-        <div data-card-pills className="flex flex-wrap gap-1.5">
-          {card.source && (
-            <CardPill
-              icon={<SourceIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
-            >
-              {card.source.t}
+      {hasFacts && (
+        <div data-card-facts className="flex items-start gap-1.5">
+          {(shownLabels.length > 0 || hiddenLabels > 0) && (
+            <div data-card-labels className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              {shownLabels.map((label) => (
+                <CardPill key={label}>{label}</CardPill>
+              ))}
+              {hiddenLabels > 0 && (
+                <CardPill>{`+${hiddenLabels} ${hiddenLabels === 1 ? "label" : "labels"}`}</CardPill>
+              )}
+            </div>
+          )}
+          {tasks && (
+            <CardPill>
+              <StepRing done={tasks.done} total={tasks.total} size={16} bare />
+              <span className="tabular-nums">{`${tasks.done}/${tasks.total}`}</span>
             </CardPill>
           )}
-          {card.sub && <CardPill dot={dotOf(card)}>{card.sub}</CardPill>}
         </div>
       )}
-      {card.acts && !ticked && !card.blocked && (
-        <div data-card-actions>
-          <Acts
-            acts={card.acts.map((a, i) => ({
-              id: a.id,
-              t: a.t,
-              dark: i === 0 && card.tone === "info",
-              label: `${a.t}: ${card.title}`,
-              go: () => onAct?.(a.id),
-            }))}
-          />
+      {hasFoot && (
+        <div data-card-foot className="flex min-h-[34px] items-center justify-between gap-2">
+          {card.stamp && (
+            <span data-card-stamp className="text-xs text-muted-foreground">
+              {card.stamp}
+            </span>
+          )}
+          {prs.length > 0 && <PrMenu card={card} prs={prs} />}
         </div>
-      )}
-      {card.stamp && (
-        <span data-card-stamp className="text-xs text-muted-foreground">
-          {card.stamp}
-        </span>
       )}
     </div>
   )
 }
 
-/** A lane card's small bordered pill: a source label or the card's status sentence. */
-function CardPill({
-  dot,
-  icon,
-  children,
-}: {
-  dot?: string
-  icon?: ReactNode
-  children: ReactNode
-}) {
+/** A lane card's small bordered pill: a GitHub label or the task progress ring and count. */
+function CardPill({ children }: { children: ReactNode }) {
   return (
     <span className="inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs leading-tight font-medium text-foreground/80 ring-1 ring-border">
-      {dot && <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />}
-      {icon}
-      <span className="min-w-0 whitespace-normal">{children}</span>
+      <span className="inline-flex min-w-0 items-center gap-1 whitespace-normal">{children}</span>
     </span>
   )
 }
 
-/** What a lane card's status pill dot is coloured by: needs you, running, done, or at rest. */
-function dotOf(card: LaneCardData) {
-  if (card.tone === "info") return "bg-info"
-  if (card.done) return "bg-merged"
-  if (card.spin || card.tone === "green") return GREEN_FILL
-  return "bg-muted-foreground/60"
+/** The PR icon in a card's foot: a bottom sheet on phone/tablet, a dropdown on desktop. */
+function PrMenu({ card, prs }: { card: LaneCardData; prs: PullRequest[] }) {
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const label = `Pull requests: ${card.title}`
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="inline-flex size-[34px] shrink-0 items-center justify-center rounded-full bg-muted text-foreground/80 hover:bg-accent"
+      >
+        <GitPullRequestIcon aria-hidden className="size-4" />
+      </button>
+      {open && (
+        <OptionsMenu
+          label={label}
+          title={card.title}
+          anchor={anchor}
+          onClose={() => setOpen(false)}
+        >
+          {prs.map((pr) => {
+            const line = prLine(pr)
+            const words = line.words.charAt(0).toUpperCase() + line.words.slice(1)
+            return (
+              <SheetRow
+                key={`${pr.repo}#${pr.number}`}
+                icon={GitPullRequestIcon}
+                title={`#${pr.number} ${pr.title || "Pull request"}`}
+                sub={pr.repo ? `${words} · ${pr.repo}` : words}
+                onClick={() => {
+                  setOpen(false)
+                  if (pr.url) openLink(pr.url)
+                }}
+              />
+            )
+          })}
+        </OptionsMenu>
+      )}
+    </>
+  )
 }
 
 /** The mark that leads a lane card's title: running, needs you, done, blocked, or at rest. */

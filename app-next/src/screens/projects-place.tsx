@@ -51,9 +51,7 @@ import {
   prsIn,
   reposOf,
   type Board,
-  type BoardCard,
   type BoardSession,
-  type CardAct,
   type HostProject,
   type Lane,
   type ReadyIssue,
@@ -65,6 +63,7 @@ import {
   deleteProject,
   readProjectLibrary,
   readReadyIssues,
+  readSessionProgress,
   removeProjectRepo,
   retryProject,
   setProjectAgents,
@@ -192,6 +191,11 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const [busy, setBusy] = useState(false)
 
   const when = (at: number) => dayWords(at, now)
+  const projectSessions = useMemo(
+    () => sessions.filter((c) => c.projectId === open).map((c) => c.hermesSessionId),
+    [sessions, open],
+  )
+  const progressBySession = useSessionProgress(host, projectSessions)
   const others = bots.filter((b) => b.id !== bot.id && b.host === bot.host)
   // A host that attaches projects to named agents shares nothing host-wide: each card says whose
   // project it is. An older host shares every project with every bot on it, as this line says.
@@ -209,10 +213,23 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
         const runs = runsByProfile.get(c.profileId) ?? NO_RUNS
         const wait = runs.waiting[id]
         const helpers = runs.subagents[id] ?? 0
+        const task =
+          c.task && typeof c.task === "object" ? (c.task as Record<string, unknown>) : undefined
+        const issueNumber =
+          typeof task?.number === "number" && Number.isInteger(task.number)
+            ? task.number
+            : undefined
+        const labels = Array.isArray(task?.labels)
+          ? task.labels.filter((label): label is string => typeof label === "string")
+          : undefined
+        const tasks = progressBySession[id]
         return {
           id: c.id,
           title: titleOf(c),
           bot: c.profileId,
+          ...(issueNumber ? { issueNumber } : {}),
+          ...(labels?.length ? { labels } : {}),
+          ...(tasks ? { tasks } : {}),
           at: c.updatedAt,
           resolvedAt: typeof c.resolvedAt === "number" ? c.resolvedAt : undefined,
           wait: wait ? { kind: wait.kind, text: reasonText(wait) } : undefined,
@@ -432,19 +449,6 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const files = library.value ?? []
   const fileCount = files.reduce((n, f) => n + f.files.length, 0)
 
-  const act = (card: BoardCard, a: CardAct) => {
-    switch (a) {
-      case "plan":
-      case "open":
-        if (card.session) onThread(card.session, card.who)
-        return
-      case "failed":
-      case "github":
-        if (card.url) openLink(card.url)
-        return
-    }
-  }
-
   const lanes: {
     key: Lane
     name: string
@@ -610,7 +614,6 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                       ? hostBots.find((entry) => entry.bot.id === c.who)?.bot
                       : undefined
                   }
-                  onAct={(a) => act(c, a)}
                   onOpen={
                     c.session
                       ? () => onThread(c.session!, c.who)
@@ -821,6 +824,42 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     dock,
     wide: (open ? "fill" : "scroll") as "fill" | "scroll",
   }
+}
+
+/** How far each named session's to-do list has got, refreshed while the board is open. */
+function useSessionProgress(host: HostConnection | undefined, sessions: string[]) {
+  const asked = [...sessions].sort().join("\n")
+  const [held, setHeld] = useState<Record<string, { done: number; total: number }>>({})
+  useEffect(() => {
+    if (!host || !asked) return
+    const controller = new AbortController()
+    const read = () =>
+      Promise.all(
+        asked.split("\n").map(async (id) => {
+          const progress = await readSessionProgress(host, id, controller.signal).catch(
+            () => undefined,
+          )
+          return [id, progress] as const
+        }),
+      ).then((pairs) => {
+        if (controller.signal.aborted) return
+        setHeld((was) => {
+          const next = { ...was }
+          for (const [id, progress] of pairs) {
+            if (progress) next[id] = progress
+            else delete next[id]
+          }
+          return next
+        })
+      })
+    void read()
+    const timer = setInterval(() => void read(), 30_000)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+    }
+  }, [host, asked])
+  return held
 }
 
 /** "Scout", "Scout and Atlas", "Scout, Atlas and Kit". */

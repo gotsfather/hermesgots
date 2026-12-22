@@ -1746,6 +1746,9 @@ const mockTask = (repo, number, title, extra = {}) => ({
   title,
   url: `https://github.com/${repo}/issues/${number}`,
   created_at: `2026-10-${String(number - 264).padStart(2, "0")}T09:00:00Z`,
+  updated_at: `2026-11-${String((number % 27) + 1).padStart(2, "0")}T09:00:00Z`,
+  labels: extra.labels ?? [],
+  tasks: extra.tasks ?? { done: 0, total: 0 },
   assignees: [],
   blockers: [],
   ...extra,
@@ -1852,6 +1855,14 @@ function afkSession(project) {
       mode: "auto",
       afk: true,
       titleEdited: true,
+      task: {
+        repo: held.repo,
+        number: held.number,
+        title: held.title,
+        url: held.url,
+        created_at: held.created_at,
+        labels: held.labels ?? [],
+      },
     },
   })
   noteEvent("chats")
