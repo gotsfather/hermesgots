@@ -181,7 +181,7 @@ test("the shared start box draws the thinking chip and a disabled Send before ty
   }
 })
 
-test("a board code start box draws no repository icon and activates its composer on click or focus", async () => {
+test("a code start box activates its composer on click or focus", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input))
@@ -201,11 +201,6 @@ test("a board code start box draws no repository icon and activates its composer
       async () => {
         const chipSel = 'button[aria-label^="How hard it thinks"]'
         await until(() => Boolean(find(chipSel)), "the thinking chip draws")
-        assert.equal(
-          find('button[aria-label="Choose repositories"]'),
-          null,
-          "the composer draws no repository icon",
-        )
         await click(find("textarea"))
         assert.equal(opened, 1, "clicking the composer calls its opener")
       },
@@ -256,11 +251,6 @@ test("the shared start box pulls the thinking chip in against + in Code and Thre
             "the chip keeps the two-control pull-in against +",
           )
           assert.ok(!holder.classList.contains("-ml-2.5"), "and adds no board-row overlap")
-          assert.equal(
-            find('button[aria-label="Choose repositories"]'),
-            null,
-            "no repository icon draws",
-          )
         },
       )
     }

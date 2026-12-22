@@ -378,6 +378,8 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
   )
   /** Back leaves the page for the Main chat, as the hub's own Back does. */
   const [left, setLeft] = useState(false)
+  /** The Threads box opened the blank new thread screen. */
+  const [newThread, setNewThread] = useState(false)
   const change = (ids: string[], o: Partial<Thread>) =>
     setRows((rs) => rs.map((r) => (ids.includes(r.id) ? { ...r, ...o } : r)))
   const list = useThreadsList({
@@ -386,6 +388,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
     start,
     onBack: () => setLeft(true),
     onStartWith: () => {},
+    onNewScreen: () => setNewThread(true),
     onOpen: (t) => setOpen(t.id),
     onNew: (title) =>
       setRows((rs) => [
@@ -439,6 +442,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       />
     )
   }
+  if (newThread) return <ChatScreen start="empty" bot={hermes} />
   if (left) return <ChatScreen start="talk" bot={hermes} />
   return (
     <Hub
