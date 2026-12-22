@@ -61,6 +61,7 @@ import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
 import { EmptyState } from "@/components/work-marks"
+import { stage, type Staged } from "@/chat-next/attach"
 import {
   moveEarlier,
   sameTile,
@@ -212,7 +213,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const [point, setPoint] = useState<CanvasPoint>()
   const [filter, setFilter] = useState<ListFilter>("all")
   const [ask, setAsk] = useState("")
-  const [startFiles, setStartFiles] = useState<File[]>([])
+  const [startFiles, setStartFiles] = useState<Staged[]>([])
   const [startPlus, setStartPlus] = useState(false)
   const startFileInput = useRef<HTMLInputElement>(null)
   const startChoices = [
@@ -329,15 +330,25 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     }
   }
 
+  const addStartFiles = (picked: File[]) => {
+    const next = stage(startFiles, picked)
+    setStartFiles(next.staged)
+    for (const refusal of next.refusals) tell(refusal)
+  }
+
   const makeIt = (words: string) => {
     const prompt = words.trim()
     if (!host || !prompt) return
     void write(async () => {
-      const made = await makeCanvas(host, bot.id, prompt, has(F.builds))
+      const made = await makeCanvas(host, bot.id, prompt, {
+        builds: has(F.builds),
+        files: startFiles,
+      })
       read.put(made)
       setMake("")
       setAsk("")
       setSheet("")
+      setStartFiles([])
       onOpen(made.id)
       setChanges(true)
     })
@@ -980,7 +991,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         onChange={(e) => {
           const picked = [...(e.target.files ?? [])]
           e.target.value = ""
-          if (picked.length) setStartFiles((all) => [...all, ...picked])
+          if (picked.length) addStartFiles(picked)
         }}
       />
       <input
@@ -1003,7 +1014,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     if (startChoice === "widget")
       makeIt(`${words}. ${WIDGET_CREATE_PROMPT}`)
     else makeIt(words)
-    setStartFiles([])
   }
 
   const loadingCanvas = host && offered && !read.list && !read.failed
@@ -1020,13 +1030,14 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           text={ask}
           onText={setAsk}
           onSend={startFromBox}
+          onPasteFiles={addStartFiles}
           placeholder={
             startChoice === "widget" ? "What should the widget show?" : "Make something…"
           }
           label={startChoice === "widget" ? "Start a widget" : "Make something…"}
-          files={startFiles.map((f, i) => ({
-            name: f.name,
-            onRemove: () => setStartFiles((all) => all.filter((_, j) => j !== i)),
+          files={startFiles.map(({ id, file }) => ({
+            name: file.name,
+            onRemove: () => setStartFiles((all) => all.filter((one) => one.id !== id)),
           }))}
           before={
             <button
