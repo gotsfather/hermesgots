@@ -31,6 +31,7 @@ import { useDevice } from "./responsive"
 import { AskOnce, SheetRow } from "./sheets"
 import { LearnWorkspace } from "./research-learn-workspace"
 import { CompareWorkspace } from "./research-compare-workspace"
+import { ReviewWorkspace } from "./research-review-workspace"
 import { CompareMemo } from "./research-compare"
 import {
   ClaimChip,
@@ -257,6 +258,8 @@ export function MissionPage({
     memo.opts.length >= 2 &&
     memo.rows.length > 0
 
+  const showReview = isDone && !shared && m.kind === "review" && c.review
+
   const depth =
     isDone && (m.kind === "learn" || m.kind === "compare")
       ? m.depth === "deep"
@@ -270,7 +273,13 @@ export function MissionPage({
       depth={depth}
       evidence={
         isDone
-          ? { sources: c.nsrc, claims: c.nclaims, onSources: () => onSheet("sources") }
+          ? {
+              sources: c.nsrc,
+              claims: c.nclaims,
+              ...(showReview
+                ? { unit: "paper" as const, onSources: () => onTab("Papers") }
+                : { onSources: () => onSheet("sources") }),
+            }
           : undefined
       }
     />
@@ -315,7 +324,13 @@ export function MissionPage({
           title={m.title}
           shared={Boolean(shared)}
           facts={factsLine}
-          learningGoal={showLearn ? m.goal : undefined}
+          learningGoal={
+            showLearn
+              ? m.goal
+              : showReview && c.review?.question !== m.title
+                ? c.review?.question
+                : undefined
+          }
           question={!isDone ? m.q : undefined}
         />
 
@@ -435,7 +450,22 @@ export function MissionPage({
             }}
           />
         )}
-        {isDone && !showLearn && !showCompare && (
+        {showReview && c.review && (
+          <ReviewWorkspace
+            key={m.id}
+            content={c}
+            review={c.review}
+            mode={tab === "Papers" || tab === "Method" ? tab : "Findings"}
+            onMode={onTab}
+            references={references}
+            onClaim={onClaim}
+            onSource={(id) => {
+              const source = c.src[id]
+              if (source) onSource(source)
+            }}
+          />
+        )}
+        {isDone && !showLearn && !showCompare && !showReview && (
           <div className={cn("grid items-start gap-6", side)}>
             <div className="flex min-w-0 flex-col gap-[18px]">
               {K.outs.length > 1 && (
@@ -893,11 +923,24 @@ export function Sheets({
         segs.some(([, cid, more]) => cid === claimId || more?.includes(claimId)),
       )
       .map(([t]) => t)
+    const paper = c.review?.papers.find((p) => p.id === cl[1])
+    const reviewProvenance =
+      paper?.level === "full"
+        ? "Checked against full text"
+        : paper?.level === "abstract"
+          ? "Checked against the abstract"
+          : paper?.level === "metadata"
+            ? "Metadata only"
+            : c.review
+              ? "Reading depth not recorded"
+              : undefined
     return (
       <PageSheet
         title={`Claim ${claimId.replace("c", "")}`}
         sub={
-          cl[3] ? "Its page couldn’t be read again to check it" : "Checked on the page it came from"
+          cl[3]
+            ? "Its page couldn’t be read again to check it"
+            : (reviewProvenance ?? "Checked on the page it came from")
         }
         onClose={close}
       >
@@ -919,7 +962,9 @@ export function Sheets({
             ? `Used in “${used.join("”, “")}”`
             : (c.gloss ?? []).some(([, , id]) => id === claimId)
               ? "Used in the glossary"
-              : "Used in the answer"}
+              : c.review
+                ? "Extracted from this paper"
+                : "Used in the answer"}
         </p>
         {(src.url || !src.site.includes("/")) && src.site && (
           <PillButton
@@ -1157,11 +1202,13 @@ export function Sheets({
               <SheetRow icon={Share2Icon} title="Share" onClick={() => onSheet("share")} />
             )}
             <SheetRow icon={CopyIcon} title="Copy as Markdown" onClick={onCopy} />
-            <SheetRow
-              icon={ChartColumnIcon}
-              title="Reading stats"
-              onClick={() => onSheet("stats")}
-            />
+            {(!c.review || c.stats.length > 0) && (
+              <SheetRow
+                icon={ChartColumnIcon}
+                title="Reading stats"
+                onClick={() => onSheet("stats")}
+              />
+            )}
             {/* Learn offers follow-up directly in its workspace; no duplicate menu action. */}
             {m.kind !== "learn" && missed.on && (
               <SheetRow

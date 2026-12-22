@@ -114,6 +114,64 @@ export interface Memo {
   judge?: string
 }
 
+/** The host's audit trail for a delivered narrative review. Missing legacy values stay unknown. */
+export type PaperScreen = "found" | "include" | "unsure" | "exclude" | "unscreened"
+export type PaperLevel = "full" | "abstract" | "metadata"
+export type PaperField = "question" | "design" | "sample" | "finding" | "limitation"
+export interface PaperMeta {
+  doi?: string
+  year?: number
+  venue?: string
+  authors: string[]
+  preprint?: boolean
+  screening?: PaperScreen
+  reason?: string
+  failedCriterion?: string
+  level?: PaperLevel
+  dropped?: number
+}
+export interface ReviewFunnel {
+  found?: number
+  duplicates?: number
+  screened?: number
+  included?: number
+  unsure?: number
+  unscreened?: number
+  excluded?: [reason: string, count: number][]
+}
+export interface ReviewMethod {
+  index?: string
+  field?: string
+  fromYear?: number
+  toYear?: number
+  criteria?: string[]
+  queries?: string[]
+  cap?: number
+  preprints?: boolean
+}
+interface StoredReviewTheme {
+  id: string
+  title: string
+  claims: string[]
+  papers?: number
+  full?: number
+}
+interface ReviewAudit {
+  method?: ReviewMethod
+  funnel?: ReviewFunnel
+  read?: Partial<Record<PaperLevel, number>>
+  dropped?: number
+  disagreements: { a: string; b: string; theme: string; about: string }[]
+  references: { source: string; text: string }[]
+}
+export interface ReviewDetails extends ReviewAudit {
+  question: string
+  themes: (StoredReviewTheme & { paragraphs: Seg[][] })[]
+  gaps: Seg[][]
+  papers: (PaperMeta & { id: string })[]
+  fields: Record<string, PaperField>
+}
+
 /** What a finished mission came back with, in the shapes its page draws. */
 export interface Content {
   sum: string
@@ -141,6 +199,7 @@ export interface Content {
   pro?: Seg[]
   con?: Seg[]
   funnel?: string
+  review?: ReviewDetails
   visit?: [part: string, holds: string][]
   stats: [name: string, value: string][]
   nsrc: number
@@ -179,6 +238,7 @@ export interface HostSource {
   kind: SourceKind
   /** A review's paper: where its screening stands. */
   screening?: string
+  paper?: PaperMeta
 }
 
 export interface HostClaim {
@@ -188,6 +248,7 @@ export interface HostClaim {
   snippet: string
   confidence: "supported" | "uncertain"
   stance?: "supports" | "refutes" | "context"
+  field?: PaperField
 }
 
 export interface Choice {
@@ -256,11 +317,9 @@ interface Outputs {
     parts: { part: string; for: string[]; against: string[] }[]
     change: Span[][]
   }
-  review?: {
-    themes: { title: string; paragraphs: Span[][] }[]
+  review?: ReviewAudit & {
+    themes: (StoredReviewTheme & { paragraphs: Span[][] })[]
     gaps: Span[][]
-    included: number
-    full: number
   }
   visit?: {
     glance: Span[][]
@@ -336,6 +395,13 @@ const obj = (v: unknown): Raw | undefined =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : undefined
 const text = (v: unknown) => (typeof v === "string" ? v : "")
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0)
+const storedCount = (v: unknown) =>
+  typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : undefined
+const PAPER_SCREENS = ["found", "include", "unsure", "exclude", "unscreened"] as const
+const PAPER_LEVELS = ["full", "abstract", "metadata"] as const
+const PAPER_FIELDS = ["question", "design", "sample", "finding", "limitation"] as const
+const optionalPick = <T extends string>(v: unknown, of: readonly T[]): T | undefined =>
+  of.includes(v as T) ? (v as T) : undefined
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const rows = (v: unknown) =>
   list(v)
@@ -436,6 +502,57 @@ function reviewOf(v: unknown): ReviewBrief | undefined {
   }
 }
 
+function paperOf(s: Raw): PaperMeta {
+  return {
+    doi: text(s.doi) || undefined,
+    year: num(s.year) > 0 ? num(s.year) : undefined,
+    venue: text(s.venue) || undefined,
+    authors: strings(s.authors),
+    preprint: typeof s.preprint === "boolean" ? s.preprint : undefined,
+    screening: optionalPick(s.screening, PAPER_SCREENS),
+    reason: text(s.screen_reason) || undefined,
+    failedCriterion: text(s.screen_fails) || undefined,
+    level: optionalPick(s.evidence_level, PAPER_LEVELS),
+    dropped: storedCount(s.dropped),
+  }
+}
+
+function reviewMethodOf(v: unknown): ReviewMethod | undefined {
+  const m = obj(v)
+  return (
+    m && {
+      index: text(m.index) || undefined,
+      field: text(m.field) || undefined,
+      fromYear: num(m.from_year) > 0 ? num(m.from_year) : undefined,
+      toYear: num(m.to_year) > 0 ? num(m.to_year) : undefined,
+      criteria: Array.isArray(m.criteria) ? strings(m.criteria) : undefined,
+      queries: Array.isArray(m.queries) ? strings(m.queries) : undefined,
+      cap: storedCount(m.cap),
+      preprints: typeof m.preprints === "boolean" ? m.preprints : undefined,
+    }
+  )
+}
+
+function reviewFunnelOf(v: unknown): ReviewFunnel | undefined {
+  const f = obj(v)
+  if (!f) return undefined
+  const excluded = obj(f.excluded)
+  return {
+    found: storedCount(f.found),
+    duplicates: storedCount(f.duplicates),
+    screened: storedCount(f.screened),
+    included: storedCount(f.included),
+    unsure: storedCount(f.unsure),
+    unscreened: storedCount(f.unscreened),
+    excluded:
+      excluded &&
+      Object.entries(excluded).flatMap(([reason, value]) => {
+        const n = storedCount(value)
+        return n === undefined ? [] : [[reason, n] as [string, number]]
+      }),
+  }
+}
+
 function outputsOf(v: unknown): Outputs | undefined {
   const o = obj(v)
   if (!o) return undefined
@@ -515,15 +632,36 @@ function outputsOf(v: unknown): Outputs | undefined {
     }
   const review = obj(o.review)
   if (review) {
-    const read = obj(review.read) ?? {}
+    const read = obj(review.read)
     out.review = {
-      themes: rows(review.themes).map((t) => ({
+      themes: rows(review.themes).map((t, i) => ({
+        id: text(t.id) || `theme-${i + 1}`,
         title: text(t.title),
+        claims: strings(t.claims),
+        papers: storedCount(t.papers),
+        full: storedCount(t.full),
         paragraphs: spansOf(t.paragraphs),
       })),
       gaps: spansOf(review.gaps),
-      included: num(obj(review.funnel)?.included),
-      full: num(read.full),
+      method: reviewMethodOf(review.method),
+      funnel: reviewFunnelOf(review.funnel),
+      read:
+        read &&
+        Object.fromEntries(
+          PAPER_LEVELS.flatMap((level) => {
+            const n = storedCount(read[level])
+            return n === undefined ? [] : [[level, n]]
+          }),
+        ),
+      dropped: storedCount(review.dropped),
+      disagreements: rows(review.disagreements).flatMap((d) =>
+        text(d.a) && text(d.b)
+          ? [{ a: text(d.a), b: text(d.b), theme: text(d.theme), about: text(d.about) }]
+          : [],
+      ),
+      references: rows(review.references).flatMap((r) =>
+        text(r.source) && text(r.text) ? [{ source: text(r.source), text: text(r.text) }] : [],
+      ),
     }
   }
   const visit = obj(o.visit)
@@ -576,6 +714,9 @@ export function missionOf(v: unknown): HostMission | undefined {
     confidence: c.confidence === "uncertain" ? "uncertain" : "supported",
     ...(c.stance === "supports" || c.stance === "refutes" || c.stance === "context"
       ? { stance: c.stance }
+      : {}),
+    ...(type === "literature" && optionalPick(c.field, PAPER_FIELDS)
+      ? { field: optionalPick(c.field, PAPER_FIELDS) }
       : {}),
   }))
   const lanesOf = (lane: string) => rows(ledger?.claims).filter((c) => c.lane === lane).length
@@ -664,6 +805,7 @@ export function missionOf(v: unknown): HostMission | undefined {
               url: text(s.url),
               kind: s.screening ? "papers" : pick(s.kind, KINDS_OF_SOURCE, "articles"),
               ...(text(s.screening) ? { screening: text(s.screening) } : {}),
+              ...(type === "literature" ? { paper: paperOf(s) } : {}),
             })),
             claims,
           },
@@ -943,7 +1085,9 @@ export function contentOf(m: HostMission, now: number): Content {
   const cl: Content["cl"] = {}
   for (const c of ledger.claims)
     cl[c.id] = [c.text, c.source, c.snippet, c.confidence === "uncertain"]
-  const used = ledger.sources.filter((s) => !s.screening || s.screening === "include").length
+  const used = ledger.sources.filter(
+    (s) => !s.screening || s.screening === "include" || s.screening === "unsure",
+  ).length
   const base: Content = {
     sum: "",
     src,
@@ -1005,18 +1149,41 @@ export function contentOf(m: HostMission, now: number): Content {
 
   if (m.type === "literature" && out.review) {
     const r = out.review
-    const f = m.funnel
+    const f = r.funnel ?? m.funnel
+    const included = f?.included ?? (m.found > 0 ? m.found : undefined)
+    const full = r.read?.full
     return {
       ...base,
-      sum: `${r.themes.length} ${r.themes.length === 1 ? "theme" : "themes"} across ${r.included || used} papers, ${r.full} read in full.`,
+      nsrc: included ?? base.nsrc,
+      sum: `${r.themes.length} ${r.themes.length === 1 ? "theme" : "themes"}${included === undefined ? "" : ` across ${included} papers`}${full === undefined ? "" : `, ${full} read in full`}.`,
       funnel: f
-        ? `${f.found} found · ${f.screened} screened · ${f.included} included · ${r.full} read in full`
+        ? [
+            f.found === undefined ? "" : `${f.found} found`,
+            f.screened === undefined ? "" : `${f.screened} screened`,
+            f.included === undefined ? "" : `${f.included} included`,
+            full === undefined ? "" : `${full} read in full`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
         : "",
+      review: {
+        question: m.goal || m.input,
+        themes: r.themes.map((t) => ({ ...t, paragraphs: parasOf(t.paragraphs) })),
+        gaps: parasOf(r.gaps),
+        funnel: f,
+        method: r.method,
+        read: r.read,
+        dropped: r.dropped,
+        disagreements: r.disagreements,
+        references: r.references,
+        papers: ledger.sources.map((s) => ({ id: s.id, ...(s.paper ?? { authors: [] }) })),
+        fields: Object.fromEntries(
+          ledger.claims.flatMap((c) => (c.field ? [[c.id, c.field]] : [])),
+        ),
+      },
       secs: [
         ...r.themes.map((t): [string, Seg[]] => [t.title, segsOf(t.paragraphs)]),
-        ...(r.gaps.length
-          ? [["What no one has studied yet", segsOf(r.gaps)] as [string, Seg[]]]
-          : []),
+        ...(r.gaps.length ? [["Research gaps", segsOf(r.gaps)] as [string, Seg[]]] : []),
       ],
     }
   }
@@ -1162,6 +1329,37 @@ export function markdownOf(m: HostMission, c: Content) {
   else if (c.funnel) lines.push(c.funnel, "")
   else if (c.sumSegs?.length) lines.push(run(c.sumSegs), "")
   for (const [title, segs] of c.secs) lines.push(`## ${title}`, "", run(segs), "")
+  if (c.review) {
+    const r = c.review
+    if (r.disagreements.length) {
+      lines.push("## Where findings differ", "")
+      for (const d of r.disagreements) {
+        if (d.about) lines.push(d.about, "")
+        for (const id of [d.a, d.b]) {
+          const claim = c.cl[id]
+          lines.push(claim ? run([[claim[0], id]]) : "Recorded finding no longer available.")
+        }
+        lines.push("")
+      }
+    }
+    if (r.method) {
+      lines.push("## Search and eligibility", "")
+      if (r.method.index) lines.push(`Index: ${r.method.index}`)
+      if (r.method.field) lines.push(`Field: ${r.method.field}`)
+      if (r.method.fromYear || r.method.toYear)
+        lines.push(`Years: ${r.method.fromYear ?? "Any"} – ${r.method.toYear ?? "Now"}`)
+      if (r.method.cap !== undefined) lines.push(`Paper limit: ${r.method.cap}`)
+      if (r.method.preprints !== undefined)
+        lines.push(`Preprints: ${r.method.preprints ? "Allowed" : "Excluded"}`)
+      if (r.method.criteria?.length)
+        lines.push("", "Inclusion criteria:", ...r.method.criteria.map((t) => `- ${t}`))
+      if (r.method.queries?.length)
+        lines.push("", "Queries:", ...r.method.queries.map((t) => `- ${t}`))
+      lines.push("")
+    }
+    if (r.references.length)
+      lines.push("## References", "", ...r.references.flatMap((ref) => [ref.text, ""]))
+  }
   const ids = Object.keys(c.cl)
   if (ids.length) {
     lines.push("## Claims", "")

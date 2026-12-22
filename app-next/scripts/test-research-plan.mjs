@@ -502,3 +502,53 @@ test("Learn keeps original paragraphs, cited practice questions, and a checked s
   assert.deepEqual(pending.guide, c.guide)
   assert.deepEqual(pending.quiz, c.quiz)
 })
+
+test("literature review keeps host paper metadata, exact counts, filters, method and references", async () => {
+  const { REVIEW_EXAMPLE } = await import("../src/components/research-review-example.ts")
+  const m = missionOf(REVIEW_EXAMPLE)
+  const c = contentOf(m, NOW)
+  const r = c.review
+  assert.equal(c.nsrc, 4)
+  assert.equal(c.funnel, "7 found · 6 screened · 4 included · 2 read in full")
+  assert.equal(r.question, REVIEW_EXAMPLE.goal)
+  assert.deepEqual(r.funnel.excluded, [
+    ["Human participants", 1],
+    ["Off topic", 1],
+  ])
+  assert.equal(r.funnel.unsure, 1)
+  assert.equal(r.funnel.unscreened, 1)
+  assert.deepEqual(r.read, { full: 2, abstract: 2, metadata: 0 })
+  assert.equal(r.dropped, 2)
+  assert.deepEqual(r.themes[0].claims, ["c4", "c9", "c11"])
+  assert.equal(r.themes[0].full, 2)
+  assert.equal(r.themes[1].full, 0)
+  assert.equal(r.themes[0].paragraphs[0][0][1], "c4")
+  assert.equal(r.papers.find((p) => p.id === "s4").screening, "unsure")
+  assert.equal(r.papers.find((p) => p.id === "s4").level, "abstract")
+  assert.equal(r.papers.find((p) => p.id === "s3").failedCriterion, "Human participants")
+  assert.equal(r.papers.find((p) => p.id === "s2").preprint, true)
+  assert.equal(r.fields.c5, "limitation")
+  assert.equal(r.references.length, 4)
+  assert.equal(r.disagreements[0].a, "c4")
+  assert.equal(r.disagreements[0].b, "c9")
+  assert.deepEqual(r.method.queries, REVIEW_EXAMPLE.review.queries)
+  const md = markdownOf(m, c)
+  assert.match(md, /## Where findings differ/)
+  assert.match(md, /## References/)
+  assert.match(md, /## Search and eligibility/)
+  const legacy = contentOf(
+    missionOf(
+      row({
+        type: "literature",
+        outputs: {
+          review: { themes: [{ title: "Legacy", paragraphs: [[{ text: "A finding" }]] }] },
+        },
+      }),
+    ),
+    NOW,
+  )
+  assert.equal(legacy.review.read, undefined)
+  assert.equal(legacy.review.funnel, undefined)
+  assert.equal(legacy.review.themes[0].full, undefined)
+  assert.doesNotMatch(legacy.sum, /0 read in full/)
+})

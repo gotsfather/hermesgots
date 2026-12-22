@@ -265,3 +265,33 @@ export const CompareSources: Story = {
     </Screen>
   ),
 }
+
+export const ReviewFindings: Story = {
+  name: "Review — findings",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="review-findings" />
+    </Screen>
+  ),
+}
+
+export const ReviewPapers: Story = {
+  name: "Review — papers",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="review-papers" />
+    </Screen>
+  ),
+}
+
+export const ReviewMethod: Story = {
+  name: "Review — method",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="review-method" />
+    </Screen>
+  ),
+}

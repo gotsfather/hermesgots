@@ -55,7 +55,7 @@ unlike its line here fails the tests.
 - **Visit a place** · `visit` · Works today · desktop
   A short plan, then the centre, places, food and where to stay. Today’s visit guide has these sections and a map.
 - **Literature review** · `review` · Works today · desktop
-  Today’s funnel line on top: how many were screened, included and read.
+  Before: today’s funnel line on top, then the flattened findings and sources.
 
 ### After it’s done
 
@@ -100,6 +100,15 @@ unlike its line here fails the tests.
 - **Compare proposal — sources** · `compare-sources` · New in the app · phone
   Open a source to inspect its recorded claims. The seeded ledger does not invent checked passages or working source URLs. The original Compare story remains unchanged for review.
 
+### Literature review workspace
+
+- **Review — findings** · `review-findings` · New in the app · phone
+  The confirmed question as a subtitle, TL;DR as verbatim opening excerpts of the first two themes, and the themes with the stored paper and full-text counts. Explore papers for a theme opens its linked papers, not a fresh search. Recorded disagreements open the two findings with their original quotations. Research gaps follow. The evidence base distinguishes full text, abstract only and metadata only rather than assigning a quality score.
+- **Review — papers** · `review-papers` · New in the app · desktop
+  Search by paper title, author, year, venue or DOI; filter included (including unsure), excluded, not screened or all papers, and reading depth. An expanded paper shows its screening reason, criterion, citation, reading level, checked extracted fields and omitted fields. The real app opens the original paper; the fictional Storybook sample keeps its citation but no fake live link.
+- **Review — method** · `review-method` · New in the app · phone
+  Stored screening counts, duplicate and exclusion reasons, eligibility criteria, queries, paper cap, preprint policy, reference list, recorded versions and a copy action. The three tabs share the reading width on phones; the evidence base sits beside the workspace on larger displays. References follow the shared Mission options setting. Older deliveries with missing details say so; no additional host writes or rejudgment. The actual delivered Review uses the same workspace; older shared links retain their existing reader.
+
 ## Rules
 
 The board's own measures and rules for this screen, as the canvas wrote them.
@@ -114,7 +123,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### One mission, top to bottom
 
 - Header: back to Research, Share once signed in, and the … menu. Share is its icon alone below a desktop. The compact navigation bar has no mission title or bot coin.
-- In the page itself: the kind, the full mission title (wraps without truncating, even for long words), the bot name, when, depth, sources (a link to them all) and claims. Facts wrap as needed. For Learn, the learning goal is an unlabelled subtitle directly below the title and above the facts. Until it’s finished, the question you asked shows below the title and facts.
+- In the page itself: the kind, the full mission title (wraps without truncating, even for long words), the bot name, when, depth, sources (a link to them all) and claims. Facts wrap as needed. For Learn, the learning goal, and for Literature review, the confirmed question, is an unlabelled subtitle directly below the title and above the facts. Until it’s finished, the question you asked shows below the title and facts.
 - The answer in the kind’s own shape: verdict, pick, funnel, trip plan or summary.
 - Then the sections. The shared Show references preference reveals claim numbers after the sentences they support; shared links keep their references visible. A Learn guide has Guide and Practice, with Sources as a third tab on a phone.
 - Beside it: sources, Missed something? and the versions. For Learn, use the Sources tab instead on phones.

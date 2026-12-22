@@ -733,3 +733,94 @@ test("delivered Compare opens the approved workspace from host scores without wr
     { detail },
   )
 })
+
+test("delivered Literature review is an interactive host-backed workspace, not a flattened report", async () => {
+  const { REVIEW_EXAMPLE } = await import("@/components/research-review-example")
+  const detail = { ...REVIEW_EXAMPLE, id: "r1" }
+  await withHost(
+    "review-workspace",
+    ["research", "research_literature"],
+    async (wrote) => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /Sleep loss and working memory/)
+        assert.match(main(), /Narrative review/)
+        assert.match(main(), /Where findings differ/)
+        assert.match(main(), /Abstract only/)
+        assert.equal(labelled("Claim 4"), null)
+        await toggleReferences(false)
+        assert.ok(labelled("Claim 4"))
+        const theme = [...document.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === "Explore papers for this theme",
+        )
+        await click(theme ?? null)
+        assert.match(main(), /Theme: What a night without sleep/)
+        const papers = find('[aria-label="Papers"]')
+        assert.equal(papers?.querySelectorAll("details").length, 3)
+        await click(labelled("Clear theme filter"))
+        assert.equal(papers?.querySelectorAll("details").length, 7)
+        await typeInto(find('input[aria-label="Search papers"]'), "shift workers")
+        assert.match(papers?.textContent ?? "", /shift workers/)
+        assert.equal(papers?.querySelectorAll("details").length, 1)
+        await typeInto(find('input[aria-label="Search papers"]'), "")
+        await click(button("Included · 4"))
+        assert.equal(papers?.querySelectorAll("details").length, 4)
+        const abstract = [...document.querySelectorAll("summary")].find((s) =>
+          s.textContent?.includes("shift workers"),
+        )
+        await click(abstract ?? null)
+        assert.match(abstract?.parentElement?.textContent ?? "", /Included · unsure/)
+        const finding = [...(abstract?.parentElement?.querySelectorAll("button") ?? [])].find((b) =>
+          b.textContent?.includes("Chronic short sleep did not change"),
+        )
+        await click(finding ?? null)
+        assert.match(body(), /Checked against the abstract/)
+        assert.match(body(), /Working memory accuracy did not differ/)
+        await click(labelled("Close"))
+        await settle()
+        await click(button("Excluded · 2"))
+        assert.equal(papers?.querySelectorAll("details").length, 2)
+        const excluded = [...document.querySelectorAll("summary")].find((s) =>
+          s.textContent?.includes("spatial memory in mice"),
+        )
+        await click(excluded ?? null)
+        assert.match(
+          excluded?.parentElement?.textContent ?? "",
+          /Criterion not met: Human participants/,
+        )
+        await click(button("Not screened · 1"))
+        assert.equal(papers?.querySelectorAll("details").length, 1)
+        await click(button("Method"))
+        assert.match(main(), /Search and eligibility/)
+        assert.match(main(), /OpenAlex/)
+        assert.match(main(), /Human participants/)
+        assert.match(main(), /Copy references/)
+        assert.match(main(), /First version/)
+        const previousClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+        let copied = ""
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: {
+            writeText: async (value: string) => {
+              copied = value
+            },
+          },
+        })
+        try {
+          await click(button("Copy references"))
+          assert.equal(
+            copied,
+            REVIEW_EXAMPLE.outputs.review.references.map((r) => r.text).join("\n\n"),
+          )
+          assert.match(main(), /References copied/)
+        } finally {
+          if (previousClipboard) Object.defineProperty(navigator, "clipboard", previousClipboard)
+          else Reflect.deleteProperty(navigator, "clipboard")
+        }
+        await toggleReferences(true)
+        assert.equal(wrote.length, 0)
+      })
+    },
+    { detail },
+  )
+})
