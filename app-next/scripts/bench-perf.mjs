@@ -185,7 +185,6 @@ async function main() {
   let cdp
   try {
     cdp = await openPage(chrome.page)
-    await cdp.send("Storage.enable").catch(() => {})
     const url = `http://127.0.0.1:${port}/bench/perf.html?path=${encodeURIComponent("/bot/p1/threads")}&delay=50`
     console.log("measuring startup…")
     const startup = await open(cdp, url, PHONE, THROTTLE)

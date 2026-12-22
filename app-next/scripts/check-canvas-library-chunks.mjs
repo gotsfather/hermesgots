@@ -120,8 +120,16 @@ for (const { name, chunk } of found)
 const installed = held.filter((file) => precached.includes(`/${pathOf(file)}`))
 assert.deepEqual(installed, [], `nothing under ${CANVAS_LIBRARIES} is precached`)
 const routes = routesFor(worker, CANVAS_LIBRARIES)
-assert.equal(routes.length, 1, `exactly one route answers ${CANVAS_LIBRARIES}, found ${routes.length}`)
-assert.match(routes[0], /CacheFirst/, `the route holding ${CANVAS_LIBRARIES} answers from the cache first`)
+assert.equal(
+  routes.length,
+  1,
+  `exactly one route answers ${CANVAS_LIBRARIES}, found ${routes.length}`,
+)
+assert.match(
+  routes[0],
+  /CacheFirst/,
+  `the route holding ${CANVAS_LIBRARIES} answers from the cache first`,
+)
 const room = Number(/maxEntries:\s*(\d+)/.exec(routes[0])?.[1])
 assert.ok(
   room >= held.length,

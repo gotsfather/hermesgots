@@ -21,11 +21,11 @@ Chromium over the DevTools protocol. If it can't find Chromium, set `CHROME_PATH
 
 ## What it measures
 
-| Number | How |
-| --- | --- |
-| startup | 390 px wide, CPU slowed 4x: time from navigation until the thread list is drawn, the script time, and the longest task |
-| open a chat | the same page: time from a tap on a chat until its last reply is drawn, the script time, and the longest task |
-| type | the same chat: main-thread work and script time per key typed into the composer |
+| Number      | How                                                                                                                                            |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| startup     | 390 px wide, CPU slowed 4x: time from navigation until the thread list is drawn, the script time, and the longest task                         |
+| open a chat | the same page: time from a tap on a chat until its last reply is drawn, the script time, and the longest task                                  |
+| type        | the same chat: main-thread work and script time per key typed into the composer                                                                |
 | chat visits | 1440 px wide, full speed: three chats opened and left 15 times after one warm-up round, then the DOM nodes, event listeners and heap left over |
 
 Only something left behind fails a run: a DOM node or an event listener still there after the visits.

@@ -98,12 +98,6 @@ export function precachedBy(worker) {
  */
 export function routesFor(worker, prefix) {
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  const path = new RegExp(
-    prefix
-      .split("/")
-      .filter(Boolean)
-      .map(escape)
-      .join("\\\\?/"),
-  )
+  const path = new RegExp(prefix.split("/").filter(Boolean).map(escape).join("\\\\?/"))
   return callsOf(worker, "registerRoute").filter((route) => path.test(route))
 }

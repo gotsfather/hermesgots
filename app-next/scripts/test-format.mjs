@@ -12,6 +12,10 @@ const moments = [
   Date.UTC(2026, 11, 22, 19, 5, 9),
   Date.UTC(2025, 0, 1, 0, 0, 0),
   Date.UTC(2026, 6, 4, 12, 30, 45),
+  // Dates the calls can't read, which they answer as `Invalid Date`.
+  NaN,
+  Infinity,
+  8.64e15 + 1,
 ]
 const locales = [undefined, "en", "en-US", "en-GB", "nl-NL", "ar-EG"]
 const options = [
@@ -67,10 +71,25 @@ test("each kept formatter answers what the call it replaces answers", () => {
 })
 
 test("a number reads as toLocaleString reads it", () => {
-  for (const count of [0, 1, 12, 1234, 1234567.891, -42])
+  for (const count of [0, 1, 12, 1234, 1234567.891, -42, NaN])
     for (const locale of locales)
       for (const given of [undefined, {}, { maximumFractionDigits: 0 }, { style: "percent" }])
-        assert.equal(numberWords(count, locale, given), count.toLocaleString(locale, given))
+        assert.equal(
+          outcome(() => numberWords(count, locale, given)),
+          outcome(() => count.toLocaleString(locale, given)),
+        )
+})
+
+// `""` isn't in the comparisons above: V8 refuses it until a call without a locale has run, and
+// answers in the default from then on. The kept formatters refuse it every time, as the spec does.
+test("an empty locale is refused, after a call without one too", () => {
+  const at = Date.UTC(2026, 11, 22)
+  dateWords(at)
+  numberWords(12)
+  assert.throws(() => dateWords(at, ""), RangeError)
+  assert.throws(() => timeWords(at, ""), RangeError)
+  assert.throws(() => momentWords(at, ""), RangeError)
+  assert.throws(() => numberWords(12, ""), RangeError)
 })
 
 test("a formatter is made once for the same arguments", () => {

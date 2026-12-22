@@ -168,7 +168,8 @@ export function useVoiceTake({
   useEffect(
     () =>
       draft.subscribe(() => {
-        requestAnimationFrame(() => placeCaret())
+        // Only a take's words wait for a caret; a typed key schedules nothing.
+        if (caretAfter.current !== null) requestAnimationFrame(() => placeCaret())
       }),
     [draft],
   )
@@ -248,9 +249,7 @@ export function useVoiceTake({
       const log = heardOnPhone
         ? localTakeLogBot(await db.profiles.toArray(), readSyncServer())
         : undefined
-      const host = connection
-        ? { baseUrl: connection.server, apiKey: connection.key }
-        : undefined
+      const host = connection ? { baseUrl: connection.server, apiKey: connection.key } : undefined
       const place = takeLogPlace(heardOnPhone, log, host)
       if (!place) return
       const row = composerTake({

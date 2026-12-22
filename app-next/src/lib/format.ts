@@ -36,10 +36,17 @@ function withDefaults(options: Intl.DateTimeFormatOptions, required: Required, d
   } satisfies Intl.DateTimeFormatOptions
 }
 
+/**
+ * One formatter's key. No locale is its own key, apart from `""`, which the calls refuse as a
+ * language tag: a key shared with it would answer from the default's formatter instead.
+ */
+const keyOf = (locale: string | undefined, options: object) =>
+  `${locale === undefined ? "default" : JSON.stringify(locale)}\n${JSON.stringify(options)}`
+
 const formatters = new Map<string, Intl.DateTimeFormat>()
 
 function formatter(locale: string | undefined, options: Intl.DateTimeFormatOptions) {
-  const key = `${locale ?? ""}\n${JSON.stringify(options)}`
+  const key = keyOf(locale, options)
   let kept = formatters.get(key)
   if (!kept) formatters.set(key, (kept = new Intl.DateTimeFormat(locale, options)))
   return kept
@@ -47,19 +54,35 @@ function formatter(locale: string | undefined, options: Intl.DateTimeFormatOptio
 
 type When = number | Date
 
+/**
+ * The date as the call reads it, or `Invalid Date`, which the calls answer for a date they can't
+ * read before they look at any option. `format` would throw for `NaN` instead.
+ */
+function words(
+  at: When,
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions,
+  required: Required,
+  defaults: Defaults,
+) {
+  const time = new Date(at).getTime()
+  if (Number.isNaN(time)) return "Invalid Date"
+  return formatter(locale, withDefaults(options, required, defaults)).format(time)
+}
+
 /** What `new Date(at).toLocaleDateString(locale, options)` answers. */
 export function dateWords(at: When, locale?: string, options: Intl.DateTimeFormatOptions = {}) {
-  return formatter(locale, withDefaults(options, "date", "date")).format(at)
+  return words(at, locale, options, "date", "date")
 }
 
 /** What `new Date(at).toLocaleTimeString(locale, options)` answers. */
 export function timeWords(at: When, locale?: string, options: Intl.DateTimeFormatOptions = {}) {
-  return formatter(locale, withDefaults(options, "time", "time")).format(at)
+  return words(at, locale, options, "time", "time")
 }
 
 /** What `new Date(at).toLocaleString(locale, options)` answers: the date and the time. */
 export function momentWords(at: When, locale?: string, options: Intl.DateTimeFormatOptions = {}) {
-  return formatter(locale, withDefaults(options, "any", "all")).format(at)
+  return words(at, locale, options, "any", "all")
 }
 
 const numbers = new Map<string, Intl.NumberFormat>()
@@ -70,7 +93,7 @@ export function numberWords(
   locale?: string,
   options: Intl.NumberFormatOptions = {},
 ) {
-  const key = `${locale ?? ""}\n${JSON.stringify(options)}`
+  const key = keyOf(locale, options)
   let kept = numbers.get(key)
   if (!kept) numbers.set(key, (kept = new Intl.NumberFormat(locale, options)))
   return kept.format(count)
