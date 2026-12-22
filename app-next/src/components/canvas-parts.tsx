@@ -682,7 +682,6 @@ export function ChangeBox({
   onAdd,
   onPasteFiles,
   files,
-  autoFocus,
   label,
 }: {
   value: string
@@ -698,7 +697,6 @@ export function ChangeBox({
   onAdd?: () => void
   onPasteFiles?: (files: File[]) => void
   files?: { name: string; onRemove: () => void }[]
-  autoFocus?: boolean
   /** The box's words where neither Change it nor Change the plan fits. */
   label?: string
 }) {
@@ -712,7 +710,7 @@ export function ChangeBox({
             type="button"
             aria-label="Stop pointing"
             onClick={onUnpoint}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-info/20"
+            className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-2 before:content-[''] hover:bg-info/20"
           >
             <XIcon aria-hidden className="size-3.5" />
           </button>
@@ -729,7 +727,7 @@ export function ChangeBox({
             type="button"
             aria-label={`Remove ${f.name}`}
             onClick={f.onRemove}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:bg-accent hover:text-foreground"
           >
             <XIcon aria-hidden className="size-3.5" />
           </button>
@@ -746,7 +744,6 @@ export function ChangeBox({
         onSend={onSend}
         onPasteFiles={onPasteFiles}
         label={label ?? (planning ? "Change the plan…" : "Change it…")}
-        autoFocus={autoFocus}
         before={
           onPoint || onAdd ? (
             <>

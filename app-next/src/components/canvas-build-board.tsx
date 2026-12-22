@@ -1,7 +1,7 @@
 /**
  * Canvas build and edit, as a storyboard: the first build and a change, frame by frame, as the
- * redesign proposes them (`docs/specs/canvas-build.md`). A mock: nothing here reads a host, and the
- * live Canvas place (`screens/canvas-place.tsx`) is unchanged until the board is agreed.
+ * redesign agreed them (`docs/specs/canvas-build.md`). A mock: nothing here reads a host. The live
+ * Canvas place (`screens/canvas-place.tsx`, `components/canvas-history.tsx`) draws these moments.
  *
  * The page stays whole. On a phone an edit button floats over it and opens the box; while a build
  * works the same button carries its progress and opens its run. From a tablet up the History pane
@@ -28,6 +28,7 @@ import type { Step } from "@/chat-next/rows"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { SEED, type Drawn } from "./canvas-data"
+import { EmptySlot } from "./canvas-pages"
 import { BoardHead, CanvasCard, CanvasMark, DrawnPage, PageBars } from "./canvas-parts"
 import { BotText, MyBubble } from "./chat-parts"
 import { WorkAside } from "./code-parts"
@@ -355,7 +356,6 @@ function EditFab({ state }: { state: Fab }) {
           : "Why the change didn’t go through"
   return (
     <FloatButton
-      size={56}
       aria-label={label}
       className={cn(
         "absolute right-4 bottom-4 z-10",
@@ -366,7 +366,7 @@ function EditFab({ state }: { state: Fab }) {
       {state === "rest" ? (
         <PencilIcon aria-hidden />
       ) : state === "working" ? (
-        <StepRing done={1.5} total={3} size={40} bare />
+        <StepRing done={1.5} total={3} size={36} bare />
       ) : state === "wait" ? (
         <span aria-hidden className="size-3 rounded-full bg-info" />
       ) : (
@@ -546,20 +546,6 @@ function GhostPage({ phase }: { phase: Phase }) {
   )
 }
 
-/** One empty section's line, in the place its tiles or cards would take. */
-function EmptySlot({ children, tall }: { children: ReactNode; tall?: boolean }) {
-  return (
-    <p
-      className={cn(
-        "flex items-center justify-center rounded-3xl border border-dashed border-border px-6 text-center text-sm text-muted-foreground",
-        tall ? "h-40" : "h-24",
-      )}
-    >
-      {children}
-    </p>
-  )
-}
-
 /**
  * Canvas's home with nothing made yet: the same title, board and Canvases sections a full home
  * draws, each holding one line in place of its tiles or cards.
@@ -662,16 +648,9 @@ function CanvasLayout({
   )
 }
 
-/** A toast's words with its one action. */
-function Said({ words, action }: { words: string; action: string }) {
-  return (
-    <Toast>
-      {words} ·{" "}
-      <button type="button" className="font-semibold underline-offset-2 hover:underline">
-        {action}
-      </button>
-    </Toast>
-  )
+/** A toast's words: the app's toast carries no action. */
+function Said({ words }: { words: string }) {
+  return <Toast>{words}</Toast>
 }
 
 export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart }) {
@@ -885,7 +864,7 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
         {v3Run}
       </PageSheet>
     ) : start === "change-failed" ? (
-      <Said words="Not changed, still v4" action="See why" />
+      <Said words="Not changed: the meter data wasn’t there" />
     ) : undefined
   return frame(page, undefined, over)
 }

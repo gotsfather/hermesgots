@@ -162,14 +162,14 @@ export function EditMorph({
       className={cn(
         "absolute right-3 bottom-3 z-10 flex justify-end overflow-hidden shadow-sm ring-1 ring-border",
         "transition-[width,height,border-radius,background-color,translate,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none",
-        open ? "rounded-[26px] bg-muted" : "rounded-[28px] bg-background/85 backdrop-blur-md",
+        open ? "rounded-[26px] bg-muted" : "rounded-3xl bg-background/85 backdrop-blur-md",
         gone && "pointer-events-none translate-y-24 opacity-0",
         state.kind === "wait" && !open && "ring-2 ring-info",
         state.kind === "failed" && !open && "ring-2 ring-destructive",
       )}
       style={{
-        width: open ? "calc(100% - 1.5rem)" : 56,
-        height: open ? "auto" : 56,
+        width: open ? "calc(100% - 1.5rem)" : 48,
+        height: open ? "auto" : 48,
         interpolateSize: "allow-keywords",
       }}
     >
@@ -188,7 +188,7 @@ export function EditMorph({
         onClick={onFab}
         tabIndex={open || gone ? -1 : undefined}
         className={cn(
-          "absolute right-0 bottom-0 inline-flex size-14 items-center justify-center text-foreground transition-opacity motion-reduce:transition-none [&_svg]:size-5",
+          "absolute right-0 bottom-0 inline-flex size-12 items-center justify-center rounded-full text-foreground transition-[opacity,background-color] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none [&_svg]:size-5",
           open
             ? "pointer-events-none opacity-0 duration-100"
             : "opacity-100 delay-100 duration-200",
@@ -197,7 +197,7 @@ export function EditMorph({
         {state.kind === "rest" ? (
           <PencilIcon aria-hidden />
         ) : state.kind === "working" ? (
-          <StepRing done={phaseAt(state.phase) + 0.5} total={3} size={40} bare />
+          <StepRing done={phaseAt(state.phase) + 0.5} total={3} size={36} bare />
         ) : state.kind === "wait" ? (
           <span aria-hidden className="size-3 rounded-full bg-info" />
         ) : (

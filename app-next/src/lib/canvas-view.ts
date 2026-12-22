@@ -3,13 +3,7 @@
  * record as a card or a page's header, its open build as the changes say it, and its builds as the
  * versions to go back to. Nothing here reads the wire; `lib/canvas-host.ts` did that.
  */
-import {
-  hueOf,
-  type BuildView,
-  type CanvasView,
-  type Phase,
-  type VersionView,
-} from "@/components/canvas-data"
+import { hueOf, type BuildView, type CanvasView, type Phase } from "@/components/canvas-data"
 import type { HostBuild, HostCanvas, HostLaneRow } from "@/lib/canvas-host"
 
 const WORKING: readonly Phase[] = ["planning", "waiting", "building", "checking", "publishing"]
@@ -81,56 +75,6 @@ function versionLine(row: HostLaneRow) {
   if (row.restoredFrom !== undefined) return `Back to v${row.restoredFrom}`
   if (row.updatedTo) return `Updated from the Gallery`
   return row.summary || row.requests.at(-1) || "A change"
-}
-
-/**
- * The versions a canvas can go back to, newest first: one for each build that published, from the
- * oldest the host still keeps. A version the host keeps with no build behind it (a canvas made before
- * builds, or one whose build rows were trimmed) is still listed, by its number alone.
- */
-export function versionsOf(
-  rows: HostLaneRow[],
-  keptFrom: number,
-  now: number,
-  current = 0,
-): VersionView[] {
-  const seen = new Set<number>()
-  const built = rows
-    .filter(
-      (r): r is HostLaneRow & { version: number } =>
-        r.phase === "published" && typeof r.version === "number" && r.version >= keptFrom,
-    )
-    .sort((a, b) => b.version - a.version)
-    .flatMap((r) => {
-      if (seen.has(r.version)) return []
-      seen.add(r.version)
-      return [
-        {
-          version: r.version,
-          line: versionLine(r),
-          when: ageWords(r.at, now),
-          ...(r.flag === "passing" ? { checked: true } : {}),
-        },
-      ]
-    })
-  const kept: VersionView[] = []
-  // A host that doesn't say which it keeps (no kept_from) gets no guesses.
-  if (keptFrom > 0)
-    for (let v = current; v >= keptFrom; v -= 1)
-      if (!seen.has(v)) kept.push({ version: v, line: "A kept version" })
-  return [...built, ...kept].sort((a, b) => b.version - a.version)
-}
-
-/** Why the last build ended without a version, where it did: the changes say so above the box. */
-export function lastEnding(rows: HostLaneRow[]): string | undefined {
-  const last = [...rows].sort((a, b) => b.at - a.at)[0]
-  if (!last) return undefined
-  if (last.phase === "failed") {
-    const why = last.summary || last.activity
-    return why ? `The last change failed: ${why}` : "The last change failed."
-  }
-  if (last.phase === "stopped") return "The last change was stopped. Nothing changed."
-  return undefined
 }
 
 /** One row of a canvas's History: a build, the version it made or how it ended, and its run. */

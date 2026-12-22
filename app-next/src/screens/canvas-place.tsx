@@ -326,6 +326,10 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const watched = useRef<string | undefined>(undefined)
   const buildId = isWorking(record?.build) ? record.build.id : undefined
   const lane = read.lane
+  // A build that ended while its canvas was closed, or another was open, is no news on return.
+  useEffect(() => {
+    watched.current = undefined
+  }, [open])
   useEffect(() => {
     if (buildId) {
       watched.current = buildId
@@ -422,6 +426,15 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       setChangeFiles([])
       setPoint(undefined)
       setComposing(false)
+      setHurryUntil(Date.now() + HURRY_MS)
+    })
+  }
+
+  /** Asks again for what a build that failed was asked. */
+  const tryAgain = (row: HistoryRow) => {
+    if (!host || !record) return
+    void write(async () => {
+      await askChange(host, record, row.asks.join("\n\n"))
       setHurryUntil(Date.now() + HURRY_MS)
     })
   }
@@ -860,6 +873,11 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     !record?.version && !working && failedRow && connection && failedRow.session ? (
       <div className="flex flex-col gap-4 overflow-y-auto p-4">
         <BuildRun bot={bot} connection={connection} session={failedRow.session} working={false} />
+        {failedRow.asks.length > 0 && (
+          <PillButton size={44} className="self-start" onClick={() => tryAgain(failedRow)}>
+            Try again
+          </PillButton>
+        )}
       </div>
     ) : undefined
 

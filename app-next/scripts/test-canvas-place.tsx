@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
 import { pictureStamp } from "@/lib/canvas-widget"
 import { canvasOf, pageOf } from "@/lib/canvas-host"
-import { ageWords, buildView, canvasView, lastEnding, versionsOf } from "@/lib/canvas-view"
+import { ageWords, buildView, canvasView, historyOf } from "@/lib/canvas-view"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { act } from "react"
@@ -84,7 +84,7 @@ test("a page carries its tools and grants, and only real grants", () => {
   assert.equal(page.keptFrom, 2)
 })
 
-test("versions are the published builds still kept, newest first, once each", () => {
+test("History is the build at work, then every build newest first, kept versions in place", () => {
   const rows = [
     { id: "1", phase: "published" as const, requests: ["Make it"], version: 1, at: T - 3e6 },
     {
@@ -107,19 +107,29 @@ test("versions are the published builds still kept, newest first, once each", ()
     { id: "3b", phase: "published" as const, requests: [], version: 3, at: T - 1e6 },
     { id: "4", phase: "failed" as const, requests: ["Oops"], at: T },
   ]
-  assert.deepEqual(
-    versionsOf(rows, 2, T).map((v) => [v.version, v.line, v.checked ?? false]),
-    [
-      [3, "Back to v2", false],
-      [2, "Bigger numbers", true],
-    ],
-  )
-  assert.equal(lastEnding(rows), "The last change failed.")
-  assert.equal(
-    lastEnding([{ id: "5", phase: "stopped", requests: [], at: T }]),
-    "The last change was stopped. Nothing changed.",
-  )
-  assert.equal(lastEnding(rows.slice(0, 2)), undefined)
+  const working = {
+    id: "5",
+    phase: "building" as const,
+    requests: ["Make it blue"],
+    at: T,
+    session: "canvas-5",
+  }
+  const lines = (h: ReturnType<typeof historyOf>) =>
+    h.map((r) => [r.kind, r.version ?? null, r.line, r.live ?? false])
+  assert.deepEqual(lines(historyOf(rows, working, 2, T, 3)), [
+    ["working", null, "Make it blue", false],
+    ["failed", null, "Oops", false],
+    ["version", 3, "Back to v2", true],
+    ["version", 2, "Bigger numbers", false],
+  ])
+  assert.equal(historyOf(rows, working, 2, T, 3)[0]!.session, "canvas-5")
+  // A version the host keeps with no build behind it stands in by its number, still newest first.
+  assert.deepEqual(lines(historyOf(rows, undefined, 2, T, 4)), [
+    ["failed", null, "Oops", false],
+    ["version", 4, "A kept version", true],
+    ["version", 3, "Back to v2", false],
+    ["version", 2, "Bigger numbers", false],
+  ])
 })
 
 test("ages read the way a card says them", () => {

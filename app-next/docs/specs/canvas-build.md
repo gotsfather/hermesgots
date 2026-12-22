@@ -1,8 +1,10 @@
 # Canvas build and edit, as a storyboard
 
-A proposal, read in order: a first build from the ask to version 1, then a change to a canvas
-that has a page, then History. Nothing in the live Canvas place changes until it is agreed. Where
-this board and the Canvas board ([canvas.md](canvas.md)) disagree, this one is the proposal.
+Read in order: a first build from the ask to version 1, then a change to a canvas that has a page,
+then History. Haseeb agreed it, and the live Canvas place (`screens/canvas-place.tsx`,
+`components/canvas-history.tsx`) draws these moments. Where this board and the Canvas board
+([canvas.md](canvas.md)) disagree, this one stands; that board's older changes-panel moments are
+the follow-up.
 
 - **Screen:** `CanvasBuildBoard` in `src/components/canvas-build-board.tsx`
 - **Stories:** `Redesign/Screens/Canvas build` in `src/components/redesign-screen-canvas-build.stories.tsx`
@@ -22,7 +24,7 @@ Each moment is one Screens story, in the order a reader meets them.
 - **3 The plan waits** · `first-wait` · New in the app · phone
   Only when the bot asks for an OK: the plan at the foot of the run, with Approve and Stop.
 - **4 Version 1** · `first-live` · New in the app · phone
-  The page takes the run's place. A toast says so, with See its run; the edit button waits in the corner.
+  The page takes the run's place, with no toast; the edit button waits in the corner.
 - **5 It didn't build** · `first-failed` · New in the app · phone
   The run ends on why, with Try again. The box can ask again.
 - **6 Left while it builds** · `away` · Works today · phone
@@ -45,7 +47,7 @@ Each moment is one Screens story, in the order a reader meets them.
 - **13 Version 5** · `change-live` · New in the app · phone
   The page swaps in place, with no toast: the page itself says so.
 - **14 It didn't go through** · `change-failed` · New in the app · phone
-  Still version 4. The button is marked and the toast opens the run that says why.
+  Still version 4. A toast says Not changed and why; the button is marked and opens the run.
 - **15 History** · `history` · New in the app · phone
   Every build, newest first: the version it made, or how it ended without one.
 - **16 A version's run** · `version-run` · New in the app · phone
@@ -105,7 +107,8 @@ Each moment is one Screens story, in the order a reader meets them.
 ### Endings
 
 - A new version swaps in under the reader with no toast.
-- A build that ends without one leaves the page as it was, with a toast: Not changed, See why.
+- A build that ends without one leaves the page as it was, with a toast in words only: Not changed,
+  and why.
 
 ### What this needs, honestly
 
