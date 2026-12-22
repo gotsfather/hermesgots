@@ -31,6 +31,7 @@ import { usePlacesChrome } from "./use-places-chrome"
 import { PlacesPushFrame } from "./places-push-frame"
 import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
+import { ShelfScreen } from "./shelf-screen"
 import { BotCard, DockedSidebar, Rail, SidebarFoot, ThreadGroups } from "./sidebar"
 
 export type MenuStart =
@@ -42,6 +43,7 @@ export type MenuStart =
   | "signin"
   | "full"
   | "more"
+  | "active-overflow"
   | "offline"
   | "others"
   | "roster"
@@ -77,6 +79,7 @@ const DRAWN: Record<MenuStart, Device> = {
   "phone-super": "phone",
   rail: "tablet",
   more: "tablet",
+  "active-overflow": "desktop",
   full: "desktop",
   offline: "desktop",
   others: "desktop",
@@ -106,6 +109,9 @@ const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
 
 export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
   const device = useDevice()
+  // Shelf is an unpinned place in the default arrangement. Its actual screen
+  // draws the shared navigation with More closed, not a second mock sidebar.
+  if (start === "active-overflow") return <ShelfScreen start="home" />
   if (device === "phone") {
     const moment = ON_PHONE[start] ?? start
     if (moment === "settings") return <PhoneSettings />

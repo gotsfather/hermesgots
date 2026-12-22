@@ -830,8 +830,12 @@ test("desktop edit handles enter once inside fully inset drag and target indicat
       const row = find(`[data-edit-place="${id}"]`)!
       const grip = row.querySelector("[data-place-grip]")!
       assert.ok(grip)
+      assert.ok(grip.hasAttribute("data-grip-enter"), "first mount receives the entrance")
       assert.equal(grip, row.firstElementChild, "grip appears left of icon and title")
-      assert.match(grip.getAttribute("class") ?? "", /motion-safe:animate-\[place-grip-enter/)
+      assert.match(
+        grip.getAttribute("class") ?? "",
+        /motion-safe:data-\[grip-enter\]:animate-\[place-grip-enter/,
+      )
       assert.doesNotMatch(
         grip.getAttribute("class") ?? "",
         /infinite|wiggle/,
@@ -845,4 +849,54 @@ test("desktop edit handles enter once inside fully inset drag and target indicat
       assert.equal(row.querySelectorAll("[data-place-status]").length, 0)
     }
   })
+})
+
+test("crossing the pinned boundary does not replay a desktop grip entrance until the next edit", async () => {
+  const rect = HTMLElement.prototype.getBoundingClientRect
+  globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
+  await db.profiles.put(profile("p1", "Hermes", 1))
+  await saveSettings({
+    botPlaceOrders: { p1: [...DEFAULT_PLACE_ORDER] },
+    botPlacePinCounts: { p1: 3 },
+  })
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({
+      width: 1536,
+      height: 900,
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 1536,
+      bottom: 900,
+    }) as DOMRect
+  const grip = () => find('[data-edit-place="code"] [data-place-grip]')!
+  try {
+    await withHub(async () => {
+      const edit = () => find('[aria-label="Edit places"]')
+      await until(() => Boolean(edit()), "places ready")
+      await click(edit())
+      const before = grip()
+      assert.ok(before.hasAttribute("data-grip-enter"))
+      await click(find('[aria-label="Pin Code"]'))
+      const pinned = grip()
+      assert.notEqual(pinned, before, "the grip moved into the quick list")
+      assert.equal(pinned.hasAttribute("data-grip-enter"), false)
+      await click(find('[aria-label="Unpin Code"]'))
+      const unpinned = grip()
+      assert.notEqual(unpinned, pinned, "the grip moved back into More")
+      assert.equal(unpinned.hasAttribute("data-grip-enter"), false)
+      await click(
+        [...document.querySelectorAll("button")].find((b) => b.textContent === "Done") ?? null,
+      )
+      await click(edit())
+      assert.ok(grip().hasAttribute("data-grip-enter"), "a new edit session animates once again")
+    })
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = rect
+    globalThis.fetch = realFetch
+    await db.settings.clear()
+    await db.profiles.clear()
+    await db.conversations.clear()
+  }
 })

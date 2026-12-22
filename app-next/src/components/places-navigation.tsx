@@ -295,7 +295,10 @@ export function DesktopPlaceRow({
         <GripVerticalIcon
           aria-hidden
           data-place-grip
-          className="size-4 shrink-0 text-muted-foreground motion-safe:animate-[place-grip-enter_var(--dur-short4)_var(--ease-emphasized-decelerate)_both]"
+          ref={(element) => {
+            if (element) editor.markGrip(id, element)
+          }}
+          className="size-4 shrink-0 text-muted-foreground motion-safe:data-[grip-enter]:animate-[place-grip-enter_var(--dur-short4)_var(--ease-emphasized-decelerate)_both]"
         />
         {content}
       </button>

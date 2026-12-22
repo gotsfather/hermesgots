@@ -40,6 +40,8 @@ unlike its line here fails the tests.
 
 - **More on the rail** · `more` · New in the app · tablet
   The rail’s More button reveals the rest of the places above itself, moving down and becoming Less. The page stays in place.
+- **An open place above More** · `active-overflow` · New in the app · desktop
+  Shelf is the current unpinned place, so it remains highlighted immediately above collapsed More. The same selection shows on the rail; opening More reveals the other places without repeating Shelf.
 - **The bot is offline** · `offline` · New in the app · desktop
   The card goes grey with today’s Offline line. Work that was moving shows as paused until it’s back.
 

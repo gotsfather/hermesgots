@@ -8,7 +8,7 @@ import { normalizePlaceOrder, type HubPlaceId } from "./place-order"
 import { normalizePinCount } from "./places-navigation"
 import { plaintextCodec, syncDocument } from "./sync-engine"
 
-export const PLACE_ORDER_PREFIX = "places:"
+const PLACE_ORDER_PREFIX = "places:"
 type Arrangement = { order: HubPlaceId[]; pinCount: number }
 
 export function localEntry(
