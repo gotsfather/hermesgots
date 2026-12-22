@@ -32,6 +32,7 @@ class Relay:
         self.state = {"connected": True, "pairingState": "connected"}
         self.version = {"version": "0.5.1", "pairing": "opencode-browser-pairing-v3"}
         self.fails: Dict[str, str] = {}
+        self.picture: Dict[str, Any] = {"width": 1265, "height": 757}
         self.tabs = [
             {"tab": MINE, "url": "https://shop.example/", "title": "Shop", "lent": False, "group": "gots-default"},
             {"tab": LENT, "url": "https://mail.example/", "title": "Mail", "lent": True},
@@ -75,7 +76,7 @@ class Relay:
         if name == "tabs" and args["action"] == "list":
             return {"content": [], "structuredContent": {"tabs": self.tabs}}
         if name == "screenshot":
-            size = json.dumps({"width": 1265, "height": 757})
+            size = json.dumps(self.picture)
             return {"content": [{"type": "image", "data": JPEG}, {"type": "text", "text": size}]}
         if name == "eval":
             return {"content": [], "structuredContent": {"value": {"label": "Password", "secret": True}}}
@@ -224,6 +225,29 @@ class TakeOverTest(BrowseCase):
         self.assertEqual(answer["field"], {"label": "Password", "multiline": False, "secret": True})
         self.assertEqual(self.relay.sent("click"), [{"tab": MINE, "x": 40.0, "y": 60.0}])
 
+    def test_a_held_page_takes_the_phones_size_until_it_is_given_back(self) -> None:
+        phone = {"type": "fit", "width": 390.4, "height": 9000}
+        self.assertRefused("not_held", browse_view.act, self.path, self.home, MINE, phone)
+        self.control(MINE, "human")
+        browse_view.act(self.path, self.home, MINE, phone)
+        browse_view.act(self.path, self.home, MINE, {"type": "fit", "width": 1440, "height": 840})
+        self.control(MINE, "bot")
+        self.assertEqual(
+            [one["viewport"] for one in self.relay.sent("emulate")],
+            [
+                {"width": 390, "height": 2560, "mobile": True},
+                {"width": 1440, "height": 840, "mobile": False},
+                "reset",
+            ],
+        )
+
+    def test_a_page_that_keeps_the_phones_size_is_still_given_back(self) -> None:
+        self.tool("browse_handoff", tab=MINE, message="Sign in.")
+        self.control(MINE, "human")
+        self.relay.fails["emulate"] = "Chrome went away."
+        self.assertEqual(self.control(MINE, "bot"), [CHAT])
+        self.assertFalse(browse.any_held(self.path))
+
     def test_a_hold_outlives_a_restart(self) -> None:
         self.control(MINE, "human")
         browse._held.clear()
@@ -297,6 +321,11 @@ class FrameTest(BrowseCase):
         self.assertEqual((first["image"], first["width"], first["title"]), (JPEG, 1265, "Shop"))
         again = browse_view.frame(self.path, self.home, MINE, first["id"])
         self.assertEqual((again["image"], again["id"]), (None, first["id"]))
+
+    def test_a_sharp_picture_is_still_measured_in_the_pages_own_pixels(self) -> None:
+        self.relay.picture = {"width": 780, "height": 1520, "scale": 2.0}
+        drawn = browse_view.frame(self.path, self.home, MINE)
+        self.assertEqual((drawn["width"], drawn["height"]), (390, 760))
 
 
 if __name__ == "__main__":

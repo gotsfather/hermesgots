@@ -33,6 +33,14 @@ with the app closed. A run that is no chat of the app's, a routine for one, is r
 tab is one JPEG after another, asked for once the last has landed. That measured about ten a second
 on one machine and is not video. Real video needs a tab capture in the extension, which means a fork.
 
+**A tab you hold takes the shape of your screen.** The tab's page covers the whole app, under one bar. A
+desktop page on an upright phone is a thin strip, so while you hold a tab its page is given your
+screen's size (`fit`, browse's `emulate`) and a site that has a phone layout uses it. Giving the tab back
+gives the page its window's size again before the bot is told. While you only watch, the page keeps
+the shape the bot is working in, since a page that changes under the bot moves what it is about to
+press. The picture is as sharp as the screen Chrome is on: asking browse for more resizes the page on
+every picture, which closes the page's own menus.
+
 **What a bot is not given:** page scripts, uploads, network capture and browse's `execute`. The plugin runs
 two scripts of its own, on the reader's input alone: which field a tap focused, and scrolling, since
 browse's wheel took seconds and stopped short.

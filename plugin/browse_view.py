@@ -1,13 +1,14 @@
 """The phone's side of browse: a bot's tabs, one tab drawn and driven, and handing it back.
 
 browse answers screenshots, not a stream, so a tab is drawn by asking for one picture after another
-(``GET browse/frame``), each with the page's address and who is driving. A picture's pixels are the
-page's CSS pixels, so a tap is sent as the point it landed on in the picture and needs no measuring
-here. The picture rides in the answer, behind the same key as every other route, rather than at an
-address of its own.
+(``GET browse/frame``), each with the page's address and who is driving. A picture is as sharp as the
+screen Chrome is on, and its size is told in the page's CSS pixels, so a tap is sent as the point it
+landed on in the page and needs no measuring here. The picture rides in the answer, behind the same
+key as every other route, rather than at an address of its own.
 
-A tap, a scroll or a key is taken only while the user holds the tab; opening an address, going back
-and reloading are the address bar's, and are not. Scrolling is a small script of ours rather than
+A tap, a scroll or a key is taken only while the user holds the tab; opening an address, going back or
+forward and reloading are the address bar's, and are not. ``fit`` gives a held page the size of the
+screen it is being used on, so a phone gets the site's phone layout, and giving the tab back undoes it. Scrolling is a small script of ours rather than
 browse's own wheel, which took seconds a flick here and stopped short.
 
 Giving a tab back is what sends the bot on: every chat that was waiting for it is queued a turn on
@@ -30,7 +31,7 @@ from .hold import BOT, HUMAN
 
 logger = logging.getLogger(__name__)
 
-FRAME_QUALITY = 60
+FRAME_QUALITY = 70
 FRAME_TIMEOUT_S = 12.0
 # Two devices drawing one tab share a picture this old rather than each asking Chrome for its own.
 FRAME_KEEP_S = 0.15
@@ -39,8 +40,11 @@ TEXT_MAX = 4000
 # browse types about ten keys a second, as a person would. Past this many, the text is put in whole.
 KEYED_MAX = 60
 KEYS = frozenset({"Enter", "Backspace", "Tab", "Escape"})
-PAGE_ACTIONS = frozenset({"click", "scroll", "text", "key"})
-ACTIONS = PAGE_ACTIONS | {"go", "back", "reload"}
+PAGE_ACTIONS = frozenset({"click", "scroll", "text", "key", "fit"})
+ACTIONS = PAGE_ACTIONS | {"go", "back", "forward", "reload"}
+# The sizes a page is given, in CSS pixels, and the width under which a site is told it is on a phone.
+FIT_LEAST, FIT_MOST = 240, 2560
+FIT_MOBILE = 1024
 
 _STATUS = {"bad_request": 400, "bad_address": 400, "bad_control": 400, "no_tab": 404}
 
@@ -130,15 +134,18 @@ def frame(path: Path, home: Path, tab: Any, seen: Optional[str] = None) -> Dict[
     with kept.lock:
         if time.monotonic() - kept.at > FRAME_KEEP_S:
             shot = browse.call(
-                "screenshot", {"tab": number, "format": "jpeg", "quality": FRAME_QUALITY}, FRAME_TIMEOUT_S
+                "screenshot",
+                {"tab": number, "format": "jpeg", "quality": FRAME_QUALITY, "scale": "device"},
+                FRAME_TIMEOUT_S,
             )
             image = browse.image_of(shot)
             size = browse.data_of(shot)
+            dense = size.get("scale") or 1
             kept.drawn = {
                 "id": hashlib.sha1(image.encode()).hexdigest()[:16],
                 "image": image,
-                "width": size.get("width") or 0,
-                "height": size.get("height") or 0,
+                "width": round((size.get("width") or 0) / dense),
+                "height": round((size.get("height") or 0) / dense),
             }
             kept.at = time.monotonic()
         drawn = dict(kept.drawn)
@@ -186,6 +193,15 @@ def act(path: Path, home: Path, tab: Any, action: Any) -> Dict[str, Any]:
             raise browse.Refused(f"key is one of {', '.join(sorted(KEYS))}.", "bad_request")
         browse.call("press", {**at, "key": action["key"]})
         field = _field(number)
+    elif kind == "fit":
+        width, height = (
+            int(min(max(_number(action, side), FIT_LEAST), FIT_MOST)) for side in ("width", "height")
+        )
+        shape = {"width": width, "height": height, "mobile": width < FIT_MOBILE}
+        browse.call("emulate", {**at, "viewport": shape})
+        # Given back while that was on its way: the bot must not be left with a phone's page.
+        if not browse.held(path, number):
+            _unfit(number)
     elif kind == "go":
         browse.call("navigate", {**at, "url": browse_tools.web_address(action.get("url"))})
     else:
@@ -208,6 +224,14 @@ def _field(tab: int) -> Optional[Dict[str, Any]]:
     }
 
 
+def _unfit(tab: int) -> None:
+    """The page takes its window's own size again."""
+    try:
+        browse.call("emulate", {"tab": tab, "viewport": "reset"}, 4.0)
+    except browse.Refused as refused:
+        logger.debug("gots: a tab kept the phone's size: %s", refused)
+
+
 def control(path: Path, home: Path, profile: Optional[str], tab: Any, who: Any) -> Dict[str, Any]:
     """Takes a tab, or gives it back and sends on every chat that was waiting for it."""
     if who not in (BOT, HUMAN):
@@ -221,9 +245,13 @@ def control(path: Path, home: Path, profile: Optional[str], tab: Any, who: Any) 
     number = browse.tab_id(tab)
     try:
         title = str(browse.find(home, number).get("title") or "")
+        there = True
     except browse.Refused:
-        title = ""
-    resumed = resume(path, home, profile, browse.give_back(path, number), title)
+        title, there = "", False
+    waiting = browse.give_back(path, number)
+    if there:
+        _unfit(number)
+    resumed = resume(path, home, profile, waiting, title)
     return {"object": "gots.browse.control", "tab": number, "control": BOT, "resumed": resumed}
 
 
