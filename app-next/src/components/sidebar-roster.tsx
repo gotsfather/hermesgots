@@ -7,14 +7,14 @@
  * about six rows. On the collapsed rail the panel opens beside the coin instead. It has no search,
  * at Haseeb's ask.
  *
- * The current bot's card carries no status, as the sidebar no longer repeats the coin's; every
+ * The current bot's card wears no state ring (ADR 0305), as the live card and rail do; every
  * other bot keeps its status in the list, since that is the only place it shows.
  */
 import { ChevronsUpDownIcon, ChevronUpIcon, PlusIcon } from "lucide-react"
 import { useState, type CSSProperties, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { needYou, type Bot } from "./bots"
+import { faceState, needYou, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
@@ -137,7 +137,7 @@ function QuietCard({
       )}
     >
       <span className="relative">
-        <CoinFace coin={bot} size={44} />
+        <CoinFace coin={bot} state={faceState(bot)} size={44} cue={false} />
         {!open && <CountBadge count={others} className="absolute -top-1 -right-1.5" />}
       </span>
       <span className="min-w-0 flex-1">
@@ -219,13 +219,7 @@ function RailFrame({
   })
   return (
     <div className="relative z-30 h-full shrink-0">
-      <Rail
-        bot={bot}
-        {...chrome.list}
-        face={<CoinFace coin={bot} size={44} label={bot.name} />}
-        onFace={onFace}
-        faceOpen={open}
-      />
+      <Rail bot={bot} {...chrome.list} onFace={onFace} faceOpen={open} />
       {roster && (
         <>
           <button
