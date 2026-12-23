@@ -7,7 +7,8 @@
 # certificate it was signed with, not to Apple's chain. It does not stop Gatekeeper asking on first
 # open; a Developer ID and notarization do (docs/agents/desktop.md).
 #
-#   mac-signing.sh make <dir>   Makes the certificate once, on a Mac, and prints what to store.
+#   mac-signing.sh make <dir>   Makes the certificate once, on a Mac or Linux, and prints what to
+#                               store.
 #   mac-signing.sh keychain     In CI: imports MAC_SIGNING_CERTIFICATE (a base64 .p12) with
 #                               MAC_SIGNING_CERTIFICATE_PASSWORD into a keychain of its own and writes
 #                               APPLE_SIGNING_IDENTITY to $GITHUB_ENV for `tauri build`. With no
@@ -16,8 +17,13 @@
 set -euo pipefail
 
 NAME="Gots self-signed"
-# LibreSSL's PKCS#12 is the one `security import` reads; OpenSSL 3's default needs -legacy.
-OPENSSL=/usr/bin/openssl
+OPENSSL=openssl
+# `security import` reads LibreSSL's PKCS#12 (macOS's own openssl) but not OpenSSL 3's default AES
+# one, so on Linux or with Homebrew's OpenSSL the export asks for the older ciphers.
+P12_CIPHERS=()
+if "$OPENSSL" version | grep -q '^OpenSSL 3'; then
+  P12_CIPHERS=(-certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1)
+fi
 
 make_cert() {
   local dir="$1" password="$2"
@@ -37,7 +43,7 @@ CONF
   "$OPENSSL" req -x509 -newkey rsa:2048 -sha256 -days 7300 -nodes \
     -keyout "$dir/key.pem" -out "$dir/cert.pem" -config "$dir/cert.conf" 2>/dev/null
   "$OPENSSL" pkcs12 -export -inkey "$dir/key.pem" -in "$dir/cert.pem" -name "$NAME" \
-    -out "$dir/gots-signing.p12" -passout "pass:$password"
+    "${P12_CIPHERS[@]}" -out "$dir/gots-signing.p12" -passout "pass:$password"
   rm -f "$dir/key.pem" "$dir/cert.conf"
 }
 
@@ -86,7 +92,7 @@ case "${1:-}" in
     echo "signing as $identity"
     ;;
   *)
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac

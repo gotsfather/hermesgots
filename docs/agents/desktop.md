@@ -125,7 +125,8 @@ Accessibility or Input Monitoring grant for the bundle's identifier and the cert
 with, so the same certificate on every build is what lets a grant survive an update. An ad hoc
 signature changes on every build: macOS then forgets the grant while System Settings still shows Gots
 switched on, the Hold to dictate card keeps saying Allow, and `tccutil reset … dev.hermesgots` finds
-nothing to reset. Make the certificate once, on a Mac:
+nothing to reset. Make the certificate once, on a Mac or Linux (it needs only `openssl`; the
+signing itself runs on CI's Mac):
 
 ```bash
 app-next/scripts/mac-signing.sh make ~/gots-signing
