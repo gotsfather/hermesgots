@@ -18,6 +18,8 @@ export interface DeviceSettings {
   pushTransport?: "firebase" | "ntfy"
   /** Whether this phone is notified over ntfy; the target is each bot's own, held by its host. */
   ntfyOn?: boolean
+  /** Bots, by connection key, whose host missed this phone leaving ntfy: told again on each sync. */
+  ntfyLeaving?: string[]
   /** Which categories of push this device wants; unset ones follow `PUSH_CATEGORIES`. */
   pushCategories?: Partial<Record<string, boolean>>
   /** The Meetings experiment, whose pushes are reachable only while it is on. */

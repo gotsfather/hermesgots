@@ -433,9 +433,9 @@ def wears_face_mark(path: Path) -> bool:
 
 
 def reachable(path: Path) -> bool:
-    """Whether any device could be told: a browser subscription, an ntfy topic, or a link to the
-    registry."""
-    return bool(_rows(path)) or ntfy.target(path) is not None or _linked(path)
+    """Whether any device could be told: a browser subscription, an ntfy topic a phone chose, or a
+    link to the registry."""
+    return bool(_rows(path)) or (ntfy.target(path) is not None and bool(ntfy.devices(path))) or _linked(path)
 
 
 def _link_state(path: Path) -> Optional[Dict[str, Any]]:
