@@ -174,11 +174,11 @@ test("a device that never chose opens on Lineup", async () => {
   })
 })
 
-test("the logo heads the menu and leads back to the bots", async () => {
+test("the app's name heads the menu and leads back to the bots", async () => {
   await mount(app("/all/threads"), async () => {
     await says("Clean the disk")
     await click(button(/^Open the menu/))
-    await until(() => Boolean(button("Gots, go to Bots")), "the menu is headed by the logo")
+    await until(() => Boolean(button("Gots, go to Bots")), "the menu is headed by the name")
     await click(button("Gots, go to Bots"))
     await at("/all/chat")
   })

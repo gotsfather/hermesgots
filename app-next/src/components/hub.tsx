@@ -25,7 +25,7 @@ import type { LaterRow, Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import { usePlacesChrome } from "./use-places-chrome"
 import { PlacesPushFrame } from "./places-push-frame"
-import { GotsHead, RAIL_MARK } from "./mark"
+import { GotsHead, RAIL_NAME } from "./mark"
 import { BotCard, PlaceList, Rail, SidebarFrame, SidebarThreads, ThreadGroups } from "./sidebar"
 
 /** What the hub draws on every device. */
@@ -307,7 +307,7 @@ function WideHub({
         <Rail
           bot={bot}
           {...chrome.list}
-          face={lineup ? RAIL_MARK : undefined}
+          face={lineup ? RAIL_NAME : undefined}
           faceLabel={lineup ? "Gots, go to Bots" : undefined}
           onFace={lineup ? () => onGo?.("chat") : card}
           faceOpen={rosterOpen}

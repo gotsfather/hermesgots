@@ -19,7 +19,7 @@ import { HubScope } from "./hub-scope"
 import { PLACE_LINES, type PlaceLine } from "./menu-data"
 import type { HubPlaceId } from "./places"
 import { usePlacesChrome } from "./use-places-chrome"
-import { GotsHead, RAIL_MARK } from "./mark"
+import { GotsHead, RAIL_NAME } from "./mark"
 import { PlacesPushFrame } from "./places-push-frame"
 import { SheetFrame } from "./sheets"
 import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
@@ -90,7 +90,7 @@ export function PageFrame({
           <Rail
             bot={bot}
             {...chrome.list}
-            face={superAgent ? RAIL_MARK : undefined}
+            face={superAgent ? RAIL_NAME : undefined}
           />
         )}
         {column}
