@@ -5,7 +5,7 @@
 set -uo pipefail
 
 app=dev.hermesgots
-./gradlew assembleDebug assembleDebugAndroidTest --no-daemon || exit 1
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon || exit 1
 adb install -r app/build/outputs/apk/debug/app-debug.apk || exit 1
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 said=$(adb shell am instrument -w -e class "$app.LocalWidgetWebTest" "$app.test/androidx.test.runner.AndroidJUnitRunner")
