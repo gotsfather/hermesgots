@@ -25,7 +25,7 @@ type Story = StoryObj<typeof meta>
 const WORDS = "Book the car in for its service"
 
 export const Chats: Story = {
-  name: "Chat · Every bot’s main chat",
+  name: "Bots · Every bot’s main chat",
   render: () => (
     <Screen>
       <EveryoneChats />
@@ -34,7 +34,7 @@ export const Chats: Story = {
 }
 
 export const ChatsPlaces: Story = {
-  name: "Chat · Everyone’s own places, arranging",
+  name: "Bots · Everyone’s own places, arranging",
   render: () => (
     <Screen>
       <EveryoneChats places="edit" />
@@ -43,7 +43,7 @@ export const ChatsPlaces: Story = {
 }
 
 export const ChatsAway: Story = {
-  name: "Chat · Every host offline",
+  name: "Bots · Every host offline",
   render: () => (
     <Screen>
       <EveryoneChats away />

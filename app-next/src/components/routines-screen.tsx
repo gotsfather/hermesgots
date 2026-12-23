@@ -301,7 +301,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
 
   const title = (
     <PageTitle
-      title={superAgent ? "Everyone’s routines" : "Routines"}
+      title="Routines"
       sub={<LeadParts parts={lead} />}
     />
   )

@@ -775,7 +775,7 @@ function RailPlace({
   overflowPlace?: boolean
   onGo?: (p: HubPlaceId) => void
 }) {
-  const { name } = hubPlace(id)
+  const name = line?.name ?? hubPlace(id).name
   const closing = useClosing()
   const on = !closing && id === current
   const L = line ?? NO_LINES[id]

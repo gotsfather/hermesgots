@@ -81,7 +81,7 @@ const PROJECTS: { id: string; name: string; bots: string[] }[] = [
 
 /** Every bot's lines on the places, added up. */
 const LINES: Partial<Record<HubPlaceId, PlaceLine>> = {
-  chat: { line: "1 needs you", tone: "info" },
+  chat: { name: "Bots", line: "1 needs you", tone: "info" },
   threads: { line: "1 needs you", tone: "info" },
 }
 
@@ -187,7 +187,7 @@ export function EveryoneChats({ away, places }: { away?: Away; places?: "edit" }
   const sub = <LiveSub away={away} waits="1 needs you" works="1 working" />
   if (!phone)
     return (
-      <EveryoneFrame current="chat" title="Everyone’s chats" sub={sub}>
+      <EveryoneFrame current="chat" title="Bots" sub={sub}>
         {rows}
       </EveryoneFrame>
     )
@@ -200,7 +200,7 @@ export function EveryoneChats({ away, places }: { away?: Away; places?: "edit" }
       onMenu={() => {}}
     >
       <div className="flex flex-col gap-3">
-        <PageTitle title="Everyone’s chats" sub={sub} />
+        <PageTitle title="Bots" sub={sub} />
         {rows}
       </div>
     </Hub>
@@ -247,7 +247,7 @@ export function EveryoneThreads({
   return (
     <EveryoneFrame
       current="threads"
-      title="Everyone’s threads"
+      title="Threads"
       sub={<LiveSub away={away} waits="1 needs you" works="2 working" />}
       foot={
         <FootSlot>
@@ -363,7 +363,7 @@ export function EveryoneCode({
   return (
     <EveryoneFrame
       current="code"
-      title="Everyone’s code"
+      title="Code"
       sub={<LiveSub waits="1 needs you" works="2 working" />}
       foot={
         <FootSlot>
@@ -417,7 +417,7 @@ export function EveryoneNewProject({ picking = false }: { picking?: boolean }) {
   return (
     <EveryoneFrame
       current="projects"
-      title="Everyone’s projects"
+      title="Projects"
       sub="6 projects on 2 hosts"
       over={
         <PageSheet title="New project">
@@ -490,7 +490,7 @@ export function EveryoneCanvas({ start }: Pick<FaceStartBoxProps, "start">) {
   return (
     <EveryoneFrame
       current="canvas"
-      title="Every bot’s canvases"
+      title="Canvas"
       sub="7 canvases from 3 bots"
       foot={
         <FootSlot>

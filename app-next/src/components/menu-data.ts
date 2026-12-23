@@ -5,6 +5,8 @@ import type { HubPlaceId } from "@/lib/place-order"
 export type LineTone = "muted" | "info" | "hub" | "danger" | "green"
 
 export interface PlaceLine {
+  /** What this hub calls the place, where it isn't the usual name: Everyone's Chat is Bots. */
+  name?: string
   line: string
   tone?: LineTone
   dot?: boolean

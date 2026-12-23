@@ -15,6 +15,7 @@ import { CoinFace } from "./coin-face"
 import { ComposerBox, PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { FloatButton } from "./float-button"
+import { FloatingFoot, useHeight } from "./floating-foot"
 import { HubScope } from "./hub-scope"
 import { PLACE_LINES, type PlaceLine } from "./menu-data"
 import type { HubPlaceId } from "./places"
@@ -55,15 +56,22 @@ export function PageFrame({
   children,
 }: FrameProps) {
   const device = useDevice()
+  const shown = { ...PLACE_LINES, ...placeLines, ...lines }
   const chrome = usePlacesChrome({
     current: current ?? place ?? null,
-    lines: { ...PLACE_LINES, ...placeLines, ...lines },
+    lines: superAgent ? { ...shown, chat: { ...shown.chat, name: "Bots" } } : shown,
     scope: bot.id,
   })
+  const [footRef, footHeight] = useHeight()
   const column = (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
-      {foot}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        style={foot ? { paddingBottom: footHeight, scrollPaddingBottom: footHeight } : undefined}
+      >
+        {children}
+      </div>
+      {foot && <FloatingFoot ref={footRef}>{foot}</FloatingFoot>}
     </div>
   )
   return (
@@ -270,8 +278,8 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
 export function FootSlot({ className, children }: { className?: string; children: ReactNode }) {
   const device = useDevice()
   return (
-    <div className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}>
-      <div className="mx-auto max-w-[720px]">{children}</div>
+    <div data-foot-slot className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}>
+      <div className="pointer-events-auto mx-auto max-w-[720px]">{children}</div>
     </div>
   )
 }

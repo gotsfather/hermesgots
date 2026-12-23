@@ -408,7 +408,7 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
           <PageTitle
-            title={superAgent ? "Everyone’s research" : "Research"}
+            title="Research"
             sub={<LeadParts parts={lead} />}
           />
         </div>
