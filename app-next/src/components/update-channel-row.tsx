@@ -1,8 +1,8 @@
 /**
  * Settings › This device › Updates, in the Mac app only: which builds it updates itself to — Stable,
  * the dated releases, or Latest, every merge to main (ADR 0311). Two choices, so they drop down from
- * the row's end rather than opening the picker sheet the settings rules name; the owner chose that
- * (docs/specs/menu.md). Nothing shows where there is no channel to pick: a browser, Android, or a
+ * the row's end rather than opening the picker sheet the settings rules name: the owner's choice,
+ * recorded as exception E13 (.agents/skills/component-ux/references/deviations.md). Nothing shows where there is no channel to pick: a browser, Android, or a
  * Mac build made without the updater's key.
  */
 import { ChevronDownIcon, RefreshCwIcon } from "lucide-react"
@@ -61,7 +61,7 @@ export function UpdateChannelRow({
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label="Update channel"
-          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-(--hub-fg) ring-1 ring-border hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-(--hub-fg) hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {CHANNELS.find((one) => one.id === channel)?.title}
           <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
