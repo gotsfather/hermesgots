@@ -233,6 +233,40 @@ export function ChatLog({
     if (!box || !scroller) return undefined
     return box.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top
   }
+  /** The row at the top of the reader's view and where it stood, for rows that change around it. */
+  const anchor = useRef<{ row: string; turn?: number; top: number }>(undefined)
+  /** Where a row stands under the scroller's top; a separator, or a row that draws nothing, nowhere. */
+  const topOf = (row: Element | null | undefined) => {
+    const box = row?.firstElementChild
+    const scroller = end.current?.closest("main")
+    if (!box || !scroller || box.getAttribute("role") === "separator") return undefined
+    return box.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+  }
+  // A row is named by its turn's place in the thread, and a turn put in above it moves that place:
+  // the turn is remembered by its row in the transcript, which stays.
+  const markPlace = useEffectEvent(() => {
+    const scroller = end.current?.closest("main")
+    if (!log.current || !scroller) return
+    const edge = scroller.getBoundingClientRect().top
+    const drawnRows = log.current.querySelectorAll(":scope > [data-row]")
+    // The rows stand in order, so the last to start at or above the edge is found by halving.
+    let from = 0
+    let to = drawnRows.length - 1
+    while (from < to) {
+      const at = (from + to + 1) >> 1
+      const box = drawnRows[at].firstElementChild?.getBoundingClientRect()
+      if (box && box.top <= edge) from = at
+      else to = at - 1
+    }
+    while (from < drawnRows.length && topOf(drawnRows[from]) === undefined) from++
+    const row = drawnRows[from]?.getAttribute("data-row")
+    const top = topOf(drawnRows[from])
+    const place = row?.match(/^t(-?\d+)-/)?.[1]
+    anchor.current =
+      row && top !== undefined
+        ? { row, turn: place ? turns[Number(place) - origin]?.row : undefined, top }
+        : undefined
+  })
   const drawn = rows.length > 0
   // Settled a beat after the host's first read: the render that brings the device's copy up to date
   // is still "opening", so a work row it finds over folds in place rather than on screen.
@@ -272,7 +306,10 @@ export function ChatLog({
         pinned.current = false
         setShowScrollToEnd(offEnd(scroller))
       }
-      if (!pinned.current) fromBottom.current = logEnd() ?? fromBottom.current
+      if (!pinned.current) {
+        fromBottom.current = logEnd() ?? fromBottom.current
+        markPlace()
+      }
     }
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => scroller.removeEventListener("scroll", onScroll)
@@ -287,6 +324,7 @@ export function ChatLog({
       if (pinned.current) follow(scroller)
       else {
         fromBottom.current = logEnd() ?? fromBottom.current
+        markPlace()
         setShowScrollToEnd(offEnd(scroller))
       }
     })
@@ -328,6 +366,23 @@ export function ChatLog({
     setShowScrollToEnd(false)
     follow(scroller)
   }
+
+  // The host's archive takes the place of rows already drawn, so it can add or drop some in the
+  // middle of the log, above the reader or below: the row being read stays where it was.
+  const keepPlace = useEffectEvent(() => {
+    const held = anchor.current
+    const scroller = end.current?.closest("main")
+    if (pinned.current || !scroller || !held) return
+    const at = held.turn === undefined ? -1 : turns.findIndex((turn) => turn.row === held.turn)
+    if (at < 0 && held.turn !== undefined) return
+    const row = at < 0 ? held.row : held.row.replace(/^t-?\d+/, `t${origin + at}`)
+    const now = topOf(log.current?.querySelector(`:scope > [data-row="${CSS.escape(row)}"]`))
+    if (now === undefined) return
+    scroller.scrollTop += now - held.top
+    fromBottom.current = logEnd() ?? fromBottom.current
+  })
+  const { archived } = thread
+  useLayoutEffect(() => keepPlace(), [archived])
 
   // Older rows read in above keep what you were looking at where it was: the page doesn't jump to
   // them, so reaching the top reads more without the log seeming to load afresh.
@@ -417,6 +472,159 @@ export function ChatLog({
     return <StartEmpty bot={bot} failed={thread.error} />
   }
 
+  const draw = ({ row, work }: (typeof shown)[number]) => {
+    switch (row.k) {
+      case "day":
+        return <DayLine label={row.t} />
+      case "compaction":
+        return seams ? <CompactionLine /> : null
+      case "me":
+        return (
+          <MyBubble
+            text={row.t}
+            at={row.at}
+            picks={picksOf(row.names)}
+            botName={bot.name}
+            files={row.files?.map((file) => file.name)}
+            opens={row.files?.map((file) => Boolean(file.path))}
+            onOpenFile={
+              onOpenFile && row.files?.some((file) => file.path)
+                ? (at) => {
+                    const file = row.files?.[at]
+                    if (file?.path) openFileRef.current?.(file)
+                  }
+                : undefined
+            }
+          />
+        )
+      case "unsent":
+        return (
+          <MyBubble
+            text={row.t}
+            state="failed"
+            picks={picksOf()}
+            botName={bot.name}
+            files={row.row.attachments.map((file) => file.name)}
+            onAgain={() => onResend(row)}
+            waiting={busy}
+            onRemove={() => onRemove(row.id)}
+          />
+        )
+      case "bot": {
+        const made = work
+        const reply = row.routine ? (
+          <RoutineMessage
+            text={row.t}
+            caret={row.caret}
+            stopped={row.stopped}
+            at={row.at}
+            thread={row.quote}
+            onThread={botThread}
+            host={host}
+            onOpenMedia={botOpenMedia}
+            routine={{
+              ...row.routine,
+              onOpen:
+                row.routine.runId || row.routine.jobId
+                  ? () =>
+                      openRoutineRef.current?.({
+                        runId: row.routine!.runId,
+                        jobId: row.routine!.jobId,
+                      })
+                  : undefined,
+            }}
+          />
+        ) : (
+          <BotText
+            text={row.t}
+            caret={row.caret}
+            stopped={row.stopped}
+            at={row.at}
+            thread={row.quote}
+            onThread={botThread}
+            host={host}
+            onOpenMedia={botOpenMedia}
+          />
+        )
+        if (!calm || row.caret) return reply
+        return (
+          <ActivityReveal work={made} onOpen={onOpenActivity}>
+            {reply}
+          </ActivityReveal>
+        )
+      }
+      case "work":
+        return (
+          <WorkRow
+            title={row.title}
+            sub={row.sub}
+            added={row.added}
+            removed={row.removed}
+            steps={row.steps}
+            done={row.done}
+            stopped={row.stopped}
+            still={!settled}
+          />
+        )
+      case "helper":
+        return (
+          <ThreadCard
+            title={row.t}
+            sub={row.sub}
+            onOpen={
+              row.agent && onAgent
+                ? () =>
+                    onAgent({
+                      session: row.agent!,
+                      title: row.t,
+                      sub: row.sub,
+                      working: Boolean(row.working),
+                    })
+                : undefined
+            }
+          />
+        )
+      case "asked": {
+        const model = receiptOf(row.call)
+        return model ? <AskedCard bot={bot} model={model} /> : null
+      }
+      case "stuck":
+        return (
+          <StuckCard
+            bot={bot}
+            message={row.message}
+            onOpen={row.open && onOpenBrowserTab ? () => onOpenBrowserTab(row.tab) : undefined}
+          />
+        )
+      case "queued": {
+        const id = row.id.slice(2)
+        return (
+          <MyBubble
+            text={row.t}
+            state="queued"
+            picks={picksOf()}
+            botName={bot.name}
+            onAgain={row.pending || !busy ? undefined : () => onSteerQueued(id)}
+            onRemove={row.pending ? undefined : () => onRemoveQueued(id)}
+          />
+        )
+      }
+      case "answer":
+        return <AnswerLine text={row.t} deny={row.deny} />
+      case "failed":
+        return (
+          <Failed
+            text={row.t}
+            failureClass={row.failureClass}
+            retryable={row.retryable}
+            resetsAt={row.resetsAt}
+            attempts={row.attempts}
+            onRetry={busy || !row.request ? undefined : () => onRetry(row.request)}
+          />
+        )
+    }
+  }
+
   return (
     <div
       ref={log}
@@ -445,171 +653,11 @@ export function ChatLog({
           </span>
         </div>
       )}
-      {shown.map(({ row, work }) => {
-        switch (row.k) {
-          case "day":
-            return <DayLine key={row.id} label={row.t} />
-          case "compaction":
-            return seams ? <CompactionLine key={row.id} /> : null
-          case "me":
-            return (
-              <MyBubble
-                key={row.id}
-                text={row.t}
-                at={row.at}
-                picks={picksOf(row.names)}
-                botName={bot.name}
-                files={row.files?.map((file) => file.name)}
-                opens={row.files?.map((file) => Boolean(file.path))}
-                onOpenFile={
-                  onOpenFile && row.files?.some((file) => file.path)
-                    ? (at) => {
-                        const file = row.files?.[at]
-                        if (file?.path) openFileRef.current?.(file)
-                      }
-                    : undefined
-                }
-              />
-            )
-          case "unsent":
-            return (
-              <MyBubble
-                key={row.id}
-                text={row.t}
-                state="failed"
-                picks={picksOf()}
-                botName={bot.name}
-                files={row.row.attachments.map((file) => file.name)}
-                onAgain={() => onResend(row)}
-                waiting={busy}
-                onRemove={() => onRemove(row.id)}
-              />
-            )
-          case "bot": {
-            const made = work
-            const reply = row.routine ? (
-              <RoutineMessage
-                key={row.id}
-                text={row.t}
-                caret={row.caret}
-                stopped={row.stopped}
-                at={row.at}
-                thread={row.quote}
-                onThread={botThread}
-                host={host}
-                onOpenMedia={botOpenMedia}
-                routine={{
-                  ...row.routine,
-                  onOpen:
-                    row.routine.runId || row.routine.jobId
-                      ? () =>
-                          openRoutineRef.current?.({
-                            runId: row.routine!.runId,
-                            jobId: row.routine!.jobId,
-                          })
-                      : undefined,
-                }}
-              />
-            ) : (
-              <BotText
-                key={row.id}
-                text={row.t}
-                caret={row.caret}
-                stopped={row.stopped}
-                at={row.at}
-                thread={row.quote}
-                onThread={botThread}
-                host={host}
-                onOpenMedia={botOpenMedia}
-              />
-            )
-            if (!calm || row.caret) return reply
-            return (
-              <ActivityReveal
-                key={row.id}
-                work={made}
-                onOpen={onOpenActivity}
-              >
-                {reply}
-              </ActivityReveal>
-            )
-          }
-          case "work":
-            return (
-              <WorkRow
-                key={row.id}
-                title={row.title}
-                sub={row.sub}
-                added={row.added}
-                removed={row.removed}
-                steps={row.steps}
-                done={row.done}
-                stopped={row.stopped}
-                still={!settled}
-              />
-            )
-          case "helper":
-            return (
-              <ThreadCard
-                key={row.id}
-                title={row.t}
-                sub={row.sub}
-                onOpen={
-                  row.agent && onAgent
-                    ? () =>
-                        onAgent({
-                          session: row.agent!,
-                          title: row.t,
-                          sub: row.sub,
-                          working: Boolean(row.working),
-                        })
-                    : undefined
-                }
-              />
-            )
-          case "asked": {
-            const model = receiptOf(row.call)
-            return model ? <AskedCard key={row.id} bot={bot} model={model} /> : null
-          }
-          case "stuck":
-            return (
-              <StuckCard
-                key={row.id}
-                bot={bot}
-                message={row.message}
-                onOpen={row.open && onOpenBrowserTab ? () => onOpenBrowserTab(row.tab) : undefined}
-              />
-            )
-          case "queued": {
-            const id = row.id.slice(2)
-            return (
-              <MyBubble
-                key={row.id}
-                text={row.t}
-                state="queued"
-                picks={picksOf()}
-                botName={bot.name}
-                onAgain={row.pending || !busy ? undefined : () => onSteerQueued(id)}
-                onRemove={row.pending ? undefined : () => onRemoveQueued(id)}
-              />
-            )
-          }
-          case "answer":
-            return <AnswerLine key={row.id} text={row.t} deny={row.deny} />
-          case "failed":
-            return (
-              <Failed
-                key={row.id}
-                text={row.t}
-                failureClass={row.failureClass}
-                retryable={row.retryable}
-                resetsAt={row.resetsAt}
-                attempts={row.attempts}
-                onRetry={busy || !row.request ? undefined : () => onRetry(row.request)}
-              />
-            )
-        }
-      })}
+      {shown.map((one) => (
+        <div key={one.row.id} data-row={one.row.id} className="contents">
+          {draw(one)}
+        </div>
+      ))}
       {cards?.map((card) => (
         <LaunchCard key={card.key} card={card} onOpen={onOpenThread} />
       ))}

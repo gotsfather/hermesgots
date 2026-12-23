@@ -241,6 +241,95 @@ export function withArchive(live: Row[], archive: Row[]): Row[] {
   ]
 }
 
+/** The live rows a compaction wrote its summary on, by the one rule a boundary is known by. */
+const boundariesIn = (rows: Row[], summaries?: SummaryRows) =>
+  rows.filter((row) => boundaryOf(readRow(row), summaries) !== undefined)
+
+/**
+ * The live boundaries the archive is from before, as a key: one read is owed for each. The host's
+ * display order holds the live rows too, so an archive without a boundary they hold predates that
+ * compaction. This device's own rows standing in answer for none, whatever ids they hold: a request
+ * the host wrote again can be the row its summary is on.
+ */
+export const uncoveredKey = ({
+  rows,
+  archived,
+  standIn,
+  summaries,
+}: {
+  rows: Row[]
+  archived?: Row[]
+  standIn?: boolean
+  summaries?: SummaryRows
+}): string => {
+  const held = new Set(standIn ? [] : archived?.map((row) => row.id))
+  return boundariesIn(rows, summaries)
+    .flatMap((row) => (held.has(row.id) ? [] : [row.id]))
+    .join(",")
+}
+
+/**
+ * The host's archive as it is kept: with the live boundaries its display order leaves out, where it
+ * was read beside those rows, so it isn't taken for one from before them and read again each visit.
+ * An archive sharing no live row was overtaken by a compaction, and stays uncovered.
+ */
+export function keptArchive(live: Row[], archive: Row[], summaries?: SummaryRows): Row[] {
+  const held = new Set(archive.map((row) => row.id))
+  if (!live.some((row) => held.has(row.id))) return archive
+  const left = boundariesIn(live, summaries).filter((row) => !held.has(row.id))
+  return left.length ? [...archive, ...left] : archive
+}
+
+/**
+ * The rows this device drew before a compaction, standing in for the archive until the host's own
+ * answer replaces them; undefined where the rows that took their place show no new compaction (an
+ * undo took them, and what was undone stays gone).
+ *
+ * Hermes writes the newest messages again under new ids when it compacts, so a row the live read
+ * already carries is not drawn twice: a request keeps its time, and gives its place to its copy so
+ * the work under it stays under it, and a reply is matched by its words, newest first and once each.
+ * A repeated call needs nothing here, since the fold knows a call by its id.
+ */
+export function standInArchive(
+  drawn: Row[],
+  live: Row[],
+  summaries?: SummaryRows,
+): Row[] | undefined {
+  const before = new Set(drawn.map((row) => row.id))
+  if (!boundariesIn(live, summaries).some((row) => !before.has(row.id))) return undefined
+  const asked = new Map<number, Row>()
+  const replies = new Map<string, number>()
+  for (const row of live) {
+    if (before.has(row.id)) continue
+    if (row.role === "user" && typeof row.timestamp === "number") asked.set(row.timestamp, row)
+    if (row.role === "assistant" && !row.tool_calls?.length) {
+      const words = rowText(row.content).trim()
+      if (words) replies.set(words, (replies.get(words) ?? 0) + 1)
+    }
+  }
+  const kept: Row[] = []
+  for (const row of drawn.toReversed()) {
+    const copy =
+      row.role === "user" && typeof row.timestamp === "number"
+        ? asked.get(row.timestamp)
+        : undefined
+    if (copy) {
+      if (isRequest(readRow(copy))) kept.push(copy)
+      continue
+    }
+    if (row.role === "assistant" && !row.tool_calls?.length) {
+      const words = rowText(row.content).trim()
+      const left = replies.get(words) ?? 0
+      if (left) {
+        replies.set(words, left - 1)
+        continue
+      }
+    }
+    kept.push(row)
+  }
+  return kept.reverse()
+}
+
 type ReadRow = Omit<Row, "content"> & { content: string }
 
 const readRow = (row: Row): ReadRow => ({

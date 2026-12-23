@@ -60,7 +60,7 @@ import {
   type SessionCompaction,
 } from "./api"
 import { DELEGATE, type Agent } from "./agents"
-import { sentFileOf, type Turn } from "./fold"
+import { sentFileOf, uncoveredKey, type Turn } from "./fold"
 import { originOf, PAGE } from "./pages"
 import type { AnswerMark } from "./rows"
 import { saveFile, type Staged } from "./attach"
@@ -152,6 +152,12 @@ export class ChatDriver {
   private snap: ChatSnapshot
   /** The Earlier messages control's own state, kept outside the thread as the page's doing. */
   private earlier: "idle" | "reading" | "failed" = "idle"
+  /** The compactions this open has asked the host's archive for by itself, each once. */
+  private reconciled?: string
+  /** The compactions the host's archive has answered for, whether or not its answer names them. */
+  private answered?: string
+  /** What `uncovered` last said and what it read: a streamed word asks again with the same rows. */
+  private uncoveredAt?: Pick<ThreadState, "rows" | "archived" | "summaries"> & { key: string }
   /** The host answered the archive read with no rows: the control stays gone. */
   private archiveSpent = false
   /** The plugin's compaction record, read from the session's context. */
@@ -252,8 +258,12 @@ export class ChatDriver {
     const busy = thread.running || Boolean(this.following) || this.starting
     // A seam in the turned rows or the plugin's compaction record is the word that the host holds
     // archived rows above the live transcript. The reader asks for them once.
+    // A read behind rows this device already draws is not the reader's to wait for: no spinner.
     const earlier =
-      compacted(turns, this.compactions) && !thread.archived && !this.archiveSpent
+      compacted(turns, this.compactions) &&
+      this.archiveOwed(thread) &&
+      !this.archiveSpent &&
+      !(thread.archived && this.earlier === "reading")
         ? this.earlier
         : undefined
     return {
@@ -264,6 +274,41 @@ export class ChatDriver {
       working: busy || this.hostWorking(),
       earlier,
     }
+  }
+
+  /** The compactions the rows show and the held archive is from before (`uncoveredKey`). */
+  private uncovered(thread: ThreadState): string {
+    const { rows, archived, summaries } = thread
+    const last = this.uncoveredAt
+    if (last?.rows === rows && last.archived === archived && last.summaries === summaries)
+      return last.key
+    const key = uncoveredKey(thread)
+    this.uncoveredAt = { rows, archived, summaries, key }
+    return key
+  }
+
+  /**
+   * Whether the host's archive is still to be read: none is held, or the one held is from before a
+   * compaction the rows show — this device's own rows standing in for it, or an older read.
+   */
+  private archiveOwed(thread: ThreadState): boolean {
+    if (!thread.archived) return true
+    const key = this.uncovered(thread)
+    return key !== "" && key !== this.answered
+  }
+
+  /**
+   * Reads the host's archive behind what this device drew before a compaction, so its order and any
+   * rows this device never saw land without the reader asking. Once the chat is whole, and once for
+   * each compaction: a read that failed leaves the rows standing and the retry at the log's top.
+   */
+  private reconcile() {
+    const { thread, earlier } = this.snap
+    if (earlier !== "idle" || !thread.archived || thread.partial || !this.canAsk()) return
+    const key = this.uncovered(thread)
+    if (key === this.reconciled) return
+    this.reconciled = key
+    void this.loadEarlier()
   }
 
   /** Whether the host counts this session at work: a run, a sub-agent or a wake it still owes. */
@@ -480,6 +525,8 @@ export class ChatDriver {
     this.snap = this.snapshotOf(reduce(base, event), {})
     this.keep()
     for (const listener of this.listeners) listener()
+    if (event.type === "transcript" || event.type === "older" || event.type === "summaries")
+      this.reconcile()
   }
 
   /** Whether this device can ask the bot's host now: no network, or a host held away, is not asked. */
@@ -521,6 +568,9 @@ export class ChatDriver {
   /** Opens the chat: its rows, and the run still going in it, if one is. */
   async open() {
     this.alive = new AbortController()
+    this.reconciled = undefined
+    this.answered = undefined
+    if (this.earlier === "failed") this.earlier = "idle"
     const { signal } = this.alive
     if (!this.stopReconnect)
       this.stopReconnect = onReconnect(() => {
@@ -640,10 +690,11 @@ export class ChatDriver {
   async loadEarlier() {
     const session = this.session
     if (!session || this.earlier === "reading" || this.archiveSpent) return
-    if (!compacted(this.snap.turns, this.compactions) || this.snap.thread.archived) return
+    if (!compacted(this.snap.turns, this.compactions) || !this.archiveOwed(this.snap.thread)) return
     this.earlier = "reading"
     this.set({})
     const { signal } = this.alive
+    const key = this.uncovered(this.snap.thread)
     try {
       const rows = await readTranscript(this.connection, session, signal, true, ARCHIVE_PAGE)
       if (signal.aborted) return
@@ -654,7 +705,10 @@ export class ChatDriver {
         return
       }
       this.earlier = "idle"
+      this.answered = key
       this.apply({ type: "earlier", rows })
+      // A compaction that landed while this was read is owed a read of its own.
+      this.reconcile()
     } catch {
       if (signal.aborted) return
       this.earlier = "failed"
