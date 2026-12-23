@@ -38,7 +38,7 @@ func unavailable(_ problem: String) {
 
     @available(macOS 26.0, *)
     func status() async {
-        guard await SpeechTranscriber.isAvailable else {
+        guard SpeechTranscriber.isAvailable else {
             return unavailable("This Mac can’t run Apple’s speech model.")
         }
         guard let locale = await chosenLocale() else {
@@ -57,7 +57,7 @@ func unavailable(_ problem: String) {
 
     @available(macOS 26.0, *)
     func install() async {
-        guard await SpeechTranscriber.isAvailable, let locale = await chosenLocale() else {
+        guard SpeechTranscriber.isAvailable, let locale = await chosenLocale() else {
             return emit(["error": "Apple’s speech model isn’t available on this Mac."])
         }
         do {
@@ -120,7 +120,7 @@ func unavailable(_ problem: String) {
 
     @available(macOS 26.0, *)
     func serve() async {
-        guard await SpeechTranscriber.isAvailable, let locale = await chosenLocale() else {
+        guard SpeechTranscriber.isAvailable, let locale = await chosenLocale() else {
             return emit(["error": "Apple’s speech model isn’t available on this Mac."])
         }
         while let line = readLine() {
