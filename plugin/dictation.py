@@ -52,6 +52,10 @@ QUEUE_SECONDS = 30.0
 CLOUD_SECONDS = 300.0
 
 MAX_PIECES = 2000
+# A live frame is <= 1 second of mono s16le at 16 kHz. Cap a session at 15 minutes.
+LIVE_FRAME_BYTES = 32_000
+LIVE_MAX_BYTES = 15 * 60 * LIVE_FRAME_BYTES
+LIVE_PROVIDERS = frozenset({"openai", "xai", "elevenlabs"})
 
 # What a host with no usable provider is told: our own sentence, since Hermes's own hint lists every
 # provider's environment variable and reads as a manual on a phone.
@@ -118,6 +122,11 @@ class Take:
         self.model: Optional[str] = None
         self.language: Optional[str] = None
         self.scope: contextvars.Context = thread_scope()
+        self.live: Any = None
+        self.live_opening = False
+        self.live_bytes = 0
+        self.live_index = 0
+        self.live_finishing = False
 
     def spoken(self) -> int:
         """How long the take took to say: its Pieces' own spans, in arrival order, pauses left out."""
@@ -133,11 +142,15 @@ class Take:
 
     def stop(self) -> None:
         """Ends the take's worker at its next turn of the queue, however often this is called."""
+        if self.live is not None:
+            self.live.cancel()
         if self.worker is not None:
             self.queue.put(None)
 
 
 _takes: Dict[Tuple[str, str], Take] = {}
+# Cancel may beat a Piece or stream start still in flight. Its id cannot resurrect.
+_cancelled: Dict[Tuple[str, str], float] = {}
 _takes_lock = threading.RLock()
 _heard = threading.Condition(_takes_lock)
 _sweeper: Optional[threading.Thread] = None
@@ -696,6 +709,9 @@ def _drop(key: Tuple[str, str]) -> Optional[Take]:
 def _expire(now: Optional[float] = None) -> None:
     """Drops every take nobody has touched inside its window. Called with the lock held."""
     moment = time.monotonic() if now is None else now
+    for key, cancelled in list(_cancelled.items()):
+        if moment - cancelled > TAKE_SECONDS:
+            _cancelled.pop(key, None)
     stale = [key for key, take in _takes.items() if moment - take.touched > TAKE_SECONDS]
     for key in stale:
         _drop(key)
@@ -816,6 +832,8 @@ def upload(
     key = (str(profile or ""), str(take_id))
     with _takes_lock:
         _expire()
+        if key in _cancelled:
+            raise DictationError("This take was cancelled.", 409)
         take = _takes.get(key)
     if take is None:
         state = info()
@@ -825,6 +843,8 @@ def upload(
         cloud = bool(route.get("cloud"))
         with _takes_lock:
             _expire()
+            if key in _cancelled:
+                raise DictationError("This take was cancelled.", 409)
             take = _takes.get(key)
             if take is None:
                 # One take at a time per bot, as the host held it before: a second device's take would
@@ -839,6 +859,8 @@ def upload(
                 )
                 _reap()
     with _takes_lock:
+        if _takes.get(key) is not take or take.live is not None or take.live_opening:
+            raise DictationError("This take is no longer accepting pieces.", 409)
         take.touched = time.monotonic()
         if index not in take.pieces:
             take.pieces[index] = {"data": data, "type": content_type, "text": None, "ms": int(ms)}
@@ -999,6 +1021,8 @@ def confirm(
         take = _takes.get(key)
     if take is None:
         raise MissingPieces(range(count), "The host no longer holds this take. Send it again.")
+    if take.live is not None or take.live_opening:
+        raise DictationError("This take is streaming.", 409)
     missing = [index for index in range(count) if index not in take.pieces]
     if missing:
         raise MissingPieces(missing)
@@ -1037,4 +1061,174 @@ def cancel(profile: Optional[Any], take_id: str) -> bool:
     """Takes a take off the host at once: its words and its audio, without waiting for its window."""
     key = (str(profile or ""), str(take_id))
     with _takes_lock:
+        _expire()
+        _cancelled[key] = time.monotonic()
+        # Bound even if a client floods Cancel with randomly generated ids.
+        if len(_cancelled) > 4000:
+            _cancelled.pop(next(iter(_cancelled)))
+        _reap()
         return _drop(key) is not None
+
+
+def _live_config(state: Dict[str, Any]) -> Optional[Tuple[Any, Dict[str, Any], str]]:
+    """Probe the host's actual live wire (not a vendor-name guess); no connection or settings write."""
+    route = state.get("provider") or {}
+    provider = str(route.get("name") or "")
+    if not state.get("ready") or not route.get("cloud") or provider not in LIVE_PROVIDERS:
+        return None
+    wire = module("speech.transcription.streaming")
+    if wire is None or not callable(getattr(wire, "open_streaming_session", None)):
+        return None
+    try:
+        # Gots explicitly chooses true live dictation for the selected cloud provider. This is a
+        # per-call config, not an edit of the host's desktop/CLI settings. Pin the resolved provider
+        # so auto-resolution cannot silently move the audio to a different recipient.
+        cfg = hermes_media.stt_config() if hermes_media.available() else _local_config(_tools())
+        cfg = {**cfg, "provider": provider, "streaming": True}
+        if not wire.streaming_available(cfg):
+            return None
+        return wire, cfg, provider
+    except Exception:
+        logger.debug("gots: live dictation cannot be offered", exc_info=True)
+        return None
+
+
+def live_info(state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    found = _live_config(state)
+    return {"provider": found[2], "rate": 16000} if found else None
+
+
+def stream_start(profile: Optional[Any], take_id: str, expected_provider: str) -> Dict[str, Any]:
+    """Reserve one profile's take before opening Hermes's realtime session; no audio yet."""
+    found = _live_config(info())
+    if found is None or found[2] != expected_provider:
+        raise DictationError("Live transcription is unavailable for this provider.", 409)
+    wire, cfg, provider = found
+    key = (str(profile or ""), str(take_id))
+    with _takes_lock:
+        _expire()
+        if key in _cancelled:
+            raise DictationError("This take was cancelled.", 409)
+        if any(held[0] == key[0] for held in _takes):
+            raise DictationError("This bot is already hearing a take.", 409)
+        take = Take(cloud=True, provider=provider, hint="", vocabulary=())
+        take.live_opening = True
+        _takes[key] = take
+        _reap()
+    session = None
+    try:
+        session = wire.open_streaming_session(stt_config=cfg)
+        if session is None or getattr(session, "provider", None) != provider:
+            raise DictationError("The live transcription session could not open.", 502)
+        with _takes_lock:
+            if _takes.get(key) is not take:
+                raise DictationError("This take was cancelled.", 409)
+            take.live = session
+            take.live_opening = False
+            # The batch model is not necessarily the realtime model. Ask the session first; xAI's
+            # current session exposes its actual model in its server URL, not a model attribute.
+            take.model = str(getattr(session, "model", "") or "")
+            if not take.model and provider == "elevenlabs":
+                take.model = str(getattr(wire, "ELEVENLABS_REALTIME_MODEL", "") or "")
+            if not take.model and provider == "xai":
+                from urllib.parse import parse_qs, urlsplit
+                take.model = parse_qs(urlsplit(str(getattr(session, "url", ""))).query).get("model", [""])[0]
+            take.touched = time.monotonic()
+        return {"provider": provider}
+    except BaseException:
+        if session is not None:
+            session.cancel()
+        with _takes_lock:
+            if _takes.get(key) is take:
+                _drop(key)
+        raise
+
+
+def abort_live(profile: Optional[Any], take_id: str) -> None:
+    """Release a malformed live request without touching an upload or an already-finishing take."""
+    key = (str(profile or ""), str(take_id))
+    with _takes_lock:
+        take = _takes.get(key)
+        if take is not None and take.live is not None and not take.live_finishing:
+            cancel(profile, take_id)
+
+
+def stream_frame(profile: Optional[Any], take_id: str, index: int, pcm: bytes) -> Dict[str, Any]:
+    """Feed a sequential raw PCM frame, answer the latest full partial snapshot."""
+    key = (str(profile or ""), str(take_id))
+    with _takes_lock:
+        _expire()
+        take = _takes.get(key)
+        if take is None or take.live is None or take.live_finishing:
+            raise DictationError("This live take has ended.", 409)
+        # Once a frame is refused the sequence is no longer whole. Release the slot on the host
+        # rather than relying on a best-effort client DELETE before its complete-file fallback.
+        try:
+            if not pcm or len(pcm) % 2 or len(pcm) > LIVE_FRAME_BYTES:
+                raise DictationError("The live audio frame is invalid.", 400)
+            if isinstance(index, bool) or not isinstance(index, int) or index != take.live_index:
+                raise DictationError("A live audio frame arrived out of order.", 409)
+            if take.live_bytes + len(pcm) > LIVE_MAX_BYTES:
+                raise DictationError("The live take is too long.", 413)
+            # Limit the upstream thread's backlog as well as total duration. The SDK's queue is not
+            # bounded; if it is stuck the client will fall back to its retained recording.
+            pending = getattr(take.live, "_audio", None)
+            done = getattr(take.live, "_done", None)
+            if isinstance(done, threading.Event) and done.is_set():
+                raise DictationError("The live transcription session ended early.", 502)
+            if isinstance(pending, queue.Queue) and pending.qsize() >= 40:
+                raise DictationError("The live transcription connection is too slow.", 503)
+            take.live.push_audio(pcm)
+            take.live_bytes += len(pcm)
+            take.live_index += 1
+            take.touched = time.monotonic()
+            return {"index": index, "text": str(take.live.partial_transcript() or "")}
+        except Exception:
+            cancel(profile, take_id)
+            raise
+
+
+def stream_finish(
+    profile: Optional[Any], take_id: str, count: int, *,
+    level: Optional[str] = None, model: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """Flush the live provider and run the same hosted cleanup, never land provisional text."""
+    from . import dictation_cleanup
+
+    key = (str(profile or ""), str(take_id))
+    with _takes_lock:
+        _expire()
+        take = _takes.get(key)
+        if take is None or take.live is None or take.live_finishing:
+            raise DictationError("This live take has ended.", 409)
+        if isinstance(count, bool) or not isinstance(count, int) or count != take.live_index:
+            cancel(profile, take_id)
+            raise DictationError("Some live audio did not reach the host.", 409)
+        take.live_finishing = True
+        take.touched = time.monotonic()
+    try:
+        result = take.live.finalize() if count else {"success": True, "transcript": "", "provider": take.provider}
+        if not result.get("success") or result.get("provider") != take.provider:
+            # Vendor errors can include credentials or URLs. The UI can safely use its fallback.
+            raise DictationError("Live transcription failed.", 502)
+        heard = _landed(result)
+        with _takes_lock:
+            if _takes.get(key) is not take:
+                raise DictationError("This take was cancelled.", 409)
+        answer = dictation_cleanup.finish(
+            heard, take.vocabulary, hint=take.hint,
+            prompt=dictation_cleanup.DictationCleanupPrompt.ForLevel(level).Build(), model=model,
+        )
+        with _takes_lock:
+            if _takes.get(key) is not take:
+                raise DictationError("This take was cancelled.", 409)
+        return {
+            "text": answer["text"], "heard": heard,
+            "ms": round(take.live_bytes / 32),
+            "level": answer["level"], "cleaned": bool(answer["cleaned"]),
+            "provider": take.provider, "model": take.model or "",
+        }
+    finally:
+        with _takes_lock:
+            if _takes.get(key) is take:
+                _drop(key)

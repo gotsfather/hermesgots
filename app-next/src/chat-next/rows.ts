@@ -50,8 +50,11 @@ export interface RoutineRow {
 
 export type ChatRow =
   | { k: "day"; id: string; t: string }
-  /** Your message, and the files it carried. `at` is when you sent it. */
-  | { k: "me"; id: string; t: string; files?: SentFile[]; at?: number }
+  /**
+   * Your message, and the files it carried. `at` is when you sent it, and `names` the threads and
+   * bots it mentioned, which its bubble accents.
+   */
+  | { k: "me"; id: string; t: string; files?: SentFile[]; at?: number; names?: string[] }
   /** A message that never reached the host, with its row so it can be sent again or removed. */
   | { k: "unsent"; id: string; t: string; row: Unsent }
   /**
@@ -268,6 +271,7 @@ export function chatRows({
         t: turn.user,
         ...(turn.at !== undefined ? { at: turn.at } : {}),
         ...(files?.length ? { files } : {}),
+        ...(turn.mentions?.length ? { names: turn.mentions.map((one) => one.name) } : {}),
       })
     const own = cards[at] ?? []
     const turnCards = cardsByPart(turn, own)

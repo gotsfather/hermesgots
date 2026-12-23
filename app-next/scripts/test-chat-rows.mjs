@@ -1013,3 +1013,16 @@ test("a routine line keeps its name and job when the host's runs are not read ye
   assert.equal(bot?.routine?.jobId, "job-a")
   assert.equal(bot?.routine?.runId, undefined)
 })
+
+test("your bubble carries the names it mentioned, for it to accent", () => {
+  const rows = chatRows({
+    turns: [
+      turn({
+        user: "Ask @Scout",
+        mentions: [{ name: "Scout", kind: "bot", id: "scout" }],
+        parts: [{ kind: "text", text: "Asked." }],
+      }),
+    ],
+  })
+  assert.deepEqual(rows.find((row) => row.k === "me").names, ["Scout"])
+})

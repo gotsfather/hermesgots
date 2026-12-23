@@ -17,6 +17,7 @@ import { memo, useId } from "react"
 
 import type { Step } from "@/chat-next/rows"
 import { equal } from "@/lib/equal"
+import type { PickNames } from "@/lib/remark-picks"
 import { mediaImages } from "@/lib/media-parts"
 import type { HostConnection } from "@/lib/plugin-info"
 import { failureWords } from "@/lib/turn-failure"
@@ -74,8 +75,11 @@ export const MyBubble = memo(function MyBubble({
   opens,
   waiting = false,
   at,
+  picks,
 }: {
   text: string
+  /** The `/skill` and `@reference` names to accent in the words, as the composer did. */
+  picks?: PickNames
   state?: SendState
   botName: string
   /** The names of the files the message carried. */
@@ -137,7 +141,7 @@ export const MyBubble = memo(function MyBubble({
             queued && "opacity-85",
           )}
         >
-          <Markdown text={text} tone="bubble" />
+          <Markdown text={text} tone="bubble" picks={picks} />
         </div>
       )}
       {!queued && !failed && text && at !== undefined && (
@@ -181,7 +185,11 @@ export const MyBubble = memo(function MyBubble({
   Boolean(a.onAgain) === Boolean(b.onAgain) &&
   Boolean(a.onRemove) === Boolean(b.onRemove) &&
   (a.files === b.files || equal(a.files, b.files)) &&
-  (a.opens === b.opens || equal(a.opens, b.opens)),
+  (a.opens === b.opens || equal(a.opens, b.opens)) &&
+  // Compared by value: the thread builds the names afresh on every draw, and skills read after the
+  // bubble mounted must still reach it.
+  equal(a.picks?.skills, b.picks?.skills) &&
+  equal(a.picks?.mentions, b.picks?.mentions),
 )
 
 /** The bot's words, full width. A super agent's members sign theirs with a 20 px face. */

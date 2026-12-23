@@ -298,6 +298,100 @@ test("words go to the bot let go on, whose start then has them", async () => {
   })
 })
 
+test("Lineup picks the cloud provider before dictation and keeps the recording host for History", async () => {
+  // Earlier Lineup tests may have already picked Ben. These distinct bot IDs make this test start
+  // with no picked bot, so it actually exercises the first-talk fan on every run.
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    profile("voice-ada", "Ada", "home", 1),
+    profile("voice-ben", "Ben", "laptop", 2),
+  ])
+  let index = 0
+  answer = (bot, path, method) => {
+    if (path.endsWith("/info"))
+      return json({
+        features: FEATURES,
+        dictation: {
+          ready: true,
+          provider: { name: bot === "voice-ben" ? "openai" : "groq" },
+          ...(bot === "voice-ben" ? { live: { provider: "openai", rate: 16000 } } : {}),
+        },
+      })
+    if (path.endsWith("/live/start")) return json({ provider: "openai" })
+    if (path.endsWith("/live/frame")) return json({ index: index++, text: "cloud words" })
+    if (path.endsWith("/live/finish"))
+      return json({
+        text: "cloud words finished",
+        heard: "cloud words finished",
+        provider: "openai",
+        model: "gpt-live-transcribe",
+        level: "none",
+        cleaned: false,
+        ms: 250,
+      })
+    if (method === "POST" && path.endsWith("/dictations")) return json({})
+    return undefined
+  }
+  const mic = fakeMic()
+  const realAudio = globalThis.AudioContext
+  const realGetContext = window.HTMLCanvasElement.prototype.getContext
+  Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
+    configurable: true,
+    writable: true,
+    value: () => null,
+  })
+  let capture: ((event: unknown) => void) | undefined
+  class FakeAudio {
+    sampleRate = 16000
+    destination = {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      return {
+        connect() {},
+        disconnect() {},
+        set onaudioprocess(fn: ((event: unknown) => void) | undefined) {
+          capture = fn
+        },
+      }
+    }
+    createAnalyser() {
+      return { fftSize: 512, getByteTimeDomainData() {} }
+    }
+    async close() {}
+    async resume() {}
+  }
+  globalThis.AudioContext = FakeAudio as unknown as typeof AudioContext
+  try {
+    await mount(app("/all/threads"), async () => {
+      await until(() => Boolean(button("Talk")), "the Lineup box has a mic")
+      await click(button("Talk"))
+      await pick("Ben")
+      await until(() => Boolean(find('[data-slot="local-dictation"]')), "Ben's live cloud Dune")
+      await act(async () => {
+        capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } })
+      })
+      await says("cloud words")
+      await click(button("Stop"))
+      await until(
+        () => document.querySelector("textarea")?.value === "cloud words finished",
+        "final words in Lineup's draft",
+      )
+      await until(() => asked.includes("POST voice-ben dictations"), "the recording host's History")
+      assert.ok(asked.includes("POST voice-ben start"))
+      assert.ok(asked.includes("POST voice-ben finish"))
+      assert.ok(!asked.includes("POST voice-ada start"))
+      assert.ok(!asked.includes("POST voice-ada dictations"))
+      assert.ok(!asked.some((one) => one.endsWith(" piece")))
+    })
+  } finally {
+    globalThis.AudioContext = realAudio
+    window.HTMLCanvasElement.prototype.getContext = realGetContext
+    mic.restore()
+  }
+})
+
 test("a host that is away holds up no one else's missions", async () => {
   away = ["laptop"]
   await mount(app("/all/research"), async () => {
