@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act, useState } from "react"
+import { act, useEffect, useState } from "react"
 import { BotIcon, SparklesIcon } from "lucide-react"
 
 import { BOTS } from "@/components/bots"
@@ -16,7 +16,8 @@ import { pickMarks, pickToken } from "@/chat-next/pick-token"
 import { db } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
 import { usePicks } from "@/screens/use-picks"
-import { click, find, mount, settle, until } from "./component-kit"
+import { morphBox } from "@/lib/motion"
+import { click, find, installViewTransitions, mount, settle, until } from "./component-kit"
 
 async function type(text: string) {
   const input = find("form textarea") as HTMLTextAreaElement
@@ -530,5 +531,33 @@ test("a compact box expands on word wrap and folds back only past the hysteresis
   } finally {
     if (was) Object.defineProperty(HTMLElement.prototype, "scrollHeight", was)
     else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight
+  }
+})
+
+test("a start's field takes focus only once the box has landed, so the keyboard never cuts the glide", async () => {
+  const vt = installViewTransitions()
+  const opener: { open?: () => void } = {}
+  function Start() {
+    const [shown, setShown] = useState(false)
+    useEffect(() => {
+      opener.open = () => setShown(true)
+    }, [])
+    return shown ? (
+      <PromptForm multiline autoFocus value="" label="Message Hermes" after={() => null} />
+    ) : null
+  }
+  try {
+    await mount(<Start />, async () => {
+      await act(async () => morphBox(() => opener.open?.()))
+      await settle()
+      const field = find('textarea[aria-label="Message Hermes"]')
+      assert.ok(field, "the start draws inside the transition")
+      assert.notEqual(document.activeElement, field, "the field waits while the box glides")
+      await act(async () => vt.endAll())
+      assert.equal(document.activeElement, field, "the field takes focus once it has landed")
+    })
+  } finally {
+    vt.restore()
+    delete document.documentElement.dataset.morph
   }
 })

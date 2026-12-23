@@ -168,7 +168,7 @@ function transition(change: () => void | Promise<void>, before?: () => void) {
  */
 export type PagePattern = "top" | "forward" | "back" | "settings" | "fade"
 
-/** The move a history pop runs: a page pattern or the bot face's container transform. */
+/** The move a history pop runs: a page pattern, or the bot face's or the box's container transform. */
 export type PageMotion =
   | { kind: "page"; pattern: PagePattern; dir: 1 | -1 }
   | { kind: "face"; dir: "forward" | "back" }
@@ -179,9 +179,9 @@ let paging = 0
 
 /**
  * Runs a history pop inside a view transition, setting the flag its CSS pattern reads before the old
- * snapshot. The update callback waits for the route's next commit. An explicit page, face or swap
- * transition already running owns the snapshot, so a pop under it starts none. Returns whether the
- * pop started a transition.
+ * snapshot: the page pattern's, or the face's or box's container transform. The update callback
+ * waits for the route's next commit. An explicit page, morph or swap transition already running
+ * owns the snapshot, so a pop under it starts none. Returns whether the pop started a transition.
  */
 export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<void>): boolean {
   const doc = document as Document & {

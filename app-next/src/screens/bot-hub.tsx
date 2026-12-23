@@ -266,39 +266,32 @@ function BotHubFor({
   const slidBot = sliding ? bots.find((b) => b.id === sliding) : undefined
   const [drawer, setDrawer] = useState(false)
   /**
-   * Changes the page with its M3 pattern unless the phone's menu covers the move. A transitioning
-   * page is drawn over everything while it moves, so a menu sliding in or out at the same time
-   * showed the page through it: with the menu over it, the page just changes underneath.
+   * Runs a page change with its move unless the phone's menu covers it. A transitioning page is
+   * drawn over everything while it moves, so a menu sliding in or out at the same time showed the
+   * page through it: with the menu over it, the page just changes underneath.
    */
+  const moved = (
+    move: (change: () => void | Promise<void>) => void,
+    change: () => void | Promise<void>,
+    still = drawer,
+  ) => {
+    const go = () => (still ? change() : move(change))
+    const leaving = leaveOverlays()
+    if (leaving) void leaving.then(go)
+    else go()
+  }
+  /** Changes the page with its M3 pattern. */
   const turnPage = (
     change: () => void | Promise<void>,
     pattern: PagePattern,
     dir: 1 | -1 = 1,
     still = drawer,
-  ) => {
-    const run = () => (still ? change() : changePage(change, pattern, dir))
-    const leaving = leaveOverlays()
-    if (leaving) void leaving.then(run)
-    else run()
-  }
-  /** Opens or leaves the profile with the bot face's container transform unless the menu covers it. */
-  const morphPage = (
-    change: () => void | Promise<void>,
-    dir: "forward" | "back",
-    still = drawer,
-  ) => {
-    const run = () => (still ? change() : morphFace(change, dir))
-    const leaving = leaveOverlays()
-    if (leaving) void leaving.then(run)
-    else run()
-  }
-  /** Opens a place's start from its list's box, or leaves it for the list, the box gliding between. */
-  const boxPage = (change: () => void | Promise<void>, still = drawer) => {
-    const run = () => (still ? change() : morphBox(change))
-    const leaving = leaveOverlays()
-    if (leaving) void leaving.then(run)
-    else run()
-  }
+  ) => moved((c) => changePage(c, pattern, dir), change, still)
+  /** Opens or leaves the profile with the bot face's container transform. */
+  const morphPage = (change: () => void | Promise<void>, dir: "forward" | "back", still = drawer) =>
+    moved((c) => morphFace(c, dir), change, still)
+  /** Opens a place's start from its list's box, the box gliding down into it. */
+  const boxPage = (change: () => void | Promise<void>) => moved(morphBox, change)
   /** New bot's sheet, with the name a search that found nothing offered. */
   const [newBot, setNewBot] = useState<{ name?: string }>()
   const pointerDown = useRef(false)
@@ -828,7 +821,9 @@ function BotHubFor({
 
   const head =
     newCode || blankNew ? (
-      <StartBack phone={device === "phone"} backTo={backTo} onBack={() => boxPage(back, false)} />
+      // Back is a plain history step: the pop picks its move from where it lands, the box gliding
+      // up only onto the list it came from (`popMotionFor`), so header and system Back agree.
+      <StartBack phone={device === "phone"} backTo={backTo} onBack={() => void back()} />
     ) : opens !== undefined && !blankNew ? (
       <ThreadBar
         bot={bot}
