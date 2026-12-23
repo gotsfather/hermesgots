@@ -146,7 +146,10 @@ export interface BotCoinProps {
   size?: number
   /** Holds every motion, for a coin that sits in a list or a picker. */
   still?: boolean
-  /** Draws the state's ring or arc round the coin; off when the surface draws that cue on its own ring. */
+  /**
+   * Draws the state's ring or arc round the coin; off when the surface draws that cue on its own
+   * ring, or another face on screen carries it.
+   */
   cue?: boolean
   /** Draws the coin for a dark surface in either colour mode, as the design canvas's `dark` asks. */
   dark?: boolean
