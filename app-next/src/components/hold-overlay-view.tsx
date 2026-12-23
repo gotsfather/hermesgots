@@ -5,36 +5,17 @@
  * the Dictation board draws it too.
  */
 import { ClipboardIcon } from "lucide-react"
-import { useEffect, useState } from "react"
 
-import { BARS } from "@/chat-next/take"
 import type { LocalTakeStage } from "@/chat-next/local-take"
 import { DictationDune } from "@/components/ui/dictation-dune"
 import { Spinner } from "@/components/ui/spinner"
+import { Elapsed, Meter } from "@/components/take-meter"
 import type { HoldLook } from "@/lib/desktop-dictation"
 import { DICTATION_FOOTER_INSET } from "@/lib/dune-layout"
 import { useDuneTokens } from "@/lib/dune-tokens"
 import { cn } from "@/lib/utils"
 
 export type HoldPhase = "hidden" | "listening" | LocalTakeStage | "outcome"
-
-function clock(ms: number) {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-}
-
-function Elapsed({ since }: { since: number }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(timer)
-  }, [])
-  return (
-    <span className="w-10 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
-      {clock(now - since)}
-    </span>
-  )
-}
 
 /** Where a take's words go: the app in front, by its icon (or its initial), or the clipboard. */
 export interface HoldTarget {
@@ -154,7 +135,7 @@ export function HoldOverlayView({
           />
         </div>
       ) : shown ? (
-        <div className="flex h-12 w-[300px] items-center gap-3 rounded-full bg-card pr-4 pl-3 shadow-lg ring-1 ring-border">
+        <div className="flex h-12 w-[320px] items-center gap-3 rounded-full bg-card pr-4 pl-3 shadow-lg ring-1 ring-border">
           <Destination target={target} />
           <div
             aria-live="polite"
@@ -166,13 +147,7 @@ export function HoldOverlayView({
                 {status}
               </span>
             ) : (
-              (levels ?? Array<number>(BARS).fill(0)).map((one, index) => (
-                <span
-                  key={index}
-                  className="w-[3px] shrink-0 rounded-full bg-foreground transition-[height] duration-75"
-                  style={{ height: `${4 + one * 20}px` }}
-                />
-              ))
+              <Meter levels={levels} />
             )}
           </div>
           {startedAt !== undefined && !hearing && <Elapsed since={startedAt} />}

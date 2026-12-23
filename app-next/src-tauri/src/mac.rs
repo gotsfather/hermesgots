@@ -2,9 +2,10 @@
 //! overlay above everything without taking focus, and put a take's words on the clipboard and paste
 //! them where the person was typing.
 //!
-//! The key is heard through a listen-only Quartz event tap, which macOS allows once the app is trusted
-//! for Input Monitoring or Accessibility; pasting is a synthetic ⌘V, which needs Accessibility. Neither
-//! is granted silently: without them the key does nothing and a take stays on the clipboard.
+//! The shortcut is heard through a Quartz event tap: an active one where Accessibility is allowed, so
+//! the shortcut's own key can be kept from the app in front, and a listen-only one where only Input
+//! Monitoring is. Pasting is a synthetic ⌘V, which needs Accessibility. Neither is granted silently:
+//! without them the key does nothing and a take stays on the clipboard.
 
 use std::ffi::c_void;
 use std::sync::Mutex;
@@ -141,6 +142,7 @@ static LISTENING: Mutex<Listening> = Mutex::new(Listening {
     matcher: Matcher::new(),
     hold: Hold::new(),
 });
+static CLOCK: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
 static TAP: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 type OnAction = Box<dyn Fn(Action) + Send>;
 static ON_ACTION: Mutex<Option<OnAction>> = Mutex::new(None);
@@ -244,21 +246,27 @@ pub fn listen(on_action: impl Fn(Action) + Send + 'static) {
             }
         })
         .expect("the hold key's thread");
-    // The tap only hears changes; the hold's start is a matter of time passing.
-    std::thread::Builder::new()
+    // The tap only hears changes; the hold's start is a matter of time passing. The clock sleeps
+    // until the tap wakes it with a shortcut down, and ticks only while it stays down.
+    let clock = std::thread::Builder::new()
         .name("gots-hold-clock".into())
         .spawn(|| {
             loop {
-                std::thread::sleep(Duration::from_millis(30));
-                let action = LISTENING
-                    .lock()
-                    .unwrap()
-                    .hold
-                    .on(Event::Tick, Instant::now());
+                let action = {
+                    let mut listening = LISTENING.lock().unwrap();
+                    if !listening.hold.held() {
+                        drop(listening);
+                        std::thread::park();
+                        continue;
+                    }
+                    listening.hold.on(Event::Tick, Instant::now())
+                };
                 act(action);
+                std::thread::sleep(Duration::from_millis(30));
             }
         })
         .expect("the hold key's clock");
+    let _ = CLOCK.set(clock.thread().clone());
 }
 
 /// Which shortcut starts a take, or `None` while hold to dictate is off or a new one is being

@@ -55,7 +55,7 @@ unlike its line here fails the tests.
 - **Holding, Dune** · `hold-dune` · New in the app · desktop
   The key held over another app: a 560 px card at the bottom centre of the screen with the Dune mound, the words as they are heard, and at its bottom left, where the composer keeps its +, the app the words will be pasted into (its icon, here its initial).
 - **Holding, compact** · `hold-compact` · New in the app · desktop
-  The compact look with nothing focused: a 300 px pill with the clipboard icon, the live level bars and the clock, like a hosted take's.
+  The compact look with nothing focused: a 320 px pill with the clipboard icon, the live level bars and the clock, like a hosted take's.
 
 ## Rules
 

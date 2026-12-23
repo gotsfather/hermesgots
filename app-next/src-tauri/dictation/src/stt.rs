@@ -214,21 +214,30 @@ struct Decoder<'a> {
 }
 
 impl tdt::Model for Decoder<'_> {
-    fn predict(&mut self, token: u32, h: &mut [f32], c: &mut [f32]) -> Result<Vec<f32>, String> {
+    fn predict(
+        &mut self,
+        token: u32,
+        h: &mut [f32],
+        c: &mut [f32],
+        dec_out: &mut [f32],
+    ) -> Result<(), String> {
         self.predict.inputs[0].write_i32(&[token as i32])?;
         self.predict.inputs[1].write_f32(h)?;
         self.predict.inputs[2].write_f32(c)?;
         self.predict.run()?;
-        let dec_out = self.predict.outputs[0].read_f32()?;
+        self.predict.outputs[0].read_into(dec_out)?;
         self.predict.outputs[1].read_into(h)?;
-        self.predict.outputs[2].read_into(c)?;
-        Ok(dec_out)
+        self.predict.outputs[2].read_into(c)
     }
 
-    fn joint(&mut self, frame: &[f32], dec_out: &[f32]) -> Result<Vec<f32>, String> {
+    fn joint(&mut self, frame: &[f32], dec_out: &[f32], logits: &mut [f32]) -> Result<(), String> {
         self.joint.inputs[0].write_f32(frame)?;
         self.joint.inputs[1].write_f32(dec_out)?;
         self.joint.run()?;
-        self.joint.outputs[0].read_f32()
+        let answered = self.joint.outputs[0].floats();
+        if answered < logits.len() {
+            return Err(format!("The joint answered {answered} logits."));
+        }
+        self.joint.outputs[0].read_into(logits)
     }
 }

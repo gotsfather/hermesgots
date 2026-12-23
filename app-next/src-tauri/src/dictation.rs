@@ -22,8 +22,6 @@ pub const OVERLAY: &str = "hold";
 /// The overlay's size in points: room for the Dune view, which the compact bar sits at the foot of.
 const OVERLAY_WIDTH: f64 = 640.0;
 const OVERLAY_HEIGHT: f64 = 240.0;
-/// How far above the bottom of the screen's usable area (above the Dock) the overlay stands.
-const OVERLAY_MARGIN: f64 = 12.0;
 
 pub struct State {
     pub dictation: Arc<Dictation>,
@@ -179,9 +177,9 @@ fn show_overlay<R: Runtime>(app: &AppHandle<R>, visible: bool) -> tauri::Result<
             let width = (OVERLAY_WIDTH * scale) as i32;
             let height = (OVERLAY_HEIGHT * scale) as i32;
             let x = area.position.x + (area.size.width as i32 - width) / 2;
-            let y = area.position.y + area.size.height as i32
-                - height
-                - (OVERLAY_MARGIN * scale) as i32;
+            // The window sits on the Dock's edge; the page's own 12px padding is the gap, and
+            // room for the card's shadow.
+            let y = area.position.y + area.size.height as i32 - height;
             window.set_position(PhysicalPosition::new(x, y))?;
         }
     }
@@ -223,23 +221,15 @@ pub fn dictation_state(state: tauri::State<'_, State>) -> ModelsState {
     state.dictation.store.state()
 }
 
-/// Starts a download in the background; the page hears each percent as `dictation://models`.
+/// Downloads a model, answering once it is verified or with why it failed. The page polls
+/// `dictation_state` for the percent meanwhile.
 #[tauri::command]
-pub fn dictation_download<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn dictation_download(
     state: tauri::State<'_, State>,
     model: String,
-) {
+) -> Result<(), String> {
     let dictation = state.dictation.clone();
-    std::thread::spawn(move || {
-        let progress = |_: u8| {
-            let _ = app.emit("dictation://models", dictation.store.state());
-        };
-        if let Err(error) = dictation.store.download(&model, progress) {
-            log::warn!("downloading {model}: {error}");
-        }
-        let _ = app.emit("dictation://models", dictation.store.state());
-    });
+    blocking(move || dictation.store.download(&model, |_| {})).await
 }
 
 #[tauri::command]

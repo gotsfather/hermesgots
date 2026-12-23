@@ -5,34 +5,14 @@
  * typing composer uses, so switching to voice never collapses or jumps the box.
  */
 import { ArrowUpIcon, RotateCwIcon, SquareIcon, XIcon } from "lucide-react"
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react"
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react"
 
-import { BARS } from "@/chat-next/take"
+import { Elapsed, Meter } from "@/components/take-meter"
 import { keyboardClick } from "@/lib/keyboard-click"
 import { cn } from "@/lib/utils"
 import { COMPOSER_CONTROLS_ROW, COMPOSER_STATUS_ROW } from "./composer"
 
-const FLAT = Array<number>(BARS).fill(0)
-
 export type VoiceState = "listening" | "hearing" | "failed"
-
-function clock(ms: number) {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-}
-
-function Elapsed({ since }: { since: number }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(timer)
-  }, [])
-  return (
-    <span className="w-10 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
-      {clock(now - since)}
-    </span>
-  )
-}
 
 const ROUND = "inline-flex size-11 shrink-0 items-center justify-center rounded-full"
 
@@ -107,13 +87,7 @@ export function VoiceBar({
                   Writing down what you said…
                 </span>
               ) : (
-                (levels ?? FLAT).map((level, index) => (
-                  <span
-                    key={index}
-                    className="w-[3px] shrink-0 rounded-full bg-foreground transition-[height] duration-75"
-                    style={{ height: `${4 + level * 20}px` }}
-                  />
-                ))
+                <Meter levels={levels} />
               )}
             </div>
             {startedAt !== undefined && !hearing && <Elapsed since={startedAt} />}

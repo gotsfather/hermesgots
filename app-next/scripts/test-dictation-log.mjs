@@ -7,7 +7,13 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { localTakeLogBot, logHost, takeLogPlace, takeLogProfile } from "../src/lib/dictation-log.ts"
+import {
+  localTakeLogBot,
+  logHost,
+  logHostBot,
+  takeLogPlace,
+  takeLogProfile,
+} from "../src/lib/dictation-log.ts"
 
 const SERVER = { url: "https://hermes-ser9.example:8642" }
 const OTHER = "https://hermes.example:8642"
@@ -49,6 +55,17 @@ test("with no sync server the oldest bot's host is the one, and its default prof
   ]
   assert.equal(logHost(bots, null), OTHER)
   assert.equal(localTakeLogBot(bots, null)?.id, `host:${OTHER}`)
+})
+
+test("a take said in no chat falls back to the log host's oldest bot when it holds no default profile", () => {
+  const bots = [
+    bot(`host:${OTHER}/p/lobster`, "lobster", OTHER, "lobster", 2_000),
+    bot(`host:${OTHER}/p/zero`, "zero", OTHER, "zero", 1_000),
+    bot(`host:${SERVER.url}/p/far`, "far", SERVER.url, "far", 500, { key: "" }),
+  ]
+  assert.equal(localTakeLogBot(bots, null), undefined)
+  assert.equal(logHostBot(bots, null)?.name, "zero")
+  assert.equal(logHostBot([], null), undefined)
 })
 
 test("the oldest bot's host is picked the same way on two phones, ties broken by address", () => {
@@ -103,28 +120,32 @@ test("a take the phone heard keeps its chat's host where the device holds no log
   assert.equal(takeLogPlace(true, undefined, undefined), undefined)
 })
 
-test("the composer writes a take the phone heard through the rule", () => {
-  // The composer's own take needs a phone's Bubble and mic, so the one line that hands it the rule is
-  // pinned as text, as `push-source.mjs` pins the wiring Capacitor makes unreachable.
-  const page = readFileSync(new URL("../src/screens/use-voice-take.tsx", import.meta.url), "utf8")
+test("the composer and the Mac's held key write a take through the rule", () => {
+  // Both writers need a device's mic, so the lines that hand them the rule are pinned as text, as
+  // `push-source.mjs` pins the wiring Capacitor makes unreachable.
+  const writer = readFileSync(new URL("../src/lib/log-take.ts", import.meta.url), "utf8")
   assert.match(
-    page,
-    /localTakeLogBot\(await db\.profiles\.toArray\(\), readSyncServer\(\)\)/,
+    writer,
+    /localTakeLogBot\(bots, readSyncServer\(\)\)/,
     "the rule names the log's bot",
   )
   assert.match(
-    page,
-    /takeLogPlace\(heardOnPhone, log, host\)/,
+    writer,
+    /takeLogPlace\(heardOnDevice, log, said\.host\)/,
     "the row is written where the rule says",
   )
   assert.match(
-    page,
-    /profileId: takeLogProfile\(heardOnPhone, log, \{ id: botId \}\)/,
+    writer,
+    /profileId: takeLogProfile\(heardOnDevice, log, \{ id: said\.botId \}\)/,
     "the row names the log it went to",
   )
+  const composer = readFileSync(new URL("../src/screens/use-voice-take.tsx", import.meta.url), "utf8")
+  assert.match(composer, /logTake\(result, heardOnPhone, \{ botId, host \}\)/)
   assert.match(
-    page,
+    composer,
     /keepTake\(result, current instanceof LocalTake\)/,
     "the take's own kind is the flag, not a provider a host could also report",
   )
+  const overlay = readFileSync(new URL("../src/hold/hold-overlay.tsx", import.meta.url), "utf8")
+  assert.match(overlay, /logTake\(result, true\)/, "a held take has no chat, so it falls back")
 })

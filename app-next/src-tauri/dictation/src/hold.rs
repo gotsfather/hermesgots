@@ -132,6 +132,17 @@ const KEYS: [(&str, i64); 82] = [
     ("IntlBackslash", 10),
 ];
 
+/// Every modifier's flag bit together.
+const ALL_MODIFIERS: u64 = {
+    let mut mask = 0;
+    let mut i = 0;
+    while i < MODIFIERS.len() {
+        mask |= MODIFIERS[i].2;
+        i += 1;
+    }
+    mask
+};
+
 /// A shortcut macOS can hear: the modifiers held, and the one other key, if any.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Combo {
@@ -217,7 +228,10 @@ impl Matcher {
     }
 
     pub fn on(&mut self, combo: &Combo, event: KeyEvent, flags: u64) -> Heard {
-        let modifiers_held = combo.modifiers.iter().all(|m| flags & m.flag != 0);
+        let ours = combo.modifiers.iter().fold(0, |mask, m| mask | m.flag);
+        // Any other modifier down makes it a different shortcut, whichever went down first.
+        let others = flags & ALL_MODIFIERS & !ours != 0;
+        let modifiers_held = !others && combo.modifiers.iter().all(|m| flags & m.flag != 0);
         let mut heard = Heard::default();
         match event {
             KeyEvent::Flags { keycode, .. } => {
@@ -589,6 +603,62 @@ mod tests {
             up.swallow,
             "its down was kept from the app, so its up is too"
         );
+    }
+
+    #[test]
+    fn a_modifier_already_down_makes_it_another_shortcut() {
+        let combo = shortcut(&["AltRight"]).combo().unwrap();
+        let mut m = Matcher::default();
+        let mut hold = Hold::default();
+        let base = Instant::now();
+        let command = 0x10;
+        assert_eq!(
+            m.on(
+                &combo,
+                KeyEvent::Flags {
+                    keycode: 54,
+                    flags: command
+                },
+                command
+            )
+            .event,
+            None
+        );
+        let both = command | RIGHT_OPTION;
+        let heard = m.on(
+            &combo,
+            KeyEvent::Flags {
+                keycode: 61,
+                flags: both,
+            },
+            both,
+        );
+        assert_eq!(heard.event, None, "⌘⌥ is the app's, not a take");
+        if let Some(event) = heard.event {
+            hold.on(event, base);
+        }
+        assert_eq!(hold.on(Event::Tick, at(200, base)), None);
+        // A function key alone is refused with any modifier down too.
+        let f13 = shortcut(&["F13"]).combo().unwrap();
+        let mut m = Matcher::default();
+        let down = m.on(
+            &f13,
+            KeyEvent::Down {
+                keycode: 105,
+                repeat: false,
+            },
+            LEFT_CONTROL,
+        );
+        assert_eq!(down, Heard::default());
+        let alone = m.on(
+            &f13,
+            KeyEvent::Down {
+                keycode: 105,
+                repeat: true,
+            },
+            0,
+        );
+        assert!(alone.swallow || alone.event.is_none());
     }
 
     #[test]

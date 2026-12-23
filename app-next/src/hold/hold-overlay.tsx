@@ -11,22 +11,17 @@
 import { listen } from "@tauri-apps/api/event"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { micError, NO_TAKE, type TakeResult } from "@/chat-next/take"
+import { micError, NO_TAKE } from "@/chat-next/take"
 import { LocalTake, localTakeSetup } from "@/chat-next/local-take"
 import { HoldOverlayView, type HoldPhase, type HoldTarget } from "@/components/hold-overlay-view"
-import { db } from "@/lib/db"
 import {
   deliverTake,
   showHoldOverlay,
   type HoldLook,
   type HoldSettings,
 } from "@/lib/desktop-dictation"
-import { localTakeLogBot, takeLogPlace, takeLogProfile } from "@/lib/dictation-log"
-import { composerTake } from "@/lib/dictation-take"
-import { postDictation } from "@/lib/dictations-host"
-import { readSyncServer } from "@/lib/link-host"
 import { liveLocalModelBridge } from "@/lib/local-model-bridge"
-import { randomId } from "@/lib/utils"
+import { logTake } from "@/lib/log-take"
 
 /** A take stops by itself here, as the phone's Bubble does. */
 const LONGEST_TAKE_MS = 10 * 60 * 1000
@@ -44,27 +39,6 @@ interface HoldEvent {
   target?: HoldTarget | null
 }
 
-/** Logs a take the Mac heard to History, where a composer take the device heard goes (ADR 0288). */
-async function keepTake(result: TakeResult) {
-  const log = localTakeLogBot(await db.profiles.toArray(), readSyncServer())
-  const place = takeLogPlace(true, log, undefined)
-  if (!log || !place) return
-  const row = composerTake({
-    id: randomId(),
-    at: Date.now() - Math.max(0, result.ms),
-    profileId: takeLogProfile(true, log, log),
-    text: result.text,
-    heard: result.heard,
-    ms: result.ms,
-    smart: result.smart,
-    level: result.level,
-    cleaned: result.cleaned,
-    provider: result.provider,
-    model: result.model,
-  })
-  if (row) await postDictation(place, row)
-}
-
 export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
   const [look, setLook] = useState<HoldLook>("dune")
   const [target, setTarget] = useState<HoldTarget | null>(null)
@@ -76,6 +50,8 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
   const take = useRef<LocalTake | undefined>(undefined)
   /** Set while a take is being set up, finished or shown: a new press waits for it to end. */
   const busy = useRef(false)
+  /** Set from a press until its take records or is refused: the only time a release waits. */
+  const settingUp = useRef(false)
   const stopAsked = useRef(false)
   /** Moves on each press and each cancel, so a setup that a cancel overtook drops its take. */
   const press = useRef(0)
@@ -102,9 +78,14 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
   const stop = async () => {
     const current = take.current
     if (!current) {
-      stopAsked.current = true
+      // A release while the take is still being set up ends it as soon as it starts; any other
+      // release (a second one while this take is written down) has nothing to stop.
+      if (settingUp.current) stopAsked.current = true
       return
     }
+    // Taken before the first await, so a second release finds no take and a chord's cancel moves on.
+    take.current = undefined
+    const mine = press.current
     clearTimeout(longest.current)
     setPhase("writing")
     let result = NO_TAKE
@@ -113,18 +94,22 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
     } catch (error) {
       console.debug("[gots] finishing a held take", error)
     }
-    take.current = undefined
+    if (press.current !== mine) return
     if (!result.text.trim()) return say("Didn’t hear anything", OUTCOME_MS)
-    let pasted = false
+    let delivered = { copied: false, pasted: false }
     try {
-      pasted = (await deliverTake(result.text)).pasted
+      delivered = await deliverTake(result.text)
     } catch (error) {
       console.debug("[gots] handing a held take over", error)
     }
-    void keepTake(result).catch((error: unknown) =>
+    if (press.current !== mine) return
+    logTake(result, true).catch((error: unknown) =>
       console.debug("[gots] logging a held take", error),
     )
-    say(pasted ? "Pasted" : "Copied", OUTCOME_MS)
+    say(
+      delivered.pasted ? "Pasted" : delivered.copied ? "Copied" : "Couldn’t copy it",
+      delivered.copied || delivered.pasted ? OUTCOME_MS : PROBLEM_MS,
+    )
   }
 
   const start = async (settings: HoldSettings) => {
@@ -139,18 +124,25 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
     setLevels(undefined)
     setStartedAt(Date.now())
     setPhase("listening")
-    const setup = await localTakeSetup()
-    if (press.current !== mine) return
-    if (setup.problem) return say(setup.problem, PROBLEM_MS)
-    const next = new LocalTake(liveLocalModelBridge, setLevels, setWords, setPhase)
+    settingUp.current = true
     try {
-      await next.start()
-    } catch (error) {
+      const setup = await localTakeSetup()
       if (press.current !== mine) return
-      return say(micError(error), PROBLEM_MS)
+      // On the Mac the switch is a chosen model, so a take that isn't local has no model to hear it.
+      if (!setup.local || setup.problem)
+        return say(setup.problem ?? "Choose a transcription model first.", PROBLEM_MS)
+      const next = new LocalTake(liveLocalModelBridge, setLevels, setWords, setPhase)
+      try {
+        await next.start()
+      } catch (error) {
+        if (press.current !== mine) return
+        return say(micError(error), PROBLEM_MS)
+      }
+      if (press.current !== mine) return void next.cancel()
+      take.current = next
+    } finally {
+      settingUp.current = false
     }
-    if (press.current !== mine) return void next.cancel()
-    take.current = next
     longest.current = setTimeout(() => void stop(), LONGEST_TAKE_MS)
     if (stopAsked.current) void stop()
   }

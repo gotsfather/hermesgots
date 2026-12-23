@@ -8,16 +8,12 @@ import { createRoot } from "react-dom/client"
 
 import "@/index.css"
 import { HoldOverlay } from "@/hold/hold-overlay"
+import { readLocal } from "@/lib/local"
 import { applyStoredTheme } from "@/lib/theme"
 
-/** The light or dark mode the app was left in, read from the store the main window writes. */
-function applyMode() {
-  let mode: string | null = null
-  try {
-    mode = localStorage.getItem("gots-next:theme")
-  } catch {
-    mode = null
-  }
+/** The light or dark mode and the theme the app was left in, read from the store the main window writes. */
+function applyLook() {
+  let mode = readLocal("theme")
   if (mode !== "light" && mode !== "dark") {
     mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
   }
@@ -25,15 +21,15 @@ function applyMode() {
   root.classList.remove("light", "dark")
   root.classList.add(mode)
   root.style.colorScheme = mode
+  applyStoredTheme()
 }
 
-applyMode()
-applyStoredTheme()
-// The main window may change the mode while this one waits hidden: read it again before each take.
-window.addEventListener("storage", applyMode)
+applyLook()
+// The main window may change either while this one waits hidden: read both again before each take.
+window.addEventListener("storage", applyLook)
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <HoldOverlay beforeTake={applyMode} />
+    <HoldOverlay beforeTake={applyLook} />
   </StrictMode>,
 )

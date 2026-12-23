@@ -11,7 +11,7 @@ import { useEffect, useState } from "react"
 
 import { BottomSheet } from "@/components/sheets"
 import { PickerCard } from "@/components/appearance-settings"
-import { CardNote } from "@/components/bubble-card"
+import { CardDisc, CardNote, CardSwitch } from "@/components/bubble-card"
 import {
   HOLD_LOOKS,
   type HoldLook,
@@ -108,12 +108,9 @@ export function HoldCard({
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border">
         <div className="flex items-center gap-3.5">
-          <span
-            aria-hidden
-            className="inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-black/80"
-          >
-            <AudioWaveformIcon className="size-6 text-white" />
-          </span>
+          <CardDisc>
+            <AudioWaveformIcon className="size-6" />
+          </CardDisc>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-lg font-semibold">Hold to dictate</span>
             <span className="text-sm leading-[1.4] text-muted-foreground">
@@ -121,24 +118,12 @@ export function HoldCard({
             </span>
           </span>
           {!problem && (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={on}
-              aria-label="Hold to dictate"
+            <CardSwitch
+              label="Hold to dictate"
+              checked={on}
               disabled={busy}
-              onClick={() => onToggle(!on)}
-              className={cn(
-                "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-60",
-                on ? "bg-success-ink" : "bg-border",
-              )}
-            >
-              <span
-                aria-hidden
-                className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
-                style={{ left: on ? 24 : 4 }}
-              />
-            </button>
+              onChange={() => onToggle(!on)}
+            />
           )}
         </div>
 
@@ -209,7 +194,7 @@ export function HoldCard({
                     <button
                       type="button"
                       onClick={() => onAllow(one.id)}
-                      className="h-9 rounded-full bg-success-ink px-4 text-sm font-semibold whitespace-nowrap text-background"
+                      className="h-11 rounded-full bg-success-ink px-4 text-sm font-semibold whitespace-nowrap text-background"
                     >
                       Allow
                     </button>

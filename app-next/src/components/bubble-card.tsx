@@ -90,12 +90,9 @@ export function BubbleCard({
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border">
         <div className="flex items-center gap-3.5">
-          <span
-            aria-hidden
-            className="inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-black/80"
-          >
+          <CardDisc>
             {state.localTranscription ? (
-              <AudioWaveformIcon className="size-6 text-white" />
+              <AudioWaveformIcon className="size-6" />
             ) : (
               <BotCoin
                 face={bot.face}
@@ -106,31 +103,20 @@ export function BubbleCard({
                 dark
               />
             )}
-          </span>
+          </CardDisc>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-lg font-semibold">Bubble</span>
             <span className="text-sm leading-[1.4] text-muted-foreground">
               Talk into any app. The bot floats over your keyboard.
             </span>
           </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={on}
-            aria-label="Bubble"
+          <CardSwitch
+            label="Bubble"
+            checked={on}
+            lit={lit}
             disabled={busy}
-            onClick={() => onToggle(!on)}
-            className={cn(
-              "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-60",
-              lit ? "bg-success-ink" : "bg-border",
-            )}
-          >
-            <span
-              aria-hidden
-              className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
-              style={{ left: lit ? 24 : 4 }}
-            />
-          </button>
+            onChange={() => onToggle(!on)}
+          />
         </div>
 
         <div className="flex flex-col">
@@ -142,24 +128,12 @@ export function BubbleCard({
                   Transcribe your recordings locally.
                 </span>
               </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={state.localTranscription}
-                aria-label="Local Transcription"
+              <CardSwitch
+                label="Local Transcription"
+                checked={state.localTranscription}
                 disabled={busy}
-                onClick={() => onLocalTranscription(!state.localTranscription)}
-                className={cn(
-                  "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-60",
-                  state.localTranscription ? "bg-success-ink" : "bg-border",
-                )}
-              >
-                <span
-                  aria-hidden
-                  className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
-                  style={{ left: state.localTranscription ? 24 : 4 }}
-                />
-              </button>
+                onChange={() => onLocalTranscription(!state.localTranscription)}
+              />
             </div>
           )}
 
@@ -307,6 +281,57 @@ export function BubbleCard({
 export function CardNote({ children }: { children: ReactNode }) {
   return (
     <p className="px-6 text-center text-[13px] leading-[1.45] text-muted-foreground">{children}</p>
+  )
+}
+
+/** The dark disc that heads a dictation card, dark in both themes as the phone's is. */
+export function CardDisc({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden
+      className="inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-disc text-disc-foreground"
+    >
+      {children}
+    </span>
+  )
+}
+
+/**
+ * A dictation card's switch, drawn as the phone's. Its hit box reaches 44px tall around the 32px
+ * track. `lit` greens the track while a setup is under way, before the switch is on.
+ */
+export function CardSwitch({
+  label,
+  checked,
+  lit = checked,
+  disabled,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  lit?: boolean
+  disabled?: boolean
+  onChange: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onChange}
+      className={cn(
+        "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors after:absolute after:-inset-1.5 disabled:opacity-60",
+        lit ? "bg-success-ink" : "bg-border",
+      )}
+    >
+      <span
+        aria-hidden
+        className="absolute top-1 size-6 rounded-full bg-thumb shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
+        style={{ left: lit ? 24 : 4 }}
+      />
+    </button>
   )
 }
 

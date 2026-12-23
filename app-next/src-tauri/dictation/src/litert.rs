@@ -474,6 +474,11 @@ impl Buffer {
         Ok(out)
     }
 
+    /// How many floats the tensor holds.
+    pub fn floats(&self) -> usize {
+        self.size / 4
+    }
+
     /// Reads the tensor's floats into the front of `into`.
     pub fn read_into(&self, into: &mut [f32]) -> Result<(), String> {
         let api = self.env.api();

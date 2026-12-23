@@ -56,7 +56,7 @@ that needs a *Mac* native call is a new line in `desktop.ts` and a command in `a
   `tests/litert_pipeline.rs` runs the real runtime over stand-in graphs that
   `scripts/make-stand-in-models.py` writes; it needs `GOTS_LITERT_DIR` (a folder holding the Linux
   `libLiteRt.so` from the same release) and `GOTS_STAND_IN_MODELS`, and skips without them.
-- `app-next/src-tauri/src/mac.rs` is the macOS side: the listen-only event tap, the clipboard, the
+- `app-next/src-tauri/src/mac.rs` is the macOS side: the event tap (active, so it can keep the shortcut from the app in front, when Accessibility is allowed; listen-only where only Input Monitoring is), the clipboard, the
   focused-element check and ⌘V, the permission prompts and the overlay window's level.
   `app-next/src-tauri/src/dictation.rs` is the commands the page calls and the overlay window.
 - `app-next/hold.html` and `app-next/src/hold/` are the overlay page; `app-next/src/lib/desktop-dictation.ts`

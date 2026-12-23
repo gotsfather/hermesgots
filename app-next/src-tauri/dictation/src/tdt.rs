@@ -10,11 +10,19 @@ pub const DIM: usize = 640;
 pub const MAX_STEPS: usize = 3750;
 pub const MAX_RUN_WITHOUT_ADVANCE: usize = 10;
 
+/// The two networks the loop steps through. Each writes into a buffer the loop keeps for the whole
+/// window, since a window takes hundreds of steps.
 pub trait Model {
-    /// Feeds `token` into the predictor with the current h/c state, updates h/c and returns dec_out.
-    fn predict(&mut self, token: u32, h: &mut [f32], c: &mut [f32]) -> Result<Vec<f32>, String>;
-    /// The 8,198 logits for one encoder frame (DIM floats) and one dec_out row.
-    fn joint(&mut self, frame: &[f32], dec_out: &[f32]) -> Result<Vec<f32>, String>;
+    /// Feeds `token` into the predictor with the current h/c state, updating h/c and `dec_out`.
+    fn predict(
+        &mut self,
+        token: u32,
+        h: &mut [f32],
+        c: &mut [f32],
+        dec_out: &mut [f32],
+    ) -> Result<(), String>;
+    /// Writes the 8,198 logits for one encoder frame (DIM floats) and one dec_out row.
+    fn joint(&mut self, frame: &[f32], dec_out: &[f32], logits: &mut [f32]) -> Result<(), String>;
 }
 
 /// The first index of the largest value; a NaN stops the search where the phone's does.
@@ -37,14 +45,13 @@ pub fn decode(enc: &[f32], frames: usize, model: &mut dyn Model) -> Result<Vec<u
     let mut ids = Vec::new();
     let mut h = vec![0.0; DIM * 2];
     let mut c = vec![0.0; DIM * 2];
-    let mut dec_out = model.predict(BLANK, &mut h, &mut c)?;
+    let mut dec_out = vec![0.0; DIM];
+    let mut logits = vec![0.0; TOKENS + DURATIONS];
+    model.predict(BLANK, &mut h, &mut c, &mut dec_out)?;
     let (mut frame, mut steps, mut run) = (0, 0, 0);
     while frame < frames && steps < MAX_STEPS {
         steps += 1;
-        let logits = model.joint(&enc[frame * DIM..(frame + 1) * DIM], &dec_out)?;
-        if logits.len() < TOKENS + DURATIONS {
-            return Err(format!("The joint answered {} logits.", logits.len()));
-        }
+        model.joint(&enc[frame * DIM..(frame + 1) * DIM], &dec_out, &mut logits)?;
         let token = argmax(&logits[..TOKENS]) as u32;
         let mut duration = argmax(&logits[TOKENS..TOKENS + DURATIONS]);
         if token == BLANK && duration == 0 {
@@ -52,7 +59,7 @@ pub fn decode(enc: &[f32], frames: usize, model: &mut dyn Model) -> Result<Vec<u
         }
         if token != BLANK {
             ids.push(token);
-            dec_out = model.predict(token, &mut h, &mut c)?;
+            model.predict(token, &mut h, &mut c, &mut dec_out)?;
         }
         if duration == 0 {
             run += 1;
@@ -85,18 +92,24 @@ mod tests {
             token: u32,
             _h: &mut [f32],
             _c: &mut [f32],
-        ) -> Result<Vec<f32>, String> {
+            _dec_out: &mut [f32],
+        ) -> Result<(), String> {
             self.predicted.push(token);
-            Ok(vec![0.0; DIM])
+            Ok(())
         }
 
-        fn joint(&mut self, _frame: &[f32], _dec_out: &[f32]) -> Result<Vec<f32>, String> {
+        fn joint(
+            &mut self,
+            _frame: &[f32],
+            _dec_out: &[f32],
+            logits: &mut [f32],
+        ) -> Result<(), String> {
             let (token, duration) = self.steps.get(self.at).copied().unwrap_or((BLANK, 1));
             self.at += 1;
-            let mut logits = vec![0.0; TOKENS + DURATIONS];
+            logits.fill(0.0);
             logits[token as usize] = 1.0;
             logits[TOKENS + duration] = 1.0;
-            Ok(logits)
+            Ok(())
         }
     }
 
