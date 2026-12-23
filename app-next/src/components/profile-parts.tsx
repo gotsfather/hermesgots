@@ -62,7 +62,7 @@ export function ProfileTop({
           the host reads as its second line: the 44 px presses spill over the row, not into it. */}
         {renaming ? (
           <form
-            className="-mt-1.5 mb-1 grid w-full max-w-sm grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-1"
+            className="-mt-2 mb-0.5 grid w-full max-w-sm grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-1"
             onSubmit={(e) => {
               e.preventDefault()
               if (draftName) onSave?.()
@@ -84,7 +84,7 @@ export function ProfileTop({
               onKeyDown={(e) => {
                 if (e.key === "Escape") onCancel?.()
               }}
-              className="h-11 min-w-0 rounded-2xl bg-muted px-4 text-center text-xl font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-12 min-w-0 rounded-2xl bg-muted px-4 text-center text-xl font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <button
               type="submit"

@@ -580,6 +580,26 @@ test("the empty list's box opens the blank new thread screen", async () => {
   })
 })
 
+test("the pencil beside a bot's name opens the field, and Cancel and Escape close it", async () => {
+  const pencil = () => document.querySelector('button[aria-label="Rename Hermes"]')
+  const field = () => document.querySelector('input[aria-label="Bot name"]')
+  await mount(<ProfileScreen start="top" />, async () => {
+    assert.equal(field(), null, "the name is not a field at rest")
+    await click(pencil())
+    assert.ok(field(), "the pencil opens the field")
+    await click(document.querySelector('button[aria-label="Cancel"]'))
+    assert.equal(field(), null, "Cancel closes the field")
+
+    await click(pencil())
+    assert.ok(field(), "the pencil opens it again")
+    await act(async () => {
+      field()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    assert.equal(field(), null, "Escape closes the field")
+    assert.ok(pencil(), "and the pencil is back")
+  })
+})
+
 test("the profile's controls each have one owner, and Delete opens its question", async () => {
   await mount(<ProfileScreen start="rename" />, async () => {
     const saves = [...document.querySelectorAll("button")].filter(
