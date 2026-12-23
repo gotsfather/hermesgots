@@ -1,5 +1,5 @@
 /**
- * Everyone, the precursor to a super agent: every bot's chats, threads, code and canvases in the
+ * Lineup, the precursor to a super agent: every bot's chats, threads, code and canvases in the
  * screens that exist. A row wears its bot's face, and the send button is the bot it goes to.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
@@ -7,18 +7,18 @@ import { ThemeProvider } from "next-themes"
 import { useState } from "react"
 
 import {
-  EveryoneCanvas,
-  EveryoneChats,
-  EveryoneCode,
-  EveryoneNewProject,
-  EveryoneThreads,
-} from "./all-bots-board"
+  LineupCanvas,
+  LineupChats,
+  LineupCode,
+  LineupNewProject,
+  LineupThreads,
+} from "./lineup-board"
 import { AppearanceSettings } from "./appearance-settings"
-import { BotsModePicker, type BotsMode } from "./bots-mode"
+import { LayoutPicker, type Layout } from "./layout-picker"
 import { SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
-  title: "Redesign/Molecules/Everyone options",
+  title: "Redesign/Molecules/Lineup",
   parameters: SCREEN_PARAMETERS,
   tags: ["new-in-the-app"],
 } satisfies Meta
@@ -29,19 +29,19 @@ type Story = StoryObj<typeof meta>
 const WORDS = "Book the car in for its service"
 
 function AppearancePage() {
-  const [mode, setMode] = useState<BotsMode>("together")
+  const [mode, setMode] = useState<Layout>("lineup")
   return (
     <div className="mx-auto flex h-full max-w-[600px] flex-col gap-6 overflow-y-auto bg-background px-4 py-6 text-foreground">
       <h1 className="px-1 text-[26px] leading-tight font-semibold tracking-tight">Appearance</h1>
       <AppearanceSettings />
-      <BotsModePicker mode={mode} onPick={setMode} />
+      <LayoutPicker mode={mode} onPick={setMode} />
     </div>
   )
 }
 
 /** The switch between the two modes; hidden where there is only one bot. */
 export const Appearance: Story = {
-  name: "Appearance · Solo or Together",
+  name: "Appearance · Spotlight or Lineup",
   decorators: [
     (Story, context) => (
       <ThemeProvider
@@ -67,7 +67,7 @@ export const ChatsMenu: Story = {
   name: "Bots · The menu, with no bot to switch",
   render: () => (
     <Screen>
-      <EveryoneChats menu />
+      <LineupChats menu />
     </Screen>
   ),
 }
@@ -76,16 +76,16 @@ export const Chats: Story = {
   name: "Bots · Every bot’s main chat",
   render: () => (
     <Screen>
-      <EveryoneChats />
+      <LineupChats />
     </Screen>
   ),
 }
 
 export const ChatsPlaces: Story = {
-  name: "Bots · Everyone’s own places, arranging",
+  name: "Bots · Lineup’s own places, arranging",
   render: () => (
     <Screen>
-      <EveryoneChats places="edit" />
+      <LineupChats places="edit" />
     </Screen>
   ),
 }
@@ -94,7 +94,7 @@ export const ChatsAway: Story = {
   name: "Bots · Every host offline",
   render: () => (
     <Screen>
-      <EveryoneChats away />
+      <LineupChats away />
     </Screen>
   ),
 }
@@ -103,7 +103,7 @@ export const Threads: Story = {
   name: "Threads · Send to a face",
   render: () => (
     <Screen>
-      <EveryoneThreads start={{ typed: WORDS }} />
+      <LineupThreads start={{ typed: WORDS }} />
     </Screen>
   ),
 }
@@ -112,7 +112,7 @@ export const ThreadsHeld: Story = {
   name: "Threads · Held: the fan",
   render: () => (
     <Screen>
-      <EveryoneThreads count={5} start={{ typed: WORDS, fan: "send", over: "ledger" }} />
+      <LineupThreads count={5} start={{ typed: WORDS, fan: "send", over: "ledger" }} />
     </Screen>
   ),
 }
@@ -121,7 +121,7 @@ export const ThreadsFirst: Story = {
   name: "Threads · No bot picked yet",
   render: () => (
     <Screen>
-      <EveryoneThreads first start={{ typed: WORDS }} />
+      <LineupThreads first start={{ typed: WORDS }} />
     </Screen>
   ),
 }
@@ -130,7 +130,7 @@ export const ThreadsFirstTapped: Story = {
   name: "Threads · No bot picked yet, first tap",
   render: () => (
     <Screen>
-      <EveryoneThreads first count={6} start={{ typed: WORDS, fan: "send" }} />
+      <LineupThreads first count={6} start={{ typed: WORDS, fan: "send" }} />
     </Screen>
   ),
 }
@@ -139,7 +139,7 @@ export const ThreadsMore: Story = {
   name: "Threads · 13 bots: recent ones and +5",
   render: () => (
     <Screen>
-      <EveryoneThreads count={13} start={{ typed: WORDS, fan: "send" }} />
+      <LineupThreads count={13} start={{ typed: WORDS, fan: "send" }} />
     </Screen>
   ),
 }
@@ -148,7 +148,7 @@ export const ThreadsWhole: Story = {
   name: "Threads · 13 bots, +5 opened",
   render: () => (
     <Screen>
-      <EveryoneThreads count={13} start={{ typed: WORDS, fan: "whole" }} />
+      <LineupThreads count={13} start={{ typed: WORDS, fan: "whole" }} />
     </Screen>
   ),
 }
@@ -157,7 +157,7 @@ export const ThreadsThinking: Story = {
   name: "Threads · Beside the thinking control",
   render: () => (
     <Screen>
-      <EveryoneThreads thinking />
+      <LineupThreads thinking />
     </Screen>
   ),
 }
@@ -166,7 +166,7 @@ export const ThreadsHostAway: Story = {
   name: "Threads · A host offline",
   render: () => (
     <Screen>
-      <EveryoneThreads away="Laptop" start={{ typed: WORDS }} />
+      <LineupThreads away="Laptop" start={{ typed: WORDS }} />
     </Screen>
   ),
 }
@@ -175,7 +175,7 @@ export const ThreadsHostAwayHeld: Story = {
   name: "Threads · A host offline, finger on its bot",
   render: () => (
     <Screen>
-      <EveryoneThreads away="Laptop" start={{ typed: WORDS, fan: "send", over: "scout" }} />
+      <LineupThreads away="Laptop" start={{ typed: WORDS, fan: "send", over: "scout" }} />
     </Screen>
   ),
 }
@@ -184,7 +184,7 @@ export const ThreadsPickedAway: Story = {
   name: "Threads · The picked bot offline",
   render: () => (
     <Screen>
-      <EveryoneThreads away="Laptop" picked="scout" start={{ typed: WORDS }} />
+      <LineupThreads away="Laptop" picked="scout" start={{ typed: WORDS }} />
     </Screen>
   ),
 }
@@ -193,7 +193,7 @@ export const ThreadsAllAway: Story = {
   name: "Threads · Every host offline",
   render: () => (
     <Screen>
-      <EveryoneThreads away start={{ typed: WORDS }} />
+      <LineupThreads away start={{ typed: WORDS }} />
     </Screen>
   ),
 }
@@ -202,7 +202,7 @@ export const Mic: Story = {
   name: "Mic · The picked bot’s host hears",
   render: () => (
     <Screen>
-      <EveryoneThreads start={{ talking: true }} />
+      <LineupThreads start={{ talking: true }} />
     </Screen>
   ),
 }
@@ -211,7 +211,7 @@ export const MicFirst: Story = {
   name: "Mic · No bot picked yet: who hears",
   render: () => (
     <Screen>
-      <EveryoneThreads first count={6} start={{ fan: "talk" }} />
+      <LineupThreads first count={6} start={{ fan: "talk" }} />
     </Screen>
   ),
 }
@@ -220,7 +220,7 @@ export const MicLocal: Story = {
   name: "Mic · Local Transcription, no bot picked",
   render: () => (
     <Screen>
-      <EveryoneThreads first local start={{ talking: true }} />
+      <LineupThreads first local start={{ talking: true }} />
     </Screen>
   ),
 }
@@ -229,7 +229,7 @@ export const MicLocalHeld: Story = {
   name: "Mic · Local Transcription, then who to send to",
   render: () => (
     <Screen>
-      <EveryoneThreads first local count={6} start={{ talking: true, fan: "send" }} />
+      <LineupThreads first local count={6} start={{ talking: true, fan: "send" }} />
     </Screen>
   ),
 }
@@ -238,7 +238,7 @@ export const Code: Story = {
   name: "Code · The project’s only bot",
   render: () => (
     <Screen>
-      <EveryoneCode />
+      <LineupCode />
     </Screen>
   ),
 }
@@ -247,7 +247,7 @@ export const CodeProjects: Story = {
   name: "Code · Picking a project",
   render: () => (
     <Screen>
-      <EveryoneCode menu />
+      <LineupCode menu />
     </Screen>
   ),
 }
@@ -256,7 +256,7 @@ export const CodeTwoBots: Story = {
   name: "Code · A project with two bots, held",
   render: () => (
     <Screen>
-      <EveryoneCode project="recipes" start={{ typed: "Add a servings slider", fan: "send" }} />
+      <LineupCode project="recipes" start={{ typed: "Add a servings slider", fan: "send" }} />
     </Screen>
   ),
 }
@@ -265,7 +265,7 @@ export const NewProject: Story = {
   name: "New project · Bot row",
   render: () => (
     <Screen>
-      <EveryoneNewProject />
+      <LineupNewProject />
     </Screen>
   ),
 }
@@ -274,7 +274,7 @@ export const NewProjectPicking: Story = {
   name: "New project · Picking its bot",
   render: () => (
     <Screen>
-      <EveryoneNewProject picking />
+      <LineupNewProject picking />
     </Screen>
   ),
 }
@@ -283,7 +283,7 @@ export const Canvas: Story = {
   name: "Canvas · Send to a face",
   render: () => (
     <Screen>
-      <EveryoneCanvas />
+      <LineupCanvas />
     </Screen>
   ),
 }
@@ -292,7 +292,7 @@ export const CanvasHeld: Story = {
   name: "Canvas · Held",
   render: () => (
     <Screen>
-      <EveryoneCanvas start={{ typed: "A packing list for Porto", fan: "send" }} />
+      <LineupCanvas start={{ typed: "A packing list for Porto", fan: "send" }} />
     </Screen>
   ),
 }

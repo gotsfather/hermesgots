@@ -1,5 +1,5 @@
 /**
- * The start box where the send button is a bot (`send-face.tsx`): Everyone's threads, code and
+ * The start box where the send button is a bot (`send-face.tsx`): Lineup's threads, code and
  * canvases all start here. It keeps the picked bot, sends when a face is let go with words in the
  * box, and says who hears the mic.
  */
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { BotMenu } from "./bot-menu"
 import { COMPOSER_CONTROLS_PAD, EdgeNote } from "./composer"
-import { asOf, type Away } from "./everyone-seed"
+import { asOf, type Away } from "./lineup-seed"
 import { HubScope } from "./hub-scope"
 import { LocalVoiceBar } from "./local-voice-bar"
 import { SendFace } from "./send-face"

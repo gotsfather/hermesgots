@@ -1,8 +1,8 @@
-/** The sample bots Everyone's stories are drawn with: who was picked last, and which host is away. */
+/** The sample bots Lineup's stories are drawn with: who was picked last, and which host is away. */
 import { BOTS, THREE, botById, type Bot } from "./bots"
 
-/** Everyone as the hub's own bot: the joined coin, and a Places arrangement of its own. */
-export const EVERYONE: Bot = { ...BOTS[0], id: "everyone", name: "Everyone", members: THREE }
+/** Lineup as the hub's own bot: the joined coin, and a Places arrangement of its own. */
+export const LINEUP: Bot = { ...BOTS[0], id: "everyone", name: "Lineup", members: THREE }
 
 /** The host that is offline, or `true` when every host is. */
 export type Away = string | true

@@ -45,7 +45,7 @@ export function LocalVoiceBar({
   onCancel: () => void
   onStop: () => void
   onSend: () => void
-  /** Takes Send's place, as Everyone's box does to say who it sends to. */
+  /** Takes Send's place, as Lineup's box does to say who it sends to. */
   end?: ReactNode
 }) {
   // Escape cancels the take, read before anything else that listens for it.

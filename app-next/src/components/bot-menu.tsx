@@ -2,7 +2,7 @@
 import { cn } from "@/lib/utils"
 import { BOTS, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { RECENT } from "./everyone-seed"
+import { RECENT } from "./lineup-seed"
 
 /** Who a new thread can go to: the three last picked here, then every bot by host. */
 export function BotMenu({

@@ -1,5 +1,5 @@
 /**
- * Everyone: the precursor to a super agent. A mode picked in Appearance (`bots-mode.tsx`), it shows every bot's chats, threads,
+ * Lineup: the precursor to a super agent. A mode picked in Appearance (`layout-picker.tsx`), it shows every bot's chats, threads,
  * code and canvases in the screens that already exist. A row wears its bot's face, and what you
  * start goes to the bot on the send button. This board draws it for review; nothing here is wired
  * to a host.
@@ -21,7 +21,7 @@ import { botById, type Bot } from "./bots"
 import { CanvasCard, PageBars } from "./canvas-parts"
 import { SEED } from "./canvas-data"
 import { CoinFace } from "./coin-face"
-import { EVERYONE, FAN, asOf, modelOf, type Away } from "./everyone-seed"
+import { LINEUP, FAN, asOf, modelOf, type Away } from "./lineup-seed"
 import { FaceStartBox, type FaceStartBoxProps } from "./face-start-box"
 import { Hub } from "./hub"
 import { TODAY, type PlaceLine } from "./menu-data"
@@ -114,8 +114,8 @@ function DateHead({ children }: { children: ReactNode }) {
   return <p className="px-2 pt-3 pb-1 text-sm font-semibold text-muted-foreground">{children}</p>
 }
 
-/** The screen's frame in Everyone: the joined coin on the card, the title, and the box at its foot. */
-function EveryoneFrame({
+/** The screen's frame in Lineup: the title, and the box at its foot. */
+function LineupFrame({
   current,
   title,
   sub,
@@ -133,7 +133,7 @@ function EveryoneFrame({
   const phone = useDevice() === "phone"
   const head = <PageTitle title={title} sub={sub} />
   return (
-    <PageFrame current={current} bot={EVERYONE} superAgent lines={LINES} foot={foot} over={over}>
+    <PageFrame current={current} bot={LINEUP} superAgent lines={LINES} foot={foot} over={over}>
       <div
         className={cn(
           "mx-auto flex max-w-[720px] flex-col gap-4",
@@ -179,7 +179,7 @@ const MAIN: (Pick<Thread, "line" | "when" | "day" | "state" | "reason" | "unread
  * message to a bot is written in its chat, and Threads is where a new one starts. With no Roster in
  * this mode, New bot stands at the list's end.
  */
-export function EveryoneChats({
+export function LineupChats({
   away,
   places,
   menu,
@@ -212,13 +212,13 @@ export function EveryoneChats({
   const sub = <LiveSub away={away} waits="1 needs you" works="1 working" />
   if (!phone)
     return (
-      <EveryoneFrame current="chat" title="Bots" sub={sub}>
+      <LineupFrame current="chat" title="Bots" sub={sub}>
         {rows}
-      </EveryoneFrame>
+      </LineupFrame>
     )
   return (
     <Hub
-      bot={EVERYONE}
+      bot={LINEUP}
       bare
       lines={LINES}
       initialPlaces={places}
@@ -263,7 +263,7 @@ function Pills({ bot, thinking }: { bot: Bot; thinking?: boolean }) {
   )
 }
 
-export function EveryoneThreads({
+export function LineupThreads({
   count = 9,
   first,
   picked = "hermes",
@@ -283,7 +283,7 @@ export function EveryoneThreads({
 } & Pick<FaceStartBoxProps, "away" | "local" | "start">) {
   const bots = FAN.slice(0, count)
   return (
-    <EveryoneFrame
+    <LineupFrame
       current="threads"
       title="Threads"
       sub={<LiveSub away={away} waits="1 needs you" works="2 working" />}
@@ -313,7 +313,7 @@ export function EveryoneThreads({
           </section>
         ))}
       </div>
-    </EveryoneFrame>
+    </LineupFrame>
   )
 }
 
@@ -385,7 +385,7 @@ const CODE_ROWS: Thread[] = THREADS.filter((t) => t.kind === "session").map((t, 
 }))
 const CODE_WHO = ["hermes", "homelab", "hermes", "courier", "ledger"]
 
-export function EveryoneCode({
+export function LineupCode({
   project: startProject = "gots",
   menu,
   start,
@@ -399,7 +399,7 @@ export function EveryoneCode({
   const p = PROJECTS.find((x) => x.id === project) ?? PROJECTS[0]
   const bots = p.bots.map(botById)
   return (
-    <EveryoneFrame
+    <LineupFrame
       current="code"
       title="Code"
       sub={<LiveSub waits="1 needs you" works="2 working" />}
@@ -439,7 +439,7 @@ export function EveryoneCode({
           <ThreadRow key={t.id} thread={t} bot={botById(CODE_WHO[i])} />
         ))}
       </div>
-    </EveryoneFrame>
+    </LineupFrame>
   )
 }
 
@@ -447,13 +447,13 @@ export function EveryoneCode({
 // A new project: its bot is the sheet's first row
 // ---------------------------------------------------------------------------------------------
 
-export function EveryoneNewProject({ picking = false }: { picking?: boolean }) {
+export function LineupNewProject({ picking = false }: { picking?: boolean }) {
   const [bot, setBot] = useState<Bot>(hermes)
   const [open, setOpen] = useState(picking)
   const [name, setName] = useState("")
   const chip = useRef<HTMLButtonElement>(null)
   return (
-    <EveryoneFrame
+    <LineupFrame
       current="projects"
       title="Projects"
       sub="6 projects on 2 hosts"
@@ -509,7 +509,7 @@ export function EveryoneNewProject({ picking = false }: { picking?: boolean }) {
       }
     >
       <div className="h-40" />
-    </EveryoneFrame>
+    </LineupFrame>
   )
 }
 
@@ -522,11 +522,11 @@ const MAKE: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "widget", label: "Widget", icon: LayoutGridIcon },
 ]
 
-export function EveryoneCanvas({ start }: Pick<FaceStartBoxProps, "start">) {
+export function LineupCanvas({ start }: Pick<FaceStartBoxProps, "start">) {
   const [kind, setKind] = useState("page")
   const phone = useDevice() === "phone"
   return (
-    <EveryoneFrame
+    <LineupFrame
       current="canvas"
       title="Canvas"
       sub="7 canvases from 3 bots"
@@ -561,6 +561,6 @@ export function EveryoneCanvas({ start }: Pick<FaceStartBoxProps, "start">) {
           />
         ))}
       </div>
-    </EveryoneFrame>
+    </LineupFrame>
   )
 }
