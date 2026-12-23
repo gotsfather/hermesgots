@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { renameBot, useHostAnswers, hostLabel } from "@/lib/bots"
 import { db, updateProfile, writeSetting, type Profile } from "@/lib/db"
 import { READY_FACES, faceOf, readyFace, sameFace, type Face } from "@/lib/face"
+import { faceType, newFace } from "@/lib/new-face"
 import { useSyncServer } from "@/lib/link-host-runtime"
 import { setupFlow, setupStep, type Step } from "@/lib/setup-step"
 import { syncNow } from "@/lib/sync"
@@ -82,7 +83,18 @@ export function Setup() {
   const firstView = views[0]
   // A bot pulled from sync already wears the face picked for it, so "Make it yours" is skipped.
   const flow = setupFlow(Boolean(first?.face))
-  const pickFace = coin === undefined ? firstView?.face : readyFace(coin)
+  const otherFaces = (profiles ?? [])
+    .filter((p) => p.id !== first?.id)
+    .map((p) => faceOf(p.face, p.id))
+  const used = new Set(otherFaces.map(faceType))
+  const pickFace =
+    first && firstView
+      ? first.face
+        ? firstView.face
+        : coin !== undefined && !used.has(faceType(readyFace(coin)))
+          ? readyFace(coin)
+          : newFace(first.id, otherFaces)
+      : undefined
   const botName = nameDraft ?? first?.name ?? "Hermes"
 
   const finish = async () => {
@@ -232,16 +244,18 @@ export function Setup() {
               className="grid grid-cols-5 justify-between gap-1.5"
             >
               {READY_FACES.map((f, i) => {
-                const on = coin === undefined ? sameFace(f, pickFace) : coin === i
+                const on = sameFace(f, pickFace)
+                const taken = used.has(faceType(f)) && !on
                 return (
                   <button
                     key={f.name}
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    aria-label={f.name}
+                    aria-label={taken ? `${f.name} (already used)` : f.name}
+                    disabled={taken}
                     onClick={() => setCoin(i)}
-                    className={`flex size-[52px] items-center justify-center justify-self-center rounded-full ${on ? "ring-[3px] ring-primary" : ""}`}
+                    className={`flex size-[52px] items-center justify-center justify-self-center rounded-full disabled:opacity-40 ${on ? "ring-[3px] ring-primary" : ""}`}
                   >
                     <BotCoin face={f} label={f.name} size={44} still />
                   </button>

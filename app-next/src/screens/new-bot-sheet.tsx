@@ -11,7 +11,7 @@ import type { Bot } from "@/components/bots"
 import { INPUT, PageSheet, SheetField } from "@/components/page-frame"
 import { LinkStep } from "@/components/setup/setup"
 import { hostLabel } from "@/lib/bots"
-import { db, saveProfile, type Profile } from "@/lib/db"
+import { db, saveLocalProfile, type Profile } from "@/lib/db"
 import { createHostProfile } from "@/lib/hermes"
 import { serverRoot } from "@/lib/host-url"
 import { hostBotId } from "@/lib/link-host"
@@ -105,7 +105,7 @@ function CreateBot({
         createdAt: now,
         updatedAt: now,
       }
-      await saveProfile(row)
+      await saveLocalProfile(row)
       await syncNow()
     } catch (failure) {
       setError(

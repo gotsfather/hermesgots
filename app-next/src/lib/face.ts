@@ -44,11 +44,16 @@ export const READY_FACES: readonly (Face & { name: string })[] = [
   { name: "Blush", hue: 330, eyes: "dot", finish: "glass", lobes: 8, tone: "solid", turn: 0.2 },
 ]
 
-/** The face a bot wears until one is picked, chosen from its id so it stays put on every device. */
-export function defaultFace(id: string): Face {
+/** Stable unsigned hash for choosing the first candidate of an id-derived face. */
+export function hashId(id: string): number {
   let hash = 0
   for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  return readyFace(hash % READY_FACES.length)
+  return hash
+}
+
+/** The face a bot wears until one is picked, chosen from its id so it stays put on every device. */
+export function defaultFace(id: string): Face {
+  return readyFace(hashId(id) % READY_FACES.length)
 }
 
 /** A synced value read field by field, so a record from another build can never draw a broken coin. */
