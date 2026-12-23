@@ -96,17 +96,17 @@ for (const device of ["phone", "tablet"] as const) {
   })
 }
 
-/** A thread's … menu on a phone, and the page it opens: the code screen's Finish this session. */
+/** A thread's … menu on a phone, and a page it opens. */
 function MenuBoard() {
   const [finish, setFinish] = useState(false)
   return (
     <DeviceProvider device="phone">
       <OptionsMenu label="Thread options" onClose={() => undefined}>
-        <SheetRow icon={FolderIcon} title="Finish session" onClick={() => setFinish(true)} />
+        <SheetRow icon={FolderIcon} title="Session settings" onClick={() => setFinish(true)} />
       </OptionsMenu>
       <Presence>
         {finish && (
-          <PageSheet title="Finish this session" onClose={() => setFinish(false)}>
+          <PageSheet title="Session settings" onClose={() => setFinish(false)}>
             <button type="button">Resolve</button>
           </PageSheet>
         )}
@@ -120,7 +120,7 @@ test("a phone menu opens the page over it", async () => {
     const menu = popup("Thread options")
     assert.ok(menu, "the menu sheet is open")
     await click(menu.querySelector("button"))
-    const page = popup("Finish this session")
+    const page = popup("Session settings")
     assert.ok(page, "the page opens")
     assert.ok(menu.isConnected, "the menu stays open under it")
     assert.equal(page.contains(menu), false, "the menu is not drawn inside the page")
@@ -199,7 +199,7 @@ function HandoffBoard({ kind }: { kind: "page" | "confirm" }) {
         <OptionsMenu label="Thread options" onClose={() => setMenu(false)}>
           <SheetRow
             icon={FolderIcon}
-            title="Finish session"
+            title="Session settings"
             onClick={() => {
               setMenu(false)
               setPage(true)
@@ -217,7 +217,7 @@ function HandoffBoard({ kind }: { kind: "page" | "confirm" }) {
       )}
       <Presence>
         {page && (
-          <PageSheet title="Finish this session" onClose={() => setPage(false)}>
+          <PageSheet title="Session settings" onClose={() => setPage(false)}>
             <button type="button">Resolve</button>
           </PageSheet>
         )}
@@ -244,11 +244,11 @@ for (const kind of ["page", "confirm"] as const) {
         const menu = popup("Thread options")
         assert.ok(menu)
         const row = [...(menu?.querySelectorAll("button") ?? [])].find((button) =>
-          button.textContent?.includes(kind === "confirm" ? "Delete" : "Finish session"),
+          button.textContent?.includes(kind === "confirm" ? "Delete" : "Session settings"),
         )
         await click(row ?? null)
         const opened = () =>
-          kind === "confirm" ? find('[role="alertdialog"]') : popup("Finish this session")
+          kind === "confirm" ? find('[role="alertdialog"]') : popup("Session settings")
         await leave()
         assert.ok(opened(), `the ${kind} stays open past the menu's queued history back`)
         if (kind === "page")

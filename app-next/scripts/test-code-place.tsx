@@ -1,10 +1,11 @@
 /**
  * Code with a real bot: the project sessions in their four bands, a waiting command answered from
- * its card, and a session opened with its own header, mode badge on + and Finish.
+ * its card, and a session opened with its own header, mode badge on + and direct lifecycle options.
  */
 import assert from "node:assert/strict"
 import test, { beforeEach } from "node:test"
 import { act } from "react"
+import { Toaster, toast } from "sonner"
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
@@ -131,12 +132,13 @@ function host(
 
 const FEATURES = ["projects", "prs_batch", "sessions", "todos", "session_merge"]
 
-async function onCode(body: () => Promise<void>, path = "/bot/p1/code") {
+async function onCode(body: () => Promise<void>, path = "/bot/p1/code", toasts = false) {
   await mount(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/bot/:botId/*" element={<BotHubScreen />} />
       </Routes>
+      {toasts && <Toaster />}
     </MemoryRouter>,
     body,
   )
@@ -992,11 +994,224 @@ test("Code sorts the sessions into bands, and a session opens with its own heade
     assert.ok(find('button[aria-label="Back to Code"]'), "the session's own header")
     assert.match(find("[data-thread-head]")?.textContent ?? "", /Gots/, "its project in the bar")
     await click(find('button[aria-label="Thread options"]'))
-    assert.ok(button("Finish session"), "Finish is in the thread's menu")
+    assert.ok(button("Resolve"), "Resolve is directly in the thread’s menu")
+    assert.equal(button("Finish session"), null)
+    assert.equal(button("Discard"), null)
+    assert.equal([...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Archive").length, 1)
   })
   globalThis.fetch = realFetch
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+const codeAction = (name: string) =>
+  [...document.querySelectorAll('button, [role="menuitem"]')].find(
+    (one) => one.textContent?.trim() === name,
+  ) ?? null
+
+test("Resolve from the code menu keeps the workspace, moves to Done, and is absent on resolved sessions", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  globalThis.fetch = host([...FEATURES, "closes"], PROJECTS, wrote)
+  try {
+    await db.profiles.put(profile("resolve-direct"))
+    await db.conversations.put(session("idle-resolve", "Resolve this work"))
+    await onCode(async () => {
+      await until(() => Boolean(find('section[aria-label="Idle"] button')), "the session is idle")
+      await click(find('section[aria-label="Idle"] button'))
+      await until(() => Boolean(find('button[aria-label="Thread options"]')), "session menu draws")
+      await click(find('button[aria-label="Thread options"]'))
+      await click(codeAction("Resolve"))
+      await until(() => Boolean(find('section[aria-label="Done"] button')), "the session moves to Done")
+      const row = await db.conversations.get("idle-resolve")
+      assert.ok(row?.resolvedAt)
+      assert.equal(row?.archived, undefined)
+      assert.equal(wrote.some((one) => /\/closes?$/.test(one.url)), false, "Resolve keeps its work")
+      await click(find('section[aria-label="Done"] button'))
+      await until(() => Boolean(find('button[aria-label="Thread options"]')), "resolved session opens")
+      await click(find('button[aria-label="Thread options"]'))
+      assert.equal(codeAction("Resolve"), null, "already resolved")
+      assert.ok(codeAction("Archive"), "the resolved session can still be archived")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("Archive asks once, closes the coding workspace, and retains the conversation", async () => {
+  const realFetch = globalThis.fetch
+  for (const feature of ["closes", "close"]) {
+    const wrote: { url: string; body: unknown }[] = []
+    const base = host([...FEATURES, feature, "session_archive"], PROJECTS, wrote)
+    globalThis.fetch = (async (input, init) => {
+      const match = new URL(String(input)).pathname.match(/\/sessions\/s-idle-archive\/(closes?)$/)
+      if (match && init?.method === "POST") {
+        wrote.push({ url: new URL(String(input)).pathname, body: JSON.parse(String(init.body)) })
+        return new Response(JSON.stringify({ state: "done", kept: [{}] }))
+      }
+      return base(input, init)
+    }) as typeof fetch
+    try {
+      await db.profiles.put(profile(`archive-${feature}`))
+      await db.conversations.put(session("idle-archive", "Archive this work", { pinned: true }))
+      const check = () => onCode(async () => {
+        await until(() => Boolean(find('button[aria-label="Thread options"]')), "session menu draws")
+        await click(find('button[aria-label="Thread options"]'))
+        await click(codeAction("Archive"))
+        await until(() => Boolean(find('[role="alertdialog"]')), "archive asks first")
+        const body = find('[role="alertdialog"]')?.textContent ?? ""
+        assert.match(body, /Closes open pull requests/)
+        assert.match(body, /deletes pushed branches/)
+        assert.match(body, /Keeps the conversation and copies with uncommitted or unpushed work/)
+        assert.match(body, /Archive session\?/)
+        assert.doesNotMatch(button("Archive")?.className ?? "", /destructive/, "Archive uses standard confirmation styling")
+        assert.equal(wrote.some((one) => /\/closes?$/.test(one.url)), false)
+        await click(button("Cancel"))
+        await until(() => !find('[role="alertdialog"]'), "cancel closes confirmation")
+        assert.equal(wrote.some((one) => /\/closes?$/.test(one.url)), false)
+        await click(find('button[aria-label="Thread options"]'))
+        await click(codeAction("Archive"))
+        await until(() => Boolean(find('[role="alertdialog"]')), "archive asks again")
+        await click(button("Archive"))
+        await until(() => wrote.some((one) => one.url.endsWith(`/sessions/s-idle-archive/${feature}`)), "the host closes the session")
+        await until(() => wrote.some((one) => one.url.endsWith("/archived")), "the host’s archive flag is written")
+        const row = await db.conversations.get("idle-archive")
+        assert.ok(row?.archived)
+        assert.equal(row?.pinned, false)
+        assert.equal(row?.resolvedAt, undefined)
+        assert.equal(wrote.filter((one) => one.url.endsWith(`/sessions/s-idle-archive/${feature}`)).length, 1)
+      }, "/bot/p1/threads/idle-archive")
+      if (feature === "close") await onDesktop(check)
+      else await check()
+    } finally {
+      globalThis.fetch = realFetch
+      await db.conversations.clear()
+      await db.profiles.clear()
+    }
+  }
+})
+
+test("Code Archive never pretends that an unsupported or refused host closed the workspace", async () => {
+  const realFetch = globalThis.fetch
+  for (const feature of [undefined, "closes"]) {
+    const wrote: { url: string; body: unknown }[] = []
+    const base = host(feature ? [...FEATURES, feature] : FEATURES, PROJECTS, wrote)
+    globalThis.fetch = (async (input, init) => {
+      if (new URL(String(input)).pathname.endsWith("/sessions/s-idle-refused/closes") && init?.method === "POST") {
+        wrote.push({ url: new URL(String(input)).pathname, body: JSON.parse(String(init.body)) })
+        return new Response(JSON.stringify({ state: "failed", error: "Workspace refused" }))
+      }
+      return base(input, init)
+    }) as typeof fetch
+    try {
+      await db.profiles.put(profile(`archive-refused-${feature ?? "unsupported"}`))
+      await db.conversations.put(session("idle-refused", "Keep this work"))
+      await onCode(async () => {
+        await until(() => Boolean(find('button[aria-label="Thread options"]')), "session menu draws")
+        await click(find('button[aria-label="Thread options"]'))
+        await click(codeAction("Archive"))
+        if (feature) {
+          await until(() => Boolean(find('[role="alertdialog"]')), "archive asks")
+          await click(button("Archive"))
+          await until(() => document.body.textContent?.includes("Workspace refused") === true, "shows host failure")
+        } else {
+          await until(() => document.body.textContent?.includes("Update its Gots plugin first") === true, "shows unsupported host")
+          assert.equal(find('[role="alertdialog"]'), null)
+        }
+        assert.equal((await db.conversations.get("idle-refused"))?.archived, undefined)
+        assert.equal(wrote.some((one) => one.url.endsWith("/archived")), false)
+      }, "/bot/p1/threads/idle-refused", true)
+    } finally {
+      globalThis.fetch = realFetch
+      await db.conversations.clear()
+      await db.profiles.clear()
+    }
+  }
+})
+
+test("archived code sessions can unarchive their conversation and ordinary chat Archive remains a mark", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  globalThis.fetch = host([...FEATURES, "closes", "session_archive"], PROJECTS, wrote)
+  try {
+    await db.profiles.put(profile("archive-other"))
+    await db.conversations.bulkPut([
+      session("old-archived", "Archived work", { archived: true, archivedAt: T, resolvedAt: T }),
+      session("plain-archive", "A plain conversation", { projectId: undefined }),
+    ])
+    await onCode(async () => {
+      await until(() => Boolean(find('button[aria-label="Thread options"]')), "session menu draws")
+      assert.match(document.body.textContent ?? "", /This session is read-only/)
+      await click(find('button[aria-label="Thread options"]'))
+      assert.equal(codeAction("Resolve"), null)
+      assert.equal(codeAction("Archive"), null)
+      await click(codeAction("Unarchive"))
+      await until(() => wrote.some((one) => one.url.endsWith("/archived") && (one.body as { archived: boolean }).archived === false), "unarchive writes its flag")
+      assert.equal((await db.conversations.get("old-archived"))?.archived, false)
+    }, "/bot/p1/threads/old-archived")
+    await onCode(async () => {
+      await until(() => Boolean(find('button[aria-label="Thread options"]')), "plain chat menu draws")
+      await click(find('button[aria-label="Thread options"]'))
+      assert.equal(codeAction("Resolve"), null)
+      await click(codeAction("Archive"))
+      await until(() => wrote.some((one) => one.url.endsWith("/chats/plain-archive/archived")), "ordinary chat archive writes its flag")
+      assert.equal(find('[role="alertdialog"]'), null)
+      assert.equal((await db.conversations.get("plain-archive"))?.archived, true)
+      assert.equal(wrote.some((one) => /\/closes?$/.test(one.url)), false, "neither chat archive nor unarchive closes work")
+    }, "/bot/p1/threads/plain-archive")
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("Resolve and Archive explain why they cannot act while a session close is being accepted", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  const base = host([...FEATURES, "closes", "session_archive"], PROJECTS, wrote)
+  let release: (() => void) | undefined
+  globalThis.fetch = (async (input, init) => {
+    if (String(input).endsWith("/sessions/s-busy-archive/closes") && init?.method === "POST") {
+      wrote.push({ url: String(input), body: JSON.parse(String(init.body)) })
+      await new Promise<void>((ok) => { release = ok })
+      return new Response(JSON.stringify({ state: "done", kept: [] }))
+    }
+    return base(input, init)
+  }) as typeof fetch
+  try {
+    await db.profiles.put(profile("archive-busy"))
+    await db.conversations.put(session("busy-archive", "Archive in progress"))
+    await onCode(async () => {
+      await until(() => Boolean(find('button[aria-label="Thread options"]')), "session menu draws")
+      await click(find('button[aria-label="Thread options"]'))
+      await click(codeAction("Archive"))
+      await click(button("Archive"))
+      await until(() => Boolean(release), "close request is still in flight")
+      const waitMessage = "Please wait for the current session action to finish."
+      const waitToasts = () => toast.getHistory().filter((one) => "title" in one && one.title === waitMessage).length
+      for (const action of ["Resolve", "Archive"]) {
+        const before = waitToasts()
+        await click(find('button[aria-label="Thread options"]'))
+        await click(codeAction(action))
+        await until(() => waitToasts() === before + 1, `${action} gives its own wait message`)
+        await until(() => document.body.textContent?.includes(waitMessage) === true, "shows the busy message")
+        assert.equal(find('[role="alertdialog"]'), null, "does not open a second confirmation")
+        assert.equal((await db.conversations.get("busy-archive"))?.resolvedAt, undefined)
+        assert.equal(wrote.filter((one) => one.url.endsWith("/closes")).length, 1)
+      }
+      await act(async () => release?.())
+      await until(() => wrote.some((one) => one.url.endsWith("/archived")), "the accepted close archives the chat")
+      assert.equal((await db.conversations.get("busy-archive"))?.archived, true)
+    }, "/bot/p1/threads/busy-archive", true)
+  } finally {
+    release?.()
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
 
 test("a Code working tile shows steps from the transcript", async () => {

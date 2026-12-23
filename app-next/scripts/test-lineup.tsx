@@ -255,7 +255,10 @@ test("Lineup opens on the bots, and Spotlight on the last bot", async () => {
   await mount(app("/"), async () => {
     await at("/all/chat")
     await says("Ben")
-    assert.ok(button("New bot"))
+    const add = button("New bot")
+    assert.ok(add, "New bot is a button")
+    assert.equal(add.textContent, "", "a plus, with no words")
+    assert.ok(add.parentElement?.querySelector("h1"), "beside the page's title, not in the list")
     await act(async () => setLayout("spotlight"))
     await settle()
     await until(() => Boolean(address()?.startsWith("/bot/")), "one bot's screen shows")
@@ -280,6 +283,25 @@ test("every bot's threads are one list, and Back from one returns to it", async 
   })
 })
 
+test("a bot's chat opens under its big coin, which leads to its profile", async () => {
+  await mount(app("/all/chat"), async () => {
+    await says("Ben")
+    await click(button(/Ben/))
+    await at("/bot/ben/chat")
+    await until(() => Boolean(button("Back to Bots")), "Back names the list")
+    const coin = button(/^Ben, .*Tap for its profile\.$/)
+    assert.ok(coin, "the coin offers the profile and no switch of bots")
+    assert.equal(coin.getAttribute("aria-haspopup"), null, "it opens no Roster")
+    await click(button("Back to Bots"))
+    await at("/all/chat")
+    await says("Ben")
+    await click(button(/Ben/))
+    await at("/bot/ben/chat")
+    await click(button(/^Ben, .*Tap for its profile\.$/))
+    await at("/bot/ben/profile")
+  })
+})
+
 test("a bot's own list pages send you to Lineup's", async () => {
   await mount(app("/bot/ada/threads"), async () => {
     await at("/all/threads")
@@ -296,6 +318,100 @@ test("words go to the bot let go on, whose start then has them", async () => {
     await until(() => asked.includes("POST ben research"), "Ben's host was asked")
     assert.ok(!asked.includes("POST ada research"), "and no one else's")
   })
+})
+
+test("Lineup picks the cloud provider before dictation and keeps the recording host for History", async () => {
+  // Earlier Lineup tests may have already picked Ben. These distinct bot IDs make this test start
+  // with no picked bot, so it actually exercises the first-talk fan on every run.
+  await db.profiles.clear()
+  await db.profiles.bulkPut([
+    profile("voice-ada", "Ada", "home", 1),
+    profile("voice-ben", "Ben", "laptop", 2),
+  ])
+  let index = 0
+  answer = (bot, path, method) => {
+    if (path.endsWith("/info"))
+      return json({
+        features: FEATURES,
+        dictation: {
+          ready: true,
+          provider: { name: bot === "voice-ben" ? "openai" : "groq" },
+          ...(bot === "voice-ben" ? { live: { provider: "openai", rate: 16000 } } : {}),
+        },
+      })
+    if (path.endsWith("/live/start")) return json({ provider: "openai" })
+    if (path.endsWith("/live/frame")) return json({ index: index++, text: "cloud words" })
+    if (path.endsWith("/live/finish"))
+      return json({
+        text: "cloud words finished",
+        heard: "cloud words finished",
+        provider: "openai",
+        model: "gpt-live-transcribe",
+        level: "none",
+        cleaned: false,
+        ms: 250,
+      })
+    if (method === "POST" && path.endsWith("/dictations")) return json({})
+    return undefined
+  }
+  const mic = fakeMic()
+  const realAudio = globalThis.AudioContext
+  const realGetContext = window.HTMLCanvasElement.prototype.getContext
+  Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
+    configurable: true,
+    writable: true,
+    value: () => null,
+  })
+  let capture: ((event: unknown) => void) | undefined
+  class FakeAudio {
+    sampleRate = 16000
+    destination = {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      return {
+        connect() {},
+        disconnect() {},
+        set onaudioprocess(fn: ((event: unknown) => void) | undefined) {
+          capture = fn
+        },
+      }
+    }
+    createAnalyser() {
+      return { fftSize: 512, getByteTimeDomainData() {} }
+    }
+    async close() {}
+    async resume() {}
+  }
+  globalThis.AudioContext = FakeAudio as unknown as typeof AudioContext
+  try {
+    await mount(app("/all/threads"), async () => {
+      await until(() => Boolean(button("Talk")), "the Lineup box has a mic")
+      await click(button("Talk"))
+      await pick("Ben")
+      await until(() => Boolean(find('[data-slot="local-dictation"]')), "Ben's live cloud Dune")
+      await act(async () => {
+        capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } })
+      })
+      await says("cloud words")
+      await click(button("Stop"))
+      await until(
+        () => document.querySelector("textarea")?.value === "cloud words finished",
+        "final words in Lineup's draft",
+      )
+      await until(() => asked.includes("POST voice-ben dictations"), "the recording host's History")
+      assert.ok(asked.includes("POST voice-ben start"))
+      assert.ok(asked.includes("POST voice-ben finish"))
+      assert.ok(!asked.includes("POST voice-ada start"))
+      assert.ok(!asked.includes("POST voice-ada dictations"))
+      assert.ok(!asked.some((one) => one.endsWith(" piece")))
+    })
+  } finally {
+    globalThis.AudioContext = realAudio
+    window.HTMLCanvasElement.prototype.getContext = realGetContext
+    mic.restore()
+  }
 })
 
 test("a host that is away holds up no one else's missions", async () => {
@@ -369,6 +485,11 @@ test("a project names the bots it has, whichever bot's host listed it", async ()
     await until(() => asked.includes("GET ada projects"), "Ada's host was asked")
     await settle()
     await until(() => Boolean(button(/^Site: .*agents: Cy$/)), "the card names Cy alone")
+    const card = button(/^Site: .*agents: Cy$/)
+    const coins = card?.querySelector("[data-project-agent-coins]")
+    assert.equal(coins?.getAttribute("title"), "Cy")
+    assert.equal(coins?.children.length, 1, "the owner coin is Cy even on Ada's host read")
+    assert.ok(coins?.closest("[data-project-footer]"))
   })
 })
 

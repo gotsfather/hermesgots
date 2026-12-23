@@ -19,14 +19,9 @@ import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { canRecord, micError, Take, type TakeResult } from "@/chat-next/take"
 import { LocalTake, localTakeSetup, type LocalTakeStage } from "@/chat-next/local-take"
 import { liveLocalModelBridge } from "@/lib/local-model-bridge"
-import { composerTake } from "@/lib/dictation-take"
-import { localTakeLogBot, takeLogPlace, takeLogProfile } from "@/lib/dictation-log"
-import { postDictation } from "@/lib/dictations-host"
-import { readSyncServer } from "@/lib/link-host"
-import { HostSaid, readDictation, type Connection } from "@/chat-next/api"
-import { db } from "@/lib/db"
+import { logTake } from "@/lib/log-take"
+import { HostSaid, readDictation, type Connection, type DictationReady } from "@/chat-next/api"
 import { tell } from "@/lib/tell"
-import { randomId } from "@/lib/utils"
 
 /** A press on the mic held this long talks until you let go; today's app's own. */
 const MIC_HOLD_MS = 400
@@ -95,13 +90,30 @@ export function useVoiceTake({
   const [failure, setFailure] = useState<string>()
   /** Whether the take in play is the phone's own model, so the composer draws the dune animation. */
   const [local, setLocal] = useState(false)
+  const [live, setLive] = useState(false)
   /** The words the local model has streamed so far for the take in play. */
   const [localWords, setLocalWords] = useState<string[]>([])
   /** Whether a finishing local take is writing the words down or cleaning them up. */
   const [localStage, setLocalStage] = useState<LocalTakeStage>("writing")
   const take = useRef<Take | LocalTake>(undefined)
+  const starting = useRef(false)
+  const generation = useRef(0)
+  const finishing = useRef<Take | LocalTake>(undefined)
+  const release = useRef<Promise<void>>(Promise.resolve())
+  const retire = () => {
+    generation.current++
+    starting.current = false
+    const old = take.current
+    take.current = undefined
+    finishing.current = undefined
+    if (old)
+      release.current = Promise.all([release.current, old.cancel()])
+        .then(() => {})
+        .catch(() => {})
+  }
   /** Who hears the take in play: the box can point at another bot before the words come back. */
   const heardBy = useRef<{ botId: string; connection?: Connection }>({ botId, connection })
+
   /** Whether the take being heard goes straight to the bot, kept for Retry. */
   const sendsTake = useRef(false)
   // A take and its state belong to the draft they were for: changing scope starts clean.
@@ -111,13 +123,13 @@ export function useVoiceTake({
     setMic(undefined)
     setFailure(undefined)
     setLocal(false)
+    setLive(false)
     setLocalWords([])
     setLocalStage("writing")
   }
   useEffect(
     () => () => {
-      void take.current?.cancel()
-      take.current = undefined
+      retire()
     },
     [scope],
   )
@@ -125,14 +137,9 @@ export function useVoiceTake({
   // Whether the host can hear you, asked once the bot is open so the mic shows it before a press.
   // With Local Transcription on in Settings, the phone's own model hears the take instead, so a
   // host that can't be reached leaves the mic as local transcription allows.
-  const [heard, setHeard] = useState<{
-    ready: boolean
-    reason?: string
-    waitMs?: number
-    server?: string
-  }>()
-  // Another host's answer says nothing about this one.
-  const hears = heard?.server === server ? heard : undefined
+  const [heard, setHeard] = useState<DictationReady & { server?: string; key?: string }>()
+  // A different bot's readiness (including the selected live provider) says nothing about this one.
+  const hears = heard?.server === server && heard?.key === key ? heard : undefined
   /**
    * Why the mic can't hear you, said on the box's edge rather than over the thread: a toast over a
    * chat is a sentence you have to catch, and this one is about the control under your thumb. It
@@ -151,7 +158,7 @@ export function useVoiceTake({
         : setup.problem
           ? { ready: false, reason: setup.problem }
           : { ready: true }
-      setHeard(next && { ...next, server })
+      setHeard(next && { ...next, server, key })
       if (next?.ready) setMicNote(undefined)
     })()
     return () => {
@@ -199,37 +206,79 @@ export function useVoiceTake({
   /** A tap starts a take and the bar ends it; the mic as today's app has it. */
   const startTake = async () => {
     const link = connection
-    if (take.current) return
+    if (take.current || starting.current) return
     if (!link && !onNoHost) return
+    starting.current = true
+    const attempt = ++generation.current
+    const active = () => generation.current === attempt
+    await release.current
+    if (!active()) return
     dictationAt.current = fieldRef?.current?.selectionStart ?? null
-    const setup = await localTakeSetup()
+    const setup = await localTakeSetup().catch(() => ({
+      local: true,
+      problem: "Couldn’t read transcription settings.",
+    }))
+    if (!active()) return
+    // A previous async start/cancel may have completed while setup was being read.
+    starting.current = false
     if (!link && !setup.local) return onNoHost?.()
     heardBy.current = { botId, connection }
     let next: Take | LocalTake
-    let isLocal = false
     if (setup.local) {
       // Settings' Local Transcription switch is on: the phone's model hears the take, and the
       // sentence says what is missing rather than the mic quietly going to the host.
       if (setup.problem) return void setMicNote(setup.problem)
       if (!canRecord()) return void setMicNote("This device can’t record sound.")
-      next = new LocalTake(liveLocalModelBridge, setLevels, setLocalWords, setLocalStage)
-      isLocal = true
+      next = new LocalTake(
+        liveLocalModelBridge,
+        (v) => {
+          if (active()) setLevels(v)
+        },
+        (v) => {
+          if (active()) setLocalWords(v)
+        },
+        (v) => {
+          if (active()) setLocalStage(v)
+        },
+      )
       setLocal(true)
       setLocalWords([])
       setLocalStage("writing")
     } else {
       if (!link) return
       setLocal(false)
+      setLive(false)
       setLocalWords([])
       setLocalStage("writing")
-      const can = hears?.ready ? hears : await readDictation(link).catch(() => undefined)
-      if (can) setHeard({ ...can, server })
+      // Resolve the current provider for each take, not the bot-open snapshot.
+      starting.current = true
+      const can = await readDictation(link).catch(() => undefined)
+      if (!active()) return
+      starting.current = false
+      if (can) setHeard({ ...can, server, key })
       if (!can?.ready) {
         setMicNote(can?.reason ?? `${botName}’s host can’t turn speech into words yet.`)
         return
       }
       if (!canRecord()) return void setMicNote("This device can’t record sound.")
-      next = new Take(link, can.waitMs, setLevels)
+      next = new Take(
+        link,
+        can.waitMs,
+        (v) => {
+          if (active()) setLevels(v)
+        },
+        can.live
+          ? {
+              provider: can.live.provider,
+              onWords: (v) => {
+                if (active()) setLocalWords(v)
+              },
+              onLive: (v) => {
+                if (active()) setLive(v)
+              },
+            }
+          : undefined,
+      )
     }
     take.current = next
     setFailure(undefined)
@@ -243,21 +292,15 @@ export function useVoiceTake({
         take.current = undefined
         setMic(undefined)
         setLocal(false)
+        setLive(false)
         setLocalWords([])
         setLocalStage("writing")
       }
-      tell(micError(error))
+      if (active()) tell(micError(error))
       return
     }
     // Cancelled while the mic was being asked for.
-    if (take.current !== next) {
-      if (isLocal) {
-        setLocal(false)
-        setLocalWords([])
-        setLocalStage("writing")
-      }
-      return void next.cancel()
-    }
+    if (take.current !== next) return void next.cancel()
     setStartedAt(Date.now())
   }
 
@@ -272,30 +315,8 @@ export function useVoiceTake({
    */
   const keepTake = (result: TakeResult, heardOnPhone: boolean) => {
     const { botId, connection } = heardBy.current
-    void (async () => {
-      const log = heardOnPhone
-        ? localTakeLogBot(await db.profiles.toArray(), readSyncServer())
-        : undefined
-      const host = connection ? { baseUrl: connection.server, apiKey: connection.key } : undefined
-      const place = takeLogPlace(heardOnPhone, log, host)
-      if (!place) return
-      const row = composerTake({
-        id: randomId(),
-        // The words were said across the take's own audio, so the row is placed at its start.
-        at: Date.now() - Math.max(0, result.ms),
-        profileId: takeLogProfile(heardOnPhone, log, { id: botId }),
-        text: result.text,
-        heard: result.heard,
-        ms: result.ms,
-        smart: result.smart,
-        level: result.level,
-        cleaned: result.cleaned,
-        provider: result.provider,
-        model: result.model,
-      })
-      if (!row) return
-      await postDictation(place, row)
-    })().catch((error: unknown) => {
+    const host = connection ? { baseUrl: connection.server, apiKey: connection.key } : undefined
+    logTake(result, heardOnPhone, { botId, host }).catch((error: unknown) => {
       console.debug("[gots] writing a take to its bot’s history", error)
     })
   }
@@ -303,7 +324,8 @@ export function useVoiceTake({
   /** Stop puts the words in the box; Send sends them. A failed take keeps its pieces for Retry. */
   const endTake = async (sendIt: boolean) => {
     const current = take.current
-    if (!current) return
+    if (!current || finishing.current === current) return
+    finishing.current = current
     sendsTake.current = sendIt
     setLocalStage("writing")
     setMic("hearing")
@@ -313,6 +335,7 @@ export function useVoiceTake({
       take.current = undefined
       setMic(undefined)
       setLocal(false)
+      setLive(false)
       setLocalWords([])
       setLocalStage("writing")
       if (!result.text) return void tell("Nothing was heard. Try again.")
@@ -344,24 +367,25 @@ export function useVoiceTake({
             : `${botName} couldn’t hear that.`
       setFailure(said)
       setMic("failed")
+    } finally {
+      if (finishing.current === current) finishing.current = undefined
     }
   }
   const cancelTake = () => {
-    const current = take.current
-    take.current = undefined
+    retire()
     setMic(undefined)
     setFailure(undefined)
     setLocal(false)
+    setLive(false)
     setLocalWords([])
     setLocalStage("writing")
-    void current?.cancel()
   }
   const cancelBar = () => {
     if (!onCancelFirst?.()) cancelTake()
   }
   // Another page drops the take: the mic never stays on behind a page.
   const leave = useEffectEvent(() => {
-    if (take.current || mic) cancelTake()
+    if (take.current || mic || starting.current) cancelTake()
   })
   useEffect(() => {
     if (!onScreen) leave()
@@ -395,10 +419,11 @@ export function useVoiceTake({
 
   return {
     voice: mic ? (
-      local && mic !== "failed" ? (
+      (local || live) && mic !== "failed" ? (
         <LocalVoiceBar
           state={mic}
           words={localWords}
+          hosted={live}
           levels={levels}
           cleaning={localStage === "cleaning"}
           onCancel={cancelBar}

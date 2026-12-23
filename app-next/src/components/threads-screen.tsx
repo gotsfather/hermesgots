@@ -9,12 +9,12 @@ import {
   ArchiveIcon,
   ArrowLeftIcon,
   BellOffIcon,
+  CheckCheckIcon,
   EllipsisIcon,
   PencilIcon,
   PinIcon,
   Trash2Icon,
   XIcon,
-  type LucideIcon,
 } from "lucide-react"
 import { useRef, useState, type ReactNode, type Ref } from "react"
 
@@ -139,8 +139,8 @@ export function useThreadsList({
   const chats = rows.filter((r) => r.kind === "chat")
   const [picked, setPicked] = useState<string[]>(start === "select" ? ["dent", "school"] : [])
   const [menu, setMenu] = useState(start === "menu" ? "car" : start === "pinfull" ? "budget" : "")
-  /** Rows the menu shows above its own, for the screen that opened it: a session's Finish. */
-  const [menuExtra, setMenuExtra] = useState<MenuExtra[]>()
+  /** A coding thread closes its workspace rather than just hiding its chat. */
+  const [menuCode, setMenuCode] = useState<CodeThreadActions>()
   /** The … or Options button the menu opened from, which a desktop's menu hangs from. */
   const menuFrom = useRef<HTMLElement | null>(null)
   const optionsButton = useRef<HTMLButtonElement>(null)
@@ -199,7 +199,7 @@ export function useThreadsList({
           haspopup
           onClick={() => {
             menuFrom.current = optionsButton.current
-            setMenuExtra(undefined)
+            setMenuCode(undefined)
             setMenu(menu ? "" : live[0])
           }}
         />
@@ -236,57 +236,38 @@ export function useThreadsList({
           anchor={menuFrom}
           onClose={() => setMenu("")}
         >
-          {menuExtra?.map((extra) => (
-            <SheetRow
-              key={extra.title}
-              icon={extra.icon}
-              title={extra.title}
-              onClick={() => {
+          <ThreadMenuRows
+            row={menuRow}
+            code={menuCode && {
+              resolve: menuCode.resolve && (() => {
                 setMenu("")
-                extra.onClick()
-              }}
-            />
-          ))}
-          <SheetRow
-            icon={PinIcon}
-            title={menuRow.pinned ? "Unpin" : "Pin"}
-            onClick={async () => {
+                menuCode.resolve?.()
+              }),
+              archive: () => {
+                setMenu("")
+                menuCode.archive()
+              },
+            }}
+            onPin={async () => {
               setMenu("")
               done()
               tell(await marks.pin(menuRow))
             }}
-          />
-          <SheetRow
-            icon={PencilIcon}
-            title="Rename"
-            onClick={() => {
+            onRename={() => {
               setMenu("")
               setRenaming(menuRow.id)
             }}
-          />
-          <SheetRow
-            icon={BellOffIcon}
-            title={menuRow.muted ? "Unmute notifications" : "Mute notifications"}
-            onClick={async () => {
+            onMute={async () => {
               setMenu("")
               done()
               await marks.mute(menuRow)
             }}
-          />
-          <SheetRow
-            icon={ArchiveIcon}
-            title={menuRow.archived ? "Unarchive" : "Archive"}
-            onClick={async () => {
+            onArchive={async () => {
               setMenu("")
               done()
               tell(await marks.archive([menuRow.id], !menuRow.archived))
             }}
-          />
-          <SheetRow
-            icon={Trash2Icon}
-            title="Delete"
-            danger
-            onClick={() => {
+            onDelete={() => {
               setMenu("")
               setAsking(menuRow.id)
             }}
@@ -370,20 +351,59 @@ export function useThreadsList({
     dock,
     over,
     waiting: rows.filter((r) => r.state === "waiting" && !r.archived).length,
-    /** Opens a thread's menu from its own screen, with any rows of that screen's above the list's. */
-    openMenu: (id: string, extra?: MenuExtra[], from?: HTMLElement) => {
+    /** Opens a thread's menu, with a code session's lifecycle actions where applicable. */
+    openMenu: (id: string, code?: CodeThreadActions, from?: HTMLElement) => {
       menuFrom.current = from ?? null
-      setMenuExtra(extra)
+      setMenuCode(code)
       setMenu((m) => (m === id ? "" : id))
     },
   }
 }
 
-/** A row a screen adds to a thread's menu. */
-export interface MenuExtra {
-  icon: LucideIcon
-  title: string
-  onClick: () => void
+/** A code session's Archive closes its workspace; Resolve keeps it. */
+export interface CodeThreadActions {
+  resolve?: () => void
+  archive: () => void
+}
+
+/** The same thread option rows in the live hub and the screen stories. */
+export function ThreadMenuRows({
+  row,
+  code,
+  onPin,
+  onRename,
+  onMute,
+  onArchive,
+  onDelete,
+}: {
+  row: Pick<Thread, "pinned" | "muted" | "archived">
+  code?: CodeThreadActions
+  onPin: () => void
+  onRename: () => void
+  onMute: () => void
+  onArchive: () => void
+  onDelete: () => void
+}) {
+  return (
+    <>
+      {!row.archived && code?.resolve && (
+        <SheetRow icon={CheckCheckIcon} title="Resolve" onClick={code.resolve} />
+      )}
+      <SheetRow icon={PinIcon} title={row.pinned ? "Unpin" : "Pin"} onClick={onPin} />
+      <SheetRow icon={PencilIcon} title="Rename" onClick={onRename} />
+      <SheetRow
+        icon={BellOffIcon}
+        title={row.muted ? "Unmute notifications" : "Mute notifications"}
+        onClick={onMute}
+      />
+      <SheetRow
+        icon={ArchiveIcon}
+        title={row.archived ? "Unarchive" : "Archive"}
+        onClick={!row.archived && code ? code.archive : onArchive}
+      />
+      <SheetRow icon={Trash2Icon} title="Delete" danger onClick={onDelete} />
+    </>
+  )
 }
 
 /** The live prototype: Hermes's threads on the canvas's day, every mark kept in the page. */

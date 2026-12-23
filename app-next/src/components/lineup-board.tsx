@@ -16,13 +16,19 @@ import { useRef, useState, type ReactNode } from "react"
 
 import type { Thinking } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
+import { LiveActivityPill } from "./activity-rail"
 import { BotMenu } from "./bot-menu"
 import { botById, type Bot } from "./bots"
 import { CanvasCard, PageBars } from "./canvas-parts"
 import { SEED } from "./canvas-data"
+import { ChatLog } from "./chat-screen"
+import { chatSeed } from "./chat-seed"
 import { CoinFace } from "./coin-face"
+import { Composer } from "./composer"
+import { FaceButton } from "./face-button"
 import { LINEUP, FAN, asOf, modelOf, type Away } from "./lineup-seed"
 import { FaceStartBox, type FaceStartBoxProps } from "./face-start-box"
+import { FloatButton } from "./float-button"
 import { Hub } from "./hub"
 import { TODAY, type PlaceLine } from "./menu-data"
 import { ModelPill } from "./model-picker"
@@ -45,6 +51,7 @@ import { GotsHead } from "./mark"
 import { SidebarFoot, ThreadGroups } from "./sidebar"
 import { StartTarget } from "./start-box"
 import { ThinkingPicker } from "./thinking-chip"
+import { FaceBar } from "./thread-bar"
 import { ThreadRow } from "./thread-row"
 import { THREADS, dateGroup, type Thread } from "./threads-data"
 import { LeadParts } from "./work-marks"
@@ -120,6 +127,7 @@ function LineupFrame({
   current,
   title,
   sub,
+  add,
   foot,
   over,
   children,
@@ -127,12 +135,19 @@ function LineupFrame({
   current: HubPlaceId
   title: string
   sub?: ReactNode
+  /** The page's own button, at the right of its title. */
+  add?: ReactNode
   foot?: ReactNode
   over?: ReactNode
   children: ReactNode
 }) {
   const phone = useDevice() === "phone"
-  const head = <PageTitle title={title} sub={sub} />
+  const head = (
+    <div className="flex items-center justify-between gap-2">
+      <PageTitle title={title} sub={sub} />
+      {add}
+    </div>
+  )
   return (
     <PageFrame current={current} bot={LINEUP} superAgent lines={LINES} foot={foot} over={over}>
       <div
@@ -178,7 +193,7 @@ const MAIN: (Pick<Thread, "line" | "when" | "day" | "state" | "reason" | "unread
 /**
  * Bots: a row per bot, the last to speak first, each opening that bot's main chat. It has no box: a
  * message to a bot is written in its chat, and Threads is where a new one starts. With no Roster in
- * this mode, New bot stands at the list's end.
+ * this mode, New bot is the plus at the right of the header.
  */
 export function LineupChats({
   away,
@@ -199,21 +214,17 @@ export function LineupChats({
         const thread: Thread = { ...said, id, kind: "chat", title: bot.name }
         return <ThreadRow key={id} thread={asLeft(thread, bot)} bot={bot} />
       })}
-      <button
-        type="button"
-        className="flex min-h-14 items-center gap-3 rounded-[18px] px-2 text-left font-medium text-muted-foreground hover:bg-accent"
-      >
-        <span className="inline-flex size-11 items-center justify-center rounded-full bg-muted">
-          <PlusIcon aria-hidden className="size-5" />
-        </span>
-        New bot
-      </button>
     </div>
   )
   const sub = <LiveSub away={away} waits="1 needs you" works="1 working" />
+  const add = (
+    <FloatButton aria-label="New bot">
+      <PlusIcon />
+    </FloatButton>
+  )
   if (!phone)
     return (
-      <LineupFrame current="chat" title="Bots" sub={sub}>
+      <LineupFrame current="chat" title="Bots" sub={sub} add={add}>
         {rows}
       </LineupFrame>
     )
@@ -239,10 +250,41 @@ export function LineupChats({
     >
       <div className="flex flex-col gap-3">
         <PhoneTop search="Search every bot" onMenu={() => setOpen(true)}>
-          <PageTitle title="Bots" sub={sub} />
+          <div className="flex items-center justify-between gap-2">
+            <PageTitle title="Bots" sub={sub} />
+            {add}
+          </div>
         </PhoneTop>
         {rows}
       </div>
+    </Hub>
+  )
+}
+
+/**
+ * One of the Bots rows, opened: the bot's big coin at the top, which leads to its profile and holds
+ * no Roster, and Back to the list.
+ */
+export function LineupChat() {
+  const phone = useDevice() === "phone"
+  const bot = botById("scout")
+  return (
+    <Hub
+      bot={bot}
+      lines={LINES}
+      lineup
+      noRow
+      head={
+        <FaceBar phone={phone} back={{ to: "Bots", go: () => {} }}>
+          <div className="flex flex-col items-center">
+            <FaceButton bot={bot} others={0} />
+            <LiveActivityPill line={bot.name} />
+          </div>
+        </FaceBar>
+      }
+      dock={<Composer botName={bot.name} value="" />}
+    >
+      <ChatLog items={chatSeed("talk", bot.name).items} botName={bot.name} />
     </Hub>
   )
 }

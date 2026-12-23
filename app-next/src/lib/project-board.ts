@@ -9,6 +9,7 @@
 
 import { daysBefore } from "./days.ts"
 import { dateWords, timeWords } from "./format.ts"
+import { sinceAgeWords } from "./since.ts"
 
 export type ProjectStatus = "ready" | "cloning" | "failed"
 export type FolderStatus = "queued" | "cloning" | "done" | "failed" | "removing"
@@ -535,6 +536,8 @@ export interface BoardCard {
   who?: string
   /** The pull request or issue its GitHub buttons open. */
   url?: string
+  /** The session's last real change, even while the working lane sorts it at now. */
+  changedAt?: number
   /** When it moved here, which orders a lane. */
   at: number
 }
@@ -580,6 +583,7 @@ export function boardOf({
       id: s.id,
       title: s.title,
       session: s.id,
+      changedAt: s.at,
       prs: s.prs,
       ...(s.bot ? { who: s.bot } : {}),
       ...(s.issueNumber ? { issueNumber: s.issueNumber } : {}),
@@ -713,16 +717,35 @@ export function flowOfBoard(board: Board): [Flow, number][] {
   return shown.length ? shown : resting ? [["rest", resting]] : []
 }
 
-/** A project card's last line: the newest news, or when it was last worked on. */
+/** The gallery never ellipsizes the age of an activity; it is a separate, compact segment. */
+export interface ProjectActivityTime {
+  short: string
+  full: string
+  at?: number
+}
+
+function projectTime(at: number | undefined, now: number): ProjectActivityTime | undefined {
+  if (!at || at < 0 || !Number.isFinite(new Date(at).getTime())) return
+  return { ...sinceAgeWords(at, now), at }
+}
+
+/** A project card's last line: newest news and its real age, or when it was last worked on. */
 export function lastLineOf(
   project: HostProject,
   board: Board | undefined,
-  when: (at: number) => Day,
-): string {
-  if (project.status === "failed") return project.error || "Couldn’t make it"
-  if (project.archived) return "Archived"
+  now: number,
+): { last: string; lastTime?: ProjectActivityTime } {
+  if (project.status === "failed") return { last: project.error || "Couldn’t make it" }
+  if (project.archived) return { last: "Archived" }
   const news = board?.needs[0] ?? board?.working.find((c) => !c.faded)
-  if (news) return `Latest: ${news.title} · ${news.sub.charAt(0).toLowerCase()}${news.sub.slice(1)}`
-  if (project.lastActiveAt) return `Last worked ${when(project.lastActiveAt).on}`
-  return project.createdAt ? `Made ${when(project.createdAt).on}` : ""
+  if (news)
+    return {
+      last: `Latest: ${news.title} · ${news.sub.charAt(0).toLowerCase()}${news.sub.slice(1)}`,
+      lastTime: projectTime(news.changedAt, now),
+    }
+  if (project.status !== "cloning" && project.lastActiveAt)
+    return { last: "Last worked", lastTime: projectTime(project.lastActiveAt, now) }
+  return project.createdAt
+    ? { last: "Made", lastTime: projectTime(project.createdAt, now) }
+    : { last: "" }
 }

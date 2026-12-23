@@ -20,8 +20,10 @@ The rules every screen shares are in [DESIGN.md](../DESIGN.md). This file holds 
 
 ## The places
 
-- **Bots:** one row a bot, its main chat's last words and time. Tap to resume it. **New bot** ends the
-  list. There is no box here.
+- **Bots:** one row a bot, its main chat's last words and time. Tap to resume it. **New
+  bot** is the plus at the right of the header. There is no box here.
+- **A bot's chat:** the bot's big coin stands at the top as in Spotlight, its name or what it is doing
+  under it. The coin opens its profile; with no Roster here, holding it does nothing.
 - **Threads:** every bot's threads. The bot's face stands where the kind's icon stood; in the
   sidebar, which mixes kinds, the face wears a small kind badge.
 - **Code:** every session and project. The send button offers only the project's bots, and has no

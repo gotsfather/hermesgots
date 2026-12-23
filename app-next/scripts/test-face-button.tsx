@@ -16,7 +16,7 @@ import { mount } from "./component-kit"
 const hermes = BOTS[0]
 
 test("the header face is 1.25 times larger, with its outer ring carrying the loader", async () => {
-  await mount(<FaceButton bot={hermes} others={0} />, async () => {
+  await mount(<FaceButton bot={hermes} others={0} onHold={() => undefined} />, async () => {
     const button = document.querySelector('button[aria-haspopup="dialog"]')
     assert.ok(button?.classList.contains("size-[70px]"), "70 px button, 1.25 × 56")
     assert.ok(
@@ -57,7 +57,13 @@ test("the header face is 1.25 times larger, with its outer ring carrying the loa
 
 test("the phone header's menu and search keep their place while the face grows", async () => {
   await mount(
-    <FloatingHeader bot={hermes} others={0} onMenu={() => undefined} onSearch={() => undefined}>
+    <FloatingHeader
+      bot={hermes}
+      others={0}
+      onFaceHold={() => undefined}
+      onMenu={() => undefined}
+      onSearch={() => undefined}
+    >
       <div data-roster-slot />
     </FloatingHeader>,
     async () => {
