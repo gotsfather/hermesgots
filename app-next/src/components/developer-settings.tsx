@@ -2,7 +2,7 @@
  * Settings › Developer: this device's app-side feature flags. Its Dictation group holds the Smart
  * Cleanup switch (ADR 0279), its Composer group holds the Model selector switch (ADR 0299), its
  * External agents group holds the OpenAI & Anthropic agents switch (ADR 0298), and its Browser group
- * holds the Kimi WebBridge switch (ADR 0305).
+ * holds the Kimi WebBridge switch (ADR 0306).
  */
 import { BotIcon, CableIcon, CpuIcon, SparklesIcon } from "lucide-react"
 
