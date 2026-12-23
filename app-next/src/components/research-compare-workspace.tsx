@@ -5,7 +5,7 @@ import { compareScenario, type ScenarioOption } from "@/lib/compare-scenario"
 import type { Content, Memo, Seg } from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
 import { PageSheet, PillButton } from "./page-frame"
-import { ResearchSegments, SideCard } from "./research-parts"
+import { ResearchSegments, ResearchSources, SideCard } from "./research-parts"
 import { useDevice } from "./responsive"
 
 type CompareMode = "Decision" | "Scorecard" | "Sources"
@@ -70,59 +70,6 @@ function Ranking({
         </div>
       ))}
     </section>
-  )
-}
-
-function CompareSources({
-  content,
-  onClaim,
-  onSource,
-}: {
-  content: Content
-  onClaim: (id: string) => void
-  onSource?: (id: string) => void
-}) {
-  return (
-    <SideCard>
-      <section aria-label="Comparison sources" className="flex min-w-0 flex-col gap-2">
-        <h2 className="font-semibold">Sources</h2>
-        {Object.entries(content.src).map(([id, source]) => {
-          const claims = Object.entries(content.cl).filter(([, claim]) => claim[1] === id)
-          return (
-            <details key={id} className="group min-w-0 border-t border-border">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium wrap-anywhere">{source.t}</span>
-                  <span className="block text-xs wrap-anywhere text-muted-foreground">
-                    {source.site} · {claims.length} {claims.length === 1 ? "claim" : "claims"}
-                  </span>
-                </span>
-                <ChevronRightIcon className="size-4 shrink-0 group-open:rotate-90" aria-hidden />
-              </summary>
-              {source.url && onSource && (
-                <PillButton size={44} onClick={() => onSource(id)}>
-                  Open source
-                </PillButton>
-              )}
-              {claims.map(([cid, claim]) => (
-                <button
-                  type="button"
-                  key={cid}
-                  onClick={() => onClaim(cid)}
-                  className="flex min-h-11 w-full items-center gap-2 border-t border-border py-2 text-left text-sm"
-                >
-                  <span className="min-w-0 flex-1 wrap-anywhere">{claim[0]}</span>
-                  <ChevronRightIcon className="size-4 shrink-0" aria-hidden />
-                </button>
-              ))}
-            </details>
-          )
-        })}
-        {!Object.keys(content.src).length && (
-          <p className="text-sm text-muted-foreground">No sources were returned.</p>
-        )}
-      </section>
-    </SideCard>
   )
 }
 
@@ -443,12 +390,22 @@ export function CompareWorkspace({
             </>
           )}
           {mode === "Sources" && (
-            <CompareSources content={content} onClaim={onClaim} onSource={onSource} />
+            <ResearchSources
+              label="Comparison sources"
+              content={content}
+              onClaim={onClaim}
+              onSource={onSource}
+            />
           )}
         </div>
         {!phone && (
           <aside className="min-w-0">
-            <CompareSources content={content} onClaim={onClaim} onSource={onSource} />
+            <ResearchSources
+              label="Comparison sources"
+              content={content}
+              onClaim={onClaim}
+              onSource={onSource}
+            />
           </aside>
         )}
       </div>

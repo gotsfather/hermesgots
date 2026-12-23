@@ -12,7 +12,7 @@ import type {
 import { copyText, useCopied } from "@/lib/copied"
 import { cn } from "@/lib/utils"
 import { PillButton } from "./page-frame"
-import { ResearchSegments, SideCard } from "./research-parts"
+import { ResearchSegments, ResearchVersions, SideCard } from "./research-parts"
 import { useDevice } from "./responsive"
 import { GREEN_SOFT, GREEN_TEXT } from "./work-marks"
 
@@ -368,21 +368,6 @@ function Disagreement({
   )
 }
 
-function ReviewVersions({ versions }: { versions: Content["revs"] }) {
-  if (!versions.length) return null
-  return (
-    <SideCard>
-      <h2 className="font-semibold">Versions</h2>
-      {versions.map(([what, when], i) => (
-        <div key={i} className="flex flex-wrap justify-between gap-2 text-sm">
-          <span>{what}</span>
-          <span className="text-muted-foreground">{when}</span>
-        </div>
-      ))}
-    </SideCard>
-  )
-}
-
 function ReviewMethodView({
   review,
   browse,
@@ -527,7 +512,7 @@ function ReviewMethodView({
           Narrative review, not a systematic review. Reading depth is not a study-quality rating.
         </p>
       </SideCard>
-      {phone && <ReviewVersions versions={versions} />}
+      {phone && <ResearchVersions versions={versions} />}
       <SideCard>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">References</h2>
@@ -842,7 +827,7 @@ export function ReviewWorkspace({
               method={mode === "Method" ? undefined : () => open("Method")}
               methodView={mode === "Method"}
             />
-            <ReviewVersions versions={content.revs} />
+            <ResearchVersions versions={content.revs} />
           </aside>
         )}
       </div>
