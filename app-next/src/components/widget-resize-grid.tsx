@@ -1,0 +1,170 @@
+import { MoveDiagonal2Icon } from "lucide-react"
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react"
+
+import { cn } from "@/lib/utils"
+import { nearestWidgetSize, WIDGET_SPAN, type WidgetSize } from "@/lib/widget-sizes"
+
+/** A launcher cell and the gap between two, so two cells are a 170 px tile and four are 356. */
+const CELL = 77
+const GAP = 16
+const STEP = CELL + GAP
+const SIDE = 4 * CELL + 3 * GAP
+
+const px = (cells: number) => cells * CELL + (cells - 1) * GAP
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
+
+/**
+ * A widget on a home screen's grid of cells, sized by dragging its corner: the frame follows the
+ * finger and the widget snaps to the nearest size it comes in, drawn at that size as it goes. A
+ * tap on a cell sizes it to reach that cell, and the corner takes the arrow keys. Shown in the
+ * widget sheet, which draws `children` for whatever size is under the finger.
+ */
+export function WidgetResizeGrid({
+  size,
+  made,
+  onSize,
+  children,
+}: {
+  size: WidgetSize
+  /** The sizes the widget is made for; the others are drawn dashed. */
+  made: readonly WidgetSize[]
+  onSize: (size: WidgetSize) => void
+  children: (size: WidgetSize) => ReactNode
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(1)
+  const [drag, setDrag] = useState<{ w: number; h: number } | null>(null)
+
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const fit = () => setScale(Math.min(1, el.clientWidth / SIDE))
+    fit()
+    const watch = new ResizeObserver(fit)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+
+  const toCells = (w: number, h: number) => nearestWidgetSize((w + GAP) / STEP, (h + GAP) / STEP)
+  const live = drag ? toCells(drag.w, drag.h) : size
+  const [cols, rows] = WIDGET_SPAN[live]
+  const missing = !made.includes(live)
+
+  const pointAt = (e: PointerEvent) => {
+    const r = e.currentTarget.parentElement!.parentElement!.getBoundingClientRect()
+    return {
+      w: clamp((e.clientX - r.left) / scale, CELL * 0.6, SIDE),
+      h: clamp((e.clientY - r.top) / scale, CELL * 0.6, SIDE),
+    }
+  }
+  const onDown = (e: PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDrag(pointAt(e))
+  }
+  const onMove = (e: PointerEvent<HTMLButtonElement>) => {
+    if (drag) setDrag(pointAt(e))
+  }
+  const onUp = () => {
+    if (!drag) return
+    const next = toCells(drag.w, drag.h)
+    setDrag(null)
+    if (next !== size) onSize(next)
+  }
+  const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const [c, r] = WIDGET_SPAN[size]
+    const to: Record<string, [number, number]> = {
+      ArrowRight: [c + 2, r],
+      ArrowLeft: [c - 2, r],
+      ArrowDown: [c, r + 2],
+      ArrowUp: [c, r - 2],
+    }
+    if (!to[e.key]) return
+    e.preventDefault()
+    const next = nearestWidgetSize(clamp(to[e.key][0], 2, 4), clamp(to[e.key][1], 2, 4))
+    if (next !== size) onSize(next)
+  }
+
+  return (
+    <div ref={box} className="w-full">
+      <div className="relative mx-auto" style={{ width: SIDE * scale, height: SIDE * scale }}>
+        <div
+          className="absolute top-0 left-0 origin-top-left"
+          style={{ width: SIDE, height: SIDE, transform: `scale(${scale})` }}
+        >
+          {Array.from({ length: 16 }, (_, i) => {
+            const c = i % 4,
+              r = Math.floor(i / 4)
+            const under = c < cols && r < rows
+            return (
+              <button
+                key={i}
+                type="button"
+                tabIndex={-1}
+                aria-hidden
+                data-cell={`${c + 1}x${r + 1}`}
+                onClick={() => {
+                  const next = nearestWidgetSize(c + 1, r + 1)
+                  if (next !== size) onSize(next)
+                }}
+                className={cn(
+                  "absolute rounded-[22px] transition-colors motion-reduce:transition-none",
+                  drag && under ? "bg-primary/15" : "bg-foreground/[0.06]",
+                )}
+                style={{ left: c * STEP, top: r * STEP, width: CELL, height: CELL }}
+              />
+            )
+          })}
+          <div
+            data-widget-size={live}
+            className={cn(
+              "pointer-events-none absolute top-0 left-0 overflow-hidden rounded-[26px] transition-[width,height,opacity] duration-200 motion-reduce:transition-none",
+              missing && "opacity-60",
+            )}
+            style={{ width: px(cols), height: px(rows) }}
+          >
+            {children(live)}
+          </div>
+          {missing && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute top-0 left-0 rounded-[26px] border-2 border-dashed border-muted-foreground/60 transition-[width,height] duration-200 motion-reduce:transition-none"
+              style={{ width: px(cols), height: px(rows) }}
+            />
+          )}
+          {drag && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute top-0 left-0 rounded-[26px] border-2 border-primary"
+              style={{ width: drag.w, height: drag.h }}
+            />
+          )}
+          <span
+            className="absolute"
+            style={{ left: (drag?.w ?? px(cols)) - 30, top: (drag?.h ?? px(rows)) - 30 }}
+          >
+            <button
+              type="button"
+              aria-label={`Resize, ${live.replace("x", "×")}`}
+              onPointerDown={onDown}
+              onPointerMove={onMove}
+              onPointerUp={onUp}
+              onPointerCancel={() => setDrag(null)}
+              onKeyDown={onKey}
+              className="inline-flex size-11 cursor-nwse-resize touch-none items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md ring-4 ring-background"
+            >
+              <MoveDiagonal2Icon aria-hidden className="size-5" />
+            </button>
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}

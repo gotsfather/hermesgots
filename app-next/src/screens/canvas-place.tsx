@@ -1096,19 +1096,21 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             key="widget"
             canvas={current}
             preview={
-              current.widget ? (
-                <WidgetFace size={widgetSize}>
-                  <HostPicture
-                    host={host}
-                    id={record.id}
-                    size={widgetSize}
-                    mode={mode}
-                    stamp={`${pictureStamp(record.version, record.widget?.refreshMinutes, now, stamp)}:${record.docsAt}:${record.at}`}
-                    refreshNow={stamp}
-                    title={record.title}
-                  />
-                </WidgetFace>
-              ) : undefined
+              current.widget
+                ? (at) => (
+                    <WidgetFace size={at}>
+                      <HostPicture
+                        host={host}
+                        id={record.id}
+                        size={at}
+                        mode={mode}
+                        stamp={`${pictureStamp(record.version, record.widget?.refreshMinutes, now, stamp)}:${record.docsAt}:${record.at}`}
+                        refreshNow={stamp}
+                        title={record.title}
+                      />
+                    </WidgetFace>
+                  )
+                : undefined
             }
             size={widgetSize}
             onSize={setSize}

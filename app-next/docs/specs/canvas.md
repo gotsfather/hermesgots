@@ -30,7 +30,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Standalone** · `standalone` · Works today · phone
   Opened from its home-screen shortcut, the page is the whole screen: no head, no list, edge to edge.
 - **Its widget** · `widget` · Works today · phone
-  Size, refresh, on the board, home screen. The declarative layout draws from saved data in both modes.
+  The widget on a 4×4 grid of home screen cells: drag its corner and it snaps to 2×2, 4×2 or 4×4. Refresh, on the board and home screen sit in one card under it.
 - **Upgrade a widget** · `widgetlegacy` · Works today · phone
   A legacy HTML widget can keep its gateway PNG refresh or request a new local layout.
 - **Local layout needed** · `widgetmissing` · Works today · phone
@@ -95,6 +95,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - Widget tiles: 170 px a step, so 2×2 is 170 × 170, 4×2 is 356 × 170 and 4×4 is 356 × 356.
+- The widget sheet's grid: 4 × 4 cells of 77 px with 16 px gaps, so two cells are one 170 px step;
+  it scales down to fit a phone sheet.
 - Board columns: 2 on a phone, 4 on a tablet, 5 on a desktop.
 - Changes beside a page: 380 px. On a phone they cover the page.
 
@@ -108,6 +110,17 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Its header: back, the mark and title, then Widget and Change it, which are icons below a desktop
   (a phone leaves Widget to the menu), and the … menu.
 - Pinned canvases come first in the list.
+
+### The widget sheet
+
+- The widget stands on a home screen's grid of cells, at the top left, drawn at its size.
+- Drag the corner: a frame follows the finger and the widget snaps to the nearest of 2×2, 4×2 and
+  4×4, drawn at that size as it goes. There is no tall 2×4. A tap on a cell sizes it to reach it,
+  and the corner takes the arrow keys.
+- A size the widget isn't made for is drawn faded inside a dashed frame, with Not made yet beside
+  the size and a line saying to ask for it in Change it.
+- Light or dark is one icon button over the grid. Refresh, On your board and Add to home screen are
+  one card under it; Refresh now and Remove widget stay at the sheet's foot.
 
 ### The board
 

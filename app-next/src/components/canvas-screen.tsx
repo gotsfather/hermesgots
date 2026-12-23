@@ -617,23 +617,25 @@ export function CanvasScreen({
         <WidgetSheet
           canvas={sheetC}
           preview={
-            sheetC.widget && start !== "widgetmissing" ? (
-              <div className={cn(mode === "dark" && "dark")}>
-                <WidgetFace size={widgetSize}>
-                  {start === "widget" ? (
-                    <SeededLocalWidget canvas={sheetC} size={widgetSize} mode={mode} />
-                  ) : (
-                    <DrawnWidget
-                      title={sheetC.title}
-                      mark={sheetC.mark}
-                      hue={sheetC.hue}
-                      size={widgetSize}
-                      drawn={sheetC.drawn}
-                    />
-                  )}
-                </WidgetFace>
-              </div>
-            ) : undefined
+            sheetC.widget && start !== "widgetmissing"
+              ? (at) => (
+                  <div className={cn(mode === "dark" && "dark")}>
+                    <WidgetFace size={at}>
+                      {start === "widget" ? (
+                        <SeededLocalWidget canvas={sheetC} size={at} mode={mode} />
+                      ) : (
+                        <DrawnWidget
+                          title={sheetC.title}
+                          mark={sheetC.mark}
+                          hue={sheetC.hue}
+                          size={at}
+                          drawn={sheetC.drawn}
+                        />
+                      )}
+                    </WidgetFace>
+                  </div>
+                )
+              : undefined
           }
           size={widgetSize}
           onSize={setSize}
