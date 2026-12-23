@@ -46,7 +46,7 @@ test("the New project tile and actual project cards use the same fixed footprint
     async () => {
       for (const selector of ["[data-project-card]", "[data-project-new-card]"]) {
         const card = find(selector)!
-        assert.ok(card.classList.contains("h-[184px]"))
+        assert.ok(card.classList.contains("h-[176px]"))
         assert.ok(card.classList.contains("w-full"))
         assert.ok(card.classList.contains("rounded-3xl"))
       }

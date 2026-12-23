@@ -31,7 +31,7 @@ import { FlowPill, GREEN_FILL, LetterCoin, StepRing, type Tone } from "./work-ma
 // Every gallery slot uses the same footprint, including the New project tile. The reserved rows
 // keep descriptions, up to three wrapping flow pills (or clone progress), and the latest/agents
 // lines in place when host data arrives or work starts and stops.
-const PROJECT_CARD_SIZE = "h-[184px] min-w-0 w-full rounded-3xl"
+const PROJECT_CARD_SIZE = "h-[176px] min-w-0 w-full rounded-3xl"
 
 /** One project on the home: its Coin, name and goal, what it is doing, and its latest news. */
 export function ProjectCard({
@@ -67,7 +67,7 @@ export function ProjectCard({
         aria-label={`${p.name}: ${flowWord(p, !!cloning)}${agents ? `, agents: ${agents.join(", ")}` : ""}`}
         className={cn(
           PROJECT_CARD_SIZE,
-          "grid grid-rows-[52px_48px_36px] gap-2 bg-card p-4 text-left hover:bg-accent/40",
+          "grid grid-rows-[52px_48px_36px] gap-2 bg-card px-4 pt-4 pb-2 text-left hover:bg-accent/40",
           p.needs ? "ring-[1.5px] ring-info/40" : "ring-1 ring-border",
           p.archived && "opacity-70",
         )}
@@ -126,7 +126,7 @@ export function ProjectCard({
             )
           )}
         </span>
-        <span id={detailsId} data-project-footer className="flex min-w-0 flex-col">
+        <span id={detailsId} data-project-footer className="flex min-w-0 flex-col justify-center">
           <span
             className="h-5 truncate text-sm text-muted-foreground"
             title={cloning ? (cloning.last ?? "Made just now on Home server") : p.last}

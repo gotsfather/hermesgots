@@ -214,7 +214,7 @@ test("gallery cards reserve the same three rows for every project state", async 
       const cards = [...document.querySelectorAll("[data-project-card]")]
       assert.equal(cards.length, 5)
       for (const tile of cards) {
-        assert.match(tile.getAttribute("class") ?? "", /h-\[184px\]/)
+        assert.match(tile.getAttribute("class") ?? "", /h-\[176px\]/)
         assert.ok(tile.classList.contains("w-full"))
         assert.ok(tile.classList.contains("rounded-3xl"))
       }
@@ -222,7 +222,11 @@ test("gallery cards reserve the same three rows for every project state", async 
         assert.equal(card.children.length, 3, "every state has a header, activity and footer slot")
         assert.match(card.getAttribute("class") ?? "", /grid-rows-\[52px_48px_36px\]/)
         assert.ok(card.querySelector("[data-project-activity]"))
-        assert.ok(card.querySelector("[data-project-footer]"))
+        assert.ok(card.classList.contains("pb-2"), "reduce the fixed bottom padding")
+        assert.ok(
+          card.querySelector("[data-project-footer]")?.classList.contains("justify-center"),
+          "center the single-line footer in its reserved slot",
+        )
       }
       const empty = find('button[aria-label="Empty: quiet"]')!
       assert.equal(
