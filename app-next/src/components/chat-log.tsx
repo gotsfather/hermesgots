@@ -85,13 +85,14 @@ export function ChatLog({
   cards,
   onOpenThread,
   calm,
+  seams = true,
   onOpenActivity,
   onWorking,
 }: {
   bot: Bot
   snap: ChatSnapshot
   onOlder: () => void
-  /** Reads the rows a compaction archived. */
+  /** Reads the rows a compaction archived: on its own at the top of the log, or a retry's press. */
   onEarlier: () => void
   onRetry: (request: string) => void
   onResend: (row: Extract<ChatRow, { k: "unsent" }>) => void
@@ -121,6 +122,8 @@ export function ChatLog({
   onOpenThread?: (id: string) => void
   /** A simple chat: its steps stay out of the stream, behind a tap on the reply they made. */
   calm?: boolean
+  /** Whether a compaction draws its divider: a bot's Main, one long chat by design, draws none. */
+  seams?: boolean
   /** Opens one stretch of work in the activity rail. */
   onOpenActivity?: (work: ActivityWork) => void
   /** What the bot is doing now, for the pill and the live activity; undefined once it stops. */
@@ -359,6 +362,19 @@ export function ChatLog({
     watcher.observe(mark)
     return () => watcher.disconnect()
   }, [drawn, partial])
+  // A compacted chat's archived rows come in once the reader reaches the top of what is held, as the
+  // older pages do, rather than behind a button; only a read that failed asks for a press.
+  const earlier = useEffectEvent(onEarlier)
+  const archive = snap.earlier === "idle" && !partial && !snap.older
+  useEffect(() => {
+    const mark = top.current
+    if (!drawn || !mark || !archive || typeof IntersectionObserver === "undefined") return
+    const watcher = new IntersectionObserver((seen) => {
+      if (seen.some((one) => one.isIntersecting)) earlier()
+    })
+    watcher.observe(mark)
+    return () => watcher.disconnect()
+  }, [drawn, archive])
   // Reads the older pages in on its own until the chat is whole, so a reader never has to reach the
   // top for each page. The walk owns its chain while it runs; a failed or fruitless read stops it
   // here, and the top's watcher is what tries again once the reader goes back there.
@@ -409,26 +425,14 @@ export function ChatLog({
       className="relative mx-auto flex max-w-[672px] flex-col gap-4"
     >
       <div ref={top} aria-hidden className="h-px" />
-      {snap.earlier && (
+      {snap.earlier === "failed" && (
         <div className="flex shrink-0 justify-center">
-          <Button
-            data-earlier
-            variant="ghost"
-            size="sm"
-            disabled={snap.earlier === "reading"}
-            onClick={onEarlier}
-          >
-            {snap.earlier === "reading" ? (
-              <Spinner className="size-4" />
-            ) : snap.earlier === "failed" ? (
-              "Couldn’t load earlier messages. Try again"
-            ) : (
-              "Earlier messages"
-            )}
+          <Button data-earlier variant="ghost" size="sm" onClick={onEarlier}>
+            Couldn’t load earlier messages. Try again
           </Button>
         </div>
       )}
-      {snap.older && (
+      {(snap.older || snap.earlier === "reading") && (
         <div
           data-loading-older
           className="pointer-events-none absolute inset-x-0 -top-4 z-10 flex justify-center"
@@ -446,7 +450,7 @@ export function ChatLog({
           case "day":
             return <DayLine key={row.id} label={row.t} />
           case "compaction":
-            return <CompactionLine key={row.id} />
+            return seams ? <CompactionLine key={row.id} /> : null
           case "me":
             return (
               <MyBubble

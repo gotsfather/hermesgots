@@ -21,6 +21,8 @@ import { setLayout } from "@/lib/layout-choice"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { SETUP_PROMPT } from "@/lib/browse"
 import { saveSettings } from "@/lib/device-settings"
+import { defaultFace, faceOf } from "@/lib/face"
+import { faceType } from "@/lib/new-face"
 import { hubBot, visitBot } from "@/lib/hub-bots"
 import { DEFAULT_PLACE_ORDER, type HubPlaceId } from "@/lib/place-order"
 import { moveNavigationPlace } from "@/lib/places-navigation"
@@ -283,7 +285,7 @@ function newBotHub() {
 test("New bot makes a bot on one of your linked hosts, as today's app does", async () => {
   const keyed = (p: Profile) => ({ ...p, apiKey: "k" })
   await db.profiles.bulkPut([
-    keyed(profile("p1", "Hermes", 1)),
+    keyed({ ...profile("p1", "Hermes", 1), face: defaultFace("host:https://p3.invalid/p/researcher") }),
     keyed({ ...profile("p2", "Scout", 2), baseUrl: "https://p1.invalid/p/scout/v1" }),
     keyed({ ...profile("p3", "Ada", 3), hostId: "host-3" }),
   ])
@@ -370,8 +372,12 @@ test("New bot makes a bot on one of your linked hosts, as today's app does", asy
       assert.equal(saved.name, "researcher")
       assert.equal(saved.hermesProfile, "researcher")
       assert.equal(saved.hostId, "host-3")
-      const bots = docs.get("bots")?.data as Record<string, { value?: { name?: string } }> | undefined
+      assert.ok(saved.face, "the coin is reserved and saved with the bot row")
+      const others = (await db.profiles.toArray()).filter(one => one.id !== saved.id)
+      assert.ok(others.every(one => faceType(faceOf(one.face, one.id)) !== faceType(saved.face!)), "not the same coin as an existing bot")
+      const bots = docs.get("bots")?.data as Record<string, { value?: { name?: string; face?: unknown } }> | undefined
       assert.equal(bots?.[saved.id]?.value?.name, "researcher", "the bots document gets the row")
+      assert.deepEqual(bots?.[saved.id]?.value?.face, saved.face, "the exact reserved face syncs to other devices")
     })
   } finally {
     globalThis.fetch = realFetch
@@ -1467,6 +1473,7 @@ test("a tap on the face opens its profile: files and models as the host offers, 
   // Its own host and key, so no earlier test's unanswered /info stands in for this one.
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://profile.invalid/v1", apiKey: "own" },
+    { ...profile("hidden", "Hidden twin", 2), disabled: true, face: defaultFace("p1") },
   ])
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -1519,6 +1526,9 @@ test("a tap on the face opens its profile: files and models as the host offers, 
         assert.ok(find('[role="radiogroup"][aria-label="Eyes"]'), "the face maker opens")
         const save = [...document.querySelectorAll("button")].find((b) => b.textContent === "Save")
         assert.ok(save?.hasAttribute("disabled"), "Save waits for a change")
+        assert.match(document.body.textContent ?? "", /Hidden twin already looks like this/, "the maker sees a hidden bot's coin")
+        await click([...document.querySelectorAll("button")].find(b => b.textContent?.trim() === "Shuffle") ?? null)
+        assert.doesNotMatch(document.body.textContent ?? "", /Hidden twin already looks like this/, "shuffle avoids the hidden twin")
       },
     )
   } finally {

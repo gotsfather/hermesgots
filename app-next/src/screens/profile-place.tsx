@@ -74,6 +74,7 @@ import {
   type ModelChoice,
   type Profile,
 } from "@/lib/db"
+import { faceOf } from "@/lib/face"
 import { isDefaultProfile, profileSlugOf } from "@/lib/hermes"
 import { CONFIG_TAB_IDS, CONFIG_TABS, readConfig, writeConfig } from "@/lib/host-config"
 import {
@@ -250,11 +251,15 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const outdated = pluginOutdated(profile?.pluginVersion)
   const name = bot.name
   const others = bots.filter((b) => b.id !== bot.id)
+  // The maker counts hidden profiles too; navigation and deletion still use the visible roster.
+  const allProfiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const otherFaces = allProfiles
+    ? allProfiles
+        .filter((one) => one.id !== bot.id)
+        .map((one) => ({ name: one.name, face: faceOf(one.face, one.id) }))
+    : others
   // Unlinking a host removes every bot it linked, so the hub can only move to a bot on another host.
-  const hostOf = useLiveQuery(
-    async () => new Map((await db.profiles.toArray()).map((one) => [one.id, one.hostId])),
-    [],
-  )
+  const hostOf = allProfiles && new Map(allProfiles.map((one) => [one.id, one.hostId]))
   const deleting = deleteWords(profile, has("profiles_delete"))
   const stays =
     deleting?.kind === "unlink"
@@ -693,7 +698,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             <FaceMaker
               name={name}
               face={bot.face}
-              others={others}
+              others={otherFaces}
               onCancel={close}
               onSave={(face) => {
                 close()

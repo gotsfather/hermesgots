@@ -5583,6 +5583,20 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(error), error.status, error.code)
         if found is None:
             return _error(web, "There is no such canvas.", 404)
+        # The run still at work is stopped with it, so the bot stops writing a draft nobody wants;
+        # one that already ended answers a refusal, which changes nothing.
+        run_id = found.get("run_id")
+        if run_id:
+            try:
+                await outbox.post(
+                    adapter,
+                    _request_profile(),
+                    f"/v1/runs/{run_id}/stop",
+                    {},
+                    authorization=request.headers.get("Authorization"),
+                )
+            except outbox.StartError:
+                logger.debug("gots: couldn't stop the run of build %s", found["id"], exc_info=True)
         return web.json_response({"object": "gots.canvas.build", "build": found})
 
     async def update_canvas(request: "web.Request") -> "web.Response":

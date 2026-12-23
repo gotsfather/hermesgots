@@ -11,6 +11,7 @@ import { useState, type ReactNode } from "react"
 import { BotCoin } from "@/components/bot-coin"
 import { HUB_CLASS, HUES, hubStyle } from "@/components/coin"
 import { EYES, FINISHES, LOBES, sameFace, type Face } from "@/lib/face"
+import { faceType, shuffledFace } from "@/lib/new-face"
 import { cn } from "@/lib/utils"
 
 const EYE_NAMES: Record<Face["eyes"], string> = {
@@ -32,20 +33,6 @@ const FINISH_NAMES: Record<Face["finish"], string> = {
   neon: "Neon",
 }
 
-const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]
-
-/** A new look from every choice, with the edge turned anew. */
-function shuffledFace(): Face {
-  return {
-    hue: pick(HUES).hue,
-    eyes: pick(EYES),
-    finish: pick(FINISHES),
-    lobes: pick(LOBES),
-    tone: Math.random() < 0.3 ? "light" : "solid",
-    turn: Math.round(Math.random() * 100) / 100,
-  }
-}
-
 export function FaceMaker({
   name,
   face: start,
@@ -63,7 +50,7 @@ export function FaceMaker({
 }) {
   const [face, setFace] = useState(start)
   const set = (change: Partial<Face>) => setFace((f) => ({ ...f, ...change }))
-  const twin = others.find((other) => sameFace(other.face, face))
+  const twin = others.find((other) => faceType(other.face) === faceType(face))
   const changed = !sameFace(face, start)
   return (
     <div className="flex min-h-0 flex-col gap-4">
@@ -71,7 +58,15 @@ export function FaceMaker({
         <BotCoin face={face} label={name} size={88} />
         <button
           type="button"
-          onClick={() => setFace(shuffledFace())}
+          onClick={() =>
+            setFace(
+              shuffledFace(
+                String(Math.random()),
+                face,
+                others.map((other) => other.face),
+              ),
+            )
+          }
           className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-4 font-medium whitespace-nowrap hover:bg-accent"
         >
           <ShuffleIcon className="size-4" aria-hidden /> Shuffle

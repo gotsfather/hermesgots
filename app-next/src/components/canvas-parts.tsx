@@ -7,6 +7,7 @@
 import {
   ArrowLeftIcon,
   CrosshairIcon,
+  EllipsisIcon,
   FileIcon,
   FrameIcon,
   HistoryIcon,
@@ -17,7 +18,7 @@ import {
   RotateCcwIcon,
   XIcon,
 } from "lucide-react"
-import { createElement, type ReactNode } from "react"
+import { createElement, type ComponentProps, type ReactNode } from "react"
 
 import type { Face } from "@/lib/face"
 import { cn } from "@/lib/utils"
@@ -29,6 +30,7 @@ import {
   markIcon,
   sizeWords,
   stepsOf,
+  updatedLine,
   type BuildView,
   type CanvasView,
   type Drawn,
@@ -37,8 +39,9 @@ import {
 } from "./canvas-data"
 import { CANVAS_HUE_CLASS, canvasHueStyle } from "./canvas-hue"
 import { CoinFace } from "./coin-face"
+import { FloatButton } from "./float-button"
 import { MoreButton } from "./options-menu"
-import { HeadAction, PillButton, SendButton } from "./page-frame"
+import { BackButton, HeadAction, PillButton, SendButton } from "./page-frame"
 import { ComposerBox, PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { StageList, WorkSpinner } from "./work-marks"
@@ -399,63 +402,69 @@ export function CanvasCard({
 }
 
 /**
- * A canvas's header over its page: back, its mark and title, where it is (its version, a change
- * at work, No page yet), then Widget, History and its … menu. Below a desktop Widget and History
- * are their icons alone, and a phone leaves Widget to the menu.
+ * A canvas's header. On a phone it is the floating pieces a thread and a room have: 48px back, the
+ * mark with the title in a pill, History and the menu. Wider, it is the row a meeting's page has.
  */
-export function PageHeader({
-  canvas,
-  historyOpen,
+export function CanvasHead({
+  title,
+  line,
+  mark,
+  hue,
   backLabel,
   onBack,
   onWidget,
+  historyOpen,
   onHistory,
   onMore,
 }: {
-  canvas: CanvasView
-  historyOpen: boolean
+  title: string
+  /** When it was last updated; left out before its first version. */
+  line?: string
+  mark?: string
+  hue: number
   backLabel?: string
-  onBack: () => void
-  /** Left out where the host draws no widgets. */
+  onBack?: () => void
+  /** Left out where the host draws no widgets; a phone keeps Widget in the menu. */
   onWidget?: () => void
-  onHistory: () => void
+  historyOpen?: boolean
+  onHistory?: () => void
   onMore: (button: HTMLElement) => void
 }) {
-  const phone = useDevice() === "phone"
+  const back = backLabel ?? "Canvas"
+  if (useDevice() === "phone")
+    return (
+      <header className="grid shrink-0 grid-cols-[48px_minmax(0,1fr)_48px_48px] items-center gap-2 px-3 py-2">
+        <FloatButton aria-label={`Back to ${back}`} onClick={onBack}>
+          <ArrowLeftIcon aria-hidden />
+        </FloatButton>
+        <div className="flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-2 shadow-sm ring-1 ring-border backdrop-blur-md">
+          <CanvasMark mark={mark} hue={hue} size={32} />
+          <div className="min-w-0">
+            <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
+            {line && <p className="truncate text-xs leading-tight text-muted-foreground">{line}</p>}
+          </div>
+        </div>
+        <FloatButton aria-label="History" onClick={onHistory}>
+          <HistoryIcon aria-hidden />
+        </FloatButton>
+        <FloatButton
+          aria-label="Canvas options"
+          aria-haspopup="menu"
+          onClick={(e) => onMore(e.currentTarget)}
+        >
+          <EllipsisIcon aria-hidden />
+        </FloatButton>
+      </header>
+    )
   return (
-    <header
-      className={cn(
-        "flex items-center gap-2 border-b border-border",
-        phone ? "px-2 py-2" : "px-4 py-3",
-      )}
-    >
-      <button
-        type="button"
-        aria-label={`Back to ${backLabel ?? "Canvas"}`}
-        onClick={onBack}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-      >
-        <ArrowLeftIcon aria-hidden className="size-5" />
-      </button>
-      <CanvasMark mark={canvas.mark} hue={canvas.hue} size={phone ? 30 : 34} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-base font-semibold">{canvas.title}</span>
-        <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-          {canvas.build && <WorkSpinner className="size-3" />}
-          {canvas.build
-            ? canvas.version
-              ? canvas.build.phase === "waiting"
-                ? `v${canvas.version} · waiting for your OK`
-                : `v${canvas.version} · changing`
-              : canvas.build.phase === "waiting"
-                ? "Waiting for your OK"
-                : "Building the first version"
-            : canvas.version
-              ? `v${canvas.version}`
-              : "No page yet"}
-        </span>
-      </span>
-      {!phone && onWidget && (
+    <header className="flex shrink-0 items-center gap-3 px-7 pt-5 pb-2">
+      <BackButton to={back} onClick={onBack} />
+      <CanvasMark mark={mark} hue={hue} size={40} />
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-lg font-semibold">{title}</h2>
+        {line && <p className="truncate text-sm text-muted-foreground">{line}</p>}
+      </div>
+      {onWidget && (
         <HeadAction icon={FrameIcon} onClick={onWidget}>
           Widget
         </HeadAction>
@@ -465,6 +474,25 @@ export function PageHeader({
       </HeadAction>
       <MoreButton label="Canvas options" onOpen={onMore} />
     </header>
+  )
+}
+
+/** A live canvas's header. How its build is going is the edit button's and History's to say. */
+export function PageHeader({
+  canvas,
+  ...rest
+}: { canvas: CanvasView } & Omit<
+  ComponentProps<typeof CanvasHead>,
+  "title" | "line" | "mark" | "hue"
+>) {
+  return (
+    <CanvasHead
+      title={canvas.title}
+      line={updatedLine(canvas)}
+      mark={canvas.mark}
+      hue={canvas.hue}
+      {...rest}
+    />
   )
 }
 
