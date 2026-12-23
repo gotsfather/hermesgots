@@ -23,7 +23,7 @@ unlike its line here fails the tests.
 - **Its picture** · `picture` · New in the app
   Today the pencil picks from a fixed set of pictures. New: make its face, a colour, eyes, a finish, a shape and a tone, or shuffle.
 - **Rename** · `rename` · Works today
-  Inline, with Cancel and Save. The pencil shows only where the host offers renaming.
+  Inline: the pencil beside the name turns into Save, with Cancel on the name’s other side. The pencil shows only where the host offers renaming.
 - **When something’s off** · `outdated` · Works today
   Today’s own banners under the top bar: an old plugin, and a bot that is polling instead of streaming.
 

@@ -3,7 +3,7 @@
  * Coin in place of a picture, three labelled tabs in place of five icons, and the "Right now" tiles
  * that open Threads. The rows below keep today's titles and wording, in 20 px cards of 60 px rows.
  */
-import { PencilIcon, type LucideIcon } from "lucide-react"
+import { CheckIcon, PencilIcon, XIcon, type LucideIcon } from "lucide-react"
 import { useEffect, useState, type ReactNode, type RefObject } from "react"
 
 import { Switch } from "@/components/ui/switch"
@@ -56,47 +56,56 @@ export function ProfileTop({
           </button>
         )}
       </span>
+      {/* The name stays centred with the pencil just to its right; renaming, the pencil turns into
+          Save and Cancel takes the name's other side. Both rows stand 48 px, so nothing moves. */}
       {renaming ? (
         <form
-          className="flex w-full max-w-xs flex-col gap-2"
+          className="grid w-full max-w-sm grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-1"
           onSubmit={(e) => {
             e.preventDefault()
             if (draftName) onSave?.()
           }}
         >
+          <button
+            type="button"
+            aria-label="Cancel"
+            onClick={onCancel}
+            className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          >
+            <XIcon className="size-5" />
+          </button>
           <input
             aria-label="Bot name"
+            autoFocus
             value={draft ?? bot.name}
             onChange={(e) => onDraft?.(e.target.value)}
-            className="h-12 rounded-2xl bg-muted px-4 text-center text-xl font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") onCancel?.()
+            }}
+            className="h-12 min-w-0 rounded-2xl bg-muted px-4 text-center text-xl font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
-          <div className="flex justify-center gap-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!draftName}
-              className="h-11 rounded-full bg-(--hub) px-5 font-semibold text-primary-foreground disabled:opacity-50"
-            >
-              Save
-            </button>
-          </div>
+          <button
+            type="submit"
+            aria-label="Save name"
+            disabled={!draftName}
+            className="inline-flex size-11 items-center justify-center rounded-full bg-(--hub) text-primary-foreground disabled:opacity-50"
+          >
+            <CheckIcon className="size-5" />
+          </button>
         </form>
       ) : (
-        <div className="flex flex-col items-center gap-1">
-          <h2 className="text-[26px] leading-tight font-semibold">{bot.name}</h2>
+        <div className="grid h-12 w-full grid-cols-[minmax(44px,1fr)_minmax(0,max-content)_minmax(44px,1fr)] items-center gap-1">
+          <h2 className="col-start-2 truncate text-[26px] leading-tight font-semibold">
+            {bot.name}
+          </h2>
           {onRename && (
             <button
               type="button"
+              aria-label={`Rename ${bot.name}`}
               onClick={onRename}
-              className="h-11 rounded-full px-4 text-sm font-medium text-muted-foreground hover:bg-accent"
+              className="inline-flex size-11 items-center justify-center justify-self-start rounded-full text-muted-foreground hover:bg-accent"
             >
-              Rename
+              <PencilIcon className="size-4" />
             </button>
           )}
         </div>
@@ -144,7 +153,7 @@ export function ProfileSkeleton({ label }: { label: string }) {
         {[0, 1, 2].map((i) => (
           <div
             key={i}
-            className="flex min-h-20 flex-col items-start justify-between rounded-2xl bg-card p-3 "
+            className="flex min-h-20 flex-col items-start justify-between rounded-2xl bg-card p-3"
           >
             <span className="m-skeleton-block h-7 w-8 rounded-md" />
             <span className="m-skeleton-block h-3 w-16 rounded-full" />
@@ -153,10 +162,7 @@ export function ProfileSkeleton({ label }: { label: string }) {
       </div>
       <div aria-hidden className="grid grid-cols-3 gap-2">
         {[0, 1, 2].map((i) => (
-          <div
-            key={i}
-            className="flex min-h-24 flex-col items-start gap-1 rounded-2xl bg-card p-3 "
-          >
+          <div key={i} className="flex min-h-24 flex-col items-start gap-1 rounded-2xl bg-card p-3">
             <span className="m-skeleton-block size-5 rounded-md" />
             <span className="m-skeleton-block mt-1 h-4 w-14 rounded-full" />
             <span className="m-skeleton-block h-3 w-10 rounded-full" />
@@ -168,7 +174,7 @@ export function ProfileSkeleton({ label }: { label: string }) {
           <div className="px-5">
             <span className="m-skeleton-block block h-4 w-24 rounded-full" />
           </div>
-          <div className="divide-y divide-border/20 overflow-hidden rounded-[20px] bg-card ">
+          <div className="divide-y divide-border/20 overflow-hidden rounded-[20px] bg-card">
             {Array.from({ length: rows }, (_, i) => row(i))}
           </div>
         </div>

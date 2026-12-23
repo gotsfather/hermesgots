@@ -582,8 +582,10 @@ test("the empty list's box opens the blank new thread screen", async () => {
 
 test("the profile's controls each have one owner, and Delete opens its question", async () => {
   await mount(<ProfileScreen start="rename" />, async () => {
-    const saves = [...document.querySelectorAll("button")].filter((b) => b.textContent === "Save")
-    assert.equal(saves.length, 1, "the rename frame draws more than one Save")
+    const saves = [...document.querySelectorAll("button")].filter(
+      (b) => b.getAttribute("aria-label") === "Save name",
+    )
+    assert.equal(saves.length, 1, "the rename frame draws one Save, where the pencil was")
     await click(saves[0])
     assert.ok(says("Renamed"))
   })
