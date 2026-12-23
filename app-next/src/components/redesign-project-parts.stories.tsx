@@ -28,23 +28,40 @@ type Story = StoryObj<typeof meta>
 export const Cards: Story = {
   name: "Project cards",
   render: () => (
-    <div className="grid w-[960px] grid-cols-3 gap-3">
+    <div className="mx-auto grid w-full max-w-[960px] grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
       <ProjectCard project={PROJECTS_ON_HOST.gots} pinned />
       <ProjectCard
         project={{
           ...PROJECTS_ON_HOST.gots,
           id: "shared-home",
           name: "Shared home",
+          goal: "",
           agents: ["Hermes", "Scout"],
         }}
       />
       <ProjectCard project={PROJECTS_ON_HOST.homelab} />
       <ProjectCard project={PROJECTS_ON_HOST.recipes} />
       <ProjectCard
-        project={{ ...PROJECTS_ON_HOST.recipes, id: "garden", name: "Smart garden", repos: [], last: "" }}
+        project={{
+          ...PROJECTS_ON_HOST.recipes,
+          id: "empty",
+          name: "New notes",
+          goal: "",
+          last: "",
+        }}
+      />
+      <ProjectCard
+        project={{
+          ...PROJECTS_ON_HOST.recipes,
+          id: "garden",
+          name: "Smart garden",
+          repos: [],
+          last: "",
+        }}
         cloning={{ part: 25, words: "Cloning 1 of 2 repositories" }}
       />
       <ProjectCard project={PROJECTS_ON_HOST.parcels} face />
+      <ProjectCard project={PROJECTS_ON_HOST.oldblog} />
       <NewProjectCard />
     </div>
   ),

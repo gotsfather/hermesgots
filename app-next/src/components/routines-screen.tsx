@@ -15,6 +15,7 @@ import { BOTS, botById } from "./bots"
 import { CoinFace } from "./coin-face"
 import {
   AskBox,
+  FootSlot,
   PageSheet,
   PageFrame,
   PageTitle,
@@ -23,6 +24,8 @@ import {
   SectionHead,
 } from "./page-frame"
 import { useDevice } from "./responsive"
+import { FaceStartBox } from "./face-start-box"
+import { RECENT } from "./lineup-seed"
 import { Toast } from "./hub"
 import { FormSheet, RoutinePage, type FormValues } from "./routine-pages"
 import { RunReadOnlyNote, RunThreadBody } from "./run-thread"
@@ -69,6 +72,7 @@ export type RoutinesStart =
   | "started"
   | "empty"
   | "super"
+  | "super-fan"
 
 const OPEN: Partial<Record<RoutinesStart, string>> = {
   routine: "fares",
@@ -181,7 +185,7 @@ function runRows(r: Routine): Row[] {
 export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const device = useDevice()
   const phone = device === "phone"
-  const superAgent = start === "super"
+  const superAgent = start === "super" || start === "super-fan"
   const [routines, setRoutines] = useState<Routine[]>(() =>
     start === "empty"
       ? []
@@ -301,7 +305,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
 
   const title = (
     <PageTitle
-      title={superAgent ? "Everyone’s routines" : "Routines"}
+      title="Routines"
       sub={<LeadParts parts={lead} />}
     />
   )
@@ -599,10 +603,11 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
           <RoutineAsk
             superAgent={superAgent}
             onForm={() => setSheet("new")}
-            onAsk={(t) => {
+            fan={start === "super-fan"}
+            onAsk={(t, bot = "Hermes") => {
               setRoutines([...routines, { ...fromAsk(t), id: `n${routines.length + 2}` }])
               setChip("all")
-              say("Hermes is setting it up")
+              say(`${bot} is setting it up`)
             }}
           />
         )
@@ -702,32 +707,46 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
 /** The box at the home's foot: say what and when in plain words, or open the form. Its words stay here. */
 function RoutineAsk({
   superAgent,
+  fan,
   onAsk,
   onForm,
 }: {
   superAgent: boolean
-  onAsk: (t: string) => void
+  /** The story opens with the other bots fanned out. */
+  fan: boolean
+  onAsk: (t: string, bot?: string) => void
   onForm: () => void
 }) {
   const device = useDevice()
   const phone = device === "phone"
   const [text, setText] = useState("")
+  const form = (
+    <PillButton size={38} onClick={onForm}>
+      {phone ? "Form" : "Set it up yourself"}
+    </PillButton>
+  )
+  if (superAgent)
+    return (
+      <FootSlot>
+        <FaceStartBox
+          className="px-0"
+          value=""
+          bots={RECENT}
+          picked={RECENT[0]}
+          wordsOnly
+          tail={form}
+          placeholder={() => "What, and when?"}
+          onSent={(words, bot) => onAsk(words, bot.name)}
+          start={fan ? { typed: "Every weekday at 8, sum up my unread mail", fan: "send" } : {}}
+        />
+      </FootSlot>
+    )
   return (
     <AskBox
-      label={
-        phone
-          ? "What, and when?"
-          : superAgent
-            ? "Which bot, what and when?"
-            : "Every weekday at 8, sum up my unread mail"
-      }
+      label={phone ? "What, and when?" : "Every weekday at 8, sum up my unread mail"}
       value={text}
       onChange={setText}
-      after={
-        <PillButton size={38} onClick={onForm}>
-          {phone ? "Form" : "Set it up yourself"}
-        </PillButton>
-      }
+      after={form}
       onSend={() => {
         onAsk(text.trim())
         setText("")

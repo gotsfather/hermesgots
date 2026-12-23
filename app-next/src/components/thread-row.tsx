@@ -9,7 +9,7 @@ import { useRef } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import { botById } from "./bots"
+import { botById, type Bot } from "./bots"
 import { useHold } from "./use-hold"
 import { CoinFace } from "./coin-face"
 import { KIND_ICON, type Thread } from "./threads-data"
@@ -21,11 +21,13 @@ interface ThreadRowProps {
   onOpen?: (thread: Thread) => void
   /** A hold (450 ms), a right-click or the menu key: starts selecting with this row. */
   onHold?: (thread: Thread) => void
+  /** Whose thread it is, where the row's own `bot` doesn't say. */
+  bot?: Bot
 }
 
 const KIND_WORD = { chat: "Chat", room: "Room", session: "Coding session" }
 
-export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold }: ThreadRowProps) {
+export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold, bot = t.bot }: ThreadRowProps) {
   // The finger that held is still down: the click its lift makes is no tap. A right-click or the menu
   // key makes no click, so only a finger's hold sets this, and every new press starts clear.
   const held = useRef(false)
@@ -38,7 +40,7 @@ export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold }: Thre
   )
   const waiting = t.state === "waiting"
   const line = waiting && t.reason ? t.reason : t.line
-  const label = `${KIND_WORD[t.kind]}, ${t.title}. ${line}.${t.unread ? " Unread." : ""} Hold to select.`
+  const label = `${bot && bot.name !== t.title ? `${bot.name}’s ` : ""}${KIND_WORD[t.kind]}, ${t.title}. ${line}.${t.unread ? " Unread." : ""} Hold to select.`
   return (
     <button
       type="button"
@@ -74,7 +76,18 @@ export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold }: Thre
           {picked && <CheckIcon className="size-4" />}
         </span>
       )}
-      <Picture thread={t} />
+      {bot ? (
+        <span aria-hidden className="relative inline-flex size-11 shrink-0">
+          <CoinFace
+            coin={bot}
+            size={44}
+            state={bot.presence === "offline" ? "offline" : undefined}
+          />
+          <Cue thread={t} />
+        </span>
+      ) : (
+        <Picture thread={t} />
+      )}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className={cn("truncate", t.unread ? "font-semibold" : "font-medium")}>
@@ -87,11 +100,11 @@ export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold }: Thre
         </span>
         <span
           className={cn(
-            "block truncate text-sm",
+            "flex min-w-0 items-center gap-1.5 text-sm",
             waiting ? "font-medium text-info" : "text-muted-foreground",
           )}
         >
-          {line}
+          <span className="truncate">{line}</span>
         </span>
         {(t.project || t.pr) && (
           <span className="block truncate text-xs text-muted-foreground">

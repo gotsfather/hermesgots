@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { HeadAction, FootSlot, PageFrame, PageTitle, PhoneTop, SectionHead } from "./page-frame"
 import { useDevice } from "./responsive"
+import { FaceStartBox } from "./face-start-box"
+import { RECENT } from "./lineup-seed"
 import { Toast } from "./hub"
 import { HubScope } from "./hub-scope"
 import { BriefForm, ScopeForm } from "./research-forms"
@@ -60,7 +62,9 @@ import {
 } from "./research-data"
 import { LearnProposal, type LearnProposalStart } from "./research-learn-proposal"
 import { CompareProposal, type CompareProposalStart } from "./research-compare-proposal"
-import { VerifyProposal, type VerifyProposalStart } from "./research-verify-proposal"
+import { ReviewPreview, type ReviewStart } from "./research-review-preview"
+import { VerifyPreview, type VerifyStart } from "./research-verify-preview"
+import { VisitPreview, type VisitStart } from "./research-visit-preview"
 import { FilterChips, LeadParts } from "./work-marks"
 
 const HOST_TYPES: Record<Kind, HostType> = {
@@ -105,7 +109,9 @@ const hostOf = (m: Mission): HostMission =>
 export type ResearchStart =
   | LearnProposalStart
   | CompareProposalStart
-  | VerifyProposalStart
+  | ReviewStart
+  | VerifyStart
+  | VisitStart
   | "home"
   | "brief"
   | "scope"
@@ -113,15 +119,13 @@ export type ResearchStart =
   | "guide"
   | "quiz"
   | "compare"
-  | "verify"
-  | "visit"
-  | "review"
   | "claim"
   | "share"
   | "missed"
   | "failed"
   | "empty"
   | "super"
+  | "super-fan"
   | "shared"
 
 /** The mission each moment opens on. */
@@ -189,14 +193,21 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       start === "compare-sources")
   )
     return <CompareProposal start={start} onBack={() => setBack(true)} />
+  if (!back && (start === "review" || start === "review-papers" || start === "review-method"))
+    return <ReviewPreview start={start} onBack={() => setBack(true)} />
   if (
     !back &&
-    (start === "verify-proposal" ||
+    (start === "verify" ||
       start === "verify-evidence" ||
       start === "verify-sources" ||
       start === "verify-unchecked")
   )
-    return <VerifyProposal start={start} onBack={() => setBack(true)} />
+    return <VerifyPreview start={start} onBack={() => setBack(true)} />
+  if (
+    !back &&
+    (start === "visit" || start === "visit-see" || start === "visit-eat" || start === "visit-stay")
+  )
+    return <VisitPreview start={start} onBack={() => setBack(true)} />
   return <ResearchBoard start={back ? "home" : start} />
 }
 
@@ -204,7 +215,7 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
   const device = useDevice()
   const phone = device === "phone"
   const wide = !phone
-  const superAgent = start === "super"
+  const superAgent = start === "super" || start === "super-fan"
   const [missions, setMissions] = useState<Mission[]>(() =>
     start === "empty"
       ? []
@@ -277,8 +288,8 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
     setTab("")
   }
 
-  const begin = () => {
-    const q = ask.trim()
+  const begin = (words = ask, who = "hermes") => {
+    const q = words.trim()
     if (!q) {
       say("Type what you want to find out")
       return
@@ -289,7 +300,7 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
     const m: Mission = {
       id: `x${count.current}`,
       kind,
-      who: "hermes",
+      who,
       stage: "drafting",
       at: "Just now",
       title,
@@ -408,7 +419,7 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
           <PageTitle
-            title={superAgent ? "Everyone’s research" : "Research"}
+            title="Research"
             sub={<LeadParts parts={lead} />}
           />
         </div>
@@ -752,18 +763,37 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
       foot={
         !page ? (
           <FootSlot>
-            <StartBox
+            {superAgent ? (
+              <FaceStartBox
+                className="px-0"
+                choices={kindChoices}
+                value={kind}
+                onChoice={setKind}
+                bots={RECENT}
+                picked={RECENT[0]}
+                wordsOnly
+                placeholder={() => KINDS[kind].ex}
+                onSent={(words, bot) => begin(words, bot.id)}
+                start={
+                  start === "super-fan"
+                    ? { typed: "Which heat pump suits a 1930s house?", fan: "send" }
+                    : {}
+                }
+              />
+            ) : (
+              <StartBox
               className="px-0"
               choices={kindChoices}
               value={kind}
               onChoice={setKind}
               text={ask}
               onText={setAsk}
-              onSend={begin}
+              onSend={() => begin()}
               placeholder={KINDS[kind].ex}
               label={`Start research: ${KINDS[kind].short}`}
               after={(typed) => <StartSend label="Start research" typed={typed} />}
             />
+            )}
           </FootSlot>
         ) : undefined
       }

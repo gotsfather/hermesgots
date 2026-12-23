@@ -8,13 +8,13 @@ import type { ReactNode } from "react"
 
 import {
   DIETS,
+  DIET_NAMES,
   MONTHS,
   briefProblem,
   formatName,
   scopeProblem,
   type BriefDraft,
   type Budget,
-  type Diet,
   type HostMission,
   type ScopeDraft,
   type SourceKind,
@@ -31,14 +31,6 @@ const SECTION_NAMES: Record<VisitSection, string> = {
   places: "Places to visit",
   food: "Food",
   stay: "Where to stay",
-}
-const DIET_NAMES: Record<Diet, string> = {
-  vegan: "Vegan",
-  vegetarian: "Vegetarian",
-  pescatarian: "Pescatarian",
-  halal: "Halal",
-  kosher: "Kosher",
-  gluten_free: "Gluten-free",
 }
 const BUDGETS: [Budget, string][] = [
   ["any", "Any"],

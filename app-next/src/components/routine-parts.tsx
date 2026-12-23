@@ -6,7 +6,7 @@
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { botById } from "./bots"
+import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Acts, type Act } from "./page-frame"
 import { useDevice } from "./responsive"
@@ -137,6 +137,7 @@ export function RoutineRow({
   faded,
   fresh,
   who,
+  coin = who ? botById(who) : undefined,
   acts,
   onOpen,
 }: {
@@ -149,8 +150,9 @@ export function RoutineRow({
   strip?: Run[]
   faded?: boolean
   fresh?: boolean
-  /** A super agent's row wears the bot's face. */
+  /** Lineup's row wears the bot's face; the board's made-up rows name theirs. */
   who?: string
+  coin?: Bot
   acts?: Act[]
   onOpen?: () => void
 }) {
@@ -177,7 +179,7 @@ export function RoutineRow({
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            {who && <CoinFace coin={botById(who)} size={20} />}
+            {coin && <CoinFace coin={coin} size={20} />}
             <span className="truncate font-semibold">{name}</span>
           </span>
           <span className="block truncate text-sm text-muted-foreground">{sub}</span>

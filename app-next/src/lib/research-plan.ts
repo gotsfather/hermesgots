@@ -114,6 +114,64 @@ export interface Memo {
   judge?: string
 }
 
+/** The host's audit trail for a delivered narrative review. Missing legacy values stay unknown. */
+export type PaperScreen = "found" | "include" | "unsure" | "exclude" | "unscreened"
+export type PaperLevel = "full" | "abstract" | "metadata"
+export type PaperField = "question" | "design" | "sample" | "finding" | "limitation"
+export interface PaperMeta {
+  doi?: string
+  year?: number
+  venue?: string
+  authors: string[]
+  preprint?: boolean
+  screening?: PaperScreen
+  reason?: string
+  failedCriterion?: string
+  level?: PaperLevel
+  dropped?: number
+}
+export interface ReviewFunnel {
+  found?: number
+  duplicates?: number
+  screened?: number
+  included?: number
+  unsure?: number
+  unscreened?: number
+  excluded?: [reason: string, count: number][]
+}
+export interface ReviewMethod {
+  index?: string
+  field?: string
+  fromYear?: number
+  toYear?: number
+  criteria?: string[]
+  queries?: string[]
+  cap?: number
+  preprints?: boolean
+}
+interface StoredReviewTheme {
+  id: string
+  title: string
+  claims: string[]
+  papers?: number
+  full?: number
+}
+interface ReviewAudit {
+  method?: ReviewMethod
+  funnel?: ReviewFunnel
+  read?: Partial<Record<PaperLevel, number>>
+  dropped?: number
+  disagreements: { a: string; b: string; theme: string; about: string }[]
+  references: { source: string; text: string }[]
+}
+export interface ReviewDetails extends ReviewAudit {
+  question: string
+  themes: (StoredReviewTheme & { paragraphs: Seg[][] })[]
+  gaps: Seg[][]
+  papers: (PaperMeta & { id: string })[]
+  fields: Record<string, PaperField>
+}
+
 /** Stored verification output: preserve the host's decision rather than counting evidence again. */
 type VerifyStance = Exclude<VerdictLabel, "partly_supported">
 export interface VerifyPart {
@@ -150,6 +208,65 @@ export interface Verification {
   }[]
 }
 
+/** Travel guide cards as stored by the host. A missing picture, point or fact stays missing. */
+export type VisitPart = "places" | "food" | "stay"
+export type VisitCardKind = "place" | "dish" | "venue" | "area" | "stay"
+export type VisitDietLevel = "certified" | "stated" | "reported"
+export type VisitFactKind =
+  "hours" | "entry" | "duration" | "best_time" | "rate" | "meals" | "booking"
+export interface VisitImage {
+  url: string
+  alt: string
+  credit: string
+  license: string
+  page?: string
+}
+export interface VisitFact {
+  kind: VisitFactKind
+  value: string
+  claim: string
+}
+export interface VisitPoint {
+  lat: number
+  lng: number
+}
+interface StoredVisitCard {
+  id: string
+  category: VisitCardKind
+  name: string
+  kind: string
+  area: string
+  group?: "city" | "reach"
+  travel: string
+  cuisine: string
+  price: string
+  suits: string
+  image?: VisitImage
+  tags: string[]
+  facts: VisitFact[]
+  point?: VisitPoint
+  areaId?: string
+  diets: { diet: Diet; level?: VisitDietLevel; claim: string }[]
+  unconfirmed?: boolean
+  checkedAt?: number
+}
+export interface VisitCard extends StoredVisitCard {
+  why: Seg[][]
+  history: Seg[][]
+  practical: Seg[][]
+}
+export interface VisitGuide {
+  brief?: VisitBrief
+  cover?: VisitImage
+  glance: Seg[][]
+  centre: { title: string; paragraphs: Seg[][] }[]
+  history: Seg[][]
+  cards: VisitCard[]
+  hidden?: number
+  checkedAt?: number
+  located: VisitPart[]
+}
+
 /** What a finished mission came back with, in the shapes its page draws. */
 export interface Content {
   sum: string
@@ -178,7 +295,9 @@ export interface Content {
   pro?: Seg[]
   con?: Seg[]
   funnel?: string
+  review?: ReviewDetails
   visit?: [part: string, holds: string][]
+  visitGuide?: VisitGuide
   stats: [name: string, value: string][]
   nsrc: number
   nclaims: number
@@ -216,6 +335,7 @@ export interface HostSource {
   kind: SourceKind
   /** A review's paper: where its screening stands. */
   screening?: string
+  paper?: PaperMeta
 }
 
 export interface HostClaim {
@@ -225,8 +345,11 @@ export interface HostClaim {
   snippet: string
   confidence: "supported" | "uncertain"
   stance?: "supports" | "refutes" | "context"
+  field?: PaperField
   part?: string
   lane?: "for" | "against"
+  visitPlace?: string
+  visitChecked?: boolean
 }
 
 export interface Choice {
@@ -299,21 +422,19 @@ interface Outputs {
     tags?: VerifyTag[]
     change: Span[][]
   }
-  review?: {
-    themes: { title: string; paragraphs: Span[][] }[]
+  review?: ReviewAudit & {
+    themes: (StoredReviewTheme & { paragraphs: Span[][] })[]
     gaps: Span[][]
-    included: number
-    full: number
   }
   visit?: {
+    cover?: VisitImage
     glance: Span[][]
     centre: HostSection[]
-    places: { name: string; kind: string; group: string; why: Span[][] }[]
-    dishes: { name: string; line: Span[][] }[]
-    venues: { name: string; cuisine: string; why: Span[][] }[]
-    hidden: number
-    areas: { name: string; suits: string; why: Span[][] }[]
-    stays: { name: string; kind: string; why: Span[][] }[]
+    history: Span[][]
+    cards: (StoredVisitCard & { why: Span[][]; history: Span[][]; practical: Span[][] })[]
+    hidden?: number
+    checkedAt?: number
+    located: VisitPart[]
   }
 }
 
@@ -383,6 +504,11 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0
 // A missing count is unknown, not zero. Older deliveries may not have all fields.
 const count = (v: unknown) =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : undefined
+const PAPER_SCREENS = ["found", "include", "unsure", "exclude", "unscreened"] as const
+const PAPER_LEVELS = ["full", "abstract", "metadata"] as const
+const PAPER_FIELDS = ["question", "design", "sample", "finding", "limitation"] as const
+const optionalPick = <T extends string>(v: unknown, of: readonly T[]): T | undefined =>
+  of.includes(v as T) ? (v as T) : undefined
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const rows = (v: unknown) =>
   list(v)
@@ -409,6 +535,14 @@ export const DIETS = [
   "kosher",
   "gluten_free",
 ] as const
+export const DIET_NAMES: Record<Diet, string> = {
+  vegan: "Vegan",
+  vegetarian: "Vegetarian",
+  pescatarian: "Pescatarian",
+  halal: "Halal",
+  kosher: "Kosher",
+  gluten_free: "Gluten-free",
+}
 const STAY_KINDS = ["hotel", "rental"] as const
 const BUDGETS = ["any", "budget", "mid", "luxury"] as const
 const LABELS = [
@@ -480,6 +614,153 @@ function reviewOf(v: unknown): ReviewBrief | undefined {
     queries: strings(r.queries),
     cap: num(r.cap) || 25,
     preprints: r.preprints !== false,
+  }
+}
+
+const VISIT_PARTS = ["places", "food", "stay"] as const
+const VISIT_FACTS = ["hours", "entry", "duration", "best_time", "rate", "meals", "booking"] as const
+const DIET_LEVELS = ["certified", "stated", "reported"] as const
+const checkedTime = (v: unknown) =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 && !Number.isNaN(new Date(v).getTime())
+    ? v
+    : undefined
+
+/** Never treat an arbitrary host string as a runnable URL. */
+function visitUrl(v: unknown): string | undefined {
+  try {
+    const url = new URL(text(v))
+    return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
+      ? url.href
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+function visitImageOf(v: unknown): VisitImage | undefined {
+  const img = obj(v)
+  const url = visitUrl(img?.url)
+  // Commons pictures are credited; the mock has an explicit stand-in credit.
+  if (!img || !url || !text(img.credit).trim()) return undefined
+  return {
+    url,
+    alt: text(img.alt),
+    credit: text(img.credit),
+    license: text(img.license),
+    page: visitUrl(img.page),
+  }
+}
+function visitPointOf(v: unknown): VisitPoint | undefined {
+  const p = obj(v)
+  const lat = p?.lat
+  const lng = p?.lng
+  return typeof lat === "number" &&
+    typeof lng === "number" &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180 &&
+    (lat !== 0 || lng !== 0)
+    ? { lat, lng }
+    : undefined
+}
+function visitCards(v: unknown, category: VisitCardKind): NonNullable<Outputs["visit"]>["cards"] {
+  return rows(v).flatMap((p, i) => {
+    const name = text(p.name).trim()
+    if (!name) return []
+    return [
+      {
+        id: text(p.id) || `${category}-${i + 1}`,
+        category,
+        name,
+        kind: text(p.kind),
+        area: text(p.area),
+        group: p.group === "city" || p.group === "reach" ? p.group : undefined,
+        travel: text(p.travel),
+        cuisine: text(p.cuisine),
+        price: ["$", "$$", "$$$", "$$$$"].includes(text(p.price)) ? text(p.price) : "",
+        suits: text(p.suits),
+        image: visitImageOf(p.image),
+        tags: strings(p.tags)
+          .filter((t) => t.trim())
+          .slice(0, 3),
+        facts: rows(p.facts).flatMap((f) =>
+          VISIT_FACTS.includes(f.kind as VisitFactKind) && text(f.value) && text(f.claim)
+            ? [{ kind: f.kind as VisitFactKind, value: text(f.value), claim: text(f.claim) }]
+            : [],
+        ),
+        point: visitPointOf(p.point),
+        areaId: text(p.area_id) || undefined,
+        diets: rows(p.diets).flatMap((d) =>
+          DIETS.includes(d.diet as Diet) && text(d.claim)
+            ? [
+                {
+                  diet: d.diet as Diet,
+                  level: DIET_LEVELS.includes(d.level as VisitDietLevel)
+                    ? (d.level as VisitDietLevel)
+                    : undefined,
+                  claim: text(d.claim),
+                },
+              ]
+            : [],
+        ),
+        unconfirmed: typeof p.unconfirmed === "boolean" ? p.unconfirmed : undefined,
+        checkedAt: checkedTime(p.checked_at),
+        why: spansOf(category === "dish" ? p.line : p.why),
+        history: spansOf(p.history),
+        practical: spansOf(p.practical),
+      },
+    ]
+  })
+}
+
+function paperOf(s: Raw): PaperMeta {
+  return {
+    doi: text(s.doi) || undefined,
+    year: num(s.year) > 0 ? num(s.year) : undefined,
+    venue: text(s.venue) || undefined,
+    authors: strings(s.authors),
+    preprint: typeof s.preprint === "boolean" ? s.preprint : undefined,
+    screening: optionalPick(s.screening, PAPER_SCREENS),
+    reason: text(s.screen_reason) || undefined,
+    failedCriterion: text(s.screen_fails) || undefined,
+    level: optionalPick(s.evidence_level, PAPER_LEVELS),
+    dropped: count(s.dropped),
+  }
+}
+
+function reviewMethodOf(v: unknown): ReviewMethod | undefined {
+  const m = obj(v)
+  return (
+    m && {
+      index: text(m.index) || undefined,
+      field: text(m.field) || undefined,
+      fromYear: num(m.from_year) > 0 ? num(m.from_year) : undefined,
+      toYear: num(m.to_year) > 0 ? num(m.to_year) : undefined,
+      criteria: Array.isArray(m.criteria) ? strings(m.criteria) : undefined,
+      queries: Array.isArray(m.queries) ? strings(m.queries) : undefined,
+      cap: count(m.cap),
+      preprints: typeof m.preprints === "boolean" ? m.preprints : undefined,
+    }
+  )
+}
+
+function reviewFunnelOf(v: unknown): ReviewFunnel | undefined {
+  const f = obj(v)
+  if (!f) return undefined
+  const excluded = obj(f.excluded)
+  return {
+    found: count(f.found),
+    duplicates: count(f.duplicates),
+    screened: count(f.screened),
+    included: count(f.included),
+    unsure: count(f.unsure),
+    unscreened: count(f.unscreened),
+    excluded:
+      excluded &&
+      Object.entries(excluded).flatMap(([reason, value]) => {
+        const n = count(value)
+        return n === undefined ? [] : [[reason, n] as [string, number]]
+      }),
   }
 }
 
@@ -582,45 +863,55 @@ function outputsOf(v: unknown): Outputs | undefined {
     }
   const review = obj(o.review)
   if (review) {
-    const read = obj(review.read) ?? {}
+    const read = obj(review.read)
     out.review = {
-      themes: rows(review.themes).map((t) => ({
+      themes: rows(review.themes).map((t, i) => ({
+        id: text(t.id) || `theme-${i + 1}`,
         title: text(t.title),
+        claims: strings(t.claims),
+        papers: count(t.papers),
+        full: count(t.full),
         paragraphs: spansOf(t.paragraphs),
       })),
       gaps: spansOf(review.gaps),
-      included: num(obj(review.funnel)?.included),
-      full: num(read.full),
+      method: reviewMethodOf(review.method),
+      funnel: reviewFunnelOf(review.funnel),
+      read:
+        read &&
+        Object.fromEntries(
+          PAPER_LEVELS.flatMap((level) => {
+            const n = count(read[level])
+            return n === undefined ? [] : [[level, n]]
+          }),
+        ),
+      dropped: count(review.dropped),
+      disagreements: rows(review.disagreements).flatMap((d) =>
+        text(d.a) && text(d.b)
+          ? [{ a: text(d.a), b: text(d.b), theme: text(d.theme), about: text(d.about) }]
+          : [],
+      ),
+      references: rows(review.references).flatMap((r) =>
+        text(r.source) && text(r.text) ? [{ source: text(r.source), text: text(r.text) }] : [],
+      ),
     }
   }
   const visit = obj(o.visit)
   if (visit)
     out.visit = {
+      cover: visitImageOf(visit.cover),
       glance: spansOf(visit.glance),
       centre: sectionsOf(visit.centre),
-      places: rows(visit.places).map((p) => ({
-        name: text(p.name),
-        kind: text(p.kind),
-        group: text(p.group),
-        why: spansOf(p.why),
-      })),
-      dishes: rows(visit.dishes).map((d) => ({ name: text(d.name), line: spansOf(d.line) })),
-      venues: rows(visit.venues).map((v2) => ({
-        name: text(v2.name),
-        cuisine: text(v2.cuisine),
-        why: spansOf(v2.why),
-      })),
-      hidden: num(visit.hidden),
-      areas: rows(visit.areas).map((a) => ({
-        name: text(a.name),
-        suits: text(a.suits),
-        why: spansOf(a.why),
-      })),
-      stays: rows(visit.stays).map((h) => ({
-        name: text(h.name),
-        kind: text(h.kind),
-        why: spansOf(h.why),
-      })),
+      history: spansOf(visit.history),
+      cards: [
+        ...visitCards(visit.places, "place"),
+        ...visitCards(visit.dishes, "dish"),
+        ...visitCards(visit.venues, "venue"),
+        ...visitCards(visit.areas, "area"),
+        ...visitCards(visit.stays, "stay"),
+      ],
+      hidden: count(visit.hidden),
+      checkedAt: checkedTime(visit.checked_at),
+      located: picks(visit.located, VISIT_PARTS),
     }
   return out
 }
@@ -645,8 +936,14 @@ export function missionOf(v: unknown): HostMission | undefined {
     ...(c.stance === "supports" || c.stance === "refutes" || c.stance === "context"
       ? { stance: c.stance }
       : {}),
+    ...(type === "literature" && optionalPick(c.field, PAPER_FIELDS)
+      ? { field: optionalPick(c.field, PAPER_FIELDS) }
+      : {}),
     ...(text(c.part) ? { part: text(c.part) } : {}),
     ...(c.lane === "for" || c.lane === "against" ? { lane: c.lane } : {}),
+    ...(type === "visit"
+      ? { visitPlace: text(c.place) || undefined, visitChecked: c.confidence === "supported" }
+      : {}),
   }))
   const lanesOf = (lane: string) => rows(ledger?.claims).filter((c) => c.lane === lane).length
   return {
@@ -737,6 +1034,7 @@ export function missionOf(v: unknown): HostMission | undefined {
               url: text(s.url),
               kind: s.screening ? "papers" : pick(s.kind, KINDS_OF_SOURCE, "articles"),
               ...(text(s.screening) ? { screening: text(s.screening) } : {}),
+              ...(type === "literature" ? { paper: paperOf(s) } : {}),
             })),
             claims,
           },
@@ -1016,7 +1314,9 @@ export function contentOf(m: HostMission, now: number): Content {
   const cl: Content["cl"] = {}
   for (const c of ledger.claims)
     cl[c.id] = [c.text, c.source, c.snippet, c.confidence === "uncertain"]
-  const used = ledger.sources.filter((s) => !s.screening || s.screening === "include").length
+  const used = ledger.sources.filter(
+    (s) => !s.screening || s.screening === "include" || s.screening === "unsure",
+  ).length
   const base: Content = {
     sum: "",
     src,
@@ -1102,43 +1402,78 @@ export function contentOf(m: HostMission, now: number): Content {
 
   if (m.type === "literature" && out.review) {
     const r = out.review
-    const f = m.funnel
+    const f = r.funnel ?? m.funnel
+    const included = f?.included ?? (m.found > 0 ? m.found : undefined)
+    const full = r.read?.full
     return {
       ...base,
-      sum: `${r.themes.length} ${r.themes.length === 1 ? "theme" : "themes"} across ${r.included || used} papers, ${r.full} read in full.`,
+      nsrc: included ?? base.nsrc,
+      sum: `${r.themes.length} ${r.themes.length === 1 ? "theme" : "themes"}${included === undefined ? "" : ` across ${included} papers`}${full === undefined ? "" : `, ${full} read in full`}.`,
       funnel: f
-        ? `${f.found} found · ${f.screened} screened · ${f.included} included · ${r.full} read in full`
+        ? [
+            f.found === undefined ? "" : `${f.found} found`,
+            f.screened === undefined ? "" : `${f.screened} screened`,
+            f.included === undefined ? "" : `${f.included} included`,
+            full === undefined ? "" : `${full} read in full`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
         : "",
+      review: {
+        question: m.goal || m.input,
+        themes: r.themes.map((t) => ({ ...t, paragraphs: parasOf(t.paragraphs) })),
+        gaps: parasOf(r.gaps),
+        funnel: f,
+        method: r.method,
+        read: r.read,
+        dropped: r.dropped,
+        disagreements: r.disagreements,
+        references: r.references,
+        papers: ledger.sources.map((s) => ({ id: s.id, ...(s.paper ?? { authors: [] }) })),
+        fields: Object.fromEntries(
+          ledger.claims.flatMap((c) => (c.field ? [[c.id, c.field]] : [])),
+        ),
+      },
       secs: [
         ...r.themes.map((t): [string, Seg[]] => [t.title, segsOf(t.paragraphs)]),
-        ...(r.gaps.length
-          ? [["What no one has studied yet", segsOf(r.gaps)] as [string, Seg[]]]
-          : []),
+        ...(r.gaps.length ? [["Research gaps", segsOf(r.gaps)] as [string, Seg[]]] : []),
       ],
     }
   }
 
   if (m.type === "visit" && out.visit) {
     const v = out.visit
+    const byClaim = new Map(ledger.claims.map((c) => [c.id, c]))
+    const checkedFor = (id: string, c: StoredVisitCard) => {
+      const claim = byClaim.get(id)
+      return (
+        !!claim && claim.visitChecked === true && (!claim.visitPlace || claim.visitPlace === c.id)
+      )
+    }
+    const places = v.cards.filter((c) => c.category === "place")
+    const dishes = v.cards.filter((c) => c.category === "dish")
+    const venues = v.cards.filter((c) => c.category === "venue")
+    const areas = v.cards.filter((c) => c.category === "area")
+    const stays = v.cards.filter((c) => c.category === "stay")
     const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
     const parts: [string, string][] = []
-    if (v.places.length) parts.push(["See", count(v.places.length, "place", "places")])
-    if (v.dishes.length || v.venues.length)
+    if (places.length) parts.push(["See", count(places.length, "place", "places")])
+    if (dishes.length || venues.length)
       parts.push([
         "Eat",
         [
-          v.dishes.length ? count(v.dishes.length, "dish", "dishes") : "",
-          v.venues.length ? count(v.venues.length, "place to eat", "places to eat") : "",
+          dishes.length ? count(dishes.length, "dish", "dishes") : "",
+          venues.length ? count(venues.length, "place to eat", "places to eat") : "",
         ]
           .filter(Boolean)
           .join(" · "),
       ])
-    if (v.areas.length || v.stays.length)
+    if (areas.length || stays.length)
       parts.push([
         "Stay",
         [
-          v.areas.length ? count(v.areas.length, "area", "areas") : "",
-          v.stays.length ? count(v.stays.length, "hotel", "hotels") : "",
+          areas.length ? count(areas.length, "area", "areas") : "",
+          stays.length ? count(stays.length, "hotel", "hotels") : "",
         ]
           .filter(Boolean)
           .join(" · "),
@@ -1146,17 +1481,16 @@ export function contentOf(m: HostMission, now: number): Content {
     const secs: [string, Seg[]][] = [
       ...v.centre.map((s): [string, Seg[]] => [s.title, segsOf(s.paragraphs)]),
     ]
-    const city = v.places.filter((p) => p.group !== "reach")
-    const reach = v.places.filter((p) => p.group === "reach")
+    const city = places.filter((p) => p.group !== "reach")
+    const reach = places.filter((p) => p.group === "reach")
     if (city.length) secs.push(["Places to visit", city.flatMap((p) => namedRun(p.name, p.why))])
     if (reach.length) secs.push(["Within reach", reach.flatMap((p) => namedRun(p.name, p.why))])
-    if (v.dishes.length)
-      secs.push(["Dishes to try", v.dishes.flatMap((d) => namedRun(d.name, d.line))])
-    if (v.venues.length)
+    if (dishes.length) secs.push(["Dishes to try", dishes.flatMap((d) => namedRun(d.name, d.why))])
+    if (venues.length)
       secs.push([
         "Places to eat",
         [
-          ...v.venues.flatMap((w) => namedRun(w.name, w.why)),
+          ...venues.flatMap((w) => namedRun(w.name, w.why)),
           ...(v.hidden
             ? [
                 [
@@ -1167,14 +1501,31 @@ export function contentOf(m: HostMission, now: number): Content {
             : []),
         ],
       ])
-    if (v.areas.length)
-      secs.push(["Where to stay", v.areas.flatMap((a) => namedRun(a.name, a.why))])
-    if (v.stays.length) secs.push(["Hotels", v.stays.flatMap((h) => namedRun(h.name, h.why))])
+    if (areas.length) secs.push(["Where to stay", areas.flatMap((a) => namedRun(a.name, a.why))])
+    if (stays.length) secs.push(["Hotels", stays.flatMap((h) => namedRun(h.name, h.why))])
     return {
       ...base,
       sum: plain(v.glance),
       sumSegs: segsOf(v.glance),
       visit: parts,
+      visitGuide: {
+        brief: m.visit,
+        cover: v.cover,
+        glance: parasOf(v.glance),
+        centre: v.centre.map((s) => ({ title: s.title, paragraphs: parasOf(s.paragraphs) })),
+        history: parasOf(v.history),
+        cards: v.cards.map((c) => ({
+          ...c,
+          why: parasOf(c.why),
+          history: parasOf(c.history),
+          practical: parasOf(c.practical),
+          facts: c.facts.filter((f) => checkedFor(f.claim, c)),
+          diets: c.diets.filter((d) => checkedFor(d.claim, c)),
+        })),
+        hidden: v.hidden,
+        checkedAt: v.checkedAt,
+        located: v.located,
+      },
       secs: secs.filter(([, s]) => s.length),
     }
   }
@@ -1258,7 +1609,87 @@ export function markdownOf(m: HostMission, c: Content) {
   else if (c.opts && c.best !== undefined) lines.push(`**${c.opts[c.best]}.** ${c.sum}`, "")
   else if (c.funnel) lines.push(c.funnel, "")
   else if (c.sumSegs?.length) lines.push(run(c.sumSegs), "")
-  for (const [title, segs] of c.secs) lines.push(`## ${title}`, "", run(segs), "")
+  if (c.visitGuide) {
+    const g = c.visitGuide
+    const labels: Record<VisitFactKind, string> = {
+      hours: "Hours",
+      entry: "Entry",
+      duration: "Time to spend",
+      best_time: "Best time",
+      rate: "A night",
+      meals: "Serves",
+      booking: "Booking",
+    }
+    const headings: Record<VisitCardKind, string> = {
+      place: "Places to see",
+      dish: "Dishes to try",
+      venue: "Places to eat",
+      area: "Areas to stay",
+      stay: "Hotels and stays",
+    }
+    // Keep the original reading and cited practical facts in the export, including uncertainty.
+    for (const section of g.centre)
+      lines.push(`## ${section.title}`, "", ...section.paragraphs.flatMap((p) => [run(p), ""]))
+    if (g.history.length) lines.push("## History", "", ...g.history.flatMap((p) => [run(p), ""]))
+    for (const kind of Object.keys(headings) as VisitCardKind[]) {
+      const cards = g.cards.filter((c) => c.category === kind)
+      if (!cards.length) continue
+      lines.push(`## ${headings[kind]}`, "")
+      for (const card of cards) {
+        lines.push(`### ${card.name}`, "")
+        const sub = [card.kind, card.cuisine, card.area, card.travel, card.price, card.suits]
+          .filter(Boolean)
+          .join(" · ")
+        if (sub) lines.push(sub, "")
+        if (card.unconfirmed) lines.push("Unconfirmed.", "")
+        for (const p of [...card.why, ...card.history, ...card.practical]) lines.push(run(p), "")
+        for (const f of card.facts) lines.push(`- ${labels[f.kind]}: ${run([[f.value, f.claim]])}`)
+        for (const d of card.diets)
+          lines.push(
+            `- ${DIET_NAMES[d.diet]}: ${run([[d.level ?? "level not recorded", d.claim]])}`,
+          )
+        lines.push("")
+      }
+    }
+    if (g.hidden && g.brief?.diets.length)
+      lines.push(
+        `${g.hidden} venues omitted because evidence for every requested diet was missing.`,
+        "",
+      )
+  } else {
+    for (const [title, segs] of c.secs) lines.push(`## ${title}`, "", run(segs), "")
+  }
+  if (c.review) {
+    const r = c.review
+    if (r.disagreements.length) {
+      lines.push("## Where findings differ", "")
+      for (const d of r.disagreements) {
+        if (d.about) lines.push(d.about, "")
+        for (const id of [d.a, d.b]) {
+          const claim = c.cl[id]
+          lines.push(claim ? run([[claim[0], id]]) : "Recorded finding no longer available.")
+        }
+        lines.push("")
+      }
+    }
+    if (r.method) {
+      lines.push("## Search and eligibility", "")
+      if (r.method.index) lines.push(`Index: ${r.method.index}`)
+      if (r.method.field) lines.push(`Field: ${r.method.field}`)
+      if (r.method.fromYear || r.method.toYear)
+        lines.push(`Years: ${r.method.fromYear ?? "Any"} – ${r.method.toYear ?? "Now"}`)
+      if (r.method.cap !== undefined) lines.push(`Paper limit: ${r.method.cap}`)
+      if (r.method.preprints !== undefined)
+        lines.push(`Preprints: ${r.method.preprints ? "Allowed" : "Excluded"}`)
+      if (r.method.criteria?.length)
+        lines.push("", "Inclusion criteria:", ...r.method.criteria.map((t) => `- ${t}`))
+      if (r.method.queries?.length)
+        lines.push("", "Queries:", ...r.method.queries.map((t) => `- ${t}`))
+      lines.push("")
+    }
+    if (r.references.length)
+      lines.push("## References", "", ...r.references.flatMap((ref) => [ref.text, ""]))
+  }
   const ids = Object.keys(c.cl)
   if (ids.length) {
     lines.push("## Claims", "")

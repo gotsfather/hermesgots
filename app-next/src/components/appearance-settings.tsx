@@ -71,7 +71,7 @@ function isMode(value: string | undefined): value is ModeValue {
   return value === "light" || value === "dark" || value === "system"
 }
 
-function PickerCard({
+export function PickerCard({
   label,
   pressed,
   onPress,

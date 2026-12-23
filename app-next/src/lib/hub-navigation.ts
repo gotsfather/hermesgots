@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef } from "react"
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, type RefObject } from "react"
 import { useLocation, useNavigate, useNavigationType, type NavigateOptions } from "react-router"
 
 import { noteHistoryLocation, skipNextHistoryPop } from "./history-motion"
+import { lineupPath } from "./layout-choice"
 import { leaveOverlays } from "./overlay-back"
 
 interface Trail {
@@ -29,14 +30,35 @@ const stateWith = (state: unknown, trail: Trail) => ({
   hubTrail: trail,
 })
 
+interface HubMoves {
+  previousRef: RefObject<{ trail: Trail; label: string } | undefined>
+  pendingRef: RefObject<Target | undefined>
+  landingRef: RefObject<(() => void) | undefined>
+}
+
+/**
+ * The moves under way, held above the screens: Lineup's pages and a bot's own are two screens, and a
+ * move that leaves one lands in the other, which has to know where it was going.
+ */
+export const HubMovesContext = createContext<HubMoves | undefined>(undefined)
+
+export function useHubMoves(): HubMoves {
+  const previousRef = useRef<{ trail: Trail; label: string } | undefined>(undefined)
+  const pendingRef = useRef<Target | undefined>(undefined)
+  const landingRef = useRef<(() => void) | undefined>(undefined)
+  return useMemo(() => ({ previousRef, pendingRef, landingRef }), [])
+}
+
+/** The page every bot's work opens from in Lineup; its name is what Back says there. */
+const rootName = (root: string) => (root === lineupPath() ? "Bots" : "Main chat")
+
 /** Page visits live on their history entries, so reload and Forward keep the same way back. */
 export function useHubNavigation(root: string, label: string) {
   const location = useLocation()
   const navigate = useNavigate()
   const navType = useNavigationType()
-  const previous = useRef<{ trail: Trail; label: string } | undefined>(undefined)
-  const pending = useRef<Target | undefined>(undefined)
-  const landing = useRef<(() => void) | undefined>(undefined)
+  const own = useHubMoves()
+  const { previousRef, pendingRef, landingRef } = useContext(HubMovesContext) ?? own
   const trail = trailOf(location.state)
   const path = location.pathname + location.search + location.hash
 
@@ -44,7 +66,7 @@ export function useHubNavigation(root: string, label: string) {
     noteHistoryLocation(location.pathname + location.search)
     const held = trailOf(location.state)
     if (!held) {
-      const before = previous.current
+      const before = previousRef.current
       if (before && navType !== "POP") {
         const adopted =
           navType === "REPLACE"
@@ -57,12 +79,12 @@ export function useHubNavigation(root: string, label: string) {
         void navigate(path, { replace: true, state: stateWith(location.state, adopted) })
         return
       }
-      if (!pending.current && path !== root)
-        pending.current = { to: path, state: location.state, root }
+      if (!pendingRef.current && path !== root)
+        pendingRef.current = { to: path, state: location.state, root }
       void navigate(root, { replace: true, state: stateWith(null, { root, depth: 0 }) })
       return
     }
-    const target = pending.current
+    const target = pendingRef.current
     if (target && held.depth === 0) {
       if (path !== target.root) {
         void navigate(target.root, {
@@ -71,21 +93,26 @@ export function useHubNavigation(root: string, label: string) {
         })
         return
       }
-      pending.current = undefined
+      pendingRef.current = undefined
       if (target.to !== target.root) {
-        landing.current = target.resolve
+        landingRef.current = target.resolve
         void navigate(target.to, {
           state: stateWith(target.state, {
             root: target.root,
             depth: 1,
-            backTo: "Main chat",
+            backTo: rootName(target.root),
           }),
         })
       } else target.resolve?.()
       return
     }
-    landing.current?.()
-    landing.current = undefined
+    // A trail begun in the other layout, back at its foot: this layout's own root takes its place.
+    if (held.depth === 0 && !pendingRef.current && root === lineupPath() && path !== root) {
+      void navigate(root, { replace: true, state: stateWith(null, { root, depth: 0 }) })
+      return
+    }
+    landingRef.current?.()
+    landingRef.current = undefined
   }, [
     location.key,
     location.pathname,
@@ -95,10 +122,13 @@ export function useHubNavigation(root: string, label: string) {
     navType,
     path,
     root,
+    previousRef,
+    pendingRef,
+    landingRef,
   ])
   useLayoutEffect(() => {
-    if (trail) previous.current = { trail, label }
-  }, [trail, label])
+    if (trail) previousRef.current = { trail, label }
+  }, [trail, label, previousRef])
 
   const visit = (to: string, options: NavigateOptions = {}) => {
     const commit = () => {
@@ -119,7 +149,7 @@ export function useHubNavigation(root: string, label: string) {
   const back = () => {
     const commit = () =>
       new Promise<void>((resolve) => {
-        landing.current = resolve
+        landingRef.current = resolve
         void navigate(-1)
       })
     const leaving = leaveOverlays()
@@ -128,25 +158,25 @@ export function useHubNavigation(root: string, label: string) {
   const fromRoot = (to: string, state?: unknown, nextRoot = root) => {
     const commit = () =>
       new Promise<void>((resolve) => {
-        if (pending.current) {
-          pending.current.resolve?.()
-          pending.current = { to, state, root: nextRoot, resolve }
+        if (pendingRef.current) {
+          pendingRef.current.resolve?.()
+          pendingRef.current = { to, state, root: nextRoot, resolve }
           return
         }
-        pending.current = { to, state, root: nextRoot, resolve }
+        pendingRef.current = { to, state, root: nextRoot, resolve }
         if (trail?.depth) {
           skipNextHistoryPop()
           void navigate(-trail.depth)
         } else {
-          pending.current = undefined
+          pendingRef.current = undefined
           if (path === nextRoot) {
             if (to === nextRoot) return resolve()
-            landing.current = resolve
+            landingRef.current = resolve
             void navigate(to, {
-              state: stateWith(state, { root: nextRoot, depth: 1, backTo: "Main chat" }),
+              state: stateWith(state, { root: nextRoot, depth: 1, backTo: rootName(nextRoot) }),
             })
           } else {
-            pending.current = { to, state, root: nextRoot, resolve }
+            pendingRef.current = { to, state, root: nextRoot, resolve }
             void navigate(nextRoot, {
               replace: true,
               state: stateWith(null, { root: nextRoot, depth: 0 }),
@@ -157,5 +187,5 @@ export function useHubNavigation(root: string, label: string) {
     const leaving = leaveOverlays()
     return leaving ? leaving.then(commit) : commit()
   }
-  return { visit, back, fromRoot, backTo: trail?.backTo ?? "Main chat" }
+  return { visit, back, fromRoot, backTo: trail?.backTo ?? rootName(root) }
 }

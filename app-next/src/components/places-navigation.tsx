@@ -91,7 +91,7 @@ function DockPlace({
   overflow?: boolean
   editor?: PlaceEditor
 }) {
-  const name = hubPlace(id).name
+  const name = line?.name ?? hubPlace(id).name
   const active = id === current
   const content = (
     <>
@@ -208,7 +208,7 @@ export function PlacesDock({
           data-more-active={moreActive || undefined}
           aria-label={[
             label,
-            !editor && moreActive && current ? `${hubPlace(current).name} is open` : "",
+            !editor && moreActive && current ? `${lines[current]?.name ?? hubPlace(current).name} is open` : "",
             !moreOpen && urgent.length ? `${urgent.length} places need attention` : "",
           ]
             .filter(Boolean)
@@ -256,7 +256,7 @@ export function DesktopPlaceRow({
   editor?: PlaceEditor
   overflow?: boolean
 }) {
-  const name = hubPlace(id).name
+  const name = line?.name ?? hubPlace(id).name
   // The previous row is retained for the collapse animation, but is no longer current.
   const closing = useClosing()
   const on = !closing && current === id

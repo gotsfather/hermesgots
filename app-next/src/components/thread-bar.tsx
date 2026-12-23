@@ -106,6 +106,7 @@ export function ThreadBar({
   onBack,
   elsewhere = 0,
   onMenu,
+  onCoin,
   phone,
   children,
 }: {
@@ -124,6 +125,8 @@ export function ThreadBar({
   elsewhere?: number
   /** Opens the thread's menu from its … button; left out, the button isn't drawn. */
   onMenu?: (button: HTMLElement) => void
+  /** Makes the pill a button, as a bot's main chat does in Lineup to open its profile. */
+  onCoin?: { label: string; go: () => void }
   /** A phone's bar stands below the status bar and camera. */
   phone?: boolean
   children?: ReactNode
@@ -207,6 +210,15 @@ export function ThreadBar({
         </span>
         {phone && progress && !flying ? (
           <button type="button" aria-label={progress.label} onClick={progress.open} className={pill}>
+            {inner}
+          </button>
+        ) : onCoin ? (
+          <button
+            type="button"
+            aria-label={onCoin.label}
+            onClick={onCoin.go}
+            className={cn(pill, "text-left")}
+          >
             {inner}
           </button>
         ) : (

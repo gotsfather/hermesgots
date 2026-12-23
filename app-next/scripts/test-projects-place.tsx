@@ -7,9 +7,13 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
+import { setLayout } from "@/lib/layout-choice"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { absent, click, find, leave, mount, settle } from "./component-kit"
+
+// One bot at a time is what these screens show; Lineup, the default, has tests of its own.
+setLayout("spotlight")
 
 const T = Date.now()
 const profile = (base: string): Profile => ({
@@ -75,9 +79,7 @@ function host(
     }
     if (path === "/info") return new Response(JSON.stringify({ features }))
     if (path === "/projects")
-      return down
-        ? new Response("", { status: 502 })
-        : new Response(JSON.stringify({ projects }))
+      return down ? new Response("", { status: 502 }) : new Response(JSON.stringify({ projects }))
     if (path === "/runs/live")
       return new Response(JSON.stringify({ sessions: { "s-run": "running" } }))
     if (path.startsWith("/prs?"))
@@ -191,6 +193,63 @@ test("the gallery says which project needs you, and a cloning one says how far a
       await click(find('button[aria-label="Stop making Smart garden"]'))
       await settle()
       assert.deepEqual(wrote.at(-1), { url: "/projects/pending%3Agarden/remove", body: {} })
+    },
+  )
+})
+
+test("gallery cards reserve the same three rows for every project state", async () => {
+  const quiet = { ...PROJECTS[0], status: "ready", folders: [] }
+  await onProjects(
+    "/bot/p1/projects",
+    {
+      projects: [
+        PROJECTS[0],
+        PROJECTS[1],
+        { ...quiet, id: "quiet", name: "Quiet with a description" },
+        { ...quiet, id: "empty", name: "Empty", description: null },
+        { ...quiet, id: "active", name: "Active without a description", description: null },
+      ],
+      sessions: [
+        session("ready", "Roster on tablet"),
+        session("run", "Smoother drawer", { projectId: "active" }),
+      ],
+    },
+    async () => {
+      const cards = [...document.querySelectorAll("[data-project-card]")]
+      assert.equal(cards.length, 5)
+      for (const tile of cards) {
+        assert.match(tile.getAttribute("class") ?? "", /h-\[176px\]/)
+        assert.ok(tile.classList.contains("w-full"))
+        assert.ok(tile.classList.contains("rounded-3xl"))
+      }
+      for (const card of cards) {
+        assert.equal(card.children.length, 3, "every state has a header, activity and footer slot")
+        assert.match(card.getAttribute("class") ?? "", /grid-rows-\[52px_48px_36px\]/)
+        assert.ok(card.querySelector("[data-project-activity]"))
+        assert.ok(card.classList.contains("pb-2"), "reduce the fixed bottom padding")
+        assert.ok(
+          card.querySelector("[data-project-footer]")?.classList.contains("justify-center"),
+          "center the single-line footer in its reserved slot",
+        )
+      }
+      const empty = find('button[aria-label="Empty: quiet"]')!
+      assert.equal(
+        empty.querySelector("[data-project-activity]")?.textContent?.trim(),
+        "No active work",
+      )
+      assert.ok(
+        find('button[aria-label="Active without a description: working"]')?.textContent?.includes(
+          "1 working",
+        ),
+      )
+      assert.match(
+        find('button[aria-label="Quiet with a description: quiet"]')?.textContent ?? "",
+        /The app over my agents/,
+      )
+      assert.match(
+        find('button[aria-label="Smart garden: cloning"]')?.textContent ?? "",
+        /Cloning 1 of 2 repositories/,
+      )
     },
   )
 })
@@ -319,6 +378,15 @@ test("project cards name the agents attached when the host shares projects", asy
       const shared = find('button[aria-label="Gots: needs you, agents: Hermes, Scout"]')
       assert.ok(shared, "the shared project's card names both agents")
       assert.match(shared?.textContent ?? "", /Hermes, Scout/)
+      const descriptionId = shared?.getAttribute("aria-describedby")
+      assert.ok(descriptionId, "latest news is the accessible description")
+      const description = document.getElementById(descriptionId)
+      assert.match(description?.textContent ?? "", /^Latest:/)
+      assert.doesNotMatch(
+        description?.textContent ?? "",
+        /Hermes, Scout/,
+        "the agents already named by the accessible label are not announced twice",
+      )
       const cardWords = shared?.textContent ?? ""
       assert.ok(
         cardWords.indexOf("Latest:") < cardWords.indexOf("Hermes, Scout"),

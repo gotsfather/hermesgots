@@ -108,7 +108,7 @@ export const Verify: Story = {
 
 export const Visit: Story = {
   name: "Visit a place",
-  tags: ["works-today"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ResearchScreen start="visit" />
@@ -118,7 +118,7 @@ export const Visit: Story = {
 
 export const Review: Story = {
   name: "Literature review",
-  tags: ["works-today"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ResearchScreen start="review" />
@@ -266,18 +266,8 @@ export const CompareSources: Story = {
   ),
 }
 
-export const VerifyProposal: Story = {
-  name: "Verify proposal — verdict",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <ResearchScreen start="verify-proposal" />
-    </Screen>
-  ),
-}
-
 export const VerifyEvidence: Story = {
-  name: "Verify proposal — evidence",
+  name: "Verify — evidence",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -287,7 +277,7 @@ export const VerifyEvidence: Story = {
 }
 
 export const VerifySources: Story = {
-  name: "Verify proposal — sources",
+  name: "Verify — sources",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -297,11 +287,61 @@ export const VerifySources: Story = {
 }
 
 export const VerifyUnchecked: Story = {
-  name: "Verify proposal — unchecked evidence",
+  name: "Verify — unchecked evidence",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ResearchScreen start="verify-unchecked" />
+    </Screen>
+  ),
+}
+
+export const VisitSee: Story = {
+  name: "Visit — See",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="visit-see" />
+    </Screen>
+  ),
+}
+
+export const VisitEat: Story = {
+  name: "Visit — Eat",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="visit-eat" />
+    </Screen>
+  ),
+}
+
+export const VisitStay: Story = {
+  name: "Visit — Stay",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="visit-stay" />
+    </Screen>
+  ),
+}
+
+export const ReviewPapers: Story = {
+  name: "Review — papers",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="review-papers" />
+    </Screen>
+  ),
+}
+
+export const ReviewMethod: Story = {
+  name: "Review — method",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="review-method" />
     </Screen>
   ),
 }
