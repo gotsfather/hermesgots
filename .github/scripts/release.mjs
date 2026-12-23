@@ -171,9 +171,14 @@ export function releaseNotes(state) {
       `| App | \`${versions.app}\` | published: a production deploy, at 15 of the team's credits |`,
       `| Android | \`${versions.app}\` | the signed release APK, attached below, which installs over ` +
         `any older build |`,
+      `| Mac | \`${versions.app}\` | the dmg and the signed update every installed Mac app on Stable ` +
+        `takes, attached below |`,
     )
   } else {
-    lines.push(`| App | \`${versions.app}\` | ${unchanged}: nothing published, and no APK built |`)
+    lines.push(
+      `| App | \`${versions.app}\` | ${unchanged}: nothing published, no APK and no Mac build; the ` +
+        `Mac update feed is carried forward from the last release |`,
+    )
   }
   lines.push(
     moved.plugin

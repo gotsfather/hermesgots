@@ -32,6 +32,7 @@ import { PlacesPushFrame } from "./places-push-frame"
 import { useDevice, type Device } from "./responsive"
 import { RosterRow } from "./roster"
 import { ShelfScreen } from "./shelf-screen"
+import { UpdateChannelRow } from "./update-channel-row"
 import { BotCard, DockedSidebar, Rail, SidebarFoot, ThreadGroups } from "./sidebar"
 
 export type MenuStart =
@@ -40,6 +41,7 @@ export type MenuStart =
   | "open"
   | "edit"
   | "settings"
+  | "settings-mac"
   | "signin"
   | "full"
   | "more"
@@ -75,6 +77,7 @@ const DRAWN: Record<MenuStart, Device> = {
   open: "phone",
   edit: "phone",
   settings: "phone",
+  "settings-mac": "phone",
   signin: "phone",
   "phone-super": "phone",
   rail: "tablet",
@@ -103,6 +106,7 @@ const ON_WIDE: Partial<Record<MenuStart, MenuStart>> = {
   open: "full",
   edit: "edit",
   settings: "full",
+  "settings-mac": "full",
   signin: "full",
   "phone-super": "desktop-super",
 }
@@ -115,6 +119,7 @@ export function MenuScreen({ start = "full" }: { start?: MenuStart }) {
   if (device === "phone") {
     const moment = ON_PHONE[start] ?? start
     if (moment === "settings") return <PhoneSettings />
+    if (moment === "settings-mac") return <PhoneSettings mac />
     if (moment === "signin") return <PhoneSignIn />
     return <PhoneMenu start={DRAWN[moment] === "phone" ? moment : "open"} />
   }
@@ -153,7 +158,11 @@ function PhoneMenu({ start }: { start: MenuStart }) {
 }
 
 /** Settings as its own screen on a phone: a bare hub page with a back header and its groups. */
-function PhoneSettings() {
+/** The Mac shell's answers, for the Updates row the Mac app adds (ADR 0311). */
+const readStable = async () => "stable" as const
+const writeNothing = async () => undefined
+
+function PhoneSettings({ mac = false }: { mac?: boolean }) {
   const account = [
     { icon: UserIcon, title: "Account", sub: "ada@example.com" },
     { icon: TrophyIcon, title: "Community", sub: "Not joined" },
@@ -185,7 +194,10 @@ function PhoneSettings() {
             Settings
           </h1>
         </div>
-        <SettingsSection title="This device">{rows(device)}</SettingsSection>
+        <SettingsSection title="This device">
+          {rows(device)}
+          {mac && <UpdateChannelRow read={readStable} write={writeNothing} />}
+        </SettingsSection>
         <SettingsSection title="Account">{rows(account)}</SettingsSection>
       </div>
     </Hub>

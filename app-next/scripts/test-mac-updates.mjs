@@ -74,6 +74,31 @@ test("the shell registers the updater only when the build carries its config", (
   assert.match(lib, /update::start\(app\.handle\(\)\)/, "started at boot, not only declared")
 })
 
+test("the overlay names package.json's version, which the feed announces", async () => {
+  // A release's feed takes its version from package.json (release.mjs); the bundle must report the
+  // same one, or the shell's any-other-version rule reinstalls it on every check.
+  const { execFileSync } = await import("node:child_process")
+  const { mkdtempSync } = await import("node:fs")
+  const { tmpdir } = await import("node:os")
+  const { join } = await import("node:path")
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"))
+  const out = join(mkdtempSync(join(tmpdir(), "mac-updates-")), "config.json")
+  const script = new URL("./mac-updates.mjs", import.meta.url).pathname
+  const run = (...args) => {
+    execFileSync(process.execPath, [script, "config", out, ...args], {
+      env: { ...process.env, TAURI_UPDATER_PUBKEY: "KEY" },
+      stdio: "ignore",
+    })
+    return JSON.parse(readFileSync(out, "utf8"))
+  }
+  assert.equal(run("--artifacts").version, pkg.version, "a release")
+  assert.equal(
+    run("--artifacts", "--main-build", "9").version,
+    mainVersion(pkg.version, 9),
+    "a merge",
+  )
+})
+
 test("a merge's build is a version of its own, still the app's", () => {
   assert.equal(mainVersion("0.1.0-beta", 512), "0.1.0-beta.main.512")
   assert.equal(

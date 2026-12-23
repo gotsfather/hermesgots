@@ -6,7 +6,7 @@ authors = ["Gots Father"]
 license = "MIT"
 repository = "https://github.com/gotsfather/hermesgots"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.94"
 
 [lib]
 name = "gots_lib"

@@ -10,7 +10,7 @@ import { UpdateChannelRow } from "@/components/update-channel-row"
 import type { UpdateChannel } from "@/lib/desktop"
 import { click, find, mount, settle, until } from "./component-kit"
 
-const trigger = () => find('[aria-label="Update channel"]')
+const trigger = () => find('[aria-label^="Update channel"]')
 const option = (words: string) =>
   [...document.querySelectorAll('[role="menuitemradio"]')].find((item) =>
     item.textContent?.startsWith(words),
@@ -35,10 +35,16 @@ test("the row's dropdown says the channel, and a pick reaches the shell", async 
   await mount(<UpdateChannelRow read={read} write={write} />, async () => {
     await until(() => trigger() !== null, "the channel dropdown")
     assert.equal(trigger()?.textContent, "Stable")
+    assert.equal(
+      trigger()?.getAttribute("aria-label"),
+      "Update channel: Stable",
+      "named with its pick",
+    )
     await click(trigger())
     await until(() => option("Latest") !== null, "the channel menu")
     await click(option("Latest"))
     await until(() => trigger()?.textContent === "Latest", "the new value")
     assert.deepEqual(picked, ["latest"])
+    assert.equal(trigger()?.getAttribute("aria-label"), "Update channel: Latest")
   })
 })

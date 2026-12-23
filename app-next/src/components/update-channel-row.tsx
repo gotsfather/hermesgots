@@ -1,13 +1,14 @@
 /**
  * Settings › This device › Updates, in the Mac app only: which builds it updates itself to — Stable,
- * the dated releases, or Latest, every merge to main (ADR 0311). Two choices, so they drop down from
- * the row's end rather than opening the picker sheet the settings rules name: the owner's choice,
- * recorded as exception E13 (.agents/skills/component-ux/references/deviations.md). Nothing shows where there is no channel to pick: a browser, Android, or a
+ * the dated releases, or Latest, every merge to main (ADR 0311). A `SettingsRow` with the channel in
+ * a ghost-pill dropdown at its end rather than a value that drills into a picker sheet: the owner's
+ * choice for two options, exception E13 (.agents/skills/component-ux/references/deviations.md). Nothing shows where there is no channel to pick: a browser, Android, or a
  * Mac build made without the updater's key.
  */
 import { ChevronDownIcon, RefreshCwIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
+import { SettingsRow } from "@/components/profile-parts"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,36 +50,35 @@ export function UpdateChannelRow({
       () => tell.error("Couldn't change that"),
     )
   }
+  const title = CHANNELS.find((one) => one.id === channel)?.title
   return (
-    <div className="flex min-h-[60px] items-center gap-3 px-4 py-2">
-      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-        <RefreshCwIcon className="size-4.5" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-base">Updates</span>
-        <span className="block text-sm text-muted-foreground">Which builds this Mac installs</span>
-      </span>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label="Update channel"
-          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-(--hub-fg) hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          {CHANNELS.find((one) => one.id === channel)?.title}
-          <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuRadioGroup value={channel} onValueChange={pick}>
-            {CHANNELS.map((one) => (
-              <DropdownMenuRadioItem key={one.id} value={one.id} closeOnClick>
-                <span className="flex flex-col">
-                  <span>{one.title}</span>
-                  <span className="text-xs text-muted-foreground">{one.sub}</span>
-                </span>
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+    <SettingsRow
+      icon={RefreshCwIcon}
+      title="Updates"
+      sub="Which builds this Mac installs"
+      end={
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={`Update channel: ${title}`}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-(--hub-fg) hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            {title}
+            <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuRadioGroup value={channel} onValueChange={pick}>
+              {CHANNELS.map((one) => (
+                <DropdownMenuRadioItem key={one.id} value={one.id} closeOnClick>
+                  <span className="flex flex-col">
+                    <span>{one.title}</span>
+                    <span className="text-xs text-muted-foreground">{one.sub}</span>
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      }
+    />
   )
 }

@@ -7,7 +7,8 @@
  *     publishes one makes, since signing it needs the private key. `--main-build` gives a merge's
  *     build a version of its own (`0.1.0-beta.main.512`), so each one is a different build to the
  *     updater. With no key set it writes `{}`: the build is the same app, and the shell skips the
- *     updater (src-tauri/src/update.rs).
+ *     updater (src-tauri/src/update.rs). With a key the overlay always names the version, from
+ *     package.json, so the bundle reports the version its feed announces.
  *
  *   node scripts/mac-updates.mjs feed <out.json> --version V --tag T --bundle NAME --signature FILE
  *     The `latest.json` a release carries: the version, and the bundle every Mac downloads — one
@@ -70,7 +71,9 @@ function main([command, out, ...args]) {
     const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"))
     const config = buildConfig(process.env.TAURI_UPDATER_PUBKEY, {
       artifacts: args.includes("--artifacts"),
-      version: run === undefined ? undefined : mainVersion(pkg.version, run),
+      // Always package.json's (or main's numbered form of it): the version the feed announces is
+      // the one the bundle must report, or the updater would reinstall it on every check.
+      version: run === undefined ? pkg.version : mainVersion(pkg.version, run),
     })
     if (!config.plugins)
       console.log("TAURI_UPDATER_PUBKEY is not set: this build won't update itself")

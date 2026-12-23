@@ -28,6 +28,8 @@ unlike its line here fails the tests.
   Open More and tap Edit: the same dock rows stay visible and wiggle in place. Drag across the pinned boundary or tap a place to pin/unpin; arrow keys reorder. The checkmark closes editing and Reset restores four pins and default order.
 - **Settings** · `settings` · Works today · phone
   The gear opens Settings as a screen of its own: **This device** first with hosts and their bots, Appearance, Dictation and Notifications, then an **Account** group holding Account and Community while signed in, with a Back button to the hub.
+- **Settings on a Mac** · `settings-mac` · New in the app · phone
+  The Mac app adds **Updates** to This device, saying which builds this Mac installs, with a ghost-pill dropdown at its end that picks **Stable** or **Latest** (ADR 0311, exception E13).
 - **Settings signed out** · `signin` · Works today · phone
   Signed out, the same list has **This device** then a **Sign in** card saying what signing in enables with a button per provider, and a **Frequently Asked Questions** card with three questions; no Account row and no Community.
 

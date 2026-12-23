@@ -67,7 +67,7 @@ Four separate refusals, in this order:
 
 The app updates itself from the repository's GitHub releases, without the App Store
 ([ADR 0311](../adr/0311-the-mac-app-updates-itself-from-github-releases.md)). `src-tauri/src/update.rs`
-checks its channel's `latest.json` thirty seconds after launch, every six hours and when the channel
+checks its channel's feed thirty seconds after launch, every six hours and when the channel
 changes, installs that build over the bundle on disk, and then asks *Restart* or *Later* in a native
 dialog. Settings › This device › Updates (`components/update-channel-row.tsx`, through the shell's
 `update_channel` and `set_update_channel` commands) picks the channel: **Stable**, the newest dated
