@@ -228,8 +228,8 @@ test("a compacted chat loads its archived rows from the Earlier messages control
     )
     assert.equal(
       document.querySelectorAll('[data-slot="compaction"]').length,
-      2,
-      "one Compaction divider for each boundary the recording holds",
+      0,
+      "a bot's Main is one long chat: it draws no Compaction divider",
     )
     assert.ok(!find("[data-earlier]"), "the control goes once the archive is loaded")
     assert.ok(

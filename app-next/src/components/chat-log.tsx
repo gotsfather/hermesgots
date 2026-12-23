@@ -85,6 +85,7 @@ export function ChatLog({
   cards,
   onOpenThread,
   calm,
+  seams = true,
   onOpenActivity,
   onWorking,
 }: {
@@ -121,6 +122,8 @@ export function ChatLog({
   onOpenThread?: (id: string) => void
   /** A simple chat: its steps stay out of the stream, behind a tap on the reply they made. */
   calm?: boolean
+  /** Whether a compaction draws its divider: a bot's Main, one long chat by design, draws none. */
+  seams?: boolean
   /** Opens one stretch of work in the activity rail. */
   onOpenActivity?: (work: ActivityWork) => void
   /** What the bot is doing now, for the pill and the live activity; undefined once it stops. */
@@ -446,7 +449,7 @@ export function ChatLog({
           case "day":
             return <DayLine key={row.id} label={row.t} />
           case "compaction":
-            return <CompactionLine key={row.id} />
+            return seams ? <CompactionLine key={row.id} /> : null
           case "me":
             return (
               <MyBubble
