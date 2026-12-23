@@ -132,14 +132,38 @@ test("Routines draws the host's jobs as a day plan, failing first", async () => 
       assert.match(main(), /1 needs you\. Next up: Morning brief\./)
       assert.ok(find('section[aria-label="Next up: Morning brief"]'), "the next run, large")
       assert.ok(
-        find('section[aria-label="Next up: Morning brief"] p.line-clamp-4'),
-        "what it said last is capped to a few lines",
+        find('section[aria-label="Next up: Morning brief"] figure blockquote.line-clamp-2'),
+        "on a phone, what it said last is capped at two lines",
       )
       assert.match(find('section[aria-label="Paused"]')?.textContent ?? "", /Watch fares/)
       assert.equal(button("Skip this run"), null, "no host can skip one run yet")
     })
   } finally {
     globalThis.fetch = realFetch
+    await db.profiles.clear()
+  }
+})
+
+test("a wider next-up card caps what it said at three lines", async () => {
+  const realFetch = globalThis.fetch
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  globalThis.fetch = host(["cron_runs"], [])
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  try {
+    await db.profiles.bulkPut([profile("plan")])
+    await on("/bot/p1/routines", async () => {
+      await settle()
+      await settle()
+      await settle()
+      assert.ok(
+        find('section[aria-label="Next up: Morning brief"] figure blockquote.line-clamp-3'),
+        "wider, what it said last is capped at three lines",
+      )
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    HTMLElement.prototype.getBoundingClientRect = wasRect
     await db.profiles.clear()
   }
 })
