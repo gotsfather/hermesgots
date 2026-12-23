@@ -888,7 +888,12 @@ Every bot is a coin with eyes, drawn by `BotCoin` (`src/components/bot-coin.tsx`
 - **The header face button draws the coin with no cue inside it** (`CoinFace cue={false}`) and puts
   the bot's state on the button's own outer ring — a turning arc while it works, a blue ring while
   it waits on you, a red ring when its last run failed — so the coin face can sit inside the 70px
-  button (a 70px coin box, about 53px of face). Every other surface keeps the coin's own cue ring.
+  button (a 70px coin box, about 53px of face).
+- **The sidebar card, the phone drawer's card and the rail's face draw the coin with no cue at all**
+  (`cue={false}` and no ring of their own): the header's face already carries this bot's state, so
+  they don't repeat it. The coin still moves as the bot works and greys while its host is away
+  (ADR 0305). Every other surface keeps the coin's own cue ring — Roster's rows, where each face is
+  another bot, the profile's large face, and the live run faces in Meetings and Research.
 - **The look is kept in the bot's profile** and synced with the account.
 - `GlyphCoin`, the older coin with a sign on a disc, is still drawn for the super agent and for the
   profile's coin maker until both are redrawn with eyes. Don't use it anywhere new.

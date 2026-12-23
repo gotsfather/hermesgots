@@ -15,6 +15,7 @@ import {
   SlotCard,
   ToolLine,
   WorkingCard,
+  WorkingRow,
 } from "./code-parts"
 import { WorkPanel } from "./code-screen"
 
@@ -43,11 +44,17 @@ export const Needs: Story = {
 }
 
 export const Working: Story = {
-  name: "Working cards",
+  name: "Working rows",
   render: () => (
-    <div className="grid w-[640px] grid-cols-2 gap-3">
+    <div className="flex w-[560px] flex-col">
       <WorkingCard session={by("storybook")} />
       <WorkingCard session={by("tags")} face />
+      <WorkingRow
+        title="Rename the settings keys"
+        where="Gots app · chore/settings-keys"
+        step="Working"
+        when="11:05"
+      />
     </div>
   ),
 }
