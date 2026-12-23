@@ -118,7 +118,7 @@ export const Visit: Story = {
 
 export const Review: Story = {
   name: "Literature review",
-  tags: ["works-today"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ResearchScreen start="review" />
@@ -302,6 +302,26 @@ export const VerifyUnchecked: Story = {
   render: () => (
     <Screen>
       <ResearchScreen start="verify-unchecked" />
+    </Screen>
+  ),
+}
+
+export const ReviewPapers: Story = {
+  name: "Review — papers",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="review-papers" />
+    </Screen>
+  ),
+}
+
+export const ReviewMethod: Story = {
+  name: "Review — method",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="review-method" />
     </Screen>
   ),
 }

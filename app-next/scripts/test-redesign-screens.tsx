@@ -973,3 +973,38 @@ test("a Verify board mission without a stored verdict has no verdict tag", () =>
   const template = MISSIONS.find((m) => m.kind === "verify")!
   assert.equal(contentOf({ ...template, id: "new-verify" }, "Hermes").verdict, undefined)
 })
+
+test("the canonical Literature review story opens the delivered Findings workspace", async () => {
+  for (const device of DEVICES) {
+    await mount(at(device, <ResearchScreen start="review" />), async () => {
+      const tabs = document.querySelectorAll('[aria-label="Literature review workspace"]')
+      assert.equal(tabs.length, 1)
+      assert.equal(
+        tabs[0]?.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+        "Findings",
+      )
+      assert.match(document.body.textContent ?? "", /TL;DR/)
+      await click(button("Papers"))
+      assert.equal(
+        tabs[0]?.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+        "Papers",
+      )
+    })
+  }
+})
+
+test("Review method keeps reading depth and versions without repeating screening totals", async () => {
+  for (const device of DEVICES) {
+    await mount(at(device, <ResearchScreen start="review-method" />), async () => {
+      const tabs = document.querySelector('[aria-label="Literature review workspace"]')
+      assert.equal(tabs?.querySelectorAll('[role="tab"]').length, 3)
+      assert.equal(tabs?.classList.contains("w-full"), device === "phone")
+      const headings = [...document.querySelectorAll("h2")].map((h) => h.textContent)
+      assert.equal(headings.filter((h) => h === "Reading depth").length, 1)
+      assert.equal(headings.filter((h) => h === "Evidence base").length, 0)
+      assert.ok(headings.includes("Screening"))
+      assert.ok(headings.includes("Versions"))
+      assert.ok(headings.includes("References"))
+    })
+  }
+})

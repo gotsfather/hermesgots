@@ -867,3 +867,129 @@ test("Verify without a stored verdict does not invent a supported verdict", asyn
     { detail: { ...DETAIL, type: "verify", formats: ["verdict"], outputs: {} } },
   )
 })
+
+test("delivered Literature review is an interactive host-backed workspace, not a flattened report", async () => {
+  const { REVIEW_EXAMPLE } = await import("@/components/research-review-example")
+  const detail = { ...REVIEW_EXAMPLE, id: "r1" }
+  await withHost(
+    "review-workspace",
+    ["research", "research_literature"],
+    async (wrote) => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /Sleep loss and working memory/)
+        assert.match(main(), /Narrative review/)
+        assert.match(main(), /Where findings differ/)
+        assert.match(main(), /Abstract only/)
+        assert.equal(labelled("Claim 4"), null)
+        await toggleReferences(false)
+        assert.ok(labelled("Claim 4"))
+        const theme = [...document.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === "Explore papers for this theme",
+        )
+        await click(theme ?? null)
+        assert.match(main(), /Theme: What a night without sleep/)
+        const papers = find('[aria-label="Papers"]')
+        assert.equal(papers?.querySelectorAll("details").length, 3)
+        await click(labelled("Clear theme filter"))
+        assert.equal(papers?.querySelectorAll("details").length, 7)
+        await typeInto(find('input[aria-label="Search papers"]'), "shift workers")
+        assert.match(papers?.textContent ?? "", /shift workers/)
+        assert.equal(papers?.querySelectorAll("details").length, 1)
+        await typeInto(find('input[aria-label="Search papers"]'), "")
+        await click(button("Included · 4"))
+        assert.equal(papers?.querySelectorAll("details").length, 4)
+        const abstract = [...document.querySelectorAll("summary")].find((s) =>
+          s.textContent?.includes("shift workers"),
+        )
+        await click(abstract ?? null)
+        assert.match(abstract?.parentElement?.textContent ?? "", /Included · unsure/)
+        const finding = [...(abstract?.parentElement?.querySelectorAll("button") ?? [])].find((b) =>
+          b.textContent?.includes("Chronic short sleep did not change"),
+        )
+        await click(finding ?? null)
+        assert.match(body(), /Checked against the abstract/)
+        assert.match(body(), /Working memory accuracy did not differ/)
+        await click(labelled("Close"))
+        await settle()
+        await click(button("Excluded · 2"))
+        assert.equal(papers?.querySelectorAll("details").length, 2)
+        const excluded = [...document.querySelectorAll("summary")].find((s) =>
+          s.textContent?.includes("spatial memory in mice"),
+        )
+        await click(excluded ?? null)
+        assert.match(
+          excluded?.parentElement?.textContent ?? "",
+          /Criterion not met: Human participants/,
+        )
+        await click(button("Not screened · 1"))
+        assert.equal(papers?.querySelectorAll("details").length, 1)
+        await click(button("Method"))
+        assert.match(main(), /Search and eligibility/)
+        assert.match(main(), /OpenAlex/)
+        assert.match(main(), /Human participants/)
+        assert.match(main(), /2 duplicates removed before screening/)
+        assert.match(main(), /1 paper included despite uncertain eligibility/)
+        assert.match(main(), /2 fields omitted when its quotation could not be checked/)
+        assert.match(main(), /Copy references/)
+        assert.match(main(), /First version/)
+        const previousClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+        let copied = ""
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: {
+            writeText: async (value: string) => {
+              copied = value
+            },
+          },
+        })
+        try {
+          await click(button("Copy references"))
+          assert.equal(
+            copied,
+            REVIEW_EXAMPLE.outputs.review.references.map((r) => r.text).join("\n\n"),
+          )
+          assert.ok(button("Copied"))
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 1550))
+          })
+          assert.ok(button("Copy references"))
+          assert.equal(button("Copied"), null)
+        } finally {
+          if (previousClipboard) Object.defineProperty(navigator, "clipboard", previousClipboard)
+          else Reflect.deleteProperty(navigator, "clipboard")
+        }
+        await toggleReferences(true)
+        assert.equal(wrote.length, 0)
+      })
+    },
+    { detail },
+  )
+})
+
+test("Review method omits zero-count exception notes but preserves screening metrics", async () => {
+  const { REVIEW_EXAMPLE } = await import("@/components/research-review-example")
+  const detail = structuredClone({ ...REVIEW_EXAMPLE, id: "r1" })
+  detail.funnel.duplicates = 0
+  detail.funnel.unsure = 0
+  detail.outputs.review.funnel.duplicates = 0
+  detail.outputs.review.funnel.unsure = 0
+  detail.outputs.review.dropped = 0
+  await withHost(
+    "review-zero-exceptions",
+    ["research", "research_literature"],
+    async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        await click(button("Method"))
+        assert.match(main(), /Unique papers found/)
+        assert.match(main(), /Screened/)
+        assert.doesNotMatch(
+          main(),
+          /duplicates removed before screening|papers included despite uncertain eligibility|fields omitted when its quotation/,
+        )
+      })
+    },
+    { detail },
+  )
+})

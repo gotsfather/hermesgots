@@ -61,10 +61,11 @@ export function MissionFacts({
   botName?: string
   when: string
   depth?: string
-  evidence?: { sources: number; claims: number; onSources?: () => void }
+  evidence?: { sources: number; claims: number; onSources?: () => void; unit?: "paper" | "source" }
 }) {
   const provenance = [botName, when, depth].filter(Boolean)
-  const sources = evidence && `${evidence.sources} ${evidence.sources === 1 ? "source" : "sources"}`
+  const unit = evidence?.unit ?? "source"
+  const sources = evidence && `${evidence.sources} ${unit}${evidence.sources === 1 ? "" : "s"}`
   return (
     <p className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
       <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
