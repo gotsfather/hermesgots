@@ -30,7 +30,7 @@ object LocalWidgetCache {
         val now=WidgetConfig.get(context,binding.appWidgetId)?:return null
         return now.takeIf{fingerprint(it)==fingerprint(binding)&&it.sizeClass==binding.sizeClass&&it.removed==binding.removed}
     }
-    @Synchronized fun render(context:Context,binding:WidgetConfig.Binding,body:JSONObject?,saved:Saved?,size:String,mode:String,cell:WidgetFit.Cell?=null):Boolean {
+    @Synchronized fun render(context:Context,binding:WidgetConfig.Binding,body:JSONObject?,saved:Saved?,size:String,mode:String,cell:WidgetFit.Cell?=null,extras:List<WidgetFit.Cell> = emptyList()):Boolean {
         val source=if(body!=null)LocalWidgetModel.parse(body,binding.canvasId) else saved?.source
         if(source==null)return false
         if(current(context,binding)==null)return false
@@ -55,6 +55,18 @@ object LocalWidgetCache {
                 }else delete(context,binding.appWidgetId)
             }
             if(!tmp.renameTo(target))return false
+            // The launcher's other cells (landscape beside portrait) from the same snapshot.
+            WidgetConfig.pruneCellImages(context,binding.appWidgetId,listOfNotNull(cell)+extras)
+            if(cell!=null)runCatching{target.copyTo(WidgetConfig.cellImageFile(context,binding.appWidgetId,cell),overwrite=true)}
+            for(extra in extras){
+                val picture=LocalWidgetRenderer.draw(source,size,mode,body==null,extra)
+                val file=WidgetConfig.cellImageFile(context,binding.appWidgetId,extra)
+                val part=File.createTempFile("widget-${binding.appWidgetId}-",".png",file.parentFile)
+                try{
+                    FileOutputStream(part).use{picture.compress(Bitmap.CompressFormat.PNG,100,it)}
+                    part.renameTo(file)
+                }finally{picture.recycle();part.delete()}
+            }
             val now=current(context,binding)?:return false
             val updated=now.withRemoved(false).copy(lastMode=mode,lastEtag=null,sizeClass=size)
             WidgetConfig.put(context,updated)

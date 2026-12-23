@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import java.io.File
@@ -73,6 +75,10 @@ class CanvasWidgetProvider : AppWidgetProvider() {
             manager: AppWidgetManager = AppWidgetManager.getInstance(context),
             binding: WidgetConfig.Binding? = WidgetConfig.get(context, appWidgetId),
         ) {
+            sizedViews(context, appWidgetId, manager, binding)?.let {
+                manager.updateAppWidget(appWidgetId, it)
+                return
+            }
             val views = RemoteViews(context.packageName, R.layout.canvas_widget)
 
             if (binding != null) {
@@ -115,6 +121,46 @@ class CanvasWidgetProvider : AppWidgetProvider() {
             }
 
             manager.updateAppWidget(appWidgetId, views)
+        }
+
+        /**
+         * Android 12+: one view per cell the launcher may show, each with the picture drawn for it,
+         * so the launcher picks the right one on a turn or a resize without waiting for the app.
+         * Null where there is one picture or fewer, and the single view stands.
+         */
+        private fun sizedViews(
+            context: Context,
+            appWidgetId: Int,
+            manager: AppWidgetManager,
+            binding: WidgetConfig.Binding?,
+        ): RemoteViews? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || binding == null || binding.removed) return null
+            val cells = WidgetFit.cells(context, appWidgetId, manager)
+                .filter { WidgetConfig.cellImageFile(context, appWidgetId, it).isFile }
+            if (cells.size < 2) return null
+            // RemoteViews keep every picture in memory together: share the budget between them.
+            val screen = context.resources.displayMetrics
+            val budget = (screen.widthPixels.toLong() * screen.heightPixels) / cells.size
+            val mapped = LinkedHashMap<SizeF, RemoteViews>()
+            for (cell in cells) {
+                val fits = maxOf(cell.widthPx, cell.heightPx).toDouble() *
+                    minOf(1.0, Math.sqrt(budget.toDouble() / maxOf(1L, cell.widthPx.toLong() * cell.heightPx)))
+                val bitmap = decodeForWidget(
+                    WidgetConfig.cellImageFile(context, appWidgetId, cell),
+                    fits.toInt().coerceIn(256, WidgetFit.MAX_EDGE_PX),
+                ) ?: return null
+                val views = RemoteViews(context.packageName, R.layout.canvas_widget)
+                views.setOnClickPendingIntent(
+                    android.R.id.background,
+                    openCanvasIntent(context, appWidgetId, binding.canvasId, binding.botId),
+                )
+                views.setImageViewBitmap(R.id.widget_image, bitmap)
+                views.setContentDescription(R.id.widget_image, binding.title)
+                views.setViewVisibility(R.id.widget_image, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_placeholder, View.GONE)
+                mapped[SizeF(cell.widthDp.toFloat(), cell.heightDp.toFloat())] = views
+            }
+            return RemoteViews(mapped)
         }
 
         fun bindAndSchedule(

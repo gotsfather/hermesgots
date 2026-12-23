@@ -3,6 +3,8 @@ package dev.hermesgots
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
+import android.util.SizeF
 import java.net.URLEncoder
 import java.util.Locale
 
@@ -49,6 +51,35 @@ object WidgetFit {
             portrait,
             context.resources.displayMetrics.density,
         )
+    }
+
+    /** The most cells a widget keeps a picture for: RemoteViews holds every one in memory at once. */
+    const val MAX_CELLS = 2
+
+    /**
+     * Every cell the launcher may show the widget at, the one it shows now first. Android 12 lists
+     * them (`OPTION_APPWIDGET_SIZES`: portrait and landscape on a phone, more on a foldable).
+     */
+    fun cells(context: Context, appWidgetId: Int, manager: AppWidgetManager = AppWidgetManager.getInstance(context)): List<Cell> {
+        val now = of(context, appWidgetId, manager) ?: return emptyList()
+        val opts = runCatching { manager.getAppWidgetOptions(appWidgetId) }.getOrNull() ?: return listOf(now)
+        // Before Android 12 a widget has one view, so one picture: the cell it shows now.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return listOf(now)
+        val density = context.resources.displayMetrics.density
+        @Suppress("DEPRECATION")
+        val sizes = opts.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty()
+        val others = sizes.mapNotNull { pick(Math.round(it.width), Math.round(it.height), 0, 0, portrait = true, density = density) }
+        return distinct(listOf(now) + others)
+    }
+
+    /** Cells that differ by a dp or two are one picture; the first of each stays, up to [MAX_CELLS]. */
+    fun distinct(cells: List<Cell>): List<Cell> {
+        val kept = mutableListOf<Cell>()
+        for (cell in cells) {
+            if (kept.none { kotlin.math.abs(it.widthDp - cell.widthDp) <= 2 && kotlin.math.abs(it.heightDp - cell.heightDp) <= 2 }) kept += cell
+            if (kept.size == MAX_CELLS) break
+        }
+        return kept
     }
 
     /** The render query's cell and palette, after `size` and `mode`; empty when the launcher named no cell. */

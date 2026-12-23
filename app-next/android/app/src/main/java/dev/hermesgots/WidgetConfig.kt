@@ -377,8 +377,21 @@ object WidgetConfig {
     fun ensureImageDir(context: Context): File =
         File(context.filesDir, WIDGET_DIR).apply { if (!exists()) mkdirs() }
 
+    /** The picture for one more of the launcher's cells (landscape beside portrait, say), beside the main one. */
+    fun cellImageFile(context: Context, appWidgetId: Int, cell: WidgetFit.Cell): File =
+        File(File(context.filesDir, WIDGET_DIR), "$appWidgetId@${cell.widthDp}x${cell.heightDp}.png")
+
+    /** Drops the pictures of cells the launcher no longer offers; `keep` empty drops them all. */
+    fun pruneCellImages(context: Context, appWidgetId: Int, keep: Collection<WidgetFit.Cell> = emptyList()) {
+        val names = keep.map { cellImageFile(context, appWidgetId, it).name }.toSet()
+        File(context.filesDir, WIDGET_DIR).listFiles { f -> f.name.startsWith("$appWidgetId@") && f.name.endsWith(".png") }
+            ?.filter { it.name !in names }
+            ?.forEach { runCatching { it.delete() } }
+    }
+
     fun deleteImage(context: Context, appWidgetId: Int) {
         runCatching { imageFile(context, appWidgetId).delete() }
+        pruneCellImages(context, appWidgetId)
         LocalWidgetCache.delete(context, appWidgetId)
     }
 }

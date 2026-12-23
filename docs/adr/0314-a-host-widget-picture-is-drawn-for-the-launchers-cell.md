@@ -21,5 +21,8 @@ every theme change; a change redraws the pinned widgets. A widget's frame carrie
 the canvas design names, as a data URL in both the app's preview and the host's harness, so the
 letters no longer depend on what a device calls `system-ui`. A page that sets its own face keeps it.
 
-The layout renderer on the phone draws at the same cell and density. The picker the launcher opens
+On Android 12 and later a widget keeps one picture per cell the launcher may show (portrait and
+landscape on a phone, at most two, since RemoteViews hold every picture in memory together) and hands
+them over as sized RemoteViews, so a turn or a resize switches picture at once and offline rather than
+waiting for a fetch. The layout renderer on the phone draws at the same cells and density. The picker the launcher opens
 to choose a canvas is drawn in the app's own page and card colours.
