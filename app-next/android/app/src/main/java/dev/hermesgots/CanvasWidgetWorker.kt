@@ -25,8 +25,8 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * Fetches a host-rendered PNG (`GET canvases/{id}/widget/render?size=...&mode=...`) for one pinned
- * Canvas home-screen widget, caches it in app-private storage, and updates `RemoteViews` off the
+ * Fetches a host-rendered PNG (`GET canvases/{id}/widget/render?size=...&mode=...`, with the
+ * launcher's cell, density and the app's palette) for one pinned Canvas home-screen widget, caches it in app-private storage, and updates `RemoteViews` off the
  * main thread.
  */
 class CanvasWidgetWorker(
@@ -49,11 +49,16 @@ class CanvasWidgetWorker(
         if (inputData.getBoolean(KEY_LOCAL_ONLY, false)) {
             if (connected(applicationContext) || binding.removed) return Result.success()
             val saved=LocalWidgetCache.get(applicationContext,binding) ?: return Result.success()
-            return if (runCatching { LocalWidgetCache.render(applicationContext,binding,null,saved,size,mode) }.getOrDefault(false)) Result.success() else Result.retry()
+            val cell=WidgetFit.of(applicationContext,appWidgetId)
+            return if (runCatching { LocalWidgetCache.render(applicationContext,binding,null,saved,size,mode,cell) }.getOrDefault(false)) Result.success() else Result.retry()
         }
-        val local = tryLocal(binding,encodedId,size,mode)
+        val cell = WidgetFit.of(applicationContext, appWidgetId)
+        val local = tryLocal(binding,encodedId,size,mode,cell)
         if (local != null) return local
-        val endpoint = "${binding.botRoot}/canvases/$encodedId/widget/render?size=$size&mode=$mode"
+        // The launcher's own cell, density and the app's palette: an older plugin ignores them and
+        // answers the size class's fixed picture, which the provider letterboxes rather than crops.
+        val fit = WidgetFit.query(cell, WidgetConfig.theme(applicationContext, mode))
+        val endpoint = "${binding.botRoot}/canvases/$encodedId/widget/render?size=$size&mode=$mode$fit"
 
         val connection = try {
             (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -117,11 +122,11 @@ class CanvasWidgetWorker(
     }
 
     /** Null explicitly means this host/widget uses the original PNG renderer. */
-    private fun tryLocal(binding:WidgetConfig.Binding, encodedId:String,size:String,mode:String):Result? {
+    private fun tryLocal(binding:WidgetConfig.Binding, encodedId:String,size:String,mode:String,cell:WidgetFit.Cell?):Result? {
         val saved=if(!binding.removed)LocalWidgetCache.get(applicationContext,binding)else null
         fun retryLocal():Result? {
             if(saved==null)return null
-            runCatching { LocalWidgetCache.render(applicationContext,binding,null,saved,size,mode) }
+            runCatching { LocalWidgetCache.render(applicationContext,binding,null,saved,size,mode,cell) }
             return Result.retry()
         }
         val connection=try {
@@ -144,7 +149,7 @@ class CanvasWidgetWorker(
                         return null
                     }
                     if(!stillCurrent(binding))return Result.success()
-                    if(LocalWidgetCache.render(applicationContext,binding,body,null,size,mode)){
+                    if(LocalWidgetCache.render(applicationContext,binding,body,null,size,mode,cell)){
                         scheduleLocal(applicationContext,binding.appWidgetId,binding.refreshMinutes)
                         Result.success()
                     }else retryLocal()?:Result.retry()
@@ -203,7 +208,7 @@ class CanvasWidgetWorker(
         private const val MAX_SOURCE_BYTES = 8L * 1024 * 1024
         private const val CONNECT_MS = 15_000
         private const val READ_MS = 45_000
-        private const val MAX_PNG_BYTES = 2L * 1024L * 1024L
+        private const val MAX_PNG_BYTES = 6L * 1024L * 1024L
 
         private fun periodicName(appWidgetId: Int) = "canvas-widget-$appWidgetId"
         private fun immediateName(appWidgetId: Int) = "canvas-widget-now-$appWidgetId"

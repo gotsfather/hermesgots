@@ -3,12 +3,7 @@
  * the original host-rendered picture rather than gaining new background privileges. */
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { answerRead, bridgeHandler, WIDGET_READY_MESSAGE } from "@/lib/canvas-bridge"
-import {
-  canvasDocument,
-  canvasLibraryPlan,
-  themeTokens,
-  type CanvasMode,
-} from "@/lib/canvas-document"
+import { canvasDocument, canvasLibraryPlan, type CanvasMode } from "@/lib/canvas-document"
 import { canvasCss } from "@/lib/canvas-css"
 import { loadLibraries, librarySource } from "@/lib/canvas-library-sources"
 import { callCanvas } from "@/lib/canvas-host"
@@ -17,7 +12,8 @@ import type { WidgetSize } from "@/lib/widget-sizes"
 import type { HostConnection } from "@/lib/plugin-info"
 import { isNative } from "@/lib/platform"
 import { findHead } from "@/lib/sandboxed-document"
-import rawTheme from "@/index.css?raw"
+import { widgetPalette } from "@/lib/widget-palette"
+import { WIDGET_FONT_CSS } from "@/lib/widget-font"
 
 // The sandbox policy must precede every user script. An unusual legacy source stays with the
 // gateway renderer rather than letting pre-head markup bypass CSP on the phone.
@@ -30,22 +26,6 @@ function safePrefix(html: string) {
     ) && /^<head\s*>$/i.test(html.slice(head.index, head.index + head.length))
   )
 }
-function palette(mode: CanvasMode) {
-  const root = window.document.documentElement
-  const cssRoot = rawTheme.match(/:root\s*\{([^}]*)\}/)?.[1] ?? "",
-    cssDark = rawTheme.match(/\.dark\s*\{([^}]*)\}/)?.[1] ?? ""
-  const amoled = root.dataset.theme === "amoled"
-  const extra = amoled
-    ? mode === "dark"
-      ? rawTheme.match(/\.dark\[data-theme="amoled"\]\s*\{([^}]*)\}/)?.[1]
-      : rawTheme.match(/\[data-theme="amoled"\]\s*\{([^}]*)\}/)?.[1]
-    : ""
-  const all = cssRoot + (mode === "dark" ? cssDark : "") + (extra ?? "")
-  return themeTokens(
-    (name) => Array.from(all.matchAll(new RegExp(`${name}:\\s*([^;]+);`, "g"))).at(-1)?.[1] ?? "",
-  )
-}
-
 export function LocalWidgetFrame({
   source,
   host,
@@ -72,7 +52,7 @@ export function LocalWidgetFrame({
       fallback()
       return
     }
-    const tokens = palette(mode)
+    const tokens = widgetPalette(mode)
     Promise.all([
       canvasCss(`widget:${host.baseUrl}:${host.apiKey}:${source.id}`, source.version, body),
       loadLibraries(canvasLibraryPlan(body), librarySource),
@@ -83,7 +63,7 @@ export function LocalWidgetFrame({
             canvasDocument(body, {
               mode,
               tokens,
-              css,
+              css: WIDGET_FONT_CSS + css,
               libraries,
               foreign: true,
               native: isNative(),

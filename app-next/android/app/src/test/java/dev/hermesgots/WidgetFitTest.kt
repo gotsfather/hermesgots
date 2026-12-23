@@ -1,0 +1,42 @@
+package dev.hermesgots
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WidgetFitTest {
+    @Test
+    fun portraitIsMinWidthByMaxHeight() {
+        val cell = WidgetFit.pick(minW = 340, minH = 180, maxW = 420, maxH = 240, portrait = true, density = 2.75f)!!
+        assertEquals(340, cell.widthDp)
+        assertEquals(240, cell.heightDp)
+    }
+
+    @Test
+    fun landscapeIsMaxWidthByMinHeight() {
+        val cell = WidgetFit.pick(minW = 340, minH = 180, maxW = 420, maxH = 240, portrait = false, density = 2f)!!
+        assertEquals(420, cell.widthDp)
+        assertEquals(180, cell.heightDp)
+    }
+
+    @Test
+    fun noCellWithoutALauncherSize() {
+        assertNull(WidgetFit.pick(0, 0, 0, 0, portrait = true, density = 3f))
+    }
+
+    @Test
+    fun scaleStepsInQuartersAndKeepsTheBitmapUnderTheEdge() {
+        val phone = WidgetFit.pick(360, 360, 360, 360, portrait = true, density = 2.625f)!!
+        assertEquals(2.5f, phone.density)
+        val tablet = WidgetFit.pick(800, 800, 800, 800, portrait = true, density = 3f)!!
+        assertTrue(maxOf(tablet.widthPx, tablet.heightPx) <= WidgetFit.MAX_EDGE_PX)
+    }
+
+    @Test
+    fun queryCarriesTheCellAndAnEncodedPalette() {
+        val q = WidgetFit.query(WidgetFit.Cell(340, 240, 2.5f), "{\"background\":\"oklch(0 0 0)\"}")
+        assertEquals("&width=340&height=240&scale=2.50&tokens=%7B%22background%22%3A%22oklch%280%200%200%29%22%7D", q)
+        assertEquals("", WidgetFit.query(null, "{}"))
+    }
+}

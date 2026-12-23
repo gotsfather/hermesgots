@@ -16,6 +16,7 @@ object WidgetConfig {
     private const val PREFIX_PENDING = "pending:"
     private const val PREFIX_CATALOG = "catalog:"
     private const val WIDGET_DIR = "widgets"
+    private const val KEY_THEME = "theme"
 
     /** Fields shared by a bound widget and a pending pin before Android assigns an `appWidgetId`. */
     data class Spec(
@@ -33,7 +34,24 @@ object WidgetConfig {
     data class CatalogEntry(
         val spec: Spec,
         val botName: String,
+        /** The canvas's mark where it is an emoji; a named icon is the app's and draws as the initial. */
+        val mark: String? = null,
+        /** The hue of the canvas's accent in Latte and in Mocha (oklch degrees), as its mark wears it. */
+        val hueLight: Double? = null,
+        val hueDark: Double? = null,
     )
+
+    /** The picker's look of one catalog row, read off the app's catalog item. */
+    internal fun entryOf(spec: Spec, botName: String, json: JSONObject): CatalogEntry {
+        fun hue(key: String) = json.optDouble(key, Double.NaN).takeIf { it.isFinite() }
+        return CatalogEntry(
+            spec = spec,
+            botName = botName,
+            mark = json.optString("mark").trim().takeIf { it.isNotEmpty() && it.length <= 16 },
+            hueLight = hue("hueLight"),
+            hueDark = hue("hueDark"),
+        )
+    }
 
     data class Binding(
         val appWidgetId: Int,
@@ -183,6 +201,23 @@ object WidgetConfig {
         prefs(context).edit().remove("$PREFIX_WIDGET$appWidgetId").apply()
     }
 
+    /**
+     * The app's theme tokens for each mode, mirrored from the WebView so a widget's picture is
+     * drawn in the reader's palette while the app is closed. Answers whether anything changed.
+     */
+    fun saveTheme(context: Context, light: JSONObject?, dark: JSONObject?): Boolean {
+        val next = JSONObject().put("light", light ?: JSONObject()).put("dark", dark ?: JSONObject()).toString()
+        if (prefs(context).getString(KEY_THEME, null) == next) return false
+        prefs(context).edit().putString(KEY_THEME, next).apply()
+        return true
+    }
+
+    /** One mode's tokens as the JSON the host's render takes, or null before the app named any. */
+    fun theme(context: Context, mode: String): String? = runCatching {
+        JSONObject(prefs(context).getString(KEY_THEME, null) ?: return null)
+            .optJSONObject(mode)?.takeIf { it.length() > 0 }?.toString()
+    }.getOrNull()
+
     fun all(context: Context): List<Binding> =
         prefs(context).all.entries
             .filter { (key, _) -> key.startsWith(PREFIX_WIDGET) }
@@ -194,7 +229,11 @@ object WidgetConfig {
     fun serializeCatalog(entries: List<CatalogEntry>): String {
         val arr = JSONArray()
         for (entry in entries) {
-            arr.put(writeSpec(JSONObject(), entry.spec).put("botName", entry.botName))
+            val row = writeSpec(JSONObject(), entry.spec).put("botName", entry.botName)
+            entry.mark?.let { row.put("mark", it) }
+            entry.hueLight?.let { row.put("hueLight", it) }
+            entry.hueDark?.let { row.put("hueDark", it) }
+            arr.put(row)
         }
         return arr.toString()
     }
@@ -206,7 +245,7 @@ object WidgetConfig {
             for (index in 0 until arr.length()) {
                 val obj = arr.optJSONObject(index) ?: continue
                 val spec = parseSpec(obj) ?: continue
-                add(CatalogEntry(spec = spec, botName = obj.optString("botName").trim()))
+                add(entryOf(spec, obj.optString("botName").trim(), obj))
             }
         }
     }

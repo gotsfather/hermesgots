@@ -19,5 +19,6 @@
     <string name="canvas_widget_removed">Widget removed</string>
     <string name="canvas_widget_picker_title">Choose a widget</string>
     <string name="canvas_widget_picker_empty">No canvases have a widget yet.</string>
-    <string name="canvas_widget_picker_cancel">Cancel</string>
+    <string name="canvas_widget_picker_cancel">Close</string>
+    <string name="canvas_widget_preview_value" translatable="false" formatted="false">78%</string>
 </resources>

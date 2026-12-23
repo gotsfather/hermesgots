@@ -51,10 +51,9 @@ class CanvasWidgetProvider : AppWidgetProvider() {
             WidgetRules.sizeClassForDp(minW, minH),
             binding.supportedSizes,
         )
-        if (nextSize != binding.sizeClass) {
-            WidgetConfig.put(context, binding.copy(sizeClass = nextSize, lastEtag = null))
-            CanvasWidgetWorker.enqueueNow(context, appWidgetId)
-        }
+        // Any resize redraws: the picture is drawn for the cell itself, not only its size class.
+        WidgetConfig.put(context, binding.copy(sizeClass = nextSize, lastEtag = null))
+        CanvasWidgetWorker.enqueueNow(context, appWidgetId)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -144,19 +143,15 @@ class CanvasWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        // The picture is drawn at the cell's own pixels, so it is shown at them: only one bigger
+        // than the cell (an older plugin's, or a cell that shrank) is decoded down.
         private fun maxEdgeFor(
             context: Context,
             manager: AppWidgetManager,
             appWidgetId: Int,
         ): Int {
-            val opts = runCatching { manager.getAppWidgetOptions(appWidgetId) }.getOrNull()
-            val maxDp = maxOf(
-                opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0,
-                opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0,
-            )
-            if (maxDp <= 0) return FALLBACK_EDGE_PX
-            val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
-            return (maxDp * density).toInt().coerceIn(256, FALLBACK_EDGE_PX)
+            val cell = WidgetFit.of(context, appWidgetId, manager) ?: return FALLBACK_EDGE_PX
+            return maxOf(cell.widthPx, cell.heightPx).coerceIn(256, WidgetFit.MAX_EDGE_PX)
         }
 
         private fun decodeForWidget(file: File, maxEdge: Int): Bitmap? = runCatching {
@@ -164,11 +159,20 @@ class CanvasWidgetProvider : AppWidgetProvider() {
             BitmapFactory.decodeFile(file.absolutePath, bounds)
             val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
             var sample = 1
-            while (maxDim / sample > maxEdge) {
+            while (maxDim / (sample * 2) >= maxEdge) {
                 sample *= 2
             }
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            BitmapFactory.decodeFile(file.absolutePath, opts)
+            val decoded = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return@runCatching null
+            val edge = maxOf(decoded.width, decoded.height)
+            if (edge <= maxEdge) return@runCatching decoded
+            val ratio = maxEdge.toFloat() / edge
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * ratio).toInt().coerceAtLeast(1),
+                (decoded.height * ratio).toInt().coerceAtLeast(1),
+                true,
+            ).also { if (it !== decoded) decoded.recycle() }
         }.getOrNull()
     }
 }

@@ -119,7 +119,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What widgets do today
 
 - One widget per canvas, written by the bot.
-- The app draws layout v1 from saved canvas documents in light and dark. Android renders the same layout into a bitmap; HTML-only widgets retain host-rasterized background refresh.
+- The app draws layout v1 from saved canvas documents in light and dark. Android renders the same layout into a bitmap; HTML-only widgets retain host-rasterized background refresh, drawn at the launcher's own cell and density in the app's theme and font (ADR 0314).
 - Refresh every 15 minutes to a day, or by hand. Local launcher widgets can redraw the last cached snapshot without connectivity; Android schedules background work inexactly. Saved/partial data is marked and no new host data is invented.
 - Read-only data and allowed tools only. Tap opens the canvas.
 - Android home screen only.

@@ -4,6 +4,9 @@
  * from the host on its own clock, so all the app hands over is where the host is, its key, and the
  * canvas's sizes and refresh.
  *
+ * The host draws the picture at the launcher's own cell and density, in the app's palette
+ * (`syncCanvasWidgetTheme`).
+ *
  * On the web, or an older Android build without the bridge, `canPinCanvasWidget()` is false and
  * nothing here does anything.
  */
@@ -17,8 +20,12 @@ import {
   WIDGET_DEFAULT_SIZE,
   clampWidgetRefresh,
 } from "@/lib/canvas-widget"
+import { hueOf, isEmoji } from "@/components/canvas-data"
+import { accentForHue } from "@/components/coin"
 import { pluginRoot } from "@/lib/host-url"
 import { isNative } from "@/lib/platform"
+import { subscribeTheme } from "@/lib/theme"
+import { widgetPalette } from "@/lib/widget-palette"
 
 const PLUGIN = "CanvasWidget"
 
@@ -28,6 +35,11 @@ interface CatalogItem {
   defaultSize: WidgetSize
   sizes: WidgetSize[]
   refreshMinutes: number
+  /** The canvas's mark where it is an emoji; the picker draws a named icon as the title's initial. */
+  mark?: string
+  /** Its mark's hue in Latte and Mocha, so the picker's plate wears the board's colour. */
+  hueLight: number
+  hueDark: number
 }
 
 interface CanvasWidgetBridge {
@@ -55,6 +67,10 @@ interface CanvasWidgetBridge {
     apiKey: string
   }): Promise<{ updated: number }>
   removeBotCatalog(options: { botId: string }): Promise<void>
+  syncTheme(options: {
+    light: Record<string, string>
+    dark: Record<string, string>
+  }): Promise<{ changed: boolean }>
   syncCatalog(options: {
     botId: string
     botName: string
@@ -75,7 +91,7 @@ export interface WidgetBot {
   apiKey: string
 }
 
-type WidgetCanvas = Pick<HostCanvas, "id" | "title" | "archived" | "widget">
+type WidgetCanvas = Pick<HostCanvas, "id" | "title" | "archived" | "widget" | "mark">
 
 /** Whether this is the Android app with the widget bridge in it. */
 export function canPinCanvasWidget(): boolean {
@@ -85,12 +101,16 @@ export function canPinCanvasWidget(): boolean {
 /** A canvas as the launcher's picker lists it, its widget as `widgetMetaOf` read it. */
 export function catalogItem(canvas: WidgetCanvas): CatalogItem {
   const w = canvas.widget
+  const hue = hueOf(canvas.id)
   return {
     canvasId: canvas.id,
     title: canvas.title.trim() || "Canvas",
     defaultSize: w?.defaultSize ?? WIDGET_DEFAULT_SIZE,
     sizes: w ? [...w.sizes] : [...WIDGET_SIZES],
     refreshMinutes: w?.refreshMinutes ?? WIDGET_DEFAULT_REFRESH_MINUTES,
+    ...(isEmoji(canvas.mark) ? { mark: canvas.mark } : {}),
+    hueLight: accentForHue(hue).h,
+    hueDark: accentForHue(hue, true).h,
   }
 }
 
@@ -165,4 +185,22 @@ export async function syncCanvasWidgetBot(bot: Pick<WidgetBot, "id" | "baseUrl" 
 export async function removeCanvasWidgetBot(botId: string) {
   if (!canPinCanvasWidget() || !botId) return
   await CanvasWidget.removeBotCatalog({ botId }).catch(() => undefined)
+}
+
+/** Hands the launcher the theme's tokens for both modes, so a widget's picture wears the app's theme. */
+export async function syncCanvasWidgetTheme() {
+  if (!canPinCanvasWidget()) return
+  await CanvasWidget.syncTheme({
+    light: widgetPalette("light"),
+    dark: widgetPalette("dark"),
+  }).catch(() => undefined)
+}
+
+/** Mirrors the theme now and on every change; the launcher redraws only when the palette moved. */
+export function watchCanvasWidgetTheme() {
+  if (!canPinCanvasWidget()) return
+  void syncCanvasWidgetTheme()
+  subscribeTheme(() => {
+    void syncCanvasWidgetTheme()
+  })
 }

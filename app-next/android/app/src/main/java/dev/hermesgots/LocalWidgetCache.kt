@@ -30,7 +30,7 @@ object LocalWidgetCache {
         val now=WidgetConfig.get(context,binding.appWidgetId)?:return null
         return now.takeIf{fingerprint(it)==fingerprint(binding)&&it.sizeClass==binding.sizeClass&&it.removed==binding.removed}
     }
-    @Synchronized fun render(context:Context,binding:WidgetConfig.Binding,body:JSONObject?,saved:Saved?,size:String,mode:String):Boolean {
+    @Synchronized fun render(context:Context,binding:WidgetConfig.Binding,body:JSONObject?,saved:Saved?,size:String,mode:String,cell:WidgetFit.Cell?=null):Boolean {
         val source=if(body!=null)LocalWidgetModel.parse(body,binding.canvasId) else saved?.source
         if(source==null)return false
         if(current(context,binding)==null)return false
@@ -39,7 +39,7 @@ object LocalWidgetCache {
         val target=WidgetConfig.imageFile(context,binding.appWidgetId)
         val tmp=File.createTempFile("widget-${binding.appWidgetId}-",".png",target.parentFile)
         try {
-            val bitmap=LocalWidgetRenderer.draw(source,size,mode,body==null)
+            val bitmap=LocalWidgetRenderer.draw(source,size,mode,body==null,cell)
             try{FileOutputStream(tmp).use{if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,it))return false}} finally {bitmap.recycle()}
             if(current(context,binding)==null)return false
             if(body!=null){
