@@ -138,22 +138,10 @@ jobs:
           fi
           pnpm exec tauri build --target universal-apple-darwin --config "$RUNNER_TEMP/updater.json"
 
-      # The packaged plist, the signature and LiteRT's dylibs: what no test on Linux can see.
+      # The packaged plist, the signature, LiteRT's dylibs and Apple Speech's helper: what no test on
+      # Linux can see.
       - name: Check the bundle
         run: app-next/scripts/check-mac-bundle.sh
-
-      # Apple Speech runs in its own helper beside the binary. One that is missing, unsigned or fails
-      # to load leaves the Model sheet without Apple Speech and says nothing, so ask it here. The
-      # runner may have no speech model, so the answer is only required to be the helper's own line.
-      - name: Check the bundle carries Apple Speech's helper
-        run: |
-          HELPER="app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app/Contents/MacOS/gots-speech"
-          test -x "$HELPER" || { echo "no gots-speech beside the app's binary"; exit 1; }
-          lipo -archs "$HELPER"
-          codesign --verify --strict --verbose=2 "$HELPER"
-          ANSWER=$("$HELPER" status)
-          echo "$ANSWER"
-          echo "$ANSWER" | grep -q '"available"' || { echo "gots-speech didn't answer its status"; exit 1; }
 
       - name: Upload the dmg
         uses: actions/upload-artifact@v7

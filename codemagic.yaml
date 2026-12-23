@@ -41,6 +41,10 @@ workflows:
       - name: Fetch the LiteRT runtime
         working_directory: app-next
         script: pnpm desktop:litert
+      # Apple Speech's helper, built from Swift on this Mac, which the bundle's `externalBin` carries.
+      - name: Build Apple Speech's helper
+        working_directory: app-next
+        script: pnpm desktop:speech
       # The script speaks GitHub's names for the temp folder and the file later steps read their
       # environment from; Codemagic's own is $CM_ENV, in the same NAME=value form.
       - name: The signing certificate

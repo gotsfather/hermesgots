@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What only a packaged Mac app can show, checked on every build of it (GitHub's macos.yml and
-# Codemagic's codemagic.yaml): the merged Info.plist, the signature, and LiteRT's dylibs.
+# Codemagic's codemagic.yaml): the merged Info.plist, the signature, LiteRT's dylibs and Apple Speech's helper.
 set -euo pipefail
 
 BUNDLE="$(cd "$(dirname "$0")/.." && pwd)/src-tauri/target/universal-apple-darwin/release/bundle"
@@ -40,5 +40,16 @@ grep -q 'certificate leaf' <<<"$requirement" ||
 for lib in libLiteRt.dylib libLiteRtMetalAccelerator.dylib; do
   [ -f "$APP/Contents/Frameworks/$lib" ] || fail "no $lib in the bundle's Frameworks"
 done
+
+# Apple Speech runs in its own helper beside the binary. One that is missing, unsigned or fails to load
+# leaves the Model sheet without Apple Speech and says nothing, so ask it here. The machine may have no
+# speech model, so the answer is only required to be the helper's own line.
+HELPER="$APP/Contents/MacOS/gots-speech"
+[ -x "$HELPER" ] || fail "no gots-speech beside the app's binary"
+lipo -archs "$HELPER"
+codesign --verify --strict --verbose=2 "$HELPER"
+answer="$("$HELPER" status)"
+echo "$answer"
+grep -q '"available"' <<<"$answer" || fail "gots-speech didn't answer its status"
 
 ls "$BUNDLE"/dmg/*.dmg
