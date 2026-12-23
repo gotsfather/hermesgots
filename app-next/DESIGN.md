@@ -738,6 +738,15 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   content pinned to its right, so it slides in while the chat column makes room rather than the
   column jumping. A group that joins the panel later (a pull request read, the first edit) unfolds
   into place (`.m-arrive`) rather than pushing the groups under it down in one frame.
+- **The app opens out of its splash.** The first paint already carries the stored mode and theme
+  (an inline script in `index.html`), so a dark device never opens on white. Over it the intro
+  (`#boot`) holds the Face mark at 168px on white or black, where the Android splash draws it, so
+  the system splash hands over without a seam; the web scales the mark in on `--dur-medium2` with
+  `--ease-emphasized-decelerate`. While any screen is still a stand-in (`Mark`) or a chat is still
+  reading its copy, the intro stays, and after 700ms the mark breathes. Then the mark dips and lifts
+  away as the intro fades on `--dur-medium2` with `--ease-emphasized-accelerate`, while the app fades
+  and settles in from 97% scale under it on the same token decelerating (`src/lib/boot.ts`). Under
+  reduced motion the intro only fades on `--dur-short3`.
 - **What a chat's opening read finds is not news.** A work row that the host's first read shows
   over takes its place without folding (`still` on `WorkRow`, a beat after `ChatSnapshot.read`);
   only a change after the chat has settled folds on screen.

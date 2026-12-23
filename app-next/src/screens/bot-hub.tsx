@@ -125,7 +125,14 @@ export function OpenLastBot() {
   const { bots, loaded } = useHubBots()
   const recent = useRecentBots()
   const bot = loaded ? openingBot(bots, recent) : undefined
-  return bot ? <Navigate to={botPath(bot.id)} replace /> : <Mark />
+  // The mark stays up through the move: a redirect draws nothing until it lands, and the intro
+  // (`lib/boot.ts`) would take that blank for the first screen.
+  return (
+    <>
+      {bot && <Navigate to={botPath(bot.id)} replace />}
+      <Mark />
+    </>
+  )
 }
 
 export function BotHubScreen() {

@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- The splash's colour behind the WebView, so nothing between the splash and the page is white. -->
+        <item name="android:windowBackground">@color/splash_background</item>
     </style>
 
     <!-- The system splash: the Face mark on the app's own background, white or near-black with the
