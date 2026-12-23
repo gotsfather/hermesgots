@@ -660,7 +660,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         count={board.length}
         editing={editing}
         onEdit={() => setEditing((e) => !e)}
-        onAdd={widgetsOffered ? () => setSheet("newwidget") : undefined}
+        onAdd={
+          widgetsOffered && read.list && !read.failed ? () => setSheet("newwidget") : undefined
+        }
       />
       {board.length ? (
         <div className={cn(phone && "-mx-4 -mt-3 overflow-x-auto px-4 pt-3 pb-1")}>
@@ -717,55 +719,59 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     ) : (
       homeTitle
     )
-  const home = missing ? (
-    <div
-      className={cn(
-        "flex flex-col gap-6",
-        phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
-      )}
-    >
-      {heading}
-      {missing}
-    </div>
-  ) : (
-    <CanvasHome
-      inHub
-      homeRow={homeRow}
-      onBack={onBack}
-      backTo={backTo}
-      onSearch={onSearch}
-      title="Canvas"
-      loading={loading}
-      botName={bot.name}
-      lead={lead}
-      board={boardView}
-      filter={filter}
-      onFilter={setFilter}
-      counts={{
-        building: mine.filter((c) => c.build && !c.archived).length,
-        archived: mine.filter((c) => c.archived).length,
-      }}
-      cards={shown.map((c) => {
-        const h = list.find((x) => x.id === c.id)
-        return (
-          <CanvasCard
-            key={c.id}
-            canvas={c}
-            art={
-              h?.image ? (
-                <img alt="" src={h.image} className="absolute inset-0 size-full object-cover" />
-              ) : (
-                <CanvasMark mark={c.mark} hue={c.hue} size={48} className="opacity-80" />
-              )
-            }
-            onOpen={() => onOpen(c.id)}
-          />
-        )
-      })}
-      empty={!mine.length}
-      onGallery={has(F.gallery) ? openGallery : undefined}
-    />
-  )
+  // The board is a device-owned surface; a failed/slow canvas-list read must not hide
+  // the local snapshots, including widgets belonging to other bots.
+  const home =
+    missing || (loading && board.length > 0) ? (
+      <div
+        className={cn(
+          "flex flex-col gap-6",
+          phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
+        )}
+      >
+        {heading}
+        {board.length > 0 && boardView}
+        {missing ?? <p className="text-[15px] text-muted-foreground">Reading canvases…</p>}
+      </div>
+    ) : (
+      <CanvasHome
+        inHub
+        homeRow={homeRow}
+        onBack={onBack}
+        backTo={backTo}
+        onSearch={onSearch}
+        title="Canvas"
+        loading={loading}
+        botName={bot.name}
+        lead={lead}
+        board={boardView}
+        filter={filter}
+        onFilter={setFilter}
+        counts={{
+          building: mine.filter((c) => c.build && !c.archived).length,
+          archived: mine.filter((c) => c.archived).length,
+        }}
+        cards={shown.map((c) => {
+          const h = list.find((x) => x.id === c.id)
+          return (
+            <CanvasCard
+              key={c.id}
+              canvas={c}
+              art={
+                h?.image ? (
+                  <img alt="" src={h.image} className="absolute inset-0 size-full object-cover" />
+                ) : (
+                  <CanvasMark mark={c.mark} hue={c.hue} size={48} className="opacity-80" />
+                )
+              }
+              onOpen={() => onOpen(c.id)}
+            />
+          )
+        })}
+        empty={!mine.length}
+        onGallery={has(F.gallery) ? openGallery : undefined}
+      />
+    )
 
   // --- one canvas ---------------------------------------------------------------------------
   const history = page
