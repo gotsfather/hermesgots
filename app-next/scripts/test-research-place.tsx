@@ -126,6 +126,7 @@ type Odd = {
   reason?: string
   identity?: boolean
   detail?: Record<string, unknown>
+  pointReply?: (part: string) => Record<string, unknown>
 }
 
 function host(features: string[], wrote: { url: string; body: unknown }[], more: Odd = {}) {
@@ -145,6 +146,10 @@ function host(features: string[], wrote: { url: string; body: unknown }[], more:
     if (init?.method === "POST") {
       if (path.startsWith("/research"))
         wrote.push({ url: path, body: JSON.parse(String(init?.body ?? "{}")) })
+      if (path === "/research/r1/points" && more.pointReply)
+        return new Response(
+          JSON.stringify({ mission: more.pointReply(JSON.parse(String(init?.body ?? "{}")).part) }),
+        )
       return new Response(JSON.stringify({ mission: { ...BRIEF, stage: "scope" } }))
     }
     if (path === "/info")
@@ -865,5 +870,254 @@ test("Verify without a stored verdict does not invent a supported verdict", asyn
       })
     },
     { detail: { ...DETAIL, type: "verify", formats: ["verdict"], outputs: {} } },
+  )
+})
+
+test("delivered Visit opens the rich host guide and never locates places until Show map", async () => {
+  const { VISIT_EXAMPLE } = await import("@/components/research-visit-example")
+  const initial = structuredClone(VISIT_EXAMPLE)
+  initial.outputs.visit.cover.page = "https://example.invalid/credited-picture"
+  const detail = {
+    ...initial,
+    id: "r1",
+    outputs: {
+      visit: {
+        ...initial.outputs.visit,
+        located: [],
+        places: initial.outputs.visit.places.map(({ point: _point, ...p }) => p),
+        venues: initial.outputs.visit.venues.map(({ point: _point, ...p }) => p),
+        stays: initial.outputs.visit.stays.map(({ point: _point, ...p }) => p),
+      },
+    },
+  }
+  await withHost(
+    "visit-workspace",
+    ["research", "research_visit", "research_visit_points"],
+    async (wrote) => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /At a glance/)
+        assert.match(main(), /Hurghada, Red Sea, Egypt/)
+        assert.match(main(), /March/)
+        assert.equal(wrote.length, 0)
+        assert.ok(find('img[alt="The Red Sea coast at sunset"]'))
+        assert.ok(button("Stand-in drawing")?.classList.contains("min-h-11"))
+        assert.equal(document.querySelectorAll('[aria-label="Visit workspace"]').length, 1)
+        await click(button("See"))
+        assert.ok(find('input[aria-label="Search places to see"]')?.classList.contains("text-base"))
+        assert.match(main(), /El Mina Mosque/)
+        assert.match(main(), /Day trips/)
+        assert.equal(wrote.length, 0, "no host lookup just by browsing a part")
+        await click(button("Day trips"))
+        assert.match(main(), /Mons Porphyrites/)
+        assert.doesNotMatch(main(), /El Mina Mosque/)
+        await click(button("All"))
+        const mosque = [...document.querySelectorAll("button")].find((b) =>
+          b.textContent?.includes("El Mina Mosque"),
+        )
+        await click(mosque ?? null)
+        assert.match(body(), /Practical details/)
+        const fact = [...document.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === "EntryOutside prayer times",
+        )
+        await click(fact ?? null)
+        assert.match(body(), /Visitors can enter outside prayer times/)
+        await click(labelled("Close"))
+        await settle()
+        await click(button("Eat"))
+        assert.match(main(), /Certified|certified/)
+        assert.match(main(), /reported/)
+        assert.match(main(), /2 venues left out/)
+        await click(button("Stay"))
+        const area = [...document.querySelectorAll("button")].find(
+          (b) => b.textContent?.includes("Sakkala") && b.textContent.includes("First visits"),
+        )
+        await click(area ?? null)
+        assert.match(body(), /Search holiday homes/)
+        const nearby = [...document.querySelectorAll("button")].find((b) =>
+          b.textContent?.trim().startsWith("See ·"),
+        )
+        await click(nearby ?? null)
+        assert.match(main(), /Area: Sakkala/)
+        assert.match(main(), /Hurghada Marina/)
+        assert.doesNotMatch(main(), /El Mina Mosque/)
+        await click(labelled("Clear area filter"))
+        assert.match(main(), /El Mina Mosque/)
+        assert.equal(wrote.length, 0)
+        await click(button("Show map"))
+        await settled()
+        assert.deepEqual(wrote, [{ url: "/research/r1/points", body: { part: "places" } }])
+        assert.match(main(), /Finding map points on the host/)
+        await click(button("Hide map"))
+        await click(button("Show map"))
+        await settled()
+        assert.equal(wrote.length, 1, "do not duplicate a pending lookup")
+        if (button("Sources")) await click(button("Sources"))
+        const sources = find('[aria-label="Visit sources"]')
+        assert.ok(sources)
+        await click(sources.querySelector("summary"))
+        const storedClaim =
+          sources.querySelector("details[open] button:not(:first-child)") ??
+          sources.querySelector("details[open] button")
+        assert.ok(storedClaim)
+        assert.ok(find('[aria-label="Versions"]'))
+      })
+    },
+    { detail, pointReply: () => detail },
+  )
+})
+
+test("older Visit hosts keep an interactive list without requesting map points", async () => {
+  const { VISIT_EXAMPLE } = await import("@/components/research-visit-example")
+  const detail = {
+    ...VISIT_EXAMPLE,
+    id: "r1",
+    outputs: {
+      visit: {
+        ...VISIT_EXAMPLE.outputs.visit,
+        located: [],
+        places: VISIT_EXAMPLE.outputs.visit.places.map(({ point: _point, ...p }) => p),
+      },
+    },
+  }
+  await withHost(
+    "visit-old",
+    ["research", "research_visit"],
+    async (wrote) => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        await click(button("See"))
+        assert.equal(button("Show map"), null)
+        assert.match(main(), /El Mina Mosque/)
+        assert.equal(wrote.length, 0)
+      })
+    },
+    { detail },
+  )
+})
+
+test("delivered Literature review is an interactive host-backed workspace, not a flattened report", async () => {
+  const { REVIEW_EXAMPLE } = await import("@/components/research-review-example")
+  const detail = { ...REVIEW_EXAMPLE, id: "r1" }
+  await withHost(
+    "review-workspace",
+    ["research", "research_literature"],
+    async (wrote) => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /Sleep loss and working memory/)
+        assert.match(main(), /Narrative review/)
+        assert.match(main(), /Where findings differ/)
+        assert.match(main(), /Abstract only/)
+        assert.equal(labelled("Claim 4"), null)
+        await toggleReferences(false)
+        assert.ok(labelled("Claim 4"))
+        const theme = [...document.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === "Explore papers for this theme",
+        )
+        await click(theme ?? null)
+        assert.match(main(), /Theme: What a night without sleep/)
+        const papers = find('[aria-label="Papers"]')
+        assert.equal(papers?.querySelectorAll("details").length, 3)
+        await click(labelled("Clear theme filter"))
+        assert.equal(papers?.querySelectorAll("details").length, 7)
+        await typeInto(find('input[aria-label="Search papers"]'), "shift workers")
+        assert.match(papers?.textContent ?? "", /shift workers/)
+        assert.equal(papers?.querySelectorAll("details").length, 1)
+        await typeInto(find('input[aria-label="Search papers"]'), "")
+        await click(button("Included · 4"))
+        assert.equal(papers?.querySelectorAll("details").length, 4)
+        const abstract = [...document.querySelectorAll("summary")].find((s) =>
+          s.textContent?.includes("shift workers"),
+        )
+        await click(abstract ?? null)
+        assert.match(abstract?.parentElement?.textContent ?? "", /Included · unsure/)
+        const finding = [...(abstract?.parentElement?.querySelectorAll("button") ?? [])].find((b) =>
+          b.textContent?.includes("Chronic short sleep did not change"),
+        )
+        await click(finding ?? null)
+        assert.match(body(), /Checked against the abstract/)
+        assert.match(body(), /Working memory accuracy did not differ/)
+        await click(labelled("Close"))
+        await settle()
+        await click(button("Excluded · 2"))
+        assert.equal(papers?.querySelectorAll("details").length, 2)
+        const excluded = [...document.querySelectorAll("summary")].find((s) =>
+          s.textContent?.includes("spatial memory in mice"),
+        )
+        await click(excluded ?? null)
+        assert.match(
+          excluded?.parentElement?.textContent ?? "",
+          /Criterion not met: Human participants/,
+        )
+        await click(button("Not screened · 1"))
+        assert.equal(papers?.querySelectorAll("details").length, 1)
+        await click(button("Method"))
+        assert.match(main(), /Search and eligibility/)
+        assert.match(main(), /OpenAlex/)
+        assert.match(main(), /Human participants/)
+        assert.match(main(), /2 duplicates removed before screening/)
+        assert.match(main(), /1 paper included despite uncertain eligibility/)
+        assert.match(main(), /2 fields omitted when its quotation could not be checked/)
+        assert.match(main(), /Copy references/)
+        assert.match(main(), /First version/)
+        const previousClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+        let copied = ""
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: {
+            writeText: async (value: string) => {
+              copied = value
+            },
+          },
+        })
+        try {
+          await click(button("Copy references"))
+          assert.equal(
+            copied,
+            REVIEW_EXAMPLE.outputs.review.references.map((r) => r.text).join("\n\n"),
+          )
+          assert.ok(button("Copied"))
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 1550))
+          })
+          assert.ok(button("Copy references"))
+          assert.equal(button("Copied"), null)
+        } finally {
+          if (previousClipboard) Object.defineProperty(navigator, "clipboard", previousClipboard)
+          else Reflect.deleteProperty(navigator, "clipboard")
+        }
+        await toggleReferences(true)
+        assert.equal(wrote.length, 0)
+      })
+    },
+    { detail },
+  )
+})
+
+test("Review method omits zero-count exception notes but preserves screening metrics", async () => {
+  const { REVIEW_EXAMPLE } = await import("@/components/research-review-example")
+  const detail = structuredClone({ ...REVIEW_EXAMPLE, id: "r1" })
+  detail.funnel.duplicates = 0
+  detail.funnel.unsure = 0
+  detail.outputs.review.funnel.duplicates = 0
+  detail.outputs.review.funnel.unsure = 0
+  detail.outputs.review.dropped = 0
+  await withHost(
+    "review-zero-exceptions",
+    ["research", "research_literature"],
+    async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        await click(button("Method"))
+        assert.match(main(), /Unique papers found/)
+        assert.match(main(), /Screened/)
+        assert.doesNotMatch(
+          main(),
+          /duplicates removed before screening|papers included despite uncertain eligibility|fields omitted when its quotation/,
+        )
+      })
+    },
+    { detail },
   )
 })

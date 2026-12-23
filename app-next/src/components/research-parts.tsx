@@ -4,11 +4,11 @@
  * previews the answer, the claim number after a sentence, a verdict, a comparison's scores and the
  * stages down a mission's page. Each kind wears its own tone, the same on every piece.
  */
-import { LoaderCircleIcon } from "lucide-react"
+import { ChevronRightIcon, LoaderCircleIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { Acts, type Act } from "./page-frame"
+import { Acts, PillButton, type Act } from "./page-frame"
 import { useDevice } from "./responsive"
 import {
   KINDS,
@@ -61,10 +61,11 @@ export function MissionFacts({
   botName?: string
   when: string
   depth?: string
-  evidence?: { sources: number; claims: number; onSources?: () => void }
+  evidence?: { sources: number; claims: number; onSources?: () => void; unit?: "paper" | "source" }
 }) {
   const provenance = [botName, when, depth].filter(Boolean)
-  const sources = evidence && `${evidence.sources} ${evidence.sources === 1 ? "source" : "sources"}`
+  const unit = evidence?.unit ?? "source"
+  const sources = evidence && `${evidence.sources} ${unit}${evidence.sources === 1 ? "" : "s"}`
   return (
     <p className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
       <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -536,5 +537,93 @@ export function SideCard({ children, className }: { children: ReactNode; classNa
     <div className={cn("flex flex-col gap-2.5 rounded-[22px] bg-muted/50 p-4", className)}>
       {children}
     </div>
+  )
+}
+
+/** Expand the recorded evidence ledger without changing what the host checked. */
+export function ResearchSources({
+  content,
+  label,
+  noun = "claim",
+  onClaim,
+  onSource,
+}: {
+  content: Content
+  label: string
+  noun?: "claim" | "finding"
+  onClaim: (id: string) => void
+  onSource?: (id: string) => void
+}) {
+  return (
+    <SideCard>
+      <section aria-label={label} className="flex min-w-0 flex-col gap-2">
+        <h2 className="font-semibold">Sources</h2>
+        {Object.entries(content.src).map(([id, source]) => {
+          const claims = Object.entries(content.cl).filter(([, claim]) => claim[1] === id)
+          return (
+            <details className="group min-w-0 border-t border-border" key={id}>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium wrap-anywhere">{source.t}</span>
+                  <span className="block text-xs wrap-anywhere text-muted-foreground">
+                    {source.site} · {claims.length} {claims.length === 1 ? noun : noun + "s"}
+                  </span>
+                </span>
+                <ChevronRightIcon className="size-4 shrink-0 group-open:rotate-90" aria-hidden />
+              </summary>
+              {source.url && onSource && (
+                <PillButton size={44} onClick={() => onSource(id)}>
+                  Open source
+                </PillButton>
+              )}
+              {claims.map(([cid, claim]) => (
+                <button
+                  type="button"
+                  key={cid}
+                  onClick={() => onClaim(cid)}
+                  className="flex min-h-11 w-full items-center gap-2 border-t border-border py-2 text-left text-sm"
+                >
+                  <span className="min-w-0 flex-1 wrap-anywhere">
+                    {claim[0]}
+                    {claim[3] && (
+                      <span className="block text-xs text-warning-ink">Not checked</span>
+                    )}
+                  </span>
+                  <ChevronRightIcon className="size-4 shrink-0" aria-hidden />
+                </button>
+              ))}
+            </details>
+          )
+        })}
+        {!Object.keys(content.src).length && (
+          <p className="text-sm text-muted-foreground">No sources were returned.</p>
+        )}
+      </section>
+    </SideCard>
+  )
+}
+
+/** Recorded revisions, newest marked with the same timeline dot across research workspaces. */
+export function ResearchVersions({ versions }: { versions: Content["revs"] }) {
+  if (!versions.length) return null
+  return (
+    <SideCard>
+      <section aria-label="Versions" className="flex min-w-0 flex-col gap-2">
+        <h2 className="font-semibold">Versions</h2>
+        {versions.map(([title, when], i) => (
+          <span key={i} className="flex items-center gap-2.5">
+            <span
+              aria-hidden
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                i === versions.length - 1 ? "bg-primary dark:bg-success" : "bg-muted-foreground/40",
+              )}
+            />
+            <span className="min-w-0 flex-1 text-sm wrap-anywhere">{title}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{when}</span>
+          </span>
+        ))}
+      </section>
+    </SideCard>
   )
 }
