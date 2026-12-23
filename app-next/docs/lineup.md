@@ -1,6 +1,6 @@
 # Lineup, in full
 
-Lineup is Appearance's other layout: every bot's work in the same places, with no bot switcher.
+Lineup is the app's default layout: every bot's work in the same places, with no bot switcher.
 Spotlight is the one-bot layout the screen specs describe. ADR 0309 says why it is a layout.
 
 - **Screen:** `LineupScreen` in `src/screens/lineup-hub.tsx`, with a `src/screens/lineup-*.tsx` for
@@ -11,8 +11,10 @@ The rules every screen shares are in [DESIGN.md](../DESIGN.md). This file holds 
 
 ## The layout
 
-- Settings, Appearance, **Layout**: Spotlight or Lineup, kept on this device. One bot hides the row.
-- No bot card, header coin or rail face. Lineup keeps its own arrangement of the places.
+- Settings, Appearance, **Layout**: Spotlight or Lineup, kept on this device. Lineup is the default;
+  one bot hides the row and stays in Spotlight.
+- No bot card, header coin or rail face. The Gots mark and name head the sidebar and the phone's menu,
+  the mark alone the rail, and a press goes to Bots. Lineup keeps its own arrangement of the places.
 - The first place is **Bots**; every other place keeps its name.
 - Opening anything takes its bot's colours and face. Back returns to the list it was opened from.
 

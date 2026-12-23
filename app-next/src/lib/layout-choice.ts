@@ -1,7 +1,7 @@
 /**
- * Appearance's Layout, kept on this device: Spotlight shows one bot at a time, with Roster to
- * switch, and Lineup shows every bot's work in the same places. With one bot there is nothing to
- * line up, so the app stays in Spotlight whatever was picked.
+ * Appearance's Layout, kept on this device: Lineup, the default, shows every bot's work in the same
+ * places, and Spotlight shows one bot at a time, with Roster to switch. With one bot there is nothing
+ * to line up, so the app stays in Spotlight whatever was picked.
  */
 import { useSyncExternalStore } from "react"
 
@@ -27,15 +27,15 @@ const announce = () => {
   for (const listener of listeners) listener()
 }
 
-const readLayout = (): Layout => (readLocal(LAYOUT_KEY) === "lineup" ? "lineup" : "spotlight")
+const readLayout = (): Layout => (readLocal(LAYOUT_KEY) === "spotlight" ? "spotlight" : "lineup")
 
 export function setLayout(next: Layout) {
   if (readLayout() === next) return
-  writeLocal(LAYOUT_KEY, next === "lineup" ? next : null)
+  writeLocal(LAYOUT_KEY, next === "spotlight" ? next : null)
   announce()
 }
 
-/** The layout picked on this device. */
+/** The layout picked on this device, Lineup until one is. */
 export function useLayout(): Layout {
   return useSyncExternalStore(subscribe, readLayout)
 }

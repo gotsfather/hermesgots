@@ -872,7 +872,7 @@ export function Rail({
   editButtonRef,
   overflow,
   face,
-  noFace,
+  faceLabel,
   onFace,
   faceOpen,
   onNewThread,
@@ -896,8 +896,8 @@ export function Rail({
   overflow?: ReactNode
   /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
   face?: ReactNode
-  /** Leaves the face out, where every bot is shown and there is none to switch. */
-  noFace?: boolean
+  /** What a press on `face` does, where that isn't opening Roster. */
+  faceLabel?: string
   /** Makes the face a button, as the desktop's bot card is: a click opens Roster beside the rail. */
   onFace?: () => void
   faceOpen?: boolean
@@ -918,12 +918,12 @@ export function Rail({
       aria-label="Places"
       className="relative flex h-full w-20 flex-col items-center gap-2 border-r border-border bg-sidebar py-3"
     >
-      {noFace ? null : onFace ? (
+      {onFace ? (
         <button
           type="button"
-          aria-haspopup="dialog"
-          aria-expanded={!!faceOpen}
-          aria-label={`${bot.name}. Switch bots`}
+          aria-haspopup={faceLabel ? undefined : "dialog"}
+          aria-expanded={faceLabel ? undefined : !!faceOpen}
+          aria-label={faceLabel ?? `${bot.name}. Switch bots`}
           onClick={onFace}
           className={cn(
             "mb-2 grid size-12 place-items-center rounded-full",

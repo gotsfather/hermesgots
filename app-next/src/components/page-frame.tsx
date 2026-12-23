@@ -19,6 +19,7 @@ import { HubScope } from "./hub-scope"
 import { PLACE_LINES, type PlaceLine } from "./menu-data"
 import type { HubPlaceId } from "./places"
 import { usePlacesChrome } from "./use-places-chrome"
+import { GotsHead, RAIL_MARK } from "./mark"
 import { PlacesPushFrame } from "./places-push-frame"
 import { SheetFrame } from "./sheets"
 import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
@@ -80,7 +81,7 @@ export function PageFrame({
       <HubScope bot={bot} className="relative flex size-full bg-background text-foreground">
         {device === "desktop" && (
           <SidebarFrame>
-            {!superAgent && <BotCard bot={bot} />}
+            {superAgent ? <GotsHead /> : <BotCard bot={bot} />}
             <SearchAnywhere bot={bot} />
             <PlaceList {...chrome.list} />
           </SidebarFrame>
@@ -89,7 +90,7 @@ export function PageFrame({
           <Rail
             bot={bot}
             {...chrome.list}
-            noFace={superAgent}
+            face={superAgent ? RAIL_MARK : undefined}
           />
         )}
         {column}

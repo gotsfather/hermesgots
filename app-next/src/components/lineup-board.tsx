@@ -41,6 +41,7 @@ import { PhoneMenuDrawer } from "./phone-drawer"
 import type { HubPlaceId } from "./places"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
+import { GotsHead } from "./mark"
 import { SidebarFoot, ThreadGroups } from "./sidebar"
 import { StartTarget } from "./start-box"
 import { ThinkingPicker } from "./thinking-chip"
@@ -227,6 +228,7 @@ export function LineupChats({
           {open && (
             <PhoneMenuDrawer onClose={() => setOpen(false)}>
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
+                <GotsHead />
                 <ThreadGroups groups={TODAY} superAgent />
               </div>
               <SidebarFoot />

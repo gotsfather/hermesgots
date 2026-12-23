@@ -25,6 +25,7 @@ import type { LaterRow, Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import { usePlacesChrome } from "./use-places-chrome"
 import { PlacesPushFrame } from "./places-push-frame"
+import { GotsHead, RAIL_MARK } from "./mark"
 import { BotCard, PlaceList, Rail, SidebarFrame, SidebarThreads, ThreadGroups } from "./sidebar"
 
 /** What the hub draws on every device. */
@@ -265,6 +266,7 @@ function PhoneHub({
 
 function WideHub({
   bot,
+  onGo,
   others = 0,
   roster,
   rosterOpen,
@@ -305,8 +307,9 @@ function WideHub({
         <Rail
           bot={bot}
           {...chrome.list}
-          noFace={lineup}
-          onFace={card}
+          face={lineup ? RAIL_MARK : undefined}
+          faceLabel={lineup ? "Gots, go to Bots" : undefined}
+          onFace={lineup ? () => onGo?.("chat") : card}
           faceOpen={rosterOpen}
           onNewThread={onNewThread}
           onNewCode={onNewCode}
@@ -320,7 +323,11 @@ function WideHub({
           onSettings={onSettings}
           onSearch={noSearch ? undefined : onSearch}
         >
-          {!lineup && <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />}
+          {lineup ? (
+            <GotsHead onHome={() => onGo?.("chat")} />
+          ) : (
+            <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
+          )}
           <PlaceList {...chrome.list} />
           {!noThreads &&
             (threads ? (

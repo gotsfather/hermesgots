@@ -865,7 +865,7 @@ The layout that shows one bot at a time, with a switcher to change it.
 _Avoid_: single-bot mode, classic
 
 **Lineup**:
-The layout that shows every bot's work in the same places, with no switcher. Its first place is **Bots**, each bot's main chat as a row.
+The default layout: every bot's work in the same places, with no switcher. Its first place is **Bots**, each bot's main chat as a row.
 _Avoid_: Everyone, all bots, combined view
 
 ## Routines

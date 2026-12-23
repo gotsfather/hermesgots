@@ -17,7 +17,7 @@ import {
   useFaceChoice,
   type LineupPlaceProps,
 } from "@/components/lineup-parts"
-import { Mark, Redirect } from "@/components/mark"
+import { GotsHead, Mark, Redirect } from "@/components/mark"
 import { PageTitle, PhoneTop } from "@/components/page-frame"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
 import { HUB_PLACES, isHubPlace, type HubPlaceId } from "@/components/places"
@@ -340,6 +340,7 @@ function LineupFor({
             {drawer && phone && (
               <PhoneMenuDrawer onClose={() => setDrawer(false)}>
                 <div className="flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-3 overflow-y-auto overscroll-contain p-3">
+                  <GotsHead onHome={() => go("chat")} />
                   <SidebarThreads {...side} />
                 </div>
                 <SidebarFoot

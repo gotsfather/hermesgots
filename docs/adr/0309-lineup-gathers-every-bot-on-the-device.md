@@ -10,7 +10,7 @@ in the same places with no switcher.
 
 **It is a layout, not a bot.** An "everyone" entry in the switcher would have been a bot that isn't one:
 it has no profile, colour or host. The choice is kept on the device, since a phone and a desktop can
-want different ones. With one bot the row is hidden and the app stays in Spotlight.
+want different ones. A device that never chose gets Lineup, so linking a second bot moves it there. With one bot the row is hidden and the app stays in Spotlight.
 
 **Its pages have addresses of their own.** Lineup's lists live under `/all/<place>`; a thread, session or
 anything else opened from one keeps its bot's `/bot/<id>/…` address and that bot's colours, and Back
@@ -29,6 +29,7 @@ who. Code offers only the bots its project has. A meeting records with no bot, a
 once the recording has stopped, so nothing stands between the reader and the record button.
 
 **What follows, and is accepted.** A place in Lineup asks as many hosts as there are, so it costs the
-sum of the reads each bot's page would make, while that page is open and no longer. The memory of
+sum of the reads each bot's page would make, while that page is open and no longer. At rest the
+Bots page asks no more than one bot's Chat does. The memory of
 what a host last answered holds twelve hosts rather than two. An upload in flight is drawn by the page that
 started it, so leaving the page loses sight of its row, though not what the host already has.
