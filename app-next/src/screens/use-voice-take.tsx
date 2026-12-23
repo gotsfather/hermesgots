@@ -261,6 +261,9 @@ export function useVoiceTake({
         return
       }
       if (!canRecord()) return void setMicNote("This device can’t record sound.")
+      // The selected provider determines the first recording frame, not the later live
+      // session acknowledgement. Only an actual streaming failure switches to upload.
+      setLive(Boolean(can.live))
       next = new Take(
         link,
         can.waitMs,

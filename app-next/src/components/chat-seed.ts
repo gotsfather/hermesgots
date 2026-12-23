@@ -90,7 +90,7 @@ export interface ChatSeed {
   made?: string
   /** A command open whole beside the chat. */
   call?: Step
-  /** The host compacted the chat: the log offers its archived rows above them. */
+  /** The host compacted the chat: its archived rows are being read in above the log. */
   earlier?: boolean
   /** The reader scrolled away from the log's end: the Scroll to end control floats over it. */
   away?: boolean

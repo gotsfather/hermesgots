@@ -18,6 +18,7 @@ import type { HostConnection } from "@/lib/plugin-info"
 import { isNative } from "@/lib/platform"
 import { findHead } from "@/lib/sandboxed-document"
 import rawTheme from "@/index.css?raw"
+import { DocumentFrame } from "./document-frame"
 
 // The sandbox policy must precede every user script. An unusual legacy source stays with the
 // gateway renderer rather than letting pre-head markup bypass CSP on the phone.
@@ -141,12 +142,12 @@ export function LocalWidgetFrame({
     return () => window.removeEventListener("message", listen)
   }, [source, host, copy, stale])
   return (
-    <iframe
+    <DocumentFrame
       ref={frame}
       title="Widget preview"
       tabIndex={-1}
       sandbox="allow-scripts"
-      srcDoc={document ?? ""}
+      doc={document}
       className="pointer-events-none block size-full border-0"
       aria-hidden="true"
     />

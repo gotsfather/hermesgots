@@ -10,7 +10,7 @@
  * a container reports the container's name, which no phone can reach. Profiles can share an API key,
  * so a key is only a fallback beside the address and the names Hermes recorded.
  */
-import { db, rekeyProfile, saveProfile, updateProfile, type Profile } from "@/lib/db"
+import { db, rekeyProfile, saveLocalProfile, updateProfile, type Profile } from "@/lib/db"
 import { isDefaultProfile } from "@/lib/hermes"
 import { hostBotId } from "@/lib/link-host"
 import { hostOriginUrl, profileSlugOf, serverRoot } from "@/lib/host-url"
@@ -139,7 +139,7 @@ async function apply(
   }
   const row = botRow(one, host, hostId)
   if (await db.tombstones.get(`bot:${row.id}`)) return false
-  await saveProfile(row)
+  await saveLocalProfile(row)
   claimed.add(row.id)
   return true
 }

@@ -28,6 +28,7 @@ import {
 } from "@/lib/canvas-document"
 import { onlineCopy } from "@/lib/canvas-copy"
 import { callCanvas, type HostPage } from "@/lib/canvas-host"
+import { DocumentFrame } from "@/components/document-frame"
 import { openLink } from "@/lib/open-link"
 import { isNative } from "@/lib/platform"
 import type { HostConnection } from "@/lib/plugin-info"
@@ -213,12 +214,12 @@ export function CanvasFrame({
       </p>
     )
   return (
-    <iframe
+    <DocumentFrame
       ref={frame}
       title={page.title}
       sandbox="allow-scripts"
-      srcDoc={drawn ?? ""}
-      className={cn("size-full min-h-0 bg-background", !drawn && "opacity-0", className)}
+      doc={drawn}
+      className={cn("size-full min-h-0 bg-background", className)}
       data-canvas-frame
     />
   )

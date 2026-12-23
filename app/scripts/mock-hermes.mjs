@@ -196,7 +196,13 @@ import { handleMeetings } from "./mock-meetings.mjs"
 import { handleShelf, shelfFeatures } from "./mock-shelf.mjs"
 import { handleTake } from "./mock-takes.mjs"
 
-import { createCanvasStore, editCanvasSession, handleCanvas, seedCanvas } from "./mock-canvas.mjs"
+import {
+  createCanvasStore,
+  editCanvasSession,
+  handleCanvas,
+  seedCanvas,
+  startCanvasTurn,
+} from "./mock-canvas.mjs"
 import { createRoomStore, disbandRoom, handleRooms, roomRecords } from "./mock-rooms.mjs"
 import { handleResearch } from "./mock-research.mjs"
 import { durableUserRow } from "./host-row.mjs"
@@ -824,6 +830,11 @@ const CANVASES = createCanvasStore({
   transcripts,
   note: noteEvent,
   nextRowId: () => ++lastRowId,
+  // A build's Stop stops its run, as the plugin's stop route does.
+  stopRun: (id) => {
+    const run = runs.get(id)
+    if (run) run.stopped = true
+  },
 })
 // Rooms (mock-rooms.mjs): MOCK_ROOMS=0 is a plugin whose host has no room driver, so its routes 404,
 // `rooms` is missing from the features, and no device lists a room.
@@ -4860,6 +4871,7 @@ function startRun(req, body, options = {}) {
     ? body.input
     : [{ role: "user", content: String(body.input ?? "") }]
   const last = durable(input.at(-1)?.content)
+  if (CANVAS && !options.wake) startCanvasTurn(CANVASES, sessionId, last, id)
   // Rows go to the session named in the body, as on Hermes.
   // The url rides along: the profile is read off it when the turn records the model it ran.
   const sessionReq = {
@@ -8357,6 +8369,8 @@ http
       const { fixture } = await readBody(req)
       const seeded = seedCanvas(CANVASES, fixture)
       if (!seeded) return json(res, 404, { error: { message: `the mock has no canvas ${fixture}` } })
+      // A canvas made on the host is news to every device drawing the list.
+      noteEvent("canvas", seeded.session_id)
       return json(res, 200, { object: "gots.canvas", id: seeded.id })
     }
     if (url.pathname === "/__mock/skills" && req.method === "POST") {
