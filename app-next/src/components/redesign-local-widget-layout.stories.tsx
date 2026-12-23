@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { useTheme } from "next-themes"
 import { useState } from "react"
 import { LocalWidgetLayout } from "./local-widget-layout"
 import { WidgetFace } from "./canvas-parts"
@@ -7,7 +6,10 @@ import { widgetLayoutOf, type WidgetLayout } from "@/lib/widget-layout"
 import type { WidgetSize } from "@/lib/widget-sizes"
 import type { CanvasDoc } from "@/lib/canvas-bridge"
 
-const meta = { title: "Canvas/Local Widgets", parameters: { layout: "fullscreen" } } satisfies Meta
+const meta = {
+  title: "Redesign/Molecules/Local Widgets",
+  parameters: { layout: "fullscreen" },
+} satisfies Meta
 export default meta
 type Story = StoryObj<typeof meta>
 const docs: CanvasDoc[] = [35, 56, 28, 61, 72, 48, 85].map((amount, i) => ({
@@ -66,9 +68,15 @@ const checkins: CanvasDoc[] = [
   { collection: "checks", id: "read", at: 2, doc: { name: "Read", minutes: 20 } },
   { collection: "checks", id: "learn", at: 3, doc: { name: "Learn", minutes: 25 } },
 ]
-function Example({ layout, documents }: { layout: WidgetLayout; documents: CanvasDoc[] }) {
-  const { resolvedTheme } = useTheme(),
-    mode = resolvedTheme === "dark" ? "dark" : "light"
+function Example({
+  layout,
+  documents,
+  mode,
+}: {
+  layout: WidgetLayout
+  documents: CanvasDoc[]
+  mode: "light" | "dark"
+}) {
   const [partial, setPartial] = useState(false)
   const [rows, setRows] = useState(documents)
   return (
@@ -112,5 +120,21 @@ function Example({ layout, documents }: { layout: WidgetLayout; documents: Canva
     </div>
   )
 }
-export const Spending: Story = { render: () => <Example layout={finance} documents={docs} /> }
-export const Habits: Story = { render: () => <Example layout={habits} documents={checkins} /> }
+export const Spending: Story = {
+  render: (_, context) => (
+    <Example
+      layout={finance}
+      documents={docs}
+      mode={context.globals.mode === "dark" ? "dark" : "light"}
+    />
+  ),
+}
+export const Habits: Story = {
+  render: (_, context) => (
+    <Example
+      layout={habits}
+      documents={checkins}
+      mode={context.globals.mode === "dark" ? "dark" : "light"}
+    />
+  ),
+}

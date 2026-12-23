@@ -74,7 +74,7 @@ export function LocalWidgetFrame({
     }
     const tokens = palette(mode)
     Promise.all([
-      canvasCss(`widget:${host.baseUrl}:${source.id}`, source.version, body),
+      canvasCss(`widget:${host.baseUrl}:${host.apiKey}:${source.id}`, source.version, body),
       loadLibraries(canvasLibraryPlan(body), librarySource),
     ])
       .then(([css, libraries]) => {
@@ -97,7 +97,7 @@ export function LocalWidgetFrame({
     return () => {
       live = false
     }
-  }, [source, mode, size, host.baseUrl])
+  }, [source, mode, size, host.baseUrl, host.apiKey])
   useEffect(() => {
     const denied = () => Promise.reject(new Error("A widget is read-only."))
     let calls = 0
