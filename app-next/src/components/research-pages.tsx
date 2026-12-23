@@ -32,6 +32,8 @@ import { AskOnce, SheetRow } from "./sheets"
 import { LearnWorkspace } from "./research-learn-workspace"
 import { CompareWorkspace } from "./research-compare-workspace"
 import { VerifyWorkspace } from "./research-verify-workspace"
+import { VisitWorkspace, type VisitMode } from "./research-visit-workspace"
+import type { VisitPart } from "@/lib/research-plan"
 import { CompareMemo } from "./research-compare"
 import {
   ClaimChip,
@@ -132,6 +134,8 @@ export interface MissionView {
   compareWorkspace?: boolean
   /** Evidence-first Verify for a stored host verdict. Shared pages keep their existing reader. */
   verifyWorkspace?: boolean
+  visitMode?: VisitMode
+  locatingParts?: VisitPart[]
   keepDelivery?: boolean
   makingRequest?: boolean
   revision?: number
@@ -149,6 +153,8 @@ export interface MissionActions {
   onSheet: (s: Sheet) => void
   onClaim: (id: string) => void
   onRetry: () => void
+  onLocate?: (part: VisitPart) => void
+  onExternalLink?: (url: string) => void
   /** Opens the … menu from its button. */
   onMenu: (button: HTMLElement) => void
 }
@@ -262,6 +268,8 @@ export function MissionPage({
 
   const showVerify =
     isDone && !shared && view.verifyWorkspace && m.kind === "verify" && c.verification && c.verdict
+
+  const showVisit = isDone && !shared && m.kind === "visit" && c.visitGuide
 
   const depth =
     isDone && (m.kind === "learn" || m.kind === "compare")
@@ -455,7 +463,24 @@ export function MissionPage({
             }}
           />
         )}
-        {isDone && !showLearn && !showCompare && !showVerify && (
+        {showVisit && c.visitGuide && (
+          <VisitWorkspace
+            key={m.id}
+            content={c}
+            guide={c.visitGuide}
+            initialMode={view.visitMode}
+            references={references}
+            locating={view.locatingParts}
+            onLocate={act.onLocate}
+            onExternalLink={act.onExternalLink}
+            onClaim={onClaim}
+            onSource={(id) => {
+              const source = c.src[id]
+              if (source) onSource(source)
+            }}
+          />
+        )}
+        {isDone && !showLearn && !showCompare && !showVerify && !showVisit && (
           <div className={cn("grid items-start gap-6", side)}>
             <div className="flex min-w-0 flex-col gap-[18px]">
               {K.outs.length > 1 && (

@@ -305,3 +305,43 @@ export const VerifyUnchecked: Story = {
     </Screen>
   ),
 }
+
+export const VisitOverview: Story = {
+  name: "Visit — Overview",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="visit-overview" />
+    </Screen>
+  ),
+}
+
+export const VisitSee: Story = {
+  name: "Visit — See",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="visit-see" />
+    </Screen>
+  ),
+}
+
+export const VisitEat: Story = {
+  name: "Visit — Eat",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="visit-eat" />
+    </Screen>
+  ),
+}
+
+export const VisitStay: Story = {
+  name: "Visit — Stay",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="visit-stay" />
+    </Screen>
+  ),
+}

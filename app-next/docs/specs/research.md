@@ -53,7 +53,7 @@ unlike its line here fails the tests.
 ### Two more kinds
 
 - **Visit a place** · `visit` · Works today · desktop
-  A short plan, then the centre, places, food and where to stay. Today’s visit guide has these sections and a map.
+  Before: a short plan and flattened sections for places, food and where to stay.
 - **Literature review** · `review` · Works today · desktop
   Today’s funnel line on top: how many were screened, included and read.
 
@@ -111,6 +111,17 @@ unlike its line here fails the tests.
 - **Verify proposal — unchecked evidence** · `verify-unchecked` · New in the app · phone
   A stored Can't tell verdict with zero independent sources and one unchecked lead, rather than a falsely confident answer. No client-side rejudgment or new host requests; the sample uses the host's actual output shape. The same workspace reads delivered Verify missions in the app. Older output without a stored verdict and public shared links retain their existing reader; a missing verdict is never shown as Supported. The old Verify story is retained as a before comparison.
 
+### Visit workspace
+
+- **Visit — Overview** · `visit-overview` · New in the app · phone
+  A destination guide with the host's credited cover, confirmed location and travel month, diet preferences, TL;DR from the stored glance and photographic doors into See, Eat and Stay. Missing images do not generate fake pictures. City information and history remain in the guide.
+- **Visit — See** · `visit-see` · New in the app · desktop
+  Image-led cards with tags, practical facts and unconfirmed status. Search by name, area or tag and separate in-city sights from day trips. Show map requests a part's coordinates only on an explicit press on a host with research_visit_points, then displays saved pins and opens the same detail as the cards. Old hosts and missing points still have the usable list and an Open in Maps search. No third-party tiles before Show map.
+- **Visit — Eat** · `visit-eat` · New in the app · phone
+  A compact, scrollable strip of pictured dishes above the venues, with checked dietary evidence that differentiates certified, venue-stated and reported. The guide preserves exclusions for unmet requested diets. Open a card for the stored facts and checked quotations, not a live claim about hours or diet.
+- **Visit — Stay** · `visit-stay` · New in the app · desktop
+  A compact area strip leads to the associated sights, venues and stays by stored area ID. Hotels show the recorded rate or price band and practical evidence; where rentals were requested, Search holiday homes is a search link, never a fabricated listing. Sources are a phone tab or wider sidebar, with recorded versions. The actual delivered Visit mission shares this workspace. The fictional example uses the repo's mock illustrations, not photographs of verified businesses; public shared links retain their existing reader.
+
 ## Rules
 
 The board's own measures and rules for this screen, as the canvas wrote them.
@@ -162,5 +173,5 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - New in the app: the ask box, approving from the list, stepper cards, the claims feed, answer-first layouts and one list for every bot.
 - Works today too: the live claims feed. The host saves each claim as it reads, and the app reads the mission again while it does.
 - App-only for now: share links are kept on this device, so another phone or computer doesn’t list them.
-- Not drawn yet: a visit’s map, pictures and points on the page.
+- Visit: credited host pictures and explicitly requested map points in the delivered private guide.
 - Future: turning a pick into a task, and asking across all your missions at once.

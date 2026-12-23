@@ -61,6 +61,7 @@ import {
 import { LearnProposal, type LearnProposalStart } from "./research-learn-proposal"
 import { CompareProposal, type CompareProposalStart } from "./research-compare-proposal"
 import { VerifyProposal, type VerifyProposalStart } from "./research-verify-proposal"
+import { VisitPreview, type VisitStart } from "./research-visit-preview"
 import { FilterChips, LeadParts } from "./work-marks"
 
 const HOST_TYPES: Record<Kind, HostType> = {
@@ -106,6 +107,7 @@ export type ResearchStart =
   | LearnProposalStart
   | CompareProposalStart
   | VerifyProposalStart
+  | VisitStart
   | "home"
   | "brief"
   | "scope"
@@ -114,7 +116,6 @@ export type ResearchStart =
   | "quiz"
   | "compare"
   | "verify"
-  | "visit"
   | "review"
   | "claim"
   | "share"
@@ -197,6 +198,15 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       start === "verify-unchecked")
   )
     return <VerifyProposal start={start} onBack={() => setBack(true)} />
+  if (
+    !back &&
+    (start === "visit" ||
+      start === "visit-overview" ||
+      start === "visit-see" ||
+      start === "visit-eat" ||
+      start === "visit-stay")
+  )
+    return <VisitPreview start={start} onBack={() => setBack(true)} />
   return <ResearchBoard start={back ? "home" : start} />
 }
 
