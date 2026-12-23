@@ -235,17 +235,19 @@ object WidgetConfig {
             .flatMap { (_, value) -> parseCatalog(value as? String) }
             .sortedBy { it.spec.title.lowercase() }
 
-    fun updateBotCredentials(context: Context, botId: String, botRoot: String, apiKey: String): List<Int> {
+    fun updateBotCredentials(context: Context, botId: String, botRoot: String, apiKey: String): List<Int> = synchronized(LocalWidgetCache) {
         val cleanRoot = botRoot.trim().trimEnd('/')
-        if (botId.isBlank() || cleanRoot.isEmpty()) return emptyList()
-        val matching = all(context).filter { it.botId == botId && !it.removed }
+        if (botId.isBlank() || cleanRoot.isEmpty()) return@synchronized emptyList()
+        val matching = all(context).filter { it.botId == botId }
         val store = prefs(context)
         val catalogKey = "$PREFIX_CATALOG$botId"
         val existingCatalog = parseCatalog(store.getString(catalogKey, null))
-        if (matching.isEmpty() && existingCatalog.isEmpty()) return emptyList()
+        if (matching.isEmpty() && existingCatalog.isEmpty()) return@synchronized emptyList()
         val editor = store.edit()
         for (binding in matching) {
-            val next = binding.copy(botRoot = cleanRoot, apiKey = apiKey)
+            val changed = binding.botRoot != cleanRoot || binding.apiKey != apiKey
+            if (changed) deleteImage(context, binding.appWidgetId)
+            val next = binding.copy(botRoot = cleanRoot, apiKey = apiKey, lastEtag = if (changed) null else binding.lastEtag, lastMode = if (changed) null else binding.lastMode, removed = if(changed) false else binding.removed)
             editor.putString("$PREFIX_WIDGET${binding.appWidgetId}", serializeBinding(next))
         }
         if (existingCatalog.isNotEmpty()) {
@@ -255,7 +257,7 @@ object WidgetConfig {
             editor.putString(catalogKey, serializeCatalog(refreshedCatalog))
         }
         editor.apply()
-        return matching.map { it.appWidgetId }
+        matching.map { it.appWidgetId }
     }
 
     fun updateCanvasMeta(
@@ -338,5 +340,6 @@ object WidgetConfig {
 
     fun deleteImage(context: Context, appWidgetId: Int) {
         runCatching { imageFile(context, appWidgetId).delete() }
+        LocalWidgetCache.delete(context, appWidgetId)
     }
 }

@@ -30,7 +30,11 @@ named, tagged or started unlike its line here fails the tests.
 - **Standalone** · `standalone` · Works today · phone
   Opened from its home-screen shortcut, the page is the whole screen: no head, no list, edge to edge.
 - **Its widget** · `widget` · Works today · phone
-  Size, refresh, on the board, home screen. Light and dark come from the host.
+  Size, refresh, on the board, home screen. The declarative layout draws from saved data in both modes.
+- **Upgrade a widget** · `widgetlegacy` · Works today · phone
+  A legacy HTML widget can keep its gateway PNG refresh or request a new local layout.
+- **Local layout needed** · `widgetmissing` · Works today · phone
+  Without gateway raster support, a local layout is needed for Android background refresh.
 - **On the home screen** · `homescreen` · Works today · phone
   The same widgets on Android. Tap one to open the canvas.
 
@@ -63,14 +67,18 @@ named, tagged or started unlike its line here fails the tests.
 - **Change it** · `changes` · Works today · desktop
   Page beside its changes: the box, the build, versions to go back to.
 - **Reading the canvases** · `loading` · Works today · desktop
-  Canvas waits on its host read: skeleton cards in place of the board and canvases, then the content fades in.
+  Canvas waits on its host read when there is no saved board: skeleton cards then the content fades in.
+- **Saved board while reading** · `cachedloading` · Works today · desktop
+  The device-owned board stays visible with saved data while the host list loads; creation waits.
+- **Saved board while away** · `cachedaway` · Works today · desktop
+  The saved board stays visible with a host-away message, without a creation box.
 
 ### On a tablet
 
 - **While it builds** · `building` · Works today · tablet
   Plan, build, check on phone and tablet, then one new version.
 - **Its widget** · `widget` · Works today · tablet
-  Home screen widgets stay in the Android app.
+  The same local layout has an Android home screen pin action; gateway fallback is available for older widgets.
 
 ### Shared canvases and every bot
 
@@ -106,13 +114,13 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Your widgets from every bot, in one grid.
 - Sizes 2×2, 4×2 and 4×4, as the widget allows.
 - Edit: take one off, move it one place earlier, or step through its sizes. Plus adds a new one.
-- The app draws the host’s pictures, so the board and the home screen match.
+- Prefer local widgets drawn from the versioned layout; HTML-only widgets use the sandbox locally where possible and keep the original gateway PNG fallback.
 
 ### What widgets do today
 
 - One widget per canvas, written by the bot.
-- The host draws it as a picture, light and dark.
-- Refresh every 15 minutes to a day, or by hand.
+- The app draws layout v1 from saved canvas documents in light and dark. Android renders the same layout into a bitmap; HTML-only widgets retain host-rasterized background refresh.
+- Refresh every 15 minutes to a day, or by hand. Local launcher widgets can redraw the last cached snapshot without connectivity; Android schedules background work inexactly. Saved/partial data is marked and no new host data is invented.
 - Read-only data and allowed tools only. Tap opens the canvas.
 - Android home screen only.
 

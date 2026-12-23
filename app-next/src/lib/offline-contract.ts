@@ -48,7 +48,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "canvas",
     kind: "place",
     contract: "cached",
-    note: "A visited canvas keeps its HTML, data rows and widget images on the device and answers data reads from them, while writes are refused (ADR 0293, step 7).",
+    note: "The device board opens from saved widget source, data and legacy images even when the canvas list is unavailable. The full canvas page and writes still need its host.",
   },
   {
     item: "research",
@@ -174,6 +174,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     kind: "host-read",
     contract: "cached",
     note: "The list, a version and a build keep their last answer; a change is a write and is refused with the host away (step 7).",
+  },
+  {
+    item: "src/lib/widget-source.ts",
+    kind: "host-read",
+    contract: "cached",
+    note: "Widget source and relevant documents are kept per credential; local rendering uses the saved snapshot when the host is away and marks unavailable or partial data honestly.",
   },
   {
     item: "src/lib/chat-sync.ts",
