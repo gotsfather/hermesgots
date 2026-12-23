@@ -142,7 +142,12 @@ export interface StartBoxProps {
   targetAlways?: boolean
   /** The words in the box. */
   text: string
-  onText?: (value: string) => void
+  /** The words as typed, with the caret the edit left. */
+  onText?: (value: string, caret?: number) => void
+  /** The caret or selection moved without an edit. */
+  onCaret?: (start: number, end: number) => void
+  /** A key in the words field before the box acts on it: the menu's arrows, Tab, Enter and Escape. */
+  onFieldKey?: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void
   onSend?: () => void
   onEscape?: (typed: boolean) => void
   /** The visible placeholder. */
@@ -192,6 +197,8 @@ function StartBoxBase({
   targetAlways,
   text,
   onText,
+  onCaret,
+  onFieldKey,
   onSend,
   onEscape,
   placeholder,
@@ -468,6 +475,8 @@ function StartBoxBase({
               fieldRef={fieldRef}
               value={text}
               onChange={onText}
+              onCaret={onCaret}
+              onFieldKey={onFieldKey}
               onSend={onSend}
               onEscape={onEscape}
               onFieldFocus={onActivate ? activate : undefined}

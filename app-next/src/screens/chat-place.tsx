@@ -30,6 +30,7 @@ import { ModelChooser, ModelPill } from "@/components/model-picker"
 import { PromptDock, type PromptAnswer } from "@/components/prompt-dock"
 import { useDevice } from "@/components/responsive"
 import { PickMenu } from "@/components/pick-menu"
+import { usePickKeys } from "@/components/use-pick-keys"
 import { Presence } from "@/components/presence"
 import { BottomSheet, PlusSheet } from "@/components/sheets"
 import { SubAgentSheet } from "./sub-agent-sheet"
@@ -316,11 +317,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     },
     [bot.id],
   )
-  const tokenKey = useDraftWith(draft, (words) => {
-    const found = pickToken(words)
-    return found ? `${found.sign}${found.start}:${found.query}` : null
+  const tokenKey = useDraftWith(draft, (words, at) => {
+    const found = at === null ? null : pickToken(words, at)
+    return found ? `${found.sign}${found.start}:${found.end}:${found.query}` : null
   })
-  const token = useMemo(() => (tokenKey ? pickToken(draft.get()) : null), [tokenKey, draft])
+  const token = useMemo(
+    () => (tokenKey ? pickToken(draft.get(), draft.at() ?? undefined) : null),
+    [tokenKey, draft],
+  )
   const { picks, skillNames } = usePicks(
     bot.id,
     server !== undefined && key !== undefined ? { server, key } : undefined,
@@ -615,17 +619,31 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       </ul>
     ) : null
 
+  /** The words field, whose caret a take lands at and returns to once it lands. */
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
+  const pick = (item: NonNullable<typeof picks>["items"][number]) => {
+    if (!token) return
+    const next = withPick(draft.get(), token, item.name)
+    draft.place(next.words, next.caret, fieldRef.current)
+    const mention = item.mention
+    if (mention) setMentions([...mentions.filter((one) => one.id !== mention.id), mention])
+  }
+  const pickKeys = usePickKeys({
+    items: picks?.items ?? [],
+    open: Boolean(picks && token),
+    onPick: pick,
+    draft,
+    skills: skillNames,
+  })
   const menu =
     picks && token ? (
       <PickMenu
         label={picks.label}
         items={picks.items}
         note={picks.note}
-        onPick={(item) => {
-          draft.set(withPick(draft.get(), token, item.name))
-          const mention = item.mention
-          if (mention) setMentions([...mentions.filter((one) => one.id !== mention.id), mention])
-        }}
+        active={pickKeys.active}
+        field={fieldRef}
+        onPick={pick}
       />
     ) : null
 
@@ -641,8 +659,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     [server, key],
   )
 
-  /** The words field, whose caret a take lands at and returns to once it lands. */
-  const fieldRef = useRef<HTMLTextAreaElement>(null)
   const voiceTake = useVoiceTake({
     botId: bot.id,
     botName: bot.name,
@@ -767,6 +783,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         }
         mode={mode?.value}
         menu={menu}
+        onFieldKey={pickKeys.onKey}
         marksFor={marksFor}
         ready={staged.length > 0 || quoted.length > 0}
       />

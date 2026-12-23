@@ -1,4 +1,4 @@
-import { memo } from "react"
+import { memo, useMemo } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkBreaks from "remark-breaks"
 import remarkGfm from "remark-gfm"
@@ -7,6 +7,7 @@ import { CodeBlock } from "@/components/code-block"
 import { Diagram } from "@/components/diagram"
 import { markdownBlocks } from "@/lib/markdown-blocks"
 import { mermaidParts } from "@/lib/mermaid-fences"
+import { remarkPicks, type PickNames } from "@/lib/remark-picks"
 import { cn } from "@/lib/utils"
 
 /**
@@ -148,12 +149,19 @@ export function ReplyEnd({ end }: { end: "caret" | "stopped" }) {
 const MarkdownBlock = memo(function MarkdownBlock({
   text,
   tone,
+  picks,
 }: {
   text: string
   tone: MarkdownTone
+  /** The names to accent, as `PickNames` in JSON so equal names keep the block memoized. */
+  picks?: string
 }) {
+  const plugins = useMemo(
+    () => (picks ? [...PLUGINS[tone], remarkPicks(JSON.parse(picks) as PickNames)] : PLUGINS[tone]),
+    [tone, picks],
+  )
   return (
-    <ReactMarkdown remarkPlugins={PLUGINS[tone]} components={COMPONENTS[tone]} skipHtml>
+    <ReactMarkdown remarkPlugins={plugins} components={COMPONENTS[tone]} skipHtml>
       {text}
     </ReactMarkdown>
   )
@@ -163,14 +171,19 @@ export const Markdown = memo(function Markdown({
   text,
   end,
   tone = "page",
+  picks,
   className,
 }: {
   text: string
   /** What follows the last words: the caret while the reply is written, an ellipsis if it stopped. */
   end?: "caret" | "stopped"
   tone?: MarkdownTone
+  /** The `/skill` and `@reference` names to accent in the words, as the composer did. */
+  picks?: PickNames
   className?: string
 }) {
+  const named =
+    picks && (picks.skills.length || picks.mentions.length) ? JSON.stringify(picks) : undefined
   // A closed ```mermaid fence is drawn where it stood, so the renderer is handed the stretches
   // between them and a picture for each fence (ADR 0146).
   const parts = mermaidParts(text)
@@ -197,7 +210,12 @@ export const Markdown = memo(function Markdown({
           <Diagram key={`mermaid:${part.at}`} source={part.source} />
         ) : (
           markdownBlocks(part.text).map((block, index) => (
-            <MarkdownBlock key={`text:${part.at}:${index}`} text={block} tone={tone} />
+            <MarkdownBlock
+              key={`text:${part.at}:${index}`}
+              text={block}
+              tone={tone}
+              picks={named}
+            />
           ))
         ),
       )}

@@ -44,6 +44,8 @@ import { loaderLook } from "@/chat-next/loader"
 import { chatRows, withWork, type ChatRow } from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
 import type { HostConnection } from "@/lib/plugin-info"
+import type { PickNames } from "@/lib/remark-picks"
+import { useSkillNames } from "@/lib/skill-list"
 import { cn } from "@/lib/utils"
 import { useRoutineRuns } from "./use-routine-runs"
 
@@ -58,6 +60,9 @@ const SCROLL_TO_END_SHARE = 0.25
 const offEnd = (scroller: HTMLElement) =>
   scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >
   scroller.clientHeight * SCROLL_TO_END_SHARE
+
+/** A `/` that begins a word and is followed by one: a skill a message may name. */
+const SLASH_WORD = /(^|\s)\/[^\s/@]/
 
 export function ChatLog({
   bot,
@@ -179,6 +184,18 @@ export function ChatLog({
   )
   /** A simple chat's rows, each reply carrying the stretch of work that made it; a code
    * session's rows as they are, its work block in place. */
+  // A message naming a `/word` asks for the bot's skills, read once and shared with the composer, so
+  // its bubble lights the skill the way the composer did.
+  const wantsSkills = rows.some(
+    (row) => (row.k === "me" || row.k === "unsent" || row.k === "queued") && SLASH_WORD.test(row.t),
+  )
+  const skills = useSkillNames(
+    bot.id,
+    host ? { server: host.baseUrl, key: host.apiKey } : undefined,
+    wantsSkills,
+  )
+  const picksOf = (names?: string[]): PickNames | undefined =>
+    skills.length || names?.length ? { skills, mentions: names ?? [] } : undefined
   const shown: { row: ChatRow; work?: ActivityWork }[] = calm
     ? withWork(rows)
     : rows.map((row) => ({ row }))
@@ -436,6 +453,7 @@ export function ChatLog({
                 key={row.id}
                 text={row.t}
                 at={row.at}
+                picks={picksOf(row.names)}
                 botName={bot.name}
                 files={row.files?.map((file) => file.name)}
                 opens={row.files?.map((file) => Boolean(file.path))}
@@ -455,6 +473,7 @@ export function ChatLog({
                 key={row.id}
                 text={row.t}
                 state="failed"
+                picks={picksOf()}
                 botName={bot.name}
                 files={row.row.attachments.map((file) => file.name)}
                 onAgain={() => onResend(row)}
@@ -564,6 +583,7 @@ export function ChatLog({
                 key={row.id}
                 text={row.t}
                 state="queued"
+                picks={picksOf()}
                 botName={bot.name}
                 onAgain={row.pending || !busy ? undefined : () => onSteerQueued(id)}
                 onRemove={row.pending ? undefined : () => onRemoveQueued(id)}

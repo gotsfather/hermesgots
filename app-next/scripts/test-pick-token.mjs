@@ -5,8 +5,8 @@ import test from "node:test"
 import { pickMarks, pickToken, ranked, withPick } from "../src/chat-next/pick-token.ts"
 
 test("a sign that begins a word opens the menu, with what's typed after it", () => {
-  assert.deepEqual(pickToken("/"), { sign: "/", query: "", start: 0 })
-  assert.deepEqual(pickToken("ask @Ar"), { sign: "@", query: "Ar", start: 4 })
+  assert.deepEqual(pickToken("/"), { sign: "/", query: "", start: 0, end: 1 })
+  assert.deepEqual(pickToken("ask @Ar"), { sign: "@", query: "Ar", start: 4, end: 7 })
   assert.equal(pickToken("and/or"), null)
   assert.equal(pickToken("see https://x.dev/a"), null)
   assert.equal(pickToken("mail me@home"), null)
@@ -15,7 +15,23 @@ test("a sign that begins a word opens the menu, with what's typed after it", () 
 
 test("a pick takes the token's place", () => {
   const token = pickToken("please /pl")
-  assert.equal(withPick("please /pl", token, "plan"), "please /plan ")
+  assert.deepEqual(withPick("please /pl", token, "plan"), { words: "please /plan ", caret: 13 })
+})
+
+test("the word is read at the caret, so a skill earlier in the message opens the menu", () => {
+  const words = "/review then tell me"
+  assert.deepEqual(pickToken(words, 7), { sign: "/", query: "review", start: 0, end: 7 })
+  assert.deepEqual(pickToken(words, 3), { sign: "/", query: "re", start: 0, end: 7 })
+  assert.equal(pickToken(words, 8), null, "past the space, no menu")
+  assert.equal(pickToken(words), null, "the end of the words is the default caret")
+})
+
+test("a pick mid-message replaces the whole word and adds no second space", () => {
+  const words = "/review then tell me"
+  assert.deepEqual(withPick(words, pickToken(words, 3), "plan"), {
+    words: "/plan then tell me",
+    caret: 6,
+  })
 })
 
 test("names that start with the query come first", () => {
