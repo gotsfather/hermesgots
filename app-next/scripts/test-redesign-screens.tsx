@@ -36,7 +36,7 @@ import { ResearchScreen } from "@/components/research-screen"
 import { CompareWorkspace } from "@/components/research-compare-workspace"
 import { LearnWorkspace } from "@/components/research-learn-workspace"
 import { ResearchSegments } from "@/components/research-parts"
-import { CONTENT } from "@/components/research-data"
+import { CONTENT, MISSIONS, contentOf } from "@/components/research-data"
 import { CanvasScreen } from "@/components/canvas-screen"
 import { CanvasBuildBoard } from "@/components/canvas-build-board"
 import { PreviewerScreen } from "@/components/previewer-screen"
@@ -881,4 +881,92 @@ test("Compare workspace shows exclusions, missing scores and all-out states with
       assert.match(document.body.textContent ?? "", /Every option is ruled out/)
     },
   )
+})
+
+test("Verify verdict keeps host counts, opens a part's evidence and preserves unchecked leads", async () => {
+  for (const device of DEVICES) {
+    await mount(at(device, <ResearchScreen start="verify-proposal" />), async () => {
+      const tabs = document.querySelector('[aria-label="Verification workspace"]')
+      assert.equal(tabs?.querySelectorAll('[role="tab"]').length, device === "phone" ? 3 : 2)
+      assert.equal(tabs?.classList.contains("w-full"), device === "phone")
+      assert.match(document.body.textContent ?? "", /Partly supported/)
+      assert.match(document.body.textContent ?? "", /2 independent sources counted/)
+      assert.match(document.body.textContent ?? "", /1 unchecked lead/)
+      const header = document.querySelector("[data-verify-verdict-header]")
+      assert.equal(header?.firstElementChild?.textContent, "TL;DR · Verdict")
+      assert.equal(header?.lastElementChild?.textContent, "Partly supported")
+      assert.ok(header?.lastElementChild?.classList.contains("text-xs"))
+      const rows = [...document.querySelectorAll("[data-verify-part-meta]")]
+      assert.equal(rows.length, 3)
+      assert.equal(rows[2]?.firstElementChild?.textContent, "Thin evidence")
+      assert.match(
+        rows[2]?.lastElementChild?.textContent ?? "",
+        /0 for 1 against independent sources/,
+      )
+      assert.doesNotMatch(rows[2]?.textContent ?? "", /Leans/)
+      assert.equal(document.querySelector('button[aria-label^="Claim "]'), null)
+      await click(button("Mission options"))
+      const toggle = document.querySelector('[role="menuitemcheckbox"]')
+      assert.equal(toggle?.getAttribute("aria-checked"), "false")
+      await click(toggle)
+      assert.ok(document.querySelector('[aria-label="Claim 2"]'))
+      const part = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.includes("LCD screens.") && b.textContent.includes("Thin evidence"),
+      )
+      await click(part ?? null)
+      assert.equal(button("Part 3")?.getAttribute("aria-pressed"), "true")
+      const supports = document.querySelector('[aria-label="Supports"]')
+      assert.match(supports?.textContent ?? "", /No checked evidence counted in support/)
+      assert.match(
+        document.querySelector('[aria-label="Refutes"]')?.textContent ?? "",
+        /LCD screens light every pixel/,
+      )
+      const other = document.querySelector('[aria-label="Other findings"]')
+      assert.match(other?.textContent ?? "", /Not checked/)
+      const lead = [...(other?.querySelectorAll("button") ?? [])].find((b) =>
+        b.textContent?.includes("A phone owner"),
+      )
+      await click(lead ?? null)
+      assert.match(document.body.textContent ?? "", /Not checked · not counted/)
+      assert.match(document.body.textContent ?? "", /couldn’t be read again/)
+      await click(document.querySelector('[aria-label="Close"]'))
+      await click(button("All parts"))
+      assert.match(
+        document.querySelector('[aria-label="Supports"]')?.textContent ?? "",
+        /2 findings/,
+      )
+      await click(button("Verdict"))
+      const search = document.querySelector('[aria-label="Search trail"]')
+      assert.ok(search?.textContent?.includes("Search against the claim"))
+      assert.ok(search?.textContent?.includes("LCD display dark mode power consumption"))
+      assert.match(search?.textContent ?? "", /Source preference: Reputable only/)
+      assert.doesNotMatch(search?.textContent ?? "", /Researcher marked|Two separate search lanes/)
+      if (device === "phone") await click(button("Sources"))
+      assert.ok(document.querySelector('[aria-label="Verification sources"]'))
+      assert.match(
+        document.querySelector('[aria-label="Versions"]')?.textContent ?? "",
+        /First version/,
+      )
+    })
+  }
+})
+
+test("Verify cannot tell when only unchecked leads exist, without treating no evidence as refutation", async () => {
+  await mount(at("phone", <ResearchScreen start="verify-unchecked" />), async () => {
+    assert.match(document.body.textContent ?? "", /Can’t tell/)
+    assert.match(document.body.textContent ?? "", /0 independent sources counted/)
+    assert.match(document.body.textContent ?? "", /none of it could be checked/)
+    await click(button("Evidence"))
+    assert.match(document.querySelector('[aria-label="Supports"]')?.textContent ?? "", /0 findings/)
+    assert.match(document.querySelector('[aria-label="Refutes"]')?.textContent ?? "", /0 findings/)
+    assert.match(
+      document.querySelector('[aria-label="Other findings"]')?.textContent ?? "",
+      /Not counted toward the verdict/,
+    )
+  })
+})
+
+test("a Verify board mission without a stored verdict has no verdict tag", () => {
+  const template = MISSIONS.find((m) => m.kind === "verify")!
+  assert.equal(contentOf({ ...template, id: "new-verify" }, "Hermes").verdict, undefined)
 })

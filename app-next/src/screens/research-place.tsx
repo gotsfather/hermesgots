@@ -677,6 +677,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         busy: inHand,
         learnWorkspace: learn,
         compareWorkspace: x.type === "compare",
+        verifyWorkspace: x.type === "verify",
         keepDelivery: Boolean(learn && x.pending && x.revisions?.at(-1)?.outputs),
         makingRequest: busy,
         revision: x.revisions?.at(-1)?.number ?? 1,

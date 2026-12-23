@@ -733,3 +733,137 @@ test("delivered Compare opens the approved workspace from host scores without wr
     { detail },
   )
 })
+
+test("delivered Verify uses the stored verdict, filters evidence and opens real claim sheets", async () => {
+  const detail = {
+    ...DETAIL,
+    type: "verify",
+    title: "Does dark mode save phone battery?",
+    restatement: "Dark mode reduces battery use across display types.",
+    revisions: [{ number: 1, reason: "first", at: T }],
+    format: "verdict",
+    formats: ["verdict"],
+    parts: [
+      { id: "p1", text: "OLED can save power." },
+      { id: "p2", text: "LCD can save power." },
+    ],
+    searches: { for: ["OLED display test"], against: ["LCD display test"] },
+    ledger: {
+      sources: [{ id: "s1", title: "Display test", url: "https://example.invalid/display" }],
+      claims: [
+        {
+          id: "c1",
+          text: "OLED pixels use less power.",
+          source: "s1",
+          snippet: "OLED measurement",
+          confidence: "supported",
+          part: "p1",
+          lane: "against",
+          stance: "supports",
+        },
+        {
+          id: "c2",
+          text: "LCD owner reported savings.",
+          source: "s1",
+          snippet: "Unverified report",
+          confidence: "uncertain",
+          part: "p2",
+          lane: "for",
+          stance: "supports",
+        },
+      ],
+    },
+    outputs: {
+      verdict: {
+        checked_at: T,
+        verdict: {
+          label: "thin",
+          why: "Only one independent source counted.",
+          sources: 1,
+          leads: 1,
+          parts: [
+            {
+              part: "p1",
+              stance: "thin",
+              direction: "supports",
+              supporting: 1,
+              refuting: 0,
+              for: ["c1"],
+              against: [],
+            },
+            { part: "p2", stance: "cant_tell", supporting: 0, refuting: 0, for: [], against: [] },
+          ],
+        },
+        tags: [
+          { claim: "c1", part: "p1", stance: "supports" },
+          { claim: "c2", part: "p2", stance: "supports" },
+        ],
+        change: [[{ text: "A second test would help.", cites: ["c1"] }]],
+      },
+    },
+  }
+  await withHost(
+    "verify-workspace",
+    ["research", "research_verify"],
+    async (wrote) => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /Dark mode reduces battery use across display types/)
+        assert.match(main(), /Thin evidence/)
+        assert.match(main(), /1 independent source counted/)
+        assert.equal(labelled("Claim 1"), null)
+        await toggleReferences(false)
+        assert.ok(labelled("Claim 1"))
+        const breakdown = find('[aria-label="Claim breakdown"]')
+        const firstPart = [...(breakdown?.querySelectorAll("button") ?? [])].find((b) =>
+          b.textContent?.includes("OLED can save power."),
+        )
+        await click(firstPart ?? null)
+        assert.equal(button("Part 1")?.getAttribute("aria-pressed"), "true")
+        assert.match(
+          find('[aria-label="Supports"]')?.textContent ?? "",
+          /OLED pixels use less power/,
+        )
+        await click(button("Part 2"))
+        assert.match(find('[aria-label="Supports"]')?.textContent ?? "", /0 findings/)
+        assert.match(find('[aria-label="Refutes"]')?.textContent ?? "", /0 findings/)
+        const lead = [
+          ...(find('[aria-label="Other findings"]')?.querySelectorAll("button") ?? []),
+        ].find((b) => b.textContent?.includes("LCD owner reported savings."))
+        await click(lead ?? null)
+        assert.match(body(), /couldn’t be read again to check it/)
+        assert.match(body(), /Not counted toward the verdict/)
+        assert.match(body(), /Unverified report/)
+        await click(labelled("Close"))
+        await settle()
+        await click(button("Sources"))
+        const source = [...document.querySelectorAll("summary")].find((s) =>
+          s.textContent?.includes("Display test"),
+        )
+        await click(source ?? null)
+        assert.ok(button("Open source"))
+        assert.match(find('[aria-label="Versions"]')?.textContent ?? "", /First version/)
+        await click(button("Verdict"))
+        assert.match(main(), /LCD display test/)
+        await toggleReferences(true)
+        assert.equal(wrote.length, 0)
+      })
+    },
+    { detail },
+  )
+})
+
+test("Verify without a stored verdict does not invent a supported verdict", async () => {
+  await withHost(
+    "verify-legacy",
+    ["research", "research_verify"],
+    async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        assert.match(main(), /No verdict recorded/)
+        assert.equal(find('[aria-label="Verification workspace"]'), null)
+      })
+    },
+    { detail: { ...DETAIL, type: "verify", formats: ["verdict"], outputs: {} } },
+  )
+})
