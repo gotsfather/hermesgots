@@ -2,11 +2,12 @@
  * Appearance's Layout cards: whether the app shows one bot at a time, with Roster to switch, or every
  * bot's work in the same places, with no bot to switch.
  */
+import type { Layout } from "@/lib/layout-choice"
 import { botById } from "./bots"
 import { PickerCard } from "./appearance-settings"
 import { CoinFace } from "./coin-face"
 
-export type Layout = "spotlight" | "lineup"
+export type { Layout }
 
 export function LayoutPicker({ mode, onPick }: { mode: Layout; onPick: (mode: Layout) => void }) {
   return (

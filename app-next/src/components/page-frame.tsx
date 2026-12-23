@@ -22,6 +22,7 @@ import { usePlacesChrome } from "./use-places-chrome"
 import { PlacesPushFrame } from "./places-push-frame"
 import { SheetFrame } from "./sheets"
 import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
+import { CountBadge } from "./status-marks"
 import { toneText, type Tone } from "./work-marks"
 
 interface FrameProps {
@@ -101,20 +102,31 @@ export function PageFrame({
 /** A phone's top row on these screens: the menu on the left, search on the right, any title between. */
 export function PhoneTop({
   search,
+  onSearch,
   onMenu,
+  count = 0,
   children,
 }: {
   search: string
+  onSearch?: () => void
+  /** What waits or is unread, on the menu button's corner. */
+  count?: number
   onMenu?: () => void
   children?: ReactNode
 }) {
   return (
     <div className="flex min-h-14 items-center gap-2 pt-2 pb-2">
-      <FloatButton aria-label="Open the menu" onClick={onMenu}>
-        <MenuIcon />
-      </FloatButton>
+      <span className="relative inline-flex">
+        <FloatButton
+          aria-label={count ? `Open the menu. ${count} new` : "Open the menu"}
+          onClick={onMenu}
+        >
+          <MenuIcon />
+        </FloatButton>
+        <CountBadge count={count} className="pointer-events-none absolute -top-1 -right-1" />
+      </span>
       <div className="min-w-0 flex-1">{children}</div>
-      <FloatButton aria-label={search}>
+      <FloatButton aria-label={search} onClick={onSearch}>
         <SearchIcon />
       </FloatButton>
     </div>

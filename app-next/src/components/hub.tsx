@@ -38,6 +38,8 @@ interface FrameProps {
   rosterOpen?: boolean
   /** Where a wide screen's Roster opens: under the Chat face, or beside the sidebar or rail. */
   rosterAnchor?: "face" | "side"
+  /** Lineup: every bot's work is here, so there is no bot to switch and the bot card is left out. */
+  lineup?: boolean
   onFaceHold?: () => void
   onFaceTap?: () => void
   /** Opens Roster from the sidebar's bot card or the rail's face (or closes it while open). */
@@ -287,6 +289,7 @@ function WideHub({
   children,
   className,
   rail,
+  lineup,
 }: FrameProps & { rail: boolean; chrome: PlacesChrome }) {
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
   const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onCard ?? onFaceHold ?? onFaceTap)
@@ -302,6 +305,7 @@ function WideHub({
         <Rail
           bot={bot}
           {...chrome.list}
+          noFace={lineup}
           onFace={card}
           faceOpen={rosterOpen}
           onNewThread={onNewThread}
@@ -316,7 +320,7 @@ function WideHub({
           onSettings={onSettings}
           onSearch={noSearch ? undefined : onSearch}
         >
-          <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
+          {!lineup && <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />}
           <PlaceList {...chrome.list} />
           {!noThreads &&
             (threads ? (

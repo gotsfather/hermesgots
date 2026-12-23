@@ -40,6 +40,7 @@ import { CommunitySettings } from "@/components/community-settings"
 import { DictationSection } from "@/components/bubble-settings"
 import { DeveloperSettings as DeveloperPanel } from "@/components/developer-settings"
 import { FloatButton } from "@/components/float-button"
+import { LayoutPicker } from "@/components/layout-picker"
 import { LinkHostForm } from "@/components/link-host-form"
 import { BackButton } from "@/components/page-frame"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
@@ -55,6 +56,7 @@ import { getSettings, saveSettings } from "@/lib/device-settings"
 import { tapUnlock } from "@/lib/developer-settings"
 import { useAccountSession } from "@/lib/account-session"
 import { LEADERBOARD_URL } from "@/lib/community"
+import { setLayout, useLayout } from "@/lib/layout-choice"
 import { useSyncServer } from "@/lib/link-host-runtime"
 import { linkedHostSummaries, type LinkedHostSummary } from "@/lib/linked-hosts"
 import { openNotificationSettings } from "@/lib/native"
@@ -79,6 +81,13 @@ import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
 import { useDeveloperShown } from "@/lib/use-developer-settings"
 import { normalizeWebAddress } from "@/lib/host-url"
 import { momentWords } from "@/lib/format"
+
+/** Appearance's Layout, once there is more than one bot to line up. */
+function LayoutSettings() {
+  const layout = useLayout()
+  const bots = useLiveQuery(() => db.profiles.filter((p) => !p.disabled).count(), [])
+  return (bots ?? 0) > 1 ? <LayoutPicker mode={layout} onPick={setLayout} /> : null
+}
 
 const TITLES: Record<SettingsSectionId, string> = {
   account: "Account",
@@ -311,7 +320,10 @@ export function SettingsPage({
       ) : current === "hosts" ? (
         <HostsSettings onSelectHost={onOpenHost} />
       ) : current === "appearance" ? (
-        <AppearanceSettings />
+        <>
+          <AppearanceSettings />
+          <LayoutSettings />
+        </>
       ) : current === "developer" ? (
         <DeveloperPage />
       ) : (

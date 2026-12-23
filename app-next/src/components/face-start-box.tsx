@@ -15,6 +15,7 @@ import { HubScope } from "./hub-scope"
 import { LocalVoiceBar } from "./local-voice-bar"
 import { SendFace } from "./send-face"
 import { StartBox, type StartBoxProps } from "./start-box"
+import { FanVeil } from "./use-send-face"
 import { VoiceBar } from "./voice-bar"
 
 const HEARD = "Book the car in for its service"
@@ -138,12 +139,7 @@ export function FaceStartBox({
   }
   return (
     <HubScope bot={bot ?? all[0]} className="relative">
-      {fan && (
-        <div
-          aria-hidden
-          className="m-fade pointer-events-none absolute inset-x-0 -top-64 bottom-0 z-10 bg-linear-to-t from-background/80 via-background/60 to-transparent sm:[mask-image:radial-gradient(ellipse_at_bottom_right,black_30%,transparent_70%)]"
-        />
-      )}
+      {fan && <FanVeil />}
       <StartBox
         {...box}
         text={text}

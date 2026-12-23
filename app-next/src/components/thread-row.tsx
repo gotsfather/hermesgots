@@ -21,13 +21,13 @@ interface ThreadRowProps {
   onOpen?: (thread: Thread) => void
   /** A hold (450 ms), a right-click or the menu key: starts selecting with this row. */
   onHold?: (thread: Thread) => void
-  /** Whose thread it is, in a list that mixes every bot's: its face takes the kind's mark's place. */
+  /** Whose thread it is, where the row's own `bot` doesn't say. */
   bot?: Bot
 }
 
 const KIND_WORD = { chat: "Chat", room: "Room", session: "Coding session" }
 
-export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold, bot }: ThreadRowProps) {
+export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold, bot = t.bot }: ThreadRowProps) {
   // The finger that held is still down: the click its lift makes is no tap. A right-click or the menu
   // key makes no click, so only a finger's hold sets this, and every new press starts clear.
   const held = useRef(false)

@@ -16,13 +16,13 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useRef, useState, type Ref } from "react"
+import { useRef, useState, type ReactNode, type Ref } from "react"
 
 import type { Connection } from "@/chat-next/api"
 import { swapTabsAcross } from "@/lib/motion"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
-import { BOTS } from "./bots"
+import { BOTS, type Bot } from "./bots"
 import { AskedCard } from "./asked-card"
 import { askedReceipt } from "./chat-seed"
 import { QuestionCard } from "./docked-cards"
@@ -34,6 +34,7 @@ import { INPUT, PageTitle, PageTopBar, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
+import type { FaceChoice } from "./use-send-face"
 import { useThreadStart, type ThreadsSend } from "./thread-start"
 import { ThreadRow } from "./thread-row"
 import { PILLS, THREADS, dateGroup, pillFilter, type Pill, type Thread } from "./threads-data"
@@ -71,6 +72,14 @@ export interface ThreadsListProps {
   botId?: string
   /** The host connection the composer's skill list is read from. */
   connection?: Connection
+  /** Lineup's list: every bot's threads, and a box that sends to the bot on its button. */
+  faces?: FaceChoice
+  /** The title's second line, in place of what the page is for. */
+  sub?: ReactNode
+  /** Draws the title in a bar of the caller's own, in place of the list's. */
+  top?: (title: ReactNode) => ReactNode
+  /** Puts the cursor in the box as the page opens, as New thread does in Lineup. */
+  autoFocus?: boolean
   rows: Thread[]
   marks: ThreadMarks
   onOpen: (t: Thread) => void
@@ -83,7 +92,7 @@ export interface ThreadsListProps {
   /** The list is the page row's own hub page, so the hub's header is above it; no Back bar. */
   homeRow?: boolean
   /** The box under the list: its first message starts a thread. */
-  onNew: (text: string, extra?: ThreadsSend) => void
+  onNew: (text: string, extra?: ThreadsSend, to?: Bot) => void
   /** The box's mic: a new thread opens with the mic on. */
   onStartWith?: (how: "talk", text: string) => void
   /** Opens the blank new thread page when the reader clicks or focuses the box. */
@@ -101,6 +110,10 @@ export function useThreadsList({
   botName,
   botId,
   connection,
+  faces,
+  sub = "History & archive",
+  top,
+  autoFocus,
   rows,
   marks,
   onOpen,
@@ -139,7 +152,18 @@ export function useThreadsList({
     else setToast(said)
   }
   const starter = useThreadStart({
-    botName, botId, connection, onNew, onStartWith, onActivate: onNewScreen, start, tell,
+    botName,
+    botId,
+    connection,
+    faces,
+    onNew,
+    onStartWith,
+    onActivate: onNewScreen,
+    autoFocus,
+    start,
+    tell,
+    // One box for every bot: the words stay as the bot under them changes, and the mic is heard here.
+    ...(faces ? { scope: "lineup", talkInPlace: true } : {}),
   })
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
@@ -314,20 +338,23 @@ export function useThreadsList({
       {toast && <Toast>{toast}</Toast>}
     </>
   )
+  const title = <PageTitle title="Threads" sub={sub} />
   const body = (
     <div className="mx-auto flex max-w-[672px] flex-col gap-3">
-      {homeRow ? (
-        <PageTitle title="Threads" sub="History & archive" />
+      {top ? (
+        top(title)
+      ) : homeRow ? (
+        title
       ) : (
         <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
-          <PageTitle title="Threads" sub="History & archive" />
+          {title}
         </PageTopBar>
       )}
       <div className="flex flex-col gap-3">
         {chats.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
         <div ref={tabBody} className="flex flex-col gap-3">
           {chats.length === 0 ? (
-            <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
+            <p className="py-16 text-center text-muted-foreground">{faces ? "No threads yet" : `No threads with ${botName} yet`}</p>
           ) : (
             <AllView rows={chats} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
           )}

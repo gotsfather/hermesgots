@@ -12,6 +12,8 @@ export function BotMenu({
   only,
   bare,
   offOf,
+  bots = BOTS,
+  recent = RECENT,
 }: {
   /** Inside a sheet, which is its card already. */
   bare?: boolean
@@ -22,13 +24,16 @@ export function BotMenu({
   only?: Bot[]
   /** Why a bot can't be picked here, said in place of its host. */
   offOf?: (bot: Bot) => string | undefined
+  /** Every bot, and the ones picked last: the sample ones on a board. */
+  bots?: Bot[]
+  recent?: Bot[]
 }) {
   const hosts = only
     ? [{ host: "", bots: only }]
-    : [...new Set(BOTS.map((b) => b.host))].map((host) => ({
+    : [...new Set(bots.map((b) => b.host))].map((host) => ({
         host,
-        bots: BOTS.filter((b) => b.host === host && !RECENT.includes(b)),
-      }))
+        bots: bots.filter((b) => b.host === host && !recent.includes(b)),
+      })).filter((h) => h.bots.length > 0)
   const row = (b: Bot) => {
     const off = offOf?.(b)
     return (
@@ -66,7 +71,7 @@ export function BotMenu({
         <p className="px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">
           {only ? label : "Recent"}
         </p>
-        {!only && RECENT.map(row)}
+        {!only && recent.map(row)}
         {hosts.map((h) => (
           <div key={h.host} className="flex flex-col">
             {h.host && (

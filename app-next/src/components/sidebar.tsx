@@ -18,6 +18,7 @@ import {
   SearchIcon,
   SettingsIcon,
   SlidersHorizontalIcon,
+  type LucideIcon,
 } from "lucide-react"
 import { Fragment, useRef, useState, type ReactNode } from "react"
 
@@ -230,6 +231,37 @@ export function PlaceList({
   )
 }
 
+/** Lineup's mark for a row: the bot's face says whose it is, the badge on its corner what kind. */
+function FacedKind({
+  bot,
+  icon: Icon,
+  waiting,
+}: {
+  bot: Bot
+  icon: LucideIcon
+  waiting?: boolean
+}) {
+  return (
+    <span className="relative inline-flex size-7 shrink-0">
+      <CoinFace
+        coin={bot}
+        size={28}
+        cue={false}
+        state={bot.presence === "offline" ? "offline" : undefined}
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "absolute -right-1.5 -bottom-1.5 inline-flex size-4 items-center justify-center rounded-full text-background ring-2 ring-sidebar",
+          waiting ? "bg-info" : "bg-foreground",
+        )}
+      >
+        <Icon className="size-2.5" />
+      </span>
+    </span>
+  )
+}
+
 export function ThreadGroups({
   groups,
   superAgent,
@@ -268,19 +300,7 @@ export function ThreadGroups({
                 )}
               >
                 {superAgent && r.bot ? (
-                  // The bot's face says whose it is; the badge on its corner says what kind it is.
-                  <span className="relative inline-flex size-7 shrink-0">
-                    <CoinFace coin={botById(r.bot)} size={28} />
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "absolute -right-1.5 -bottom-1.5 inline-flex size-4 items-center justify-center rounded-full ring-2 ring-sidebar",
-                        r.tone === "info" ? "bg-info text-background" : "bg-foreground text-background",
-                      )}
-                    >
-                      <r.icon className="size-2.5" />
-                    </span>
-                  </span>
+                  <FacedKind bot={botById(r.bot)} icon={r.icon} waiting={r.tone === "info"} />
                 ) : (
                   <span
                     className={cn(
@@ -411,18 +431,22 @@ export function ThreadSideList({
                   r.id === current && "bg-accent",
                 )}
               >
-                <span
-                  className={cn(
-                    "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
-                    waiting
-                      ? "bg-info/12 text-info-ink"
-                      : working
-                        ? "bg-(--hub-soft) text-(--hub-fg)"
-                        : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  <Icon className="size-3.5" aria-hidden />
-                </span>
+                {r.bot ? (
+                  <FacedKind bot={r.bot} icon={Icon} waiting={waiting} />
+                ) : (
+                  <span
+                    className={cn(
+                      "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
+                      waiting
+                        ? "bg-info/12 text-info-ink"
+                        : working
+                          ? "bg-(--hub-soft) text-(--hub-fg)"
+                          : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    <Icon className="size-3.5" aria-hidden />
+                  </span>
+                )}
                 <span className="min-w-0 flex-1">
                   <span
                     className={cn(
@@ -477,9 +501,13 @@ export function ThreadSideList({
               onClick={() => onLater?.(r)}
               className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
             >
-              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                <HistoryIcon className="size-3.5" aria-hidden />
-              </span>
+              {r.bot ? (
+                <FacedKind bot={r.bot} icon={HistoryIcon} />
+              ) : (
+                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  <HistoryIcon className="size-3.5" aria-hidden />
+                </span>
+              )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{r.title}</span>
                 <span className="block truncate text-xs text-muted-foreground">

@@ -22,6 +22,8 @@ export interface LaterRow {
   title: string
   time: string
   line: string
+  /** Whose routine it is, in a list that mixes every bot's. */
+  bot?: Bot
 }
 
 /** The most Done rows either list draws before Show more. */
@@ -48,6 +50,8 @@ export interface Thread {
   project?: string
   pr?: string
   members?: string[]
+  /** Whose thread it is, in a list that mixes every bot's: its face takes the kind's mark's place. */
+  bot?: Bot
   /** A real room's members as faces; the mock's `members` are bot ids. */
   faces?: Bot[]
   unread?: boolean
