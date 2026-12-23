@@ -8,9 +8,13 @@ app=dev.hermesgots
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon || exit 1
 adb install -r app/build/outputs/apk/debug/app-debug.apk || exit 1
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
+adb logcat -c
 said=$(adb shell am instrument -w -e class "$app.LocalWidgetWebTest" "$app.test/androidx.test.runner.AndroidJUnitRunner")
 echo "$said"
 adb pull "/sdcard/Android/data/$app/files/widget-test" widget-pictures || true
-adb logcat -d -t 400 chromium:V AndroidRuntime:E '*:S'
+adb logcat -d -b main,crash | grep -E "AndroidRuntime|chromium|cr_|DEBUG  |WebView|TestRunner|libc " | tail -200
+for picture in widget-pictures/*.png widget-pictures/*/*.png; do
+  if [ -f "$picture" ]; then echo "PICTURE $picture $(base64 -w0 "$picture")"; fi
+done
 # `am instrument` exits 0 whatever the tests did, so its own words are the verdict.
 grep -q '^OK (' <<< "$said"
