@@ -7,12 +7,12 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { BookmarkPlusIcon, FileIcon, LinkIcon, XIcon } from "lucide-react"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
-import { Navigate, useNavigate, useSearchParams } from "react-router"
+import { useNavigate, useSearchParams } from "react-router"
 
 import type { Bot } from "@/components/bots"
 
 import { FloatButton } from "@/components/float-button"
-import { Mark } from "@/components/mark"
+import { Mark, Redirect } from "@/components/mark"
 import { HomeTitle, INPUT, PillButton } from "@/components/page-frame"
 import { Responsive } from "@/components/responsive"
 import { RosterRow } from "@/components/roster"
@@ -63,7 +63,7 @@ export function ShareScreen() {
     clearShare()
     void navigate("/", { replace: true })
   }
-  if (!share || empty(share)) return <Navigate to="/" replace />
+  if (!share || empty(share)) return <Redirect to="/" replace />
   const first = openingBot(bots, recent)
   const ordered = first ? [first, ...bots.filter((b) => b.id !== first.id)] : bots
   const pick = (botId: string) => {
