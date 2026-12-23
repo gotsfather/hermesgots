@@ -13,7 +13,9 @@ import {
   type BubblePickBot,
   type BubblePickHost,
 } from "@/components/bubble-card"
+import { HoldSettingsCard } from "@/components/hold-settings"
 import { Presence } from "@/components/presence"
+import { isDesktop } from "@/lib/desktop"
 import { hostLabel } from "@/lib/bots"
 import { readBubbleSpeechLine } from "@/lib/bubble"
 import { LocalModelSheet } from "@/components/local-model-sheet"
@@ -81,6 +83,14 @@ export function DictationSection({
   bridge?: BubbleBridge
   modelBridge?: LocalModelBridge
 } = {}) {
+  if (isDesktop()) {
+    return (
+      <div className="flex flex-col gap-5">
+        <HoldSettingsCard modelBridge={modelBridge} />
+        <DictationHistory />
+      </div>
+    )
+  }
   if (!bridge.available()) return null
   return (
     <div className="flex flex-col gap-5">

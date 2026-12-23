@@ -1,0 +1,25 @@
+[package]
+name = "gots-dictation"
+version = "0.1.0"
+description = "Gots' on-device dictation for the Mac app: Fluid Speech Pro through LiteRT and Smart cleanup through llama.cpp"
+license = "MIT"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[features]
+default = ["smart"]
+# Smart cleanup: Coot Scribe through llama.cpp, built from source. Off, a take keeps its heard words.
+smart = ["dep:llama-cpp-2"]
+# llama.cpp on the Mac's GPU.
+metal = ["llama-cpp-2?/metal"]
+
+[dependencies]
+libloading = "0.8"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ureq = { version = "2", default-features = false, features = ["native-tls"] }
+native-tls = "0.2"
+llama-cpp-2 = { version = "0.1.161", optional = true, default-features = false }
