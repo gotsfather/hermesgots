@@ -98,8 +98,7 @@ jobs:
 
       # `tauri build` runs the config's own `beforeBuildCommand` (`pnpm build:native`), so the web
       # build inside the bundle is the one this commit makes, and the gate that would have built it
-      # separately is not a second build of it.
-      # The updater's public key, so a dmg from a run updates itself like a released one (ADR 0311).
+      # separately is not a second build of it. The updater's public key so a dmg from a run updates itself like a released one (ADR 0311).
       # A merge's build is also the Latest channel's: numbered as main's own version and with a
       # signed update bundle, which the publish job below puts on the `latest` pre-release. A pull
       # request's build is neither, and gets no signing key.

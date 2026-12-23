@@ -104,6 +104,11 @@ jobs:
         working-directory: app-next
         run: pnpm install --frozen-lockfile
 
+      # LiteRT's prebuilt dylibs, which the bundle's `macOS.frameworks` copies in (macos.yml does the same).
+      - name: Fetch the LiteRT runtime
+        working-directory: app-next
+        run: pnpm desktop:litert
+
       - name: Package the app
         working-directory: app-next
         run: |
