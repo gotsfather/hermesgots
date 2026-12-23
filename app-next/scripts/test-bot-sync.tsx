@@ -3,8 +3,9 @@ import test from "node:test"
 import { act, useEffect } from "react"
 
 import { renameBot } from "@/lib/bots"
-import { db, deleteHostBots, type Profile } from "@/lib/db"
-import { readyFace, sameFace } from "@/lib/face"
+import { db, deleteHostBots, saveLocalProfile, saveProfiles, type Profile } from "@/lib/db"
+import { defaultFace, faceOf, readyFace, sameFace } from "@/lib/face"
+import { faceType } from "@/lib/new-face"
 import { hostBotId } from "@/lib/link-host"
 import { linkHostFromInput } from "@/lib/link-host-runtime"
 import { legacyImportDone } from "@/lib/legacy-netlify"
@@ -239,6 +240,10 @@ test("sync adds a bot row for each profile the host serves", async () => {
     assert.equal(alpha.name, "Alpha")
     assert.equal(alpha.baseUrl, "https://profiles.example/p/alpha/v1")
     assert.equal(alpha.apiKey, ALPHA_KEY)
+    assert.ok(alpha.face, "discovery saves a face")
+    const root = await db.profiles.get(hostBotId("https://profiles.example"))
+    assert.ok(root)
+    assert.notEqual(faceType(alpha.face), faceType(faceOf(root.face, root.id)))
     assert.equal(alpha.hermesProfile, "alpha")
     assert.equal(alpha.hostId, "host-r", "it belongs to the linked host")
 
@@ -836,4 +841,41 @@ test("a named row with its own key does not hide another row's shared key", asyn
     globalThis.fetch = realFetch
     await clearDevice()
   }
+})
+
+
+test("local allocation reserves a hidden legacy or saved coin and serializes simultaneous creates", async () => {
+  await clearDevice()
+  try {
+    const old = profile("legacy", "Legacy")
+    await db.profiles.put({ ...old, disabled: true })
+    await db.profiles.put({ ...profile("hidden", "Hidden"), disabled: true, face: defaultFace("new-a") })
+    await Promise.all(["new-a","new-b","new-c","new-d"].map(id => saveLocalProfile(profile(id,id))))
+    const rows = await db.profiles.toArray()
+    const before = rows.filter(p => p.disabled).map(p => faceType(faceOf(p.face,p.id)))
+    const created = rows.filter(p => !p.disabled)
+    assert.ok(created.every(p => p.face), "persist each coin at creation")
+    assert.equal(new Set(created.map(p => faceType(p.face!))).size, created.length)
+    assert.ok(created.every(p => !before.includes(faceType(p.face!))))
+    const one = created[0]
+    await saveLocalProfile(profile(one.id,"Renamed"))
+    assert.deepEqual((await db.profiles.get(one.id))?.face,one.face,"a duplicate discovery/create race keeps the already reserved face")
+    const synced = { ...profile("remote","Remote"), face: one.face }
+    await saveProfiles([synced])
+    assert.deepEqual((await db.profiles.get("remote"))?.face,one.face,"do not overwrite existing synced or explicitly picked faces")
+  } finally { await clearDevice() }
+})
+
+test("first link remains customizable, later local links reserve unused coins", async () => {
+  await clearDevice()
+  try {
+    const first = profile("first","First")
+    await saveLocalProfile(first,{firstLink:true})
+    assert.equal((await db.profiles.get(first.id))?.face,undefined,"onboarding still offers the first face")
+    const minted = profile("second","Second")
+    await saveLocalProfile(minted,{firstLink:true})
+    const after = await db.profiles.get(minted.id)
+    assert.ok(after?.face)
+    assert.notEqual(faceType(after.face),faceType(defaultFace(first.id)))
+  } finally { await clearDevice() }
 })

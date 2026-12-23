@@ -1,37 +1,45 @@
 /**
  * The model picker sheet: the transcription models this phone can download, then how a local
- * take's words are cleaned up — Normal as heard, or Smart with its own downloaded model. Only a
- * downloaded row can be chosen; each row owns its download, percent and delete action.
+ * take's words are cleaned up — Normal as heard, or Smart with its own downloaded model. Pressing a
+ * row that isn't downloaded chooses it and downloads it; until it lands it wears the chosen tint
+ * and its percent (`pending`), and the device keeps using what it had. Each row owns its delete.
  */
-import { CheckIcon, DownloadIcon, Trash2Icon } from "lucide-react"
+import { CheckIcon, DownloadIcon, SquareIcon, Trash2Icon } from "lucide-react"
+import type { ReactNode } from "react"
 
 import { BottomSheet } from "@/components/sheets"
 import {
+  APPLE_MODEL,
   SMART_MODEL_ID,
-  SPEECH_MODELS,
   chosenCleanup,
   chosenModelId,
   localModel,
   pickerDetail,
   selectableModel,
+  speechModelsFor,
   statusOf,
   type CleanupMode,
   type LocalModelId,
   type LocalModelsState,
+  type PendingModels,
 } from "@/lib/local-model"
 import { cn } from "@/lib/utils"
 
 export function LocalModelSheet({
   state,
+  pending,
   smartCleanup = false,
   busy = false,
   onPick,
   onCleanup,
   onDownload,
   onDelete,
+  onStop = onDelete,
   onClose,
 }: {
   state?: LocalModelsState
+  /** Choices made before their download landed, drawn as chosen. */
+  pending?: PendingModels
   /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup section. */
   smartCleanup?: boolean
   busy?: boolean
@@ -39,10 +47,12 @@ export function LocalModelSheet({
   onCleanup: (mode: CleanupMode) => void
   onDownload: (id: LocalModelId) => void
   onDelete: (id: LocalModelId) => void
+  /** Stops a download in flight; its partial files go, as a delete's do. Unset, a delete stops it. */
+  onStop?: (id: LocalModelId) => void
   onClose: () => void
 }) {
-  const selectedId = chosenModelId(state)
-  const cleanup = chosenCleanup(state, smartCleanup)
+  const selectedId = pending?.speech ?? chosenModelId(state)
+  const cleanup = pending?.smart && smartCleanup ? "smart" : chosenCleanup(state, smartCleanup)
   const smart = localModel(SMART_MODEL_ID)
   const smartStatus = statusOf(state, SMART_MODEL_ID)
   const smartChosen = cleanup === "smart"
@@ -50,7 +60,7 @@ export function LocalModelSheet({
   return (
     <BottomSheet label="Model" onClose={onClose}>
       <p className="px-1 pb-2 text-lg font-semibold">Model</p>
-      {SPEECH_MODELS.map((model) => {
+      {speechModelsFor(state).map((model) => {
         const id = model.id
         const chosen = id === selectedId
         const status = statusOf(state, id)
@@ -84,37 +94,38 @@ export function LocalModelSheet({
                     <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
                   )}
                 </button>
-                <button
-                  type="button"
-                  aria-label={`Delete ${model.title}`}
-                  disabled={busy}
-                  onClick={() => onDelete(id)}
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
-                >
-                  <Trash2Icon aria-hidden className="size-4" />
-                </button>
+                {/* macOS keeps Apple's model, so there is nothing of ours to delete. */}
+                {id !== APPLE_MODEL.id && (
+                  <button
+                    type="button"
+                    aria-label={`Delete ${model.title}`}
+                    disabled={busy}
+                    onClick={() => onDelete(id)}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
+                  >
+                    <Trash2Icon aria-hidden className="size-4" />
+                  </button>
+                )}
               </>
+            ) : downloading ? (
+              <Downloading
+                title={model.title}
+                progress={status?.progress}
+                // macOS downloads Apple's model itself and offers no way to stop it.
+                onStop={id === APPLE_MODEL.id ? undefined : () => onStop(id)}
+              >
+                {words}
+              </Downloading>
             ) : (
               <button
                 type="button"
                 aria-label={`Download ${model.title}`}
-                disabled={busy || downloading || anyDownloading || !state}
+                disabled={busy || anyDownloading || !state}
                 onClick={() => onDownload(id)}
                 className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
               >
                 {words}
-                {downloading ? (
-                  <span className="shrink-0 pr-2 text-[12px] whitespace-nowrap text-muted-foreground">
-                    {status?.progress ?? 0}%
-                  </span>
-                ) : (
-                  <span
-                    aria-hidden
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground group-hover:bg-muted group-hover:text-foreground dark:group-hover:bg-muted/50"
-                  >
-                    <DownloadIcon className="size-4" />
-                  </span>
-                )}
+                <DownloadMark />
               </button>
             )}
           </div>
@@ -185,13 +196,22 @@ export function LocalModelSheet({
                     <Trash2Icon aria-hidden className="size-4" />
                   </button>
                 </>
+              ) : smartStatus?.phase === "downloading" ? (
+                <Downloading
+                  title={smart.title}
+                  progress={smartStatus.progress}
+                  onStop={() => onStop(SMART_MODEL_ID)}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-[15px] font-medium">{smart.title}</span>
+                    <span className="text-[13px] text-muted-foreground">{pickerDetail(smart)}</span>
+                  </span>
+                </Downloading>
               ) : (
                 <button
                   type="button"
                   aria-label={`Download ${smart.title}`}
-                  disabled={
-                    busy || smartStatus?.phase === "downloading" || anyDownloading || !state
-                  }
+                  disabled={busy || anyDownloading || !state}
                   onClick={() => onDownload(SMART_MODEL_ID)}
                   className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
                 >
@@ -199,18 +219,7 @@ export function LocalModelSheet({
                     <span className="text-[15px] font-medium">{smart.title}</span>
                     <span className="text-[13px] text-muted-foreground">{pickerDetail(smart)}</span>
                   </span>
-                  {smartStatus?.phase === "downloading" ? (
-                    <span className="shrink-0 pr-2 text-[12px] whitespace-nowrap text-muted-foreground">
-                      {smartStatus.progress ?? 0}%
-                    </span>
-                  ) : (
-                    <span
-                      aria-hidden
-                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground group-hover:bg-muted group-hover:text-foreground dark:group-hover:bg-muted/50"
-                    >
-                      <DownloadIcon className="size-4" />
-                    </span>
-                  )}
+                  <DownloadMark />
                 </button>
               )}
             </div>
@@ -218,5 +227,48 @@ export function LocalModelSheet({
         </>
       )}
     </BottomSheet>
+  )
+}
+
+function DownloadMark() {
+  return (
+    <span
+      aria-hidden
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full p-0 text-muted-foreground group-hover:bg-muted group-hover:text-foreground dark:group-hover:bg-muted/50"
+    >
+      <DownloadIcon className="size-4" />
+    </span>
+  )
+}
+
+/** A row whose download is running: its words, how far it has got, and Stop where it can stop. */
+function Downloading({
+  title,
+  progress,
+  onStop,
+  children,
+}: {
+  title: string
+  progress?: number
+  onStop?: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 py-0 pr-1 pl-2.5">
+      {children}
+      <span className="shrink-0 text-[12px] whitespace-nowrap text-muted-foreground tabular-nums">
+        {progress ?? 0}%
+      </span>
+      {onStop && (
+        <button
+          type="button"
+          aria-label={`Stop downloading ${title}`}
+          onClick={onStop}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0"
+        >
+          <SquareIcon aria-hidden className="size-3.5 fill-current" />
+        </button>
+      )}
+    </div>
   )
 }

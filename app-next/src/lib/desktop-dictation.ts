@@ -1,12 +1,18 @@
 /**
- * Dictation in the Mac app: the same Fluid Speech Pro and Smart models the phone downloads, run by
- * the shell (`src-tauri/dictation`), and hold to dictate — a key held in any app records a take, an
+ * Dictation in the Mac app: the same Fluid Speech Pro and Smart models the phone downloads, and
+ * Apple Speech where macOS can run it, run by the shell (`src-tauri/dictation`), or the chosen bot's
+ * host when Local Transcription is off, as the phone's Bubble has it; and hold to dictate — a key held in any app records a take, an
  * overlay at the bottom of the screen shows it, and the words are copied and pasted where the person
  * was typing. These are the shell's commands as the page calls them.
  */
 import { desktopInvoke, isDesktop } from "@/lib/desktop"
 import { DEFAULT_SHORTCUT } from "@/lib/hold-shortcut"
-import type { CleanupMode, LocalModelId, LocalModelsState } from "@/lib/local-model"
+import {
+  chosenModelId,
+  type CleanupMode,
+  type LocalModelId,
+  type LocalModelsState,
+} from "@/lib/local-model"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
 
 /** What the overlay draws while the key is held. */
@@ -17,6 +23,11 @@ export interface HoldSettings {
   /** The keys held to talk, as `KeyboardEvent.code` names (`lib/hold-shortcut.ts`). */
   key: string[]
   look: HoldLook
+  /**
+   * Local Transcription: on, the Mac's model hears a take; off, the chosen bot's host does. Unset
+   * until first switched, when it reads as whether a model is chosen (`holdLocal`).
+   */
+  localTranscription?: boolean
 }
 
 export const HOLD_LOOKS: { id: HoldLook; title: string }[] = [
@@ -28,6 +39,14 @@ export const DEFAULT_HOLD: HoldSettings = {
   enabled: false,
   key: [...DEFAULT_SHORTCUT],
   look: "dune",
+}
+
+/**
+ * Whether the Mac's own model hears a take, for the held key and the composer's mic alike. Before
+ * the switch was first touched it follows the model: a chosen one is what made the Mac local.
+ */
+export function holdLocal(settings: HoldSettings | undefined, models?: LocalModelsState): boolean {
+  return settings?.localTranscription ?? Boolean(chosenModelId(models))
 }
 
 /** What macOS has allowed: Accessibility pastes, Input Monitoring hears the key in other apps. */

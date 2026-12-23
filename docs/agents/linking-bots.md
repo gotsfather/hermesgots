@@ -48,6 +48,8 @@ named profile with `Only the default profile links to Gots.` (exit 2), leaving i
   in `plugins.disabled` is left alone, and the profiles it armed are printed above the restart
   hint, which is what loads them.
 
+New bot rows from creation, discovery or later host links reserve an unused drawn coin type against all device profiles (including hidden and legacy fallback faces), inside the same database transaction. The face is synced with the row. Pulling a known face never reallocates it; the first link leaves the initial onboarding choice available. Concurrent creations across devices use each device's observed synced roster; a local reservation does not impose a new server-side global lock.
+
 **What the app does with a link.** `linkHost` (`app-next/src/lib/link-host.ts`) normalizes the
 address (adding `https://` when no scheme is typed, stripping a trailing slash and `/v1`) and
 `parseHostLink` reads `gots://link?url=…&key=…`; `hostBotId` gives a host the stable id

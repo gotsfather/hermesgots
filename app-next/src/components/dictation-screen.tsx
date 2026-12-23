@@ -43,7 +43,8 @@ type BubbleStart =
   | "unchanged"
 
 /** The Mac app's moments: its Hold to dictate card, and the overlay a held key shows. */
-type HoldStart = "hold" | "hold-allow" | "hold-key" | "hold-dune" | "hold-compact"
+type HoldStart =
+  "hold" | "hold-allow" | "hold-key" | "hold-dune" | "hold-compact" | "hold-bot" | "hold-apple"
 
 export type DictationStart = BubbleStart | HoldStart
 
@@ -113,6 +114,19 @@ const READY: LocalModelsState = {
     { id: "smart", phase: "ready" },
   ],
   cleanup: "smart",
+}
+
+/** A Mac on macOS 26: Apple Speech beside the downloaded models, chosen. */
+const MAC_APPLE: LocalModelsState = {
+  recommended: "full",
+  selected: "apple",
+  models: [
+    { id: "full", phase: "missing" },
+    { id: "lite", phase: "ready" },
+    { id: "smart", phase: "missing" },
+    { id: "apple", phase: "ready" },
+  ],
+  cleanup: "normal",
 }
 
 const LITE: LocalModelsState = {
@@ -455,6 +469,7 @@ function HoldBoard({ start }: { start: HoldStart }) {
     enabled: true,
     key: ["AltRight"],
     look: start === "hold-compact" ? "compact" : "dune",
+    localTranscription: start !== "hold-bot",
   })
   const [permissions, setPermissions] = useState<HoldPermissions>({
     accessibility: start !== "hold-allow",
@@ -462,8 +477,10 @@ function HoldBoard({ start }: { start: HoldStart }) {
   })
   const [recordingKey, setRecordingKey] = useState(start === "hold-key")
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
-  const [modelPick, setModelPick] = useState(false)
-  const [models, setModels] = useState(LITE)
+  const [modelPick, setModelPick] = useState(start === "hold-apple")
+  const [models, setModels] = useState(start === "hold-apple" ? MAC_APPLE : LITE)
+  const [botPick, setBotPick] = useState(false)
+  const [bot, setBot] = useState("Hermes")
   const held = start === "hold-dune" || start === "hold-compact"
   return (
     <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
@@ -473,9 +490,15 @@ function HoldBoard({ start }: { start: HoldStart }) {
           <HoldCard
             settings={settings}
             permissions={permissions}
+            localTranscription={settings.localTranscription}
+            botName={bot}
             modelName={localModel(chosenModelId(models) ?? undefined)?.title ?? "Not selected"}
             cleanupName={cleanupName(models, true)}
             smartCleanup
+            onLocalTranscription={(on) =>
+              setSettings((now) => ({ ...now, localTranscription: on }))
+            }
+            onPickBot={() => setBotPick(true)}
             onToggle={(enabled) => setSettings((now) => ({ ...now, enabled }))}
             onAllow={(which) => setPermissions((now) => ({ ...now, [which]: true }))}
             onPickKey={() => setRecordingKey(true)}
@@ -506,6 +529,19 @@ function HoldBoard({ start }: { start: HoldStart }) {
               setRecordingKey(false)
             }}
             onClose={() => setRecordingKey(false)}
+          />
+        )}
+      </Presence>
+      <Presence>
+        {botPick && (
+          <BotBubbleSheet
+            hosts={HOSTS}
+            chosenId={bot === "Hermes" ? "hermes" : bot === "Scout" ? "scout" : "atlas"}
+            onPick={(picked) => {
+              setBot(picked.name)
+              setBotPick(false)
+            }}
+            onClose={() => setBotPick(false)}
           />
         )}
       </Presence>

@@ -34,6 +34,12 @@ export interface DeviceSettings {
   openaiAnthropicAgents?: boolean
   /** Developer › Browser › Kimi WebBridge: off by default (ADR 0306). */
   kimiWebBridge?: boolean
+  /**
+   * A dictation model chosen before it was downloaded: the transcription model to select, and
+   * whether Smart cleanup is to be turned on, once its download lands (`use-local-models.ts`).
+   */
+  pendingModel?: string
+  pendingSmart?: boolean
   /** The bot this phone's Bubble dictates with; never synced, and never moved by a chat. */
   bubbleProfileId?: string
   /**

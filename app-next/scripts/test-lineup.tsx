@@ -329,6 +329,10 @@ test("Lineup picks the cloud provider before dictation and keeps the recording h
     profile("voice-ben", "Ben", "laptop", 2),
   ])
   let index = 0
+  let allowLive!: () => void
+  const liveStart = new Promise<void>((resolve) => {
+    allowLive = resolve
+  })
   answer = (bot, path, method) => {
     if (path.endsWith("/info"))
       return json({
@@ -339,7 +343,8 @@ test("Lineup picks the cloud provider before dictation and keeps the recording h
           ...(bot === "voice-ben" ? { live: { provider: "openai", rate: 16000 } } : {}),
         },
       })
-    if (path.endsWith("/live/start")) return json({ provider: "openai" })
+    if (path.endsWith("/live/start"))
+      return liveStart.then(() => json({ provider: "openai" }))
     if (path.endsWith("/live/frame")) return json({ index: index++, text: "cloud words" })
     if (path.endsWith("/live/finish"))
       return json({
@@ -390,7 +395,9 @@ test("Lineup picks the cloud provider before dictation and keeps the recording h
       await until(() => Boolean(button("Talk")), "the Lineup box has a mic")
       await click(button("Talk"))
       await pick("Ben")
-      await until(() => Boolean(find('[data-slot="local-dictation"]')), "Ben's live cloud Dune")
+      await until(() => asked.includes("POST voice-ben start"), "Ben’s live start is pending")
+      assert.ok(find('[data-slot="local-dictation"]'), "Ben’s Dune before live acknowledgement")
+      await act(async () => allowLive())
       await act(async () => {
         capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } })
       })

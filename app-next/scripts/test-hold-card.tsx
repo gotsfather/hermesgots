@@ -92,3 +92,48 @@ test("the overlay looks are two pictures side by side, and a press picks one", a
     },
   )
 })
+
+test("Local Transcription off: the Bot row stands where Model and Cleanup were", async () => {
+  const switched: boolean[] = []
+  let pickedBot = 0
+  const card = (localTranscription: boolean, problem?: string) => (
+    <HoldCard
+      settings={{ enabled: true, key: ["AltRight"], look: "dune" }}
+      permissions={{ accessibility: true, inputMonitoring: true }}
+      problem={problem}
+      localTranscription={localTranscription}
+      botName="Hermes"
+      modelName="Apple Speech"
+      smartCleanup
+      onToggle={() => {}}
+      onAllow={() => {}}
+      onPickKey={() => {}}
+      onLook={() => {}}
+      onPickModel={() => {}}
+      onPickCleanup={() => {}}
+      onLocalTranscription={(on) => switched.push(on)}
+      onPickBot={() => (pickedBot += 1)}
+    />
+  )
+  await mount(card(true), async () => {
+    assert.ok(find('[aria-label="Model, Apple Speech. Change model"]'))
+    assert.ok(find('[aria-label^="Cleanup, "]'))
+    assert.equal(find('[aria-label^="Bot, "]'), null)
+    await click(find('[role="switch"][aria-label="Local Transcription"]'))
+    assert.deepEqual(switched, [false])
+  })
+  await mount(card(false), async () => {
+    assert.equal(find('[aria-label^="Model, "]'), null)
+    assert.equal(find('[aria-label^="Cleanup, "]'), null)
+    await click(find('[aria-label="Bot, Hermes. Change bot"]'))
+    assert.equal(pickedBot, 1)
+    // The rows that are not about who hears a take stay.
+    assert.ok(find('[aria-label^="Key, "]'))
+  })
+  // A Mac that runs no model of its own: no switch, and a bot hears every take.
+  await mount(card(true, "Local transcription isn’t available on this Mac."), async () => {
+    assert.equal(find('[role="switch"][aria-label="Local Transcription"]'), null)
+    assert.ok(find('[aria-label="Bot, Hermes. Change bot"]'))
+    assert.ok(find('[role="switch"][aria-label="Hold to dictate"]'))
+  })
+})
