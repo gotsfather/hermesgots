@@ -9,14 +9,23 @@ import { useLayoutEffect } from "react"
 
 import { reducedMotion } from "./motion.ts"
 
-/** How long the mark sits still before it starts breathing, so a slow start never looks frozen. */
-const WAIT_MS = 700
-
 /** `boot-out` in `index.html`, with a beat to spare. */
 const LEAVE_MS = 300
 
 /** On the web the mark scales in at the first paint (`boot-in`); the intro lets it land first. */
 const ENTER_MS = 300
+
+/**
+ * How long the web's mark still has to land: `boot-in` counts from the intro's first frame, which
+ * the head script stamps as `data-boot-at`, not from when this bundle ran. Android shows the mark
+ * already landed, and reduced motion has no `boot-in`.
+ */
+function enterLeft(): number {
+  const root = document.documentElement
+  if (root.hasAttribute("data-boot-native") || reducedMotion()) return 0
+  const at = Number(root.dataset.bootAt)
+  return Number.isFinite(at) ? ENTER_MS - (performance.now() - at) : 0
+}
 
 let holds = 0
 let started = false
@@ -38,15 +47,12 @@ export function startBoot() {
   const boot = document.getElementById("boot")
   if (!boot || started) return
   started = true
-  const t0 = performance.now()
-  const waiting = window.setTimeout(() => boot.setAttribute("data-waiting", ""), WAIT_MS)
   let leaving = false
 
   const leave = () => {
     if (leaving) return
     leaving = true
     check = undefined
-    window.clearTimeout(waiting)
     const root = document.getElementById("root")
     if (reducedMotion()) {
       boot.setAttribute("data-leaving", "")
@@ -54,9 +60,12 @@ export function startBoot() {
       // Starts the app's fade-in in the same frame as the intro's exit, so the two cross.
       root?.setAttribute("data-arriving", "")
       boot.setAttribute("data-leaving", "")
-      root?.addEventListener("animationend", () => root.removeAttribute("data-arriving"), {
-        once: true,
-      })
+      const arrived = (event: AnimationEvent) => {
+        if (event.target !== root) return
+        root?.removeAttribute("data-arriving")
+        root?.removeEventListener("animationend", arrived)
+      }
+      root?.addEventListener("animationend", arrived)
     }
     window.setTimeout(() => boot.remove(), LEAVE_MS)
   }
@@ -67,9 +76,7 @@ export function startBoot() {
   check = () =>
     requestAnimationFrame(() => {
       if (holds > 0 || leaving) return
-      const entering = document.documentElement.hasAttribute("data-boot-native")
-        ? 0
-        : ENTER_MS - (performance.now() - t0)
+      const entering = enterLeft()
       if (entering <= 0) leave()
       else window.setTimeout(() => holds === 0 && leave(), entering)
     })

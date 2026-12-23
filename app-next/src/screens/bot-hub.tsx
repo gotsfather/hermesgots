@@ -20,7 +20,7 @@ import {
   type ReactNode,
 } from "react"
 import { CheckCheckIcon } from "lucide-react"
-import { Navigate, useLocation, useParams } from "react-router"
+import { useLocation, useParams } from "react-router"
 import { useHubNavigation } from "@/lib/hub-navigation"
 
 import { needYou, type Bot } from "@/components/bots"
@@ -28,7 +28,7 @@ import type { ProfileTab } from "@/components/profile-parts"
 import { Hub } from "@/components/hub"
 import { FaceButton } from "@/components/face-button"
 import { FaceBar, StartBack, ThreadBar } from "@/components/thread-bar"
-import { Mark } from "@/components/mark"
+import { Mark, Redirect } from "@/components/mark"
 import { NO_LINES, type PlaceLine } from "@/components/menu-data"
 import {
   ALL_THREADS,
@@ -125,14 +125,7 @@ export function OpenLastBot() {
   const { bots, loaded } = useHubBots()
   const recent = useRecentBots()
   const bot = loaded ? openingBot(bots, recent) : undefined
-  // The mark stays up through the move: a redirect draws nothing until it lands, and the intro
-  // (`lib/boot.ts`) would take that blank for the first screen.
-  return (
-    <>
-      {bot && <Navigate to={botPath(bot.id)} replace />}
-      <Mark />
-    </>
-  )
+  return bot ? <Redirect to={botPath(bot.id)} replace /> : <Mark />
 }
 
 export function BotHubScreen() {
@@ -174,12 +167,7 @@ function BotHub() {
       bots,
       recent.filter((id) => id !== botId),
     )
-    return (
-      <>
-        {next && <Navigate to={botPath(next.id)} replace />}
-        <Mark />
-      </>
-    )
+    return next ? <Redirect to={botPath(next.id)} replace /> : <Mark />
   }
   const route = rest ?? ""
   const [head, sub, more, extra] = route.split("/")
@@ -217,12 +205,7 @@ function BotHub() {
     (extra !== undefined && !hostKey) ||
     !under
   )
-    return (
-      <>
-        <Navigate to={botPath(bot.id)} replace />
-        <Mark />
-      </>
-    )
+    return <Redirect to={botPath(bot.id)} replace />
   return (
     <BotHubFor
       bot={bot}

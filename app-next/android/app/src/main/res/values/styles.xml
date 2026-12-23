@@ -17,7 +17,7 @@
         <item name="android:windowBackground">@color/splash_background</item>
     </style>
 
-    <!-- The system splash: the Face mark on the app's own background, white or near-black with the
+    <!-- The system splash: the Face mark on the app's own background, white or black with the
          phone's theme. MainActivity installs it, then hands over to the app's theme. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
