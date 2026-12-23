@@ -5,7 +5,7 @@ name: macOS
 # carries no Mac. It packages a universal bundle (Apple Silicon and Intel) and keeps the dmg as a run
 # artifact: a pull request's run is the gate that the shell still builds, and a merge's run is what
 # anyone downloads. A merge's build is also the Mac app's Latest build update channel, published to
-# the `mac-latest` pre-release (ADR 0311). The build is unsigned, so a download opens with a
+# the rolling `latest` pre-release (ADR 0311). The build is unsigned, so a download opens with a
 # right-click Open; signing and notarization are one step more (docs/agents/desktop.md).
 on:
   push:
@@ -85,7 +85,7 @@ jobs:
       # separately is not a second build of it.
       # The updater's public key, so a dmg from a run updates itself like a released one (ADR 0311).
       # A merge's build is also the Latest build channel's: numbered as main's own version and with a
-      # signed update bundle, which the publish job below puts on the `mac-latest` pre-release. A pull
+      # signed update bundle, which the publish job below puts on the `latest` pre-release. A pull
       # request's build is neither, and gets no signing key.
       - name: Package the app
         working-directory: app-next
@@ -144,8 +144,9 @@ jobs:
     outputs:
       signed: ${{ steps.update.outputs.signed }}
 
-  # The Latest build channel: every merge to main replaces the `mac-latest` pre-release's files, and
-  # its feed goes up last, so a Mac never reads a feed whose bundle isn't there yet. A pre-release is
+  # The Latest build channel: every merge to main replaces the Mac files on the rolling `latest`
+  # pre-release — a release other platforms' latest builds can join — and the Mac feed, `mac.json`,
+  # goes up last, so a Mac never reads a feed whose bundle isn't there yet. A pre-release is
   # never the repository's "latest" release, so the Releases channel's feed doesn't move. The tag
   # stays where the pre-release was first made; the feed's version names the build.
   latest:
@@ -168,7 +169,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/built
           merge-multiple: true
-      - name: Publish to mac-latest
+      - name: Publish to latest
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.run_number }}
@@ -181,16 +182,16 @@ jobs:
           cp "$BUILT/Gots.app.tar.gz" "$out/$update"
           cp "$BUILT/Gots.app.tar.gz.sig" "$out/$update.sig"
           cp "$BUILT"/*.dmg "$out/Gots_latest_universal.dmg"
-          node app-next/scripts/mac-updates.mjs feed "$out/latest.json" \
-            --version "$version" --tag mac-latest --bundle "$update" --signature "$out/$update.sig"
-          cat "$out/latest.json"
-          gh release view mac-latest > /dev/null 2>&1 || gh release create mac-latest \
-            --prerelease --latest=false --target "$GITHUB_SHA" --title "Mac: latest build" \
-            --notes "The Mac app as main builds it, for the Latest build update channel (ADR 0311). Not a release."
-          gh release upload mac-latest "$out/$update" "$out/$update.sig" "$out/Gots_latest_universal.dmg" --clobber
-          gh release upload mac-latest "$out/latest.json" --clobber
+          node app-next/scripts/mac-updates.mjs feed "$out/mac.json" \
+            --version "$version" --tag latest --bundle "$update" --signature "$out/$update.sig"
+          cat "$out/mac.json"
+          gh release view latest > /dev/null 2>&1 || gh release create latest \
+            --prerelease --latest=false --target "$GITHUB_SHA" --title "Latest build" \
+            --notes "What main builds, for the Latest build update channel (ADR 0311). Not a release."
+          gh release upload latest "$out/$update" "$out/$update.sig" "$out/Gots_latest_universal.dmg" --clobber
+          gh release upload latest "$out/mac.json" --clobber
           # The previous builds' bundles: nothing points at them once the feed has moved.
-          gh release view mac-latest --json assets --jq '.assets[].name' \
+          gh release view latest --json assets --jq '.assets[].name' \
             | grep -E '^Gots_.*_universal\.app\.tar\.gz(\.sig)?$' | grep -vxF -e "$update" -e "$update.sig" \
-            | while read -r old; do gh release delete-asset mac-latest "$old" --yes; done
+            | while read -r old; do gh release delete-asset latest "$old" --yes; done
 

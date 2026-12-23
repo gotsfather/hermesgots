@@ -15,7 +15,7 @@
  *
  * Two channels, two feeds. Releases is the newest GitHub release's `latest.json`, so a release that
  * didn't move the app copies the previous one forward (release.yml) rather than leaving the feed
- * missing. Latest build is the rolling `mac-latest` pre-release, which every merge's build rewrites
+ * missing. Latest build is `mac.json` on the rolling `latest` pre-release, which every merge's build rewrites
  * (macos.yml). The shell names the same two addresses (update.rs).
  */
 import { readFileSync, writeFileSync } from "node:fs"
@@ -24,8 +24,8 @@ import { pathToFileURL } from "node:url"
 export const REPOSITORY = "gotsfather/hermesgots"
 export const FEED = `https://github.com/${REPOSITORY}/releases/latest/download/latest.json`
 /** The rolling pre-release every merge to main is published to. */
-export const LATEST_TAG = "mac-latest"
-export const LATEST_FEED = `https://github.com/${REPOSITORY}/releases/download/${LATEST_TAG}/latest.json`
+export const LATEST_TAG = "latest"
+export const LATEST_FEED = `https://github.com/${REPOSITORY}/releases/download/${LATEST_TAG}/mac.json`
 /** The targets the updater asks for on a Mac: the running machine's. A universal bundle is both. */
 export const MAC_TARGETS = ["darwin-aarch64", "darwin-x86_64"]
 

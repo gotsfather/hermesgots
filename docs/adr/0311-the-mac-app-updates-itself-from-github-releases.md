@@ -24,8 +24,10 @@ repository's own GitHub releases.
   updater rather than refusing to start (`src-tauri/src/update.rs`).
 - **Two channels: Releases and Latest build.** Settings › This device › Updates, in the Mac app
   only, picks one, and the shell keeps the choice in a file of its own (`update-channel` in the app's
-  config folder; Releases when there is none). Latest build reads the rolling `mac-latest`
-  pre-release, whose files every merge's run of `macos.yml` replaces, feed last. A pre-release is never
+  config folder; Releases when there is none). Latest build reads `mac.json` on the rolling
+  `latest` pre-release, whose Mac files every merge's run of `macos.yml` replaces, feed last. The
+  release is named for what it holds rather than for the Mac, so other platforms' latest builds can
+  join it, each with a feed of its own. A pre-release is never
   GitHub's "latest" release, so it doesn't move the Releases feed. Its tag stays where the pre-release
   was first made, which is the one tag in the repository that is not a dated release.
 - **A merge's build is a version of its own**, `0.1.0-beta.main.512` (the app's version and the
