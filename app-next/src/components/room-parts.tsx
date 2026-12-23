@@ -62,8 +62,10 @@ export interface RoomItem {
   title: string
   /** Its members' faces, in roster order: the bots this device holds for them. */
   faces: Bot[]
-  /** Its members' names in roster order: the row's one muted line (ADR 0215). */
+  /** Its members' names in roster order: the row's muted line where it has no glance (ADR 0215). */
   names: string
+  /** Who is answering, else its last message, where the plugin looked at it (ADR 0307). */
+  line?: string
   pinned?: boolean
   archived?: boolean
   /** It waits on the reader: an approval, a question or an `@user` not yet drawn here. */
@@ -85,7 +87,7 @@ export function RoomRow({
   return (
     <button
       type="button"
-      aria-label={`Room, ${room.title}. ${room.names}.${room.needs ? " Needs you." : ""}`}
+      aria-label={`Room, ${room.title}. ${room.names}.${room.line ? ` ${room.line}` : ""}${room.needs ? " Needs you." : ""}`}
       aria-current={current || undefined}
       onClick={() => onOpen?.(room)}
       className={cn(
@@ -98,7 +100,9 @@ export function RoomRow({
         <span className={cn("block truncate", room.needs ? "font-semibold" : "font-medium")}>
           {room.title}
         </span>
-        <span className="block truncate text-sm text-muted-foreground">{room.names}</span>
+        <span className="block truncate text-sm text-muted-foreground">
+          {room.line ?? room.names}
+        </span>
       </span>
       {room.needs && (
         <span aria-hidden data-needs-you className="size-2.5 shrink-0 rounded-full bg-info" />

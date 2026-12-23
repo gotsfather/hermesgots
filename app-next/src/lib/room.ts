@@ -81,7 +81,7 @@ const MAX_PAGES = 5
 
 /** What the device keeps on a room's row from reading its page for the list (never synced). */
 export interface RoomNeeds {
-  /** The record's clock this reading was taken at, so a room whose row hasn't moved isn't read. */
+  /** The Host's clock for the room at this reading, so a room it hasn't moved isn't read. */
   at: number
   /** The sequence of the reply that ends addressed to `@user`, where the page ends on one. */
   seq?: number
@@ -159,7 +159,7 @@ export async function readNeeds(chat: Conversation, host: HostConnection) {
     const members = found.room.members.length ? found.room.members : membersOf(chat)
     const asked = askingEvent(await pageRange(id).toArray(), members)
     const next: RoomNeeds = {
-      at: chat.changedAt,
+      at: chat.updatedAt,
       ...(asked ? { seq: asked.seq } : {}),
       ...(found.waiting.length ? { waits: found.waiting.length } : {}),
     }
@@ -174,16 +174,19 @@ export async function readNeeds(chat: Conversation, host: HostConnection) {
   }
 }
 
-/** Keeps the listed rooms' marks read: a room whose record moved since its last reading is read. */
+/**
+ * Keeps the listed rooms' marks read: a room the Host moved since its last reading is read. The
+ * Host's own clock, not the record's, says so: a glance or a pin moves the record and no wait.
+ */
 export function useRoomNeeds(
   rooms: Conversation[],
   hostOf: (room: Conversation) => HostConnection | undefined,
   on: boolean,
 ) {
   const due = rooms.filter(
-    (room) => (room.roomNeeds as RoomNeeds | undefined)?.at !== room.changedAt,
+    (room) => (room.roomNeeds as RoomNeeds | undefined)?.at !== room.updatedAt,
   )
-  const key = due.map((room) => `${room.id}:${room.changedAt}`).join(",")
+  const key = due.map((room) => `${room.id}:${room.updatedAt}`).join(",")
   const latest = useRef({ due, hostOf })
   useEffect(() => {
     latest.current = { due, hostOf }

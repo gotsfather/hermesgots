@@ -288,6 +288,33 @@ function phase(
   return found
 }
 
+/**
+ * What a room's row says under its title, from the plugin's last look at it (ADR 0307): who is
+ * answering while a member works, else its last message and whose it was, else nothing, and the row
+ * names its members instead.
+ */
+export interface RoomGlance {
+  working?: boolean
+  activity?: { memberId: string; status: string }[]
+  last?: { text?: string; files?: number; memberId?: string }
+}
+
+export function glanceLine(glance: RoomGlance | undefined, members: RoomMember[]) {
+  if (!glance) return undefined
+  const names = (list: RoomMember[]) => list.map(memberLabel).filter(Boolean)
+  const answering = answeringLine(
+    names(workingMembers(members, glance.activity)),
+    names(queuedMembers(members, glance.activity)),
+    glance.working === true,
+  )
+  if (answering) return answering
+  const last = glance.last
+  if (!last || (!last.text && !last.files)) return undefined
+  const who = last.memberId ? memberName(members, last.memberId) || "A member" : "You"
+  const said = last.text || (last.files === 1 ? "A file" : `${last.files} files`)
+  return `${who}: ${said}`
+}
+
 /** Names as a sentence lists them: “Ada”, “Ada and Bo”, “Ada, Bo and Cy”. */
 export const nameList = (names: string[]) =>
   names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
