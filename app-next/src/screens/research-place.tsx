@@ -7,8 +7,7 @@
  *
  * What the host can't do stays hidden: a kind it doesn't run (`research_compare` and the rest) says
  * so when you start one, Missed something? needs `research_followup`, rewriting
- * `research_rewrite`, and another model for it the host's `research.writers.model`. A visit's map,
- * pictures and the places of its points aren't drawn yet. Share links live on this device only.
+ * `research_rewrite`, and another model for it the host's `research.writers.model`. Visit points are only requested by the map action. Share links live on this device only.
  * The shapes are `lib/research-plan.ts`'s, the routes `lib/research-host.ts`'s, sharing
  * `lib/research-share.ts`'s.
  */
@@ -92,6 +91,7 @@ import {
   type Mission,
   type ScopeDraft,
   type Source,
+  type VisitPart,
 } from "@/lib/research-plan"
 import {
   deleteShare,
@@ -203,7 +203,14 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const offered = has(F.research)
   const ready = info?.research?.ready !== false
   const now = useMinute()
-  const read = useMissions(host, onScreen && offered, open)
+  // The host looks up points asynchronously without advancing the mission's stage or updated_at.
+  // Read only the open mission more often while the user-requested lookup is pending.
+  const [locating, setLocating] = useState<{
+    id: string
+    parts: Partial<Record<VisitPart, number>>
+  }>()
+  const pendingMap = locating?.id === open && Object.keys(locating?.parts ?? {}).length > 0
+  const read = useMissions(host, onScreen && offered, open, pendingMap ? open : undefined)
   const listed = read.missions
 
   const [sheet, setSheet] = useState<Sheet>("")
@@ -246,6 +253,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     setClaimId("")
     setTab("")
     setPicked({})
+    setLocating(undefined)
     setBrief(undefined)
     setScope(undefined)
     setMissed({ picks: {}, text: "" })
@@ -261,6 +269,31 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   )
   const current = open ? all.find((m) => m.id === open) : undefined
   const signedIn = useSignedIn(onScreen && current?.stage === "delivered")
+  const located = current?.outputs?.visit?.located
+  // Clear a completed pending part as the host's newly stored output arrives.
+  if (locating && located?.some((part) => locating.parts[part] !== undefined)) {
+    const parts = Object.fromEntries(
+      Object.entries(locating.parts).filter(([part]) => !located.includes(part as VisitPart)),
+    )
+    setLocating(Object.keys(parts).length ? { id: locating.id, parts } : undefined)
+  }
+  useEffect(() => {
+    if (!locating) return
+    // A disabled/unavailable geocoder need not send a completion marker.
+    const expiry = Math.min(...Object.values(locating.parts))
+    const timer = window.setTimeout(
+      () =>
+        setLocating((old) => {
+          if (!old || old.id !== locating.id) return old
+          const parts = Object.fromEntries(
+            Object.entries(old.parts).filter(([, until]) => until > Date.now()),
+          )
+          return Object.keys(parts).length ? { id: old.id, parts } : undefined
+        }),
+      Math.max(0, expiry - Date.now()) + 10,
+    )
+    return () => window.clearTimeout(timer)
+  }, [locating])
   // A page whose mission is gone, deleted here or elsewhere, goes back to the home.
   const gone = Boolean(open && listed && !current)
   const leave = useEffectEvent(() => onOpen(undefined))
@@ -334,6 +367,30 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const backToBrief = (m: HostMission) =>
     host && void write(() => step(host, m.id, "edit")).then((ok) => ok && setScope(undefined))
   const tryAgain = (m: HostMission) => host && void write(() => step(host, m.id, "retry"))
+  const locatePart = (m: HostMission, part: VisitPart) => {
+    if (
+      !host ||
+      !has("research_visit_points") ||
+      m.type !== "visit" ||
+      m.stage !== "delivered" ||
+      m.outputs?.visit?.located.includes(part) ||
+      (locating?.id === m.id && locating.parts[part])
+    )
+      return
+    setLocating((old) => ({
+      id: m.id,
+      parts: { ...(old?.id === m.id ? old.parts : {}), [part]: Date.now() + 180_000 },
+    }))
+    void write(() => step(host, m.id, "points", { part })).then((ok) => {
+      if (!ok)
+        setLocating((old) => {
+          if (old?.id !== m.id) return old
+          const parts = { ...old.parts }
+          delete parts[part]
+          return Object.keys(parts).length ? { id: m.id, parts } : undefined
+        })
+    })
+  }
   const make = (m: HostMission, name: string) =>
     host && void write(() => makeFormat(host, m.id, formatOf(name)))
   const more = (m: HostMission, questions: string[]) => {
@@ -361,9 +418,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     })
   }
   const copy = (text: string) =>
-    void navigator.clipboard
-      .writeText(text)
-      .catch(() => tell.error("Couldn’t copy it"))
+    void navigator.clipboard.writeText(text).catch(() => tell.error("Couldn’t copy it"))
   const openSource = (s: Source) => (s.url ? openLink(s.url) : tell("This source has no page"))
 
   const changeShare = (m: HostMission, c: ShareChange) => {
@@ -678,6 +733,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         learnWorkspace: learn,
         compareWorkspace: x.type === "compare",
         verifyWorkspace: x.type === "verify",
+        locatingParts: locating?.id === x.id ? (Object.keys(locating.parts) as VisitPart[]) : [],
         keepDelivery: Boolean(learn && x.pending && x.revisions?.at(-1)?.outputs),
         makingRequest: busy,
         revision: x.revisions?.at(-1)?.number ?? 1,
@@ -703,6 +759,10 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
           setSheet("claim")
         },
         onRetry: () => tryAgain(x),
+        onLocate:
+          x.type === "visit" && has("research_visit_points")
+            ? (part) => locatePart(x, part)
+            : undefined,
       }}
     />
   )
@@ -906,6 +966,7 @@ function useMissions(
   host: HostConnection | undefined,
   onScreen: boolean,
   open: string | undefined,
+  locatingId?: string,
 ) {
   const {
     held: mine,
@@ -915,7 +976,8 @@ function useMissions(
     onScreen,
     open,
     readOne: readMission,
-    busy: (held) => (held?.items ?? []).some((m) => isWorking(m) || Boolean(m.pending)),
+    busy: (held) =>
+      Boolean(locatingId) || (held?.items ?? []).some((m) => isWorking(m) || Boolean(m.pending)),
     step: async (host, held, stop) => {
       const signal = () => AbortSignal.any([stop, AbortSignal.timeout(READ_TIMEOUT_MS)])
       const list = await listMissions(host, signal())
@@ -923,7 +985,7 @@ function useMissions(
       // The open mission is read every round while it reads, since a claim landing moves no stamp.
       const stale = list.missions.filter(
         (m) =>
-          (m.id === open && m.stage === "reading") ||
+          (m.id === open && (m.stage === "reading" || m.id === locatingId)) ||
           ((m.stage === "delivered" || m.id === open) && details[m.id]?.updatedAt !== m.updatedAt),
       )
       const fresh: Record<string, HostMission> = {}

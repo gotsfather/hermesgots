@@ -35,7 +35,7 @@ import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
 import { CompareWorkspace } from "@/components/research-compare-workspace"
 import { LearnWorkspace } from "@/components/research-learn-workspace"
-import { ResearchSegments } from "@/components/research-parts"
+import { ResearchSegments, ResearchSources, ResearchVersions } from "@/components/research-parts"
 import { CONTENT, MISSIONS, contentOf } from "@/components/research-data"
 import { CanvasScreen } from "@/components/canvas-screen"
 import { CanvasBuildBoard } from "@/components/canvas-build-board"
@@ -888,7 +888,8 @@ test("Compare workspace shows exclusions, missing scores and all-out states with
 
 test("Verify verdict keeps host counts, opens a part's evidence and preserves unchecked leads", async () => {
   for (const device of DEVICES) {
-    await mount(at(device, <ResearchScreen start="verify-proposal" />), async () => {
+    forgetResearchReferences()
+    await mount(at(device, <ResearchScreen start="verify" />), async () => {
       const tabs = document.querySelector('[aria-label="Verification workspace"]')
       assert.equal(tabs?.querySelectorAll('[role="tab"]').length, device === "phone" ? 3 : 2)
       assert.equal(tabs?.classList.contains("w-full"), device === "phone")
@@ -930,7 +931,7 @@ test("Verify verdict keeps host counts, opens a part's evidence and preserves un
         b.textContent?.includes("A phone owner"),
       )
       await click(lead ?? null)
-      assert.match(document.body.textContent ?? "", /Not checked · not counted/)
+      assert.match(document.body.textContent ?? "", /Not counted toward the verdict/)
       assert.match(document.body.textContent ?? "", /couldn’t be read again/)
       await click(document.querySelector('[aria-label="Close"]'))
       await click(button("All parts"))
@@ -972,4 +973,86 @@ test("Verify cannot tell when only unchecked leads exist, without treating no ev
 test("a Verify board mission without a stored verdict has no verdict tag", () => {
   const template = MISSIONS.find((m) => m.kind === "verify")!
   assert.equal(contentOf({ ...template, id: "new-verify" }, "Hermes").verdict, undefined)
+})
+
+test("the canonical Literature review story opens the delivered Findings workspace", async () => {
+  for (const device of DEVICES) {
+    await mount(at(device, <ResearchScreen start="review" />), async () => {
+      const tabs = document.querySelectorAll('[aria-label="Literature review workspace"]')
+      assert.equal(tabs.length, 1)
+      assert.equal(
+        tabs[0]?.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+        "Findings",
+      )
+      assert.match(document.body.textContent ?? "", /TL;DR/)
+      await click(button("Papers"))
+      assert.equal(
+        tabs[0]?.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+        "Papers",
+      )
+    })
+  }
+})
+
+test("Review method keeps reading depth and versions without repeating screening totals", async () => {
+  for (const device of DEVICES) {
+    await mount(at(device, <ResearchScreen start="review-method" />), async () => {
+      const tabs = document.querySelector('[aria-label="Literature review workspace"]')
+      assert.equal(tabs?.querySelectorAll('[role="tab"]').length, 3)
+      assert.equal(tabs?.classList.contains("w-full"), device === "phone")
+      const headings = [...document.querySelectorAll("h2")].map((h) => h.textContent)
+      assert.equal(headings.filter((h) => h === "Reading depth").length, 1)
+      assert.equal(headings.filter((h) => h === "Evidence base").length, 0)
+      assert.ok(headings.includes("Screening"))
+      assert.ok(headings.includes("Versions"))
+      assert.ok(headings.includes("References"))
+    })
+  }
+})
+
+test("shared research sources preserve claim counts, checked status, callbacks and versions", async () => {
+  const content = structuredClone(CONTENT.r3!)
+  const sourceId = Object.keys(content.src)[0]!
+  const selectedClaim = Object.entries(content.cl).find(([, claim]) => claim[1] === sourceId)!
+  content.src[sourceId]!.url = "https://example.invalid/source"
+  selectedClaim[1][3] = true
+  const opened: string[] = []
+  for (const [label, noun] of [
+    ["Comparison sources", "claim"],
+    ["Verification sources", "finding"],
+    ["Visit sources", "claim"],
+  ] as const) {
+    await mount(
+      at(
+        "phone",
+        <>
+          <ResearchSources
+            content={content}
+            label={label}
+            noun={noun}
+            onClaim={(id) => opened.push(id)}
+            onSource={(id) => opened.push(id)}
+          />
+          <ResearchVersions versions={[["First version", "Today"]]} />
+        </>,
+      ),
+      async () => {
+        const ledger = document.querySelector('[aria-label="' + label + '"]')!
+        const summary = ledger.querySelector("summary")!
+        assert.match(summary.textContent ?? "", new RegExp(noun))
+        await click(summary)
+        assert.match(ledger.textContent ?? "", /Not checked/)
+        await click(button("Open source"))
+        const claimButton = [...ledger.querySelectorAll("button")].find((b) =>
+          b.textContent?.includes(selectedClaim[1][0]),
+        )
+        await click(claimButton ?? null)
+        assert.deepEqual(opened.slice(-2), [sourceId, selectedClaim[0]])
+        assert.match(
+          document.querySelector('[aria-label="Versions"]')?.textContent ?? "",
+          /First version/,
+        )
+      },
+    )
+  }
 })

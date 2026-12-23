@@ -60,7 +60,9 @@ import {
 } from "./research-data"
 import { LearnProposal, type LearnProposalStart } from "./research-learn-proposal"
 import { CompareProposal, type CompareProposalStart } from "./research-compare-proposal"
-import { VerifyProposal, type VerifyProposalStart } from "./research-verify-proposal"
+import { ReviewPreview, type ReviewStart } from "./research-review-preview"
+import { VerifyPreview, type VerifyStart } from "./research-verify-preview"
+import { VisitPreview, type VisitStart } from "./research-visit-preview"
 import { FilterChips, LeadParts } from "./work-marks"
 
 const HOST_TYPES: Record<Kind, HostType> = {
@@ -105,7 +107,9 @@ const hostOf = (m: Mission): HostMission =>
 export type ResearchStart =
   | LearnProposalStart
   | CompareProposalStart
-  | VerifyProposalStart
+  | ReviewStart
+  | VerifyStart
+  | VisitStart
   | "home"
   | "brief"
   | "scope"
@@ -113,9 +117,6 @@ export type ResearchStart =
   | "guide"
   | "quiz"
   | "compare"
-  | "verify"
-  | "visit"
-  | "review"
   | "claim"
   | "share"
   | "missed"
@@ -189,14 +190,21 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       start === "compare-sources")
   )
     return <CompareProposal start={start} onBack={() => setBack(true)} />
+  if (!back && (start === "review" || start === "review-papers" || start === "review-method"))
+    return <ReviewPreview start={start} onBack={() => setBack(true)} />
   if (
     !back &&
-    (start === "verify-proposal" ||
+    (start === "verify" ||
       start === "verify-evidence" ||
       start === "verify-sources" ||
       start === "verify-unchecked")
   )
-    return <VerifyProposal start={start} onBack={() => setBack(true)} />
+    return <VerifyPreview start={start} onBack={() => setBack(true)} />
+  if (
+    !back &&
+    (start === "visit" || start === "visit-see" || start === "visit-eat" || start === "visit-stay")
+  )
+    return <VisitPreview start={start} onBack={() => setBack(true)} />
   return <ResearchBoard start={back ? "home" : start} />
 }
 

@@ -599,3 +599,119 @@ test("Verify retains the stored independent-domain counts, part stances, checked
   assert.equal(legacy.parts[0].stance, undefined)
   assert.equal(legacy.searches, undefined)
 })
+
+test("Visit keeps credited pictures, checked facts, dietary levels and real map points", async () => {
+  const { VISIT_EXAMPLE } = await import("../src/components/research-visit-example.ts")
+  const m = missionOf(VISIT_EXAMPLE)
+  const c = contentOf(m, NOW)
+  const g = c.visitGuide
+  assert.equal(g.cover.credit, "Stand-in drawing")
+  assert.equal(g.brief.place.name, "Hurghada")
+  assert.equal(g.brief.month, 3)
+  assert.deepEqual(g.located, ["places", "food", "stay"])
+  assert.equal(g.hidden, 2)
+  assert.equal(g.cards.filter((c) => c.category === "place").length, 5)
+  const mosque = g.cards.find((c) => c.id === "v1")
+  assert.deepEqual(mosque.point, { lat: 27.2295, lng: 33.8436 })
+  assert.equal(mosque.facts[0].claim, "c6")
+  assert.equal(mosque.areaId, "a2")
+  assert.deepEqual(mosque.tags, ["Landmark", "Sea views"])
+  assert.equal(mosque.history[0][0][1], "c1")
+  const venue = g.cards.find((c) => c.id === "w1")
+  assert.equal(venue.price, "$$")
+  assert.equal(venue.diets[0].level, "certified")
+  assert.equal(venue.diets[0].claim, "c14")
+  assert.equal(g.cards.find((c) => c.id === "w3").diets[0].level, "reported")
+  assert.equal(
+    g.cards.find((c) => c.id === "h2").facts.length,
+    0,
+    "unchecked rate is not a checked fact",
+  )
+  assert.equal(g.cards.find((c) => c.id === "v3").unconfirmed, true)
+  const md = markdownOf(m, c)
+  assert.match(md, /Outside prayer times \[6\]/)
+  assert.match(md, /Halal: certified \[14\]/)
+  assert.match(md, /2 venues omitted/)
+  const gluten = structuredClone(VISIT_EXAMPLE)
+  gluten.outputs.visit.venues[0].diets[0].diet = "gluten_free"
+  const glutenMission = missionOf(gluten)
+  const glutenMd = markdownOf(glutenMission, contentOf(glutenMission, NOW))
+  assert.match(glutenMd, /Gluten-free: certified \[14\]/)
+  assert.doesNotMatch(glutenMd, /gluten_free:/)
+  const invalid = structuredClone(VISIT_EXAMPLE)
+  const p = invalid.outputs.visit.places[0]
+  p.image = { url: "javascript:alert(1)", credit: "bad" }
+  p.point = { lat: 100, lng: 33 }
+  p.facts = [
+    { kind: "hours", value: "invented", claim: "c7" },
+    { kind: "duration", value: "Missing", claim: "missing" },
+  ]
+  const bad = contentOf(missionOf(invalid), NOW).visitGuide.cards.find((c) => c.id === "v1")
+  assert.equal(bad.image, undefined)
+  assert.equal(bad.point, undefined)
+  assert.deepEqual(bad.facts, [])
+  const legacy = contentOf(
+    missionOf(
+      row({
+        type: "visit",
+        outputs: { visit: { places: [{ name: "A place", why: [[{ text: "A note" }]] }] } },
+      }),
+    ),
+    NOW,
+  ).visitGuide
+  assert.equal(legacy.cards.length, 1)
+  assert.equal(legacy.cards[0].image, undefined)
+  assert.deepEqual(legacy.located, [])
+  assert.equal(legacy.hidden, undefined)
+  assert.equal(legacy.cards[0].checkedAt, undefined)
+})
+
+test("literature review keeps host paper metadata, exact counts, filters, method and references", async () => {
+  const { REVIEW_EXAMPLE } = await import("../src/components/research-review-example.ts")
+  const m = missionOf(REVIEW_EXAMPLE)
+  const c = contentOf(m, NOW)
+  const r = c.review
+  assert.equal(c.nsrc, 4)
+  assert.equal(c.funnel, "7 found · 6 screened · 4 included · 2 read in full")
+  assert.equal(r.question, REVIEW_EXAMPLE.goal)
+  assert.deepEqual(r.funnel.excluded, [
+    ["Human participants", 1],
+    ["Off topic", 1],
+  ])
+  assert.equal(r.funnel.unsure, 1)
+  assert.equal(r.funnel.unscreened, 1)
+  assert.deepEqual(r.read, { full: 2, abstract: 2, metadata: 0 })
+  assert.equal(r.dropped, 2)
+  assert.deepEqual(r.themes[0].claims, ["c4", "c9", "c11"])
+  assert.equal(r.themes[0].full, 2)
+  assert.equal(r.themes[1].full, 0)
+  assert.equal(r.themes[0].paragraphs[0][0][1], "c4")
+  assert.equal(r.papers.find((p) => p.id === "s4").screening, "unsure")
+  assert.equal(r.papers.find((p) => p.id === "s4").level, "abstract")
+  assert.equal(r.papers.find((p) => p.id === "s3").failedCriterion, "Human participants")
+  assert.equal(r.papers.find((p) => p.id === "s2").preprint, true)
+  assert.equal(r.fields.c5, "limitation")
+  assert.equal(r.references.length, 4)
+  assert.equal(r.disagreements[0].a, "c4")
+  assert.equal(r.disagreements[0].b, "c9")
+  assert.deepEqual(r.method.queries, REVIEW_EXAMPLE.review.queries)
+  const md = markdownOf(m, c)
+  assert.match(md, /## Where findings differ/)
+  assert.match(md, /## References/)
+  assert.match(md, /## Search and eligibility/)
+  const legacy = contentOf(
+    missionOf(
+      row({
+        type: "literature",
+        outputs: {
+          review: { themes: [{ title: "Legacy", paragraphs: [[{ text: "A finding" }]] }] },
+        },
+      }),
+    ),
+    NOW,
+  )
+  assert.equal(legacy.review.read, undefined)
+  assert.equal(legacy.review.funnel, undefined)
+  assert.equal(legacy.review.themes[0].full, undefined)
+  assert.doesNotMatch(legacy.sum, /0 read in full/)
+})
