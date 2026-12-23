@@ -93,8 +93,8 @@ for (const [name, k] of Object.entries(DENSITIES)) {
 }
 
 // The Mac app: Tauri's own generator writes the .icns and .ico its bundler reads, from the mark the
-// web app ships. It writes Windows, iOS and Android sets too; only the ones `tauri.conf.json` names
-// are kept.
+// web app ships. Its desktop set is kept — the five `tauri.conf.json` bundles, plus `icon.png` and
+// `64x64.png` it writes beside them — and its Windows Store, iOS and Android sets are dropped.
 const tauriOut = await mkdtemp(join(tmpdir(), "gots-tauri-icons-"))
 try {
   execFileSync(
