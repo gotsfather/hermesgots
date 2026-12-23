@@ -120,7 +120,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - One widget per canvas, written by the bot.
 - The app draws layout v1 from saved canvas documents in light and dark. Android renders the same layout into a bitmap; HTML-only widgets retain host-rasterized background refresh, drawn at the launcher's own cell and density in the app's theme and font (ADR 0314).
-- With Developer › Widgets › Draw on this device on, every widget is drawn from its own HTML by this device, on the board, in the preview and on the Android home screen, and its host is never asked for a picture (ADR 0315). One that can't be drawn keeps its last picture, or says it couldn't be drawn.
+- With Developer › Widgets › Draw on this device on, every widget is drawn by this device, on the board, in the preview and on the Android home screen, and its host is never asked for a picture (ADR 0315). It is drawn from its own HTML where the host's plugin sends the whole source; an older plugin leaves a layout widget to its layout, and one that sends no source at all leaves nothing to draw. One that can't be drawn keeps its last picture, or says it couldn't be drawn.
 - Refresh every 15 minutes to a day, or by hand. Local launcher widgets can redraw the last cached snapshot without connectivity; Android schedules background work inexactly. Saved/partial data is marked and no new host data is invented.
 - Read-only data and allowed tools only. Tap opens the canvas.
 - Android home screen only.

@@ -79,14 +79,16 @@ export function LocalWidgetFrame({
     const ask = stale
       ? undefined
       : (shape: string, args: Record<string, unknown>) => callCanvas(host, source.id, shape, args)
+    const unanswered = phone ? undefined : () => fallback()
     const hear = widgetBridge({
+      unanswered,
       source,
       frame: () => frame.current?.contentWindow ?? null,
       ask,
       tool: async (name, args) => {
         if (phone && ask) return ask(name, args)
         // Without the switch a tool keeps the host's picture rather than gaining a new caller.
-        if (!phone) fallback()
+        unanswered?.()
         throw new Error("This widget needs its host.")
       },
     })

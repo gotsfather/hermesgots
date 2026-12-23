@@ -79,12 +79,15 @@ export function widgetBridge({
   frame,
   ask,
   tool,
+  unanswered,
 }: {
   source: WidgetSource
   frame: () => Window | null
   /** A read of the host's; absent while it can't be reached. */
   ask?: (shape: string, args: Record<string, unknown>) => Promise<unknown>
   tool: (name: string, args: Record<string, unknown>) => Promise<unknown>
+  /** A call this drawing refuses, for a caller with another picture to put in its place. */
+  unanswered?: () => void
 }): (event: MessageEvent) => void {
   const copy = snapshotCopy(source)
   let calls = 0
@@ -103,10 +106,16 @@ export function widgetBridge({
       }
     }
     if (one.method === "tool") {
-      if (RESERVED.test(one.tool)) throw new Error("A widget is read-only.")
+      if (RESERVED.test(one.tool)) {
+        unanswered?.()
+        throw new Error("A widget is read-only.")
+      }
       return tool(one.tool, one.args)
     }
-    if (!ask) throw new Error("This widget needs its host.")
+    if (!ask) {
+      unanswered?.()
+      throw new Error("This widget needs its host.")
+    }
     return ask(one.shape, one.args)
   }
   return bridgeHandler({

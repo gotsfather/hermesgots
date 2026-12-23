@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { BRIDGE_MESSAGE } from "@/lib/canvas-bridge"
 import { HostPicture } from "@/components/canvas-picture"
 import { snapshotCopy, snapshotQuery, type WidgetSource } from "@/lib/widget-snapshot"
 import { readWidgetSource } from "@/lib/widget-source"
 import { find, mount, until } from "./component-kit"
 import { db } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
-import { headFirst } from "@/lib/widget-page"
+import { headFirst, widgetBridge } from "@/lib/widget-page"
 
 const source = {
   id: "c1",
@@ -217,4 +218,24 @@ test("a widget's page starts at its head, with nothing the page wrote ahead of i
     `<!doctype html><html lang="en" class='a b'><head><title>t</title></head><body>b</body></html>`,
   )
   assert.equal(headFirst("<p>no head</p>"), undefined)
+})
+
+test("a call the drawing can't answer is told to a caller with another picture", async () => {
+  const frame = { postMessage: () => undefined } as unknown as Window
+  let unanswered = 0
+  const hear = widgetBridge({
+    source: { ...source, docsAt: 1, whole: true, layout: undefined },
+    frame: () => frame,
+    // No `ask`: the source is a saved one, so the host can't be read.
+    tool: async () => undefined,
+    unanswered: () => void unanswered++,
+  })
+  const say = (call: object) =>
+    hear({ source: frame, data: { type: BRIDGE_MESSAGE, ...call } } as unknown as MessageEvent)
+  say({ call: 1, method: "count", collection: "log" })
+  await new Promise((done) => setTimeout(done, 0))
+  assert.equal(unanswered, 0, "its own data is answered from the copy")
+  say({ call: 2, method: "read", shape: "usage" })
+  say({ call: 3, method: "tool", tool: "data.put" })
+  await until(() => unanswered === 2, "the host read and the reserved tool")
 })
