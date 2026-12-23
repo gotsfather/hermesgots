@@ -5,8 +5,9 @@ name: macOS
 # carries no Mac. It packages a universal bundle (Apple Silicon and Intel) and keeps the dmg as a run
 # artifact: a pull request's run is the gate that the shell still builds, and a merge's run is what
 # anyone downloads. A merge's build is also the Mac app's Latest update channel, published to
-# the rolling `latest` pre-release (ADR 0311). The build is unsigned, so a download opens with a
-# right-click Open; signing and notarization are one step more (docs/agents/desktop.md).
+# the rolling `latest` pre-release (ADR 0311). Every build is signed with one self-signed certificate
+# (the MAC_SIGNING_* secrets), so a Mac keeps its permission grants across updates; Gatekeeper still
+# asks for a right-click Open, which a Developer ID and notarization would end (docs/agents/desktop.md).
 on:
   push:
     branches: [main]
@@ -37,6 +38,7 @@ on:
       - "app-next/src/lib/desktop*.ts"
       - "app-next/scripts/fetch-litert.mjs"
       - "app-next/scripts/mac-updates.mjs"
+      - "app-next/scripts/mac-signing.sh"
       - "app-next/package.json"
       - "app-next/pnpm-lock.yaml"
       - ".github/workflows/macos.yml"
