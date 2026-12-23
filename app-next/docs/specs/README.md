@@ -2,7 +2,8 @@
 
 One file per screen of the new app. Each lists the screen's moments (the states a design shows),
 then the measures and rules its design board set. The rules every screen shares are in
-[DESIGN.md](../../DESIGN.md); read that first.
+[DESIGN.md](../../DESIGN.md); read that first. Lineup, the layout that shows every bot in these screens,
+is [lineup.md](../lineup.md).
 
 | Screen | Spec | Storybook |
 | --- | --- | --- |

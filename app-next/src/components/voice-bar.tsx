@@ -5,7 +5,7 @@
  * typing composer uses, so switching to voice never collapses or jumps the box.
  */
 import { ArrowUpIcon, RotateCwIcon, SquareIcon, XIcon } from "lucide-react"
-import { useEffect, useRef, useState, type MouseEvent } from "react"
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react"
 
 import { BARS } from "@/chat-next/take"
 import { keyboardClick } from "@/lib/keyboard-click"
@@ -44,6 +44,7 @@ export function VoiceBar({
   onCancel,
   onStop,
   onSend,
+  end,
   onRetry,
 }: {
   state: VoiceState
@@ -54,6 +55,8 @@ export function VoiceBar({
   onCancel: () => void
   onStop: () => void
   onSend: () => void
+  /** Takes Send's place, as Lineup's box does to say who it sends to. */
+  end?: ReactNode
   onRetry: () => void
 }) {
   // Escape cancels the take, read before anything else that listens for it.
@@ -147,15 +150,17 @@ export function VoiceBar({
               >
                 <SquareIcon className="size-3.5 fill-current" />
               </button>
-              <button
-                type="button"
-                aria-label="Send"
-                disabled={hearing}
-                onClick={here(onSend)}
-                className={cn(ROUND, "bg-(--hub) text-primary-foreground disabled:opacity-50")}
-              >
-                <ArrowUpIcon className="size-5" />
-              </button>
+              {end ?? (
+                <button
+                  type="button"
+                  aria-label="Send"
+                  disabled={hearing}
+                  onClick={here(onSend)}
+                  className={cn(ROUND, "bg-(--hub) text-primary-foreground disabled:opacity-50")}
+                >
+                  <ArrowUpIcon className="size-5" />
+                </button>
+              )}
             </>
           )}
         </span>

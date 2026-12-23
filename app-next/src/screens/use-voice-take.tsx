@@ -50,6 +50,12 @@ export interface VoiceTakeOptions {
   draft: Draft
   /** The words a take sends, including what was already typed. */
   onSend: (words: string) => void
+  /** Takes the bars' own Send's place, as Lineup's box does to say who it sends to. */
+  end?: ReactNode
+  /** Escape or Cancel puts away what stands over the bar first, if anything does. */
+  onCancelFirst?: () => boolean
+  /** The mic was pressed with no bot to hear it, and the phone's own model is off. */
+  onNoHost?: () => void
 }
 
 export interface VoiceTake {
@@ -57,6 +63,10 @@ export interface VoiceTake {
   voice?: ReactNode
   onTalk: () => void
   onTalkPress: (event: PointerEvent<HTMLButtonElement>) => void
+  /** Whether a take is being heard now, before Stop or Send. */
+  listening: boolean
+  /** Ends the take and sends it, for a caller that draws Send itself. */
+  onSendTake: () => void
   /** The host can't hear you yet: the mic is greyed, and a press says why. */
   micOff: boolean
   /** Why the mic can't hear you, said on the box's edge; cleared once the host can hear you. */
@@ -72,6 +82,9 @@ export function useVoiceTake({
   scope,
   draft,
   onSend,
+  end,
+  onCancelFirst,
+  onNoHost,
 }: VoiceTakeOptions): VoiceTake {
   const server = connection?.server
   const key = connection?.key
@@ -103,6 +116,9 @@ export function useVoiceTake({
         .then(() => {})
         .catch(() => {})
   }
+  /** Who hears the take in play: the box can point at another bot before the words come back. */
+  const heardBy = useRef<{ botId: string; connection?: Connection }>({ botId, connection })
+
   /** Whether the take being heard goes straight to the bot, kept for Retry. */
   const sendsTake = useRef(false)
   // A take and its state belong to the draft they were for: changing scope starts clean.
@@ -126,7 +142,9 @@ export function useVoiceTake({
   // Whether the host can hear you, asked once the bot is open so the mic shows it before a press.
   // With Local Transcription on in Settings, the phone's own model hears the take instead, so a
   // host that can't be reached leaves the mic as local transcription allows.
-  const [hears, setHears] = useState<DictationReady>()
+  const [heard, setHeard] = useState<DictationReady & { server?: string; key?: string }>()
+  // A different bot's readiness (including the selected live provider) says nothing about this one.
+  const hears = heard?.server === server && heard?.key === key ? heard : undefined
   /**
    * Why the mic can't hear you, said on the box's edge rather than over the thread: a toast over a
    * chat is a sentence you have to catch, and this one is about the control under your thumb. It
@@ -145,7 +163,7 @@ export function useVoiceTake({
         : setup.problem
           ? { ready: false, reason: setup.problem }
           : { ready: true }
-      setHears(next)
+      setHeard(next && { ...next, server, key })
       if (next?.ready) setMicNote(undefined)
     })()
     return () => {
@@ -193,7 +211,8 @@ export function useVoiceTake({
   /** A tap starts a take and the bar ends it; the mic as today's app has it. */
   const startTake = async () => {
     const link = connection
-    if (!link || take.current || starting.current) return
+    if (take.current || starting.current) return
+    if (!link && !onNoHost) return
     starting.current = true
     const attempt = ++generation.current
     const active = () => generation.current === attempt
@@ -207,6 +226,8 @@ export function useVoiceTake({
     if (!active()) return
     // A previous async start/cancel may have completed while setup was being read.
     starting.current = false
+    if (!link && !setup.local) return onNoHost?.()
+    heardBy.current = { botId, connection }
     let next: Take | LocalTake
     if (setup.local) {
       // Settings' Local Transcription switch is on: the phone's model hears the take, and the
@@ -229,6 +250,7 @@ export function useVoiceTake({
       setLocalWords([])
       setLocalStage("writing")
     } else {
+      if (!link) return
       setLocal(false)
       setLive(false)
       setLocalWords([])
@@ -238,7 +260,7 @@ export function useVoiceTake({
       const can = await readDictation(link).catch(() => undefined)
       if (!active()) return
       starting.current = false
-      if (can) setHears(can)
+      if (can) setHeard({ ...can, server, key })
       if (!can?.ready) {
         setMicNote(can?.reason ?? `${botName}’s host can’t turn speech into words yet.`)
         return
@@ -297,6 +319,7 @@ export function useVoiceTake({
    * server's default profile — rather than to the bot whose chat it landed in (ADR 0288).
    */
   const keepTake = (result: TakeResult, heardOnPhone: boolean) => {
+    const { botId, connection } = heardBy.current
     void (async () => {
       const log = heardOnPhone
         ? localTakeLogBot(await db.profiles.toArray(), readSyncServer())
@@ -384,6 +407,9 @@ export function useVoiceTake({
     setLocalWords([])
     setLocalStage("writing")
   }
+  const cancelBar = () => {
+    if (!onCancelFirst?.()) cancelTake()
+  }
   // Another page drops the take: the mic never stays on behind a page.
   const leave = useEffectEvent(() => {
     if (take.current || mic || starting.current) cancelTake()
@@ -427,9 +453,10 @@ export function useVoiceTake({
           hosted={live}
           levels={levels}
           cleaning={localStage === "cleaning"}
-          onCancel={cancelTake}
+          onCancel={cancelBar}
           onStop={() => void endTake(false)}
           onSend={() => void endTake(true)}
+          end={end}
         />
       ) : (
         <VoiceBar
@@ -437,15 +464,18 @@ export function useVoiceTake({
           levels={levels}
           startedAt={startedAt}
           failure={failure}
-          onCancel={cancelTake}
+          onCancel={cancelBar}
           onStop={() => void endTake(false)}
           onSend={() => void endTake(true)}
           onRetry={() => void endTake(sendsTake.current)}
+          end={end}
         />
       )
     ) : undefined,
     onTalk: () => void startTake(),
     onTalkPress: pressMic,
+    listening: mic === "listening",
+    onSendTake: () => void endTake(true),
     micOff: hears !== undefined && !hears.ready,
     note: micNote,
   }

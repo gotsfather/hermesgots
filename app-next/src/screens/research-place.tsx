@@ -17,6 +17,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } 
 
 import { BotCoin } from "@/components/bot-coin"
 import type { Bot } from "@/components/bots"
+import type { Part } from "@/components/lineup-gather"
 import { ModelChooser } from "@/components/model-picker"
 import { PageTitle, PageTopBar, PillButton, SectionHead } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
@@ -121,12 +122,42 @@ export interface ResearchPlaceOptions {
   onSearch: () => void
   /** The home sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
+  /** Lineup shows this bot's missions among every bot's, so each card names its bot. */
+  lineup?: boolean
 }
 
-const CHIPS: { key: "all" | Kind; name: string }[] = [
+/** This bot's missions for Lineup's page, which draws every bot's together. */
+export interface ResearchBoard {
+  able: boolean
+  settled: boolean
+  count: number
+  needs: Part[]
+  working: Part[]
+  done: (Part & { kind: Kind; group?: Mission["group"] })[]
+  /** Starts a mission here; `taken` runs once the host has it. */
+  begin: (question: string, kind: Kind, taken: () => void) => void
+}
+
+// oxlint-disable-next-line react/only-export-components
+export const RESEARCH_CHIPS: { key: "all" | Kind; name: string }[] = [
   { key: "all", name: "All" },
   ...KIND_ORDER.map((k) => ({ key: k, name: KINDS[k].short })),
 ]
+
+/** The kinds, as the start box offers them. */
+// oxlint-disable-next-line react/only-export-components
+export const KIND_CHOICES = KIND_ORDER.map((k) => ({
+  id: k,
+  label: KINDS[k].short,
+  icon: KINDS[k].icon,
+  tone: { soft: KINDS[k].soft, text: KINDS[k].text },
+}))
+
+/** The kind last picked for this bot's box, or for Lineup's own. */
+export function useKindChoice(scope: string): [Kind, (kind: string) => void] {
+  const [id, pick] = useStartChoice(scope, "research", KIND_CHOICES)
+  return [KIND_ORDER.includes(id as Kind) ? (id as Kind) : "learn", pick]
+}
 
 const SECTION_NAMES: Record<(typeof SECTIONS)[number], string> = {
   centre: "The centre",
@@ -188,7 +219,8 @@ function feedFrom(m: HostMission): FeedItem[] {
 }
 
 export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
-  const { onScreen, open, onOpen, fill, backTo, onBack, onSearch, homeRow } = options
+  const { onScreen, open, onOpen, fill, backTo, onBack, onSearch, homeRow, lineup } = options
+  const tag = lineup ? `${bot.name} · ` : ""
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -219,14 +251,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const [claimId, setClaimId] = useState("")
   const [tab, setTab] = useState("")
   const [picked, setPicked] = useState<Record<string, number>>({})
-  const kindChoices = KIND_ORDER.map((k) => ({
-    id: k,
-    label: KINDS[k].short,
-    icon: KINDS[k].icon,
-    tone: { soft: KINDS[k].soft, text: KINDS[k].text },
-  }))
-  const [kindId, setKind] = useStartChoice(bot.id, "research", kindChoices)
-  const kind: Kind = KIND_ORDER.includes(kindId as Kind) ? (kindId as Kind) : "learn"
+  const [kind, setKind] = useKindChoice(bot.id)
   const [ask, setAsk] = useState("")
   // Words handed over from another place go in the box once, as they arrive.
   const [filled, setFilled] = useState(fill?.at)
@@ -334,8 +359,8 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     return run
   }
 
-  const begin = () => {
-    const q = ask.trim()
+  const begin = (words: string, kind: Kind, taken: () => void) => {
+    const q = words.trim()
     if (!host) return
     if (!q) return
     if (!ready) return tell(`${bot.name} can’t research yet: ${info?.research?.reason ?? ""}`)
@@ -345,7 +370,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       )
     void write(async () => {
       const made = await startMission(host, q, typeOf(kind))
-      setAsk("")
+      taken()
       setChip("all")
       return made
     })
@@ -552,6 +577,61 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       }
     />
   )
+  type Card = (typeof cards)[number]
+  const needCard = ({ h, m }: Card) => (
+                  <NeedCard
+                    key={m.id}
+                    need={m.stage as "brief" | "scope" | "failed"}
+                    kind={m.kind}
+                    title={m.title}
+                    sub={tag + m.at}
+                    facts={m.stage === "brief" ? factsOf(h).filter(([, v]) => v) : undefined}
+                    outline={m.stage === "scope" ? planOf(h) : undefined}
+                    looks={
+                      m.stage === "scope" && h.type !== "literature"
+                        ? h.sources.map((k) => sourceKind(k)[0])
+                        : undefined
+                    }
+                    error={m.stage === "failed" ? m.error : undefined}
+                    acts={needActs(h, m)}
+                    onOpen={() => onOpen(m.id)}
+                  />
+  )
+  const workCard = ({ m }: Card) => {
+                  const at = stageAt(m)
+                  return (
+                    <WorkCard
+                      key={m.id}
+                      kind={m.kind}
+                      title={m.title}
+                      sub={tag + m.at}
+                      meter={meterOf(m)}
+                      steps={STAGES.map((t, i) => ({
+                        t,
+                        fill: stageFill(m),
+                        now: i === at,
+                        done: i < at,
+                      }))}
+                      onOpen={() => onOpen(m.id)}
+                    />
+                  )
+  }
+  const libraryCard = ({ h, m }: Card) => {
+                    const c = contents.get(h.id) ?? contentOf(h, now)
+                    return (
+                      <LibraryCard
+                        key={m.id}
+                        kind={m.kind}
+                        title={m.title}
+                        sum={c.sum}
+                        line={previewOf(m, c, h.formats.includes("quiz"))}
+                        meta={`${tag}${m.at} · ${c.nsrc} sources`}
+                        verdict={m.kind === "verify" ? c.verdict : undefined}
+                        onOpen={() => onOpen(m.id)}
+                      />
+                    )
+  }
+
   const home = (
     <div
       className={cn(
@@ -572,25 +652,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
             <section aria-label="Needs you" className="flex flex-col gap-2.5">
               <SectionHead name="Needs you" count={needs.length} dot="bg-info" tone="info" />
               <div className={cn("grid items-start gap-3", cols)}>
-                {needs.map(({ h, m }) => (
-                  <NeedCard
-                    key={m.id}
-                    need={m.stage as "brief" | "scope" | "failed"}
-                    kind={m.kind}
-                    title={m.title}
-                    sub={m.at}
-                    facts={m.stage === "brief" ? factsOf(h).filter(([, v]) => v) : undefined}
-                    outline={m.stage === "scope" ? planOf(h) : undefined}
-                    looks={
-                      m.stage === "scope" && h.type !== "literature"
-                        ? h.sources.map((k) => sourceKind(k)[0])
-                        : undefined
-                    }
-                    error={m.stage === "failed" ? m.error : undefined}
-                    acts={needActs(h, m)}
-                    onOpen={() => onOpen(m.id)}
-                  />
-                ))}
+                {needs.map(needCard)}
               </div>
             </section>
           )}
@@ -603,31 +665,13 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
                 tone="green"
               />
               <div className={cn("grid gap-2.5", cols)}>
-                {working.map(({ m }) => {
-                  const at = stageAt(m)
-                  return (
-                    <WorkCard
-                      key={m.id}
-                      kind={m.kind}
-                      title={m.title}
-                      sub={m.at}
-                      meter={meterOf(m)}
-                      steps={STAGES.map((t, i) => ({
-                        t,
-                        fill: stageFill(m),
-                        now: i === at,
-                        done: i < at,
-                      }))}
-                      onOpen={() => onOpen(m.id)}
-                    />
-                  )
-                })}
+                {working.map(workCard)}
               </div>
             </section>
           )}
           <section aria-label="Finished research" className="flex flex-col gap-3.5">
             {done.length > 0 && (
-              <FilterChips label="Kind" items={CHIPS} value={chip} onChange={setChip} />
+              <FilterChips label="Kind" items={RESEARCH_CHIPS} value={chip} onChange={setChip} />
             )}
             {groups.map((g) => (
               <div key={g.name} className="flex flex-col gap-2.5">
@@ -642,21 +686,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
                         : "grid-cols-1",
                   )}
                 >
-                  {g.cards.map(({ h, m }) => {
-                    const c = contents.get(h.id) ?? contentOf(h, now)
-                    return (
-                      <LibraryCard
-                        key={m.id}
-                        kind={m.kind}
-                        title={m.title}
-                        sum={c.sum}
-                        line={previewOf(m, c, h.formats.includes("quiz"))}
-                        meta={`${m.at} · ${c.nsrc} sources`}
-                        verdict={m.kind === "verify" ? c.verdict : undefined}
-                        onOpen={() => onOpen(m.id)}
-                      />
-                    )
-                  })}
+                  {g.cards.map(libraryCard)}
                 </div>
               </div>
             ))}
@@ -928,21 +958,39 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const startBox =
     host && offered && !missing ? (
       <StartBox
-        choices={kindChoices}
+        choices={KIND_CHOICES}
         value={kind}
         onChoice={setKind}
         choicesOff={!ready}
         note={ready ? undefined : `${bot.name} can’t research yet: ${info?.research?.reason ?? ""}`}
         text={ask}
         onText={setAsk}
-        onSend={begin}
+        onSend={() => begin(ask, kind, () => setAsk(""))}
         placeholder={KINDS[kind].ex}
         label={`Start research: ${KINDS[kind].short}`}
         after={(typed) => <StartSend label="Start research" typed={typed} />}
       />
     ) : undefined
 
+  const board = (): ResearchBoard => {
+    const part = (card: Card, node: ReactNode): Part => ({
+      key: card.h.id,
+      at: card.h.createdAt,
+      node,
+    })
+    return {
+      able: Boolean(host) && (offered || info === null),
+      settled: info === null || (info !== undefined && !offered) || Boolean(listed) || read.failed,
+      count: all.length,
+      needs: needs.map((c) => part(c, needCard(c))),
+      working: working.map((c) => part(c, workCard(c))),
+      done: done.map((c) => ({ ...part(c, libraryCard(c)), kind: c.m.kind, group: c.m.group })),
+      begin,
+    }
+  }
+
   return {
+    board,
     body,
     over,
     dock: body === home ? startBox : undefined,

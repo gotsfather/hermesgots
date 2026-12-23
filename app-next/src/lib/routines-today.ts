@@ -2,7 +2,7 @@
  * A bot's routines still to run today: its host's cron jobs (`GET /api/jobs`) whose next run falls
  * before midnight, read once a minute while Threads or the profile shows.
  */
-import { useEffect, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import type { LaterRow } from "@/components/threads-data"
 import type { Profile } from "@/lib/db"
@@ -14,6 +14,11 @@ import { timeWords } from "./format.ts"
 
 /** The jobs whose next run is between now and midnight, soonest first. */
 export function laterToday(jobs: unknown[], now = Date.now()): LaterRow[] {
+  return laterRuns(jobs, now).map(({ at: _at, ...row }) => row)
+}
+
+/** The same rows with the moment each runs, for a list that puts several bots' in one order. */
+export function laterRuns(jobs: unknown[], now = Date.now()): (LaterRow & { at: number })[] {
   const midnight = new Date(now)
   midnight.setHours(24, 0, 0, 0)
   return jobs
@@ -37,9 +42,9 @@ export function laterToday(jobs: unknown[], now = Date.now()): LaterRow[] {
       ]
     })
     .sort((a, b) => a.at - b.at)
-    .map(({ at, ...row }) => ({
+    .map((row) => ({
       ...row,
-      time: timeWords(at, undefined, { hour: "numeric", minute: "2-digit" }),
+      time: timeWords(row.at, undefined, { hour: "numeric", minute: "2-digit" }),
     }))
 }
 
@@ -62,43 +67,67 @@ export function shareJobs(owner: string, jobs: unknown[]) {
  * made in that minute stands in for this one.
  */
 export function useHostJobs(bot: Profile | undefined): unknown[] | undefined {
-  const [jobs, setJobs] = useState<{ owner: string; jobs: unknown[] }>()
-  const server = bot?.baseUrl
-  const key = bot?.apiKey
-  const owner = `${bot?.id}\n${server}`
-  useEffect(() => {
-    if (!server) return
-    let gone = false
-    const take = (whose: string) => {
-      const kept = answered.get(whose)
-      if (whose === owner && kept && !gone) setJobs({ owner, jobs: kept.jobs })
-    }
-    told.add(take)
-    take(owner)
-    const read = async () => {
-      if (document.visibilityState !== "visible") return
-      const kept = answered.get(owner)
-      if (kept && Date.now() - kept.at < ROUTINES_MS / 2) return
-      try {
-        const response = await ask(`${serverRoot(server)}/api/jobs?include_disabled=true`, {
-          headers: key ? { Authorization: `Bearer ${key}` } : {},
-          signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-        })
-        if (!response.ok) return
-        const body = (await response.json()) as { jobs?: unknown }
-        if (!gone) shareJobs(owner, Array.isArray(body.jobs) ? body.jobs : [])
-      } catch {
-        // This bot's last answer stands while its host is away.
-      }
-    }
-    void read()
-    const timer = setInterval(() => void read(), ROUTINES_MS)
-    return () => {
-      gone = true
-      told.delete(take)
-      clearInterval(timer)
-    }
-  }, [owner, server, key])
+  const one = useMemo(() => (bot ? [bot] : NO_BOTS), [bot])
   // Another bot's answer is never this one's, even on the same host.
-  return jobs?.owner === owner ? jobs.jobs : undefined
+  return useBotsJobs(one).get(bot?.id ?? "")
+}
+
+const NO_BOTS: Profile[] = []
+
+/** Every given bot's cron jobs, by its id, each host asked on its own so one away holds up none. */
+export function useBotsJobs(bots: Profile[]): Map<string, unknown[]> {
+  const [jobs, setJobs] = useState<Record<string, unknown[]>>({})
+  // A bot's record is rewritten often; only who it is and how it is reached start a new read.
+  const signature = bots.map((b) => `${jobsOwner(b)}\n${b.apiKey}`).join("\n\n")
+  const asked = useEffectEvent(() => bots)
+  useEffect(() => {
+    const stops = asked()
+      .filter((bot) => bot.baseUrl)
+      .map((bot) => {
+        const owner = jobsOwner(bot)
+        let gone = false
+        const take = (whose: string) => {
+          const kept = answered.get(whose)
+          if (whose === owner && kept && !gone)
+            setJobs((was) => (was[owner] === kept.jobs ? was : { ...was, [owner]: kept.jobs }))
+        }
+        told.add(take)
+        take(owner)
+        const read = async () => {
+          if (document.visibilityState !== "visible") return
+          const kept = answered.get(owner)
+          if (kept && Date.now() - kept.at < ROUTINES_MS / 2) return
+          try {
+            const response = await ask(
+              `${serverRoot(bot.baseUrl)}/api/jobs?include_disabled=true`,
+              {
+                headers: bot.apiKey ? { Authorization: `Bearer ${bot.apiKey}` } : {},
+                signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+              },
+            )
+            if (!response.ok) return
+            const body = (await response.json()) as { jobs?: unknown }
+            if (!gone) shareJobs(owner, Array.isArray(body.jobs) ? body.jobs : [])
+          } catch {
+            // This bot's last answer stands while its host is away.
+          }
+        }
+        void read()
+        const timer = setInterval(() => void read(), ROUTINES_MS)
+        return () => {
+          gone = true
+          told.delete(take)
+          clearInterval(timer)
+        }
+      })
+    return () => stops.forEach((stop) => stop())
+  }, [signature])
+  return useMemo(() => {
+    const byBot = new Map<string, unknown[]>()
+    for (const bot of bots) {
+      const mine = jobs[jobsOwner(bot)]
+      if (mine) byBot.set(bot.id, mine)
+    }
+    return byBot
+  }, [bots, jobs])
 }

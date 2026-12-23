@@ -6,7 +6,14 @@
  * sit in the exact bottom-row slots as the typing composer.
  */
 import { ArrowUpIcon, SquareIcon, XIcon } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react"
 
 import { DictationDune } from "@/components/ui/dictation-dune"
 import { DICTATION_FOOTER_INSET } from "@/lib/dune-layout"
@@ -28,6 +35,7 @@ export function LocalVoiceBar({
   onCancel,
   onStop,
   onSend,
+  end,
 }: {
   state: Exclude<VoiceState, "failed">
   /** The recognised words so far, in order. */
@@ -40,6 +48,8 @@ export function LocalVoiceBar({
   onCancel: () => void
   onStop: () => void
   onSend: () => void
+  /** Takes Send's place, as Lineup's box does to say who it sends to. */
+  end?: ReactNode
 }) {
   // Escape cancels the take, read before anything else that listens for it.
   useEffect(() => {
@@ -162,18 +172,20 @@ export function LocalVoiceBar({
                   >
                     <SquareIcon className="size-3.5 fill-current" />
                   </button>
-                  <button
-                    type="button"
-                    aria-label="Send"
-                    disabled={hearing}
-                    onClick={here(onSend)}
-                    className={cn(
-                      ROUND,
-                      "pointer-events-auto bg-(--hub) text-primary-foreground disabled:opacity-50",
-                    )}
-                  >
-                    <ArrowUpIcon className="size-5" />
-                  </button>
+                  {end ?? (
+                    <button
+                      type="button"
+                      aria-label="Send"
+                      disabled={hearing}
+                      onClick={here(onSend)}
+                      className={cn(
+                        ROUND,
+                        "pointer-events-auto bg-(--hub) text-primary-foreground disabled:opacity-50",
+                      )}
+                    >
+                      <ArrowUpIcon className="size-5" />
+                    </button>
+                  )}
                 </div>
               </div>
             }
