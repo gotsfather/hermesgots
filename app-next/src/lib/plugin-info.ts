@@ -28,6 +28,11 @@ export interface PluginInfo {
    *  written with another model than the bot's own. */
   /** Research's state; `models` and `providers` say whether a rewrite may pick each. */
   research?: { ready: boolean; reason: string; models: boolean; providers: boolean }
+  /**
+   * The profiles this connection may seat in a new room (`rooms.seatable`); absent where the host
+   * names none, an older host whose picker holds no bot back (ADR 0128).
+   */
+  roomSeats?: string[]
 }
 
 const answers = new Map<string, { at: number; info: Promise<PluginInfo | undefined> }>()
@@ -51,6 +56,7 @@ async function readPluginInfo(host: HostConnection): Promise<PluginInfo> {
   const body = (await response.json()) as {
     features?: unknown
     browser_reason?: unknown
+    rooms?: { seatable?: unknown }
     research?: {
       ready?: unknown
       reason?: unknown
@@ -59,11 +65,15 @@ async function readPluginInfo(host: HostConnection): Promise<PluginInfo> {
   }
   const reason = typeof body.browser_reason === "string" ? body.browser_reason.trim() : ""
   const research = body.research && typeof body.research === "object" ? body.research : undefined
+  const seatable = body.rooms && typeof body.rooms === "object" ? body.rooms.seatable : undefined
   return {
     features: Array.isArray(body.features)
       ? body.features.filter((f): f is string => typeof f === "string")
       : [],
     ...(reason ? { browserReason: reason } : {}),
+    ...(Array.isArray(seatable)
+      ? { roomSeats: seatable.filter((one): one is string => typeof one === "string") }
+      : {}),
     ...(research
       ? {
           research: {

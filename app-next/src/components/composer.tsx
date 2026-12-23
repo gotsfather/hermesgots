@@ -36,6 +36,10 @@ interface ComposerProps {
   onSend?: () => void
   onStop?: () => void
   onPlus?: () => void
+  /** What + is called, where it adds less than a photo, file or skill: a room's files. */
+  plusLabel?: string
+  /** No + at all, where nothing can be added: a room whose host keeps no files. */
+  noPlus?: boolean
   /** The + button, which the add menu hangs from on a wider screen. */
   plusAnchor?: RefObject<HTMLButtonElement | null>
   /** Whether the add menu is open, for the + button's state. */
@@ -446,6 +450,8 @@ export function Composer({
   onSend,
   onStop,
   onPlus,
+  plusLabel,
+  noPlus,
   plusAnchor,
   plusOpen,
   busy,
@@ -518,22 +524,24 @@ export function Composer({
             label={words}
             before={
               <>
-                <button
-                  ref={plusAnchor}
-                  type="button"
-                  aria-label={
-                    mode
-                      ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
-                      : "Add a photo, file or skill"
-                  }
-                  aria-haspopup="dialog"
-                  aria-expanded={plusOpen ?? undefined}
-                  onClick={onPlus}
-                  className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-                >
-                  <PlusIcon className="size-5" />
-                  {mode && <ModeBadge mode={mode} />}
-                </button>
+                {!noPlus && (
+                  <button
+                    ref={plusAnchor}
+                    type="button"
+                    aria-label={
+                      mode
+                        ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+                        : (plusLabel ?? "Add a photo, file or skill")
+                    }
+                    aria-haspopup="dialog"
+                    aria-expanded={plusOpen ?? undefined}
+                    onClick={onPlus}
+                    className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                  >
+                    <PlusIcon className="size-5" />
+                    {mode && <ModeBadge mode={mode} />}
+                  </button>
+                )}
                 {tools && (
                   // Pulled in against +: the button is 44px with its glyph in the middle, so the
                   // pill's own inset is most of the space a reader reads as a gap.
