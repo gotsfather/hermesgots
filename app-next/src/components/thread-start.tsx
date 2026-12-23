@@ -17,14 +17,14 @@ import { usePicks } from "@/screens/use-picks"
 import { useVoiceTake } from "@/screens/use-voice-take"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
-import { COMPOSER_CONTROLS_PAD, EdgeNote } from "./composer"
+import { COMPOSER_CONTROLS_PAD, EdgeNote, type FieldMark } from "./composer"
 import { ModelChooser, ModelPill } from "./model-picker"
 import { ModeBadge } from "./mode-badge"
 import { PickMenu } from "./pick-menu"
 import { usePickKeys } from "./use-pick-keys"
 import { Presence } from "./presence"
 import { BottomSheet, PlusSheet, ProjectSheet } from "./sheets"
-import { StartBox, StartSend } from "./start-box"
+import { StartBox, StartSend, type StartBoxProps } from "./start-box"
 import { ThinkingPicker } from "./thinking-chip"
 import { useSendFace, type FaceChoice, type FanFor } from "./use-send-face"
 
@@ -139,9 +139,9 @@ export function useThreadStart({
   const [draft, setDraft] = useState(
     () => new Draft(start === "sending" ? "Find a plumber for the dripping tap" : ""),
   )
-  const text = useDraftWords(draft)
+  // The words are read when they're needed, never drawn here: whatever calls this hook (a hub, or
+  // Lineup with every bot's lists) would draw again on every key. The box draws them itself.
   const setText = draft.set
-  const at = useDraftWith(draft, (_, caret) => caret)
   const [seenScope, setSeenScope] = useState(scope)
   if (seenScope !== scope) {
     setSeenScope(scope)
@@ -199,7 +199,14 @@ export function useThreadStart({
     setModelPick(undefined)
     setModelOpen(false)
   }
-  const token = at === null ? null : pickToken(text, at)
+  const tokenKey = useDraftWith(draft, (words, at) => {
+    const found = at === null ? null : pickToken(words, at)
+    return found ? `${found.sign}${found.start}:${found.end}:${found.query}` : null
+  })
+  const token = useMemo(
+    () => (tokenKey ? pickToken(draft.get(), draft.at() ?? undefined) : null),
+    [tokenKey, draft],
+  )
   const { picks, skillNames } = usePicks(botId ?? "hermes", connection, token)
   const take = useVoiceTake({
     botId: botId ?? "hermes",
@@ -232,11 +239,12 @@ export function useThreadStart({
   })
   const host = connection?.server
   useEffect(() => startTalking(), [botId, host, talkTo])
-  const fieldMarks = pickMarks(
-    text,
-    skillNames,
-    mentions.map((one) => one.name),
-  )
+  const marksFor = (words: string) =>
+    pickMarks(
+      words,
+      skillNames,
+      mentions.map((one) => one.name),
+    )
   const onFace = (to: Bot, why: FanFor) => {
     if (why === "talk") {
       setTalkTo({ id: to.id })
@@ -244,11 +252,12 @@ export function useThreadStart({
     }
     if (take.listening) return take.onSendTake()
     // A model or a skill picked for the last bot may not be this one's, so a second tap sends it.
-    if (botId && to.id !== botId && (modelPick?.used || fieldMarks.length > 0)) {
+    const words = draft.get()
+    if (botId && to.id !== botId && (modelPick?.used || marksFor(words).length > 0)) {
       tell(`Now ${to.name}. Check the model and skills, then send.`)
       return
     }
-    send(text, to)
+    send(words, to)
   }
   const addFiles = (picked: File[]) => {
     setPlus(false)
@@ -258,7 +267,7 @@ export function useThreadStart({
   }
   const addKey = (sign: "/" | "@") => {
     setPlus(false)
-    setText(text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`)
+    setText((text) => (text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`))
   }
   const chooseModel = (pick: ModelChoice | undefined) => {
     setModelOpen(false)
@@ -297,7 +306,7 @@ export function useThreadStart({
   }
   const pick = (item: NonNullable<typeof picks>["items"][number]) => {
     if (!token) return
-    const next = withPick(text, token, item.name)
+    const next = withPick(draft.get(), token, item.name)
     draft.place(next.words, next.caret, fieldRef.current)
     const mention = item.mention
     if (mention) setMentions((was) => [...was.filter((one) => one.id !== mention.id), mention])
@@ -358,11 +367,11 @@ export function useThreadStart({
       take.voice
     ) : undefined
   const box = (
-    <StartBox
+    <DraftStartBox
+      draft={draft}
       choices={fixedCode ? [] : threadChoices}
       value={codeOn ? "code" : "thread"}
       onChoice={setChoice}
-      text={text}
       onText={draft.edit}
       onCaret={draft.moved}
       onFieldKey={pickKeys.onKey}
@@ -375,7 +384,7 @@ export function useThreadStart({
           : undefined
       }
       ready={staged.length > 0}
-      marks={fieldMarks}
+      marksFor={marksFor}
       menu={sendFace.menu(onFace) ?? pickMenu}
       onPasteFiles={addFiles}
       onActivate={
@@ -392,7 +401,7 @@ export function useThreadStart({
           : undefined
       }
       autoFocus={autoFocus}
-      onSend={() => send(text)}
+      onSend={() => send(draft.get())}
       note={codeOn && !code?.project ? "Choose a project first" : undefined}
       fieldRef={fieldRef}
       placeholder={placeholder}
@@ -450,7 +459,7 @@ export function useThreadStart({
                     tell(code.blocked)
                     return
                   }
-                  code.onStart(text, {
+                  code.onStart(draft.get(), {
                     ...pickExtra(),
                     projectName: code.project.name,
                     mode,
@@ -460,7 +469,7 @@ export function useThreadStart({
                   })
                   setModelPick(undefined)
                   setModelOpen(false)
-                } else onStartWith("talk", text)
+                } else onStartWith("talk", draft.get())
                 setText("")
                 setStaged([])
                 setMentions([])
@@ -551,4 +560,17 @@ export function useThreadStart({
     </>
   )
   return { dock, over }
+}
+
+/** The start box over a `Draft`: it draws the words, so a key draws the box and nothing above it. */
+function DraftStartBox({
+  draft,
+  marksFor,
+  ...props
+}: Omit<StartBoxProps, "text" | "marks"> & {
+  draft: Draft
+  marksFor: (words: string) => FieldMark[]
+}) {
+  const text = useDraftWords(draft)
+  return <StartBox {...props} text={text} marks={marksFor(text)} />
 }
