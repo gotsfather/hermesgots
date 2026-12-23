@@ -7,13 +7,14 @@ import { CheckIcon, DownloadIcon, Trash2Icon } from "lucide-react"
 
 import { BottomSheet } from "@/components/sheets"
 import {
+  APPLE_MODEL,
   SMART_MODEL_ID,
-  SPEECH_MODELS,
   chosenCleanup,
   chosenModelId,
   localModel,
   pickerDetail,
   selectableModel,
+  speechModelsFor,
   statusOf,
   type CleanupMode,
   type LocalModelId,
@@ -50,7 +51,7 @@ export function LocalModelSheet({
   return (
     <BottomSheet label="Model" onClose={onClose}>
       <p className="px-1 pb-2 text-lg font-semibold">Model</p>
-      {SPEECH_MODELS.map((model) => {
+      {speechModelsFor(state).map((model) => {
         const id = model.id
         const chosen = id === selectedId
         const status = statusOf(state, id)
@@ -84,15 +85,18 @@ export function LocalModelSheet({
                     <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
                   )}
                 </button>
-                <button
-                  type="button"
-                  aria-label={`Delete ${model.title}`}
-                  disabled={busy}
-                  onClick={() => onDelete(id)}
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
-                >
-                  <Trash2Icon aria-hidden className="size-4" />
-                </button>
+                {/* macOS keeps Apple's model, so there is nothing of ours to delete. */}
+                {id !== APPLE_MODEL.id && (
+                  <button
+                    type="button"
+                    aria-label={`Delete ${model.title}`}
+                    disabled={busy}
+                    onClick={() => onDelete(id)}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
+                  >
+                    <Trash2Icon aria-hidden className="size-4" />
+                  </button>
+                )}
               </>
             ) : (
               <button

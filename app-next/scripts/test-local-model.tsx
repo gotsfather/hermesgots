@@ -149,14 +149,22 @@ test("no model is chosen until one is downloaded and chosen", async () => {
     )
     const download = button("Download Fluid Speech Pro") as HTMLButtonElement | undefined
     assert.ok(download, "the whole row is the Download control")
-    assert.match(download?.textContent ?? "", /Fluid Speech Pro/, "the row carries the model's name")
+    assert.match(
+      download?.textContent ?? "",
+      /Fluid Speech Pro/,
+      "the row carries the model's name",
+    )
     assert.ok(
       download?.querySelector("svg.lucide-download"),
       "the row's end carries the download icon",
     )
     assert.equal(download?.disabled, false, "a missing model can be downloaded")
     await click(download ?? null)
-    assert.equal(models.calls.includes("select:full"), false, "pressing an undownloaded row does not choose it")
+    assert.equal(
+      models.calls.includes("select:full"),
+      false,
+      "pressing an undownloaded row does not choose it",
+    )
     assert.ok(find('[role="dialog"][aria-label="Model"]'), "the sheet stays open")
     await until(
       () => models.calls.includes("download:full"),
@@ -351,11 +359,7 @@ test("a phone that cannot answer the model plugin shows no chosen model and no d
     await click(row())
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the model sheet opens")
-    assert.equal(
-      button("Choose Fluid Speech Pro"),
-      undefined,
-      "nothing is shown as chosen",
-    )
+    assert.equal(button("Choose Fluid Speech Pro"), undefined, "nothing is shown as chosen")
     assert.equal(button("Choose Smart"), undefined, "Smart offers no choose control while missing")
     const download = button("Download Fluid Speech Pro") as HTMLButtonElement | undefined
     assert.ok(download, "the missing model offers Download")
@@ -384,11 +388,7 @@ test("a chosen model that is no longer downloaded is not shown as chosen", async
     await click(row())
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the model sheet opens")
-    assert.equal(
-      button("Choose Fluid Speech Pro"),
-      undefined,
-      "no tick on an undownloaded row",
-    )
+    assert.equal(button("Choose Fluid Speech Pro"), undefined, "no tick on an undownloaded row")
     assert.ok(button("Download Fluid Speech Pro"), "the undownloaded model offers Download")
   })
 })
@@ -403,7 +403,10 @@ test("Cleanup offers Normal and Smart, and Smart needs its model downloaded firs
     await click(cleanupRow())
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the sheet opens")
-    await until(() => Boolean(sheet.textContent?.includes("Cleanup")), "the Cleanup section is drawn")
+    await until(
+      () => Boolean(sheet.textContent?.includes("Cleanup")),
+      "the Cleanup section is drawn",
+    )
     const smartDownload = button("Download Smart") as HTMLButtonElement | undefined
     assert.ok(smartDownload, "Smart is listed with its download row")
     assert.equal(
@@ -413,12 +416,12 @@ test("Cleanup offers Normal and Smart, and Smart needs its model downloaded firs
     )
     await click(smartDownload ?? null)
     await until(() => models.calls.includes("download:smart"), "Download fetches the Smart model")
-    await until(
-      () => Boolean(button("Choose Smart")),
-      "the downloaded Smart model can be chosen",
-    )
+    await until(() => Boolean(button("Choose Smart")), "the downloaded Smart model can be chosen")
     await click(button("Choose Smart"))
-    await until(() => models.calls.includes("cleanup:smart"), "choosing Smart sets the cleanup mode")
+    await until(
+      () => models.calls.includes("cleanup:smart"),
+      "choosing Smart sets the cleanup mode",
+    )
     await leave()
     await settle()
     await until(
@@ -502,4 +505,55 @@ test("Smart Cleanup off hides the Cleanup row and the Smart row", async () => {
     assert.equal(button("Download Smart"), undefined, "the Smart row is hidden")
     assert.equal(button("Delete Smart"), undefined, "the Smart row is hidden")
   })
+})
+
+test("Apple Speech is listed only where the Mac's state offers it, and has nothing to delete", async () => {
+  const { LocalModelSheet } = await import("@/components/local-model-sheet")
+  const base: LocalModelsState = {
+    recommended: "full",
+    selected: "lite",
+    models: [
+      { id: "full", phase: "missing" },
+      { id: "lite", phase: "ready" },
+      { id: "smart", phase: "missing" },
+    ],
+    cleanup: "normal",
+  }
+  const picked: string[] = []
+  const downloaded: string[] = []
+  const sheet = (state: LocalModelsState) => (
+    <LocalModelSheet
+      state={state}
+      onPick={(id) => picked.push(id)}
+      onCleanup={() => {}}
+      onDownload={(id) => downloaded.push(id)}
+      onDelete={() => {}}
+      onClose={() => {}}
+    />
+  )
+  await mount(sheet(base), async () => {
+    assert.equal(document.body.textContent?.includes("Apple Speech"), false, "the phone's sheet")
+  })
+  await mount(
+    sheet({ ...base, models: [...base.models, { id: "apple", phase: "missing" }] }),
+    async () => {
+      assert.match(document.body.textContent ?? "", /On this Mac · Built into macOS/)
+      await click(button("Download Apple Speech"))
+      assert.deepEqual(downloaded, ["apple"])
+    },
+  )
+  await mount(
+    sheet({
+      ...base,
+      selected: "apple",
+      models: [...base.models, { id: "apple", phase: "ready" }],
+    }),
+    async () => {
+      assert.ok(find('[aria-label="Choose Apple Speech"][aria-pressed="true"]'))
+      assert.equal(find('[aria-label="Delete Apple Speech"]'), null, "macOS keeps its model")
+      assert.ok(find('[aria-label="Delete Fluid Speech Pro Lite"]'))
+      await click(button("Choose Fluid Speech Pro Lite"))
+      assert.deepEqual(picked, ["lite"])
+    },
+  )
 })

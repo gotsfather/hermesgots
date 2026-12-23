@@ -17,6 +17,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::apple::Apple;
 use crate::catalogue::{self, Kind, Model};
 
 const VERIFIED: &str = ".verified";
@@ -64,6 +65,8 @@ pub struct Store {
     total_memory: u64,
     live: Mutex<Live>,
     choices: Mutex<()>,
+    /// Apple Speech, where the shell found its helper: listed only on a Mac that can run it.
+    apple: Option<Arc<Apple>>,
 }
 
 /// Why a download stopped: a cancel keeps its parts and says nothing; anything else is said.
@@ -85,7 +88,18 @@ impl Store {
             total_memory,
             live: Mutex::default(),
             choices: Mutex::new(()),
+            apple: None,
         }
+    }
+
+    /// Offers Apple Speech beside the downloaded models.
+    pub fn with_apple(mut self, apple: Arc<Apple>) -> Self {
+        self.apple = Some(apple);
+        self
+    }
+
+    pub fn apple(&self) -> Option<&Arc<Apple>> {
+        self.apple.as_ref()
     }
 
     pub fn dir(&self, id: &str) -> PathBuf {
@@ -113,6 +127,9 @@ impl Store {
 
     /// Whether every file is present at its stated size and the set was fully verified.
     pub fn is_ready(&self, id: &str) -> bool {
+        if id == catalogue::APPLE_ID {
+            return self.apple.as_ref().is_some_and(|apple| apple.ready());
+        }
         let Some(model) = catalogue::model(id) else {
             return false;
         };
@@ -213,13 +230,17 @@ impl Store {
     }
 
     pub fn state(&self) -> ModelsState {
+        let mut models: Vec<ModelStatus> = catalogue::MODELS
+            .iter()
+            .map(|model| self.status(model.id))
+            .collect();
+        if self.apple.as_ref().is_some_and(|apple| apple.available()) {
+            models.push(self.status(catalogue::APPLE_ID));
+        }
         ModelsState {
             recommended: catalogue::recommended_id(self.total_memory),
             selected: self.selected().map(|model| model.id),
-            models: catalogue::MODELS
-                .iter()
-                .map(|model| self.status(model.id))
-                .collect(),
+            models,
             cleanup: self.cleanup(),
         }
     }
@@ -227,6 +248,9 @@ impl Store {
     /// Deletes a model's files, stopping a download still in flight.
     pub fn remove(&self, id: &str) -> Result<(), String> {
         let model = catalogue::model(id).ok_or("Unknown model.")?;
+        if model.id == catalogue::APPLE_ID {
+            return Err("Apple Speech is part of macOS.".into());
+        }
         {
             let mut live = self.live.lock().unwrap();
             if let Some(flag) = live.cancelled.get(model.id) {
@@ -268,7 +292,19 @@ impl Store {
             flag
         };
         progress(0);
-        let result = self.fetch_all(model, &cancelled, &progress);
+        let result = if model.id == catalogue::APPLE_ID {
+            // The system downloads Apple's model and keeps it; the store only reports the percent.
+            match self.apple.as_ref() {
+                Some(apple) => apple
+                    .install(|percent| self.report(model.id, percent.into(), 100, &progress))
+                    .map_err(Stop::Failed),
+                None => Err(Stop::Failed(
+                    "Apple Speech isn’t available on this Mac.".into(),
+                )),
+            }
+        } else {
+            self.fetch_all(model, &cancelled, &progress)
+        };
         let mut live = self.live.lock().unwrap();
         live.progress.remove(model.id);
         live.cancelled.remove(model.id);

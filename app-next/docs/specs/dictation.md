@@ -47,7 +47,11 @@ unlike its line here fails the tests.
 - **Cleaned up, nothing to change** · `unchanged` · New in the app
   A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
 - **Hold to dictate** · `hold` · New in the app · desktop
-  The Mac app's card on: the waveform disc, “Hold a key and talk into any app.”, the switch, then Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen; under the card, centred, the line that it works with the window closed, then History.
+  The Mac app's card on: the waveform disc, “Hold a key and talk into any app.”, the switch, then Local Transcription on, Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen; under the card, centred, the line that it works with the window closed, then History.
+- **Hold to dictate, a bot hears it** · `hold-bot` · New in the app · desktop
+  Local Transcription off: the Model and Cleanup rows give way to Bot (“Hears your recordings”, Hermes), whose row opens the phone's Bot for the Bubble sheet; Key and the Overlay pictures follow as before.
+- **Hold to dictate, Apple Speech** · `hold-apple` · New in the app · desktop
+  The Model sheet on a Mac with macOS 26: Fluid Speech Pro and Fluid Speech Pro Lite, then Apple Speech (“On this Mac · Built into macOS”) wearing the tick and no delete icon; the card's Model row reads Apple Speech.
 - **Hold to dictate, not allowed yet** · `hold-allow` · New in the app · desktop
   The card on before macOS allows it: “Hear the key in other apps” and “Paste where you type”, each with Allow, under the Key row and the Overlay pictures.
 - **Hold key** · `hold-key` · New in the app · desktop
@@ -140,12 +144,17 @@ The Mac app (ADR 0308) has no Bubble: Settings › Dictation holds the Hold to d
 over the same History (ADR 0310).
 
 - The card is the Bubble card's shape: the 56 px dark disc with a neutral waveform, “Hold to
-  dictate” over “Hold a key and talk into any app.”, and the switch. Below it are the Model and
-  Cleanup rows, which open the phone's Model sheet with the same models, sizes and Smart cleanup;
-  then, while it is on, Key (“Hold it to talk”), which opens the Key sheet, and Overlay, the two
+  dictate” over “Hold a key and talk into any app.”, and the switch. Below it is Local
+  Transcription, the phone's switch: on, the Model and Cleanup rows, which open the phone's Model
+  sheet with the same models, sizes and Smart cleanup; off, the Bot row, which opens the phone's Bot
+  sheet, and the bot's host hears every take as it hears the phone's — its own speech-to-text, a
+  cloud provider included, and its own cleanup. The pick is the phone's one bot for dictation on
+  this device. Before the switch is first touched it reads on where a model is chosen. A Mac that can
+  run no model of its own draws no switch and only the Bot row. Then, while it is on, Key (“Hold it to talk”), which opens the Key sheet, and Overlay, the two
   looks as picture cards side by side like Appearance's, the chosen one ringed. Turning it on with
   no model chosen opens the Model sheet. “Works while Gots is open, even with its window closed.”
-  sits under the card, centred, not in it, and History follows, as on the phone.
+  sits under the card, centred, not in it, and History follows, as on the phone. Turning it on with
+  Local Transcription off and no bot linked says “Link a bot first.”
 - Key is a shortcut the person records: the Key sheet is a dashed box that says “Press the keys you
   want to hold”, and every key pressed while any is held joins it as a keycap; letting go of the
   last one saves it and closes the sheet. A shortcut is modifiers (either side's ⌃ ⌥ ⇧ ⌘, told
@@ -174,12 +183,19 @@ over the same History (ADR 0310).
   first time a key is held.
 - The models run on the Mac through LiteRT 2.4.1, the version the phone pins, with the Metal
   accelerator tried first for Fluid Speech Pro, and Smart cleanup through llama.cpp on Metal. Only an
-  Apple Silicon Mac on macOS 14 or later can load them; elsewhere the card's line reads “Local
-  transcription isn’t available on this Mac.” and it draws no switch or rows. One model is in memory
-  at a time, as on the phone.
+  Apple Silicon Mac on macOS 14 or later can load them. One model is in memory at a time, as on the
+  phone.
+- On macOS 26, where the Speech framework says the Mac can run it and knows the Mac's language, the
+  Model sheet also lists Apple Speech (SpeechTranscriber, ADR 0313) after the two Fluid Speech Pro
+  sets, as “On this Mac · Built into macOS”. Its download arrow asks macOS for the language's model,
+  which macOS keeps and shares with other apps, so a chosen Apple Speech has no delete icon. It hears
+  the same pieces Fluid Speech Pro does, and Smart cleanup tidies its words the same way.
 - It works while Gots is open, even with its window closed: closing the window hides it while Hold
   to dictate is on, and the Dock icon brings it back.
-- The composer's mic in the Mac app uses the same model once one is chosen.
+- The composer's mic in the Mac app follows Local Transcription too: the Mac's model where it is on,
+  the chat's bot's host where it is off.
+- A hosted held take says the host's own sentence where it refuses one, as the composer does, and
+  is logged to History under the bot that heard it.
 
 ## What the phone draws over other apps
 

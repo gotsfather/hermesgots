@@ -66,6 +66,17 @@ that needs a *Mac* native call is a new line in `desktop.ts` and a command in `a
 - LiteRT's dylibs are not committed: `app-next/scripts/fetch-litert.mjs` fetches them by hash into
   `src-tauri/lib/`, the bundle's `macOS.frameworks` copies them into `Contents/Frameworks`, and CI
   fails a bundle without them. Bump the version with Android's Gradle pin, and both hashes with it.
+- Local Transcription off sends a held take to the device's dictation bot's host as a hosted `Take`
+  (ADR 0313); the switch is `localTranscription` in `hold.json`, and `holdLocal` reads it for the
+  overlay and the composer alike.
+- Apple Speech (ADR 0313) is `app-next/src-tauri/apple-speech/gots-speech.swift`, a helper process
+  rather than Swift linked into the app. `pnpm desktop:speech` (`scripts/build-apple-speech.mjs`)
+  builds it with Xcode's `swiftc` into `src-tauri/binaries/` under the three names `externalBin` asks
+  for, and the bundle puts it in `Contents/MacOS/gots-speech`, where `dictation.rs` looks.
+  `dictation/src/apple.rs` runs it (`status`, `install`, and one long-lived `serve` reading
+  `{"wav": path}` lines); its tests drive a shell-script stand-in, so they run on Linux. Try it by
+  hand with `Gots.app/Contents/MacOS/gots-speech status`. It needs Xcode 26's SDK to call
+  SpeechAnalyzer; built with an older one, it answers that it can't.
 - When a held key does nothing: Input Monitoring is missing (the card shows Allow), the app was
   signed with another certificate and macOS forgot the grant while still showing it on (remove Gots
   from both lists with the minus button and allow it again; see **Signing**), or the

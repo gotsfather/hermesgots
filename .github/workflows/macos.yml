@@ -36,6 +36,7 @@ on:
       - "app-next/src/hold/**"
       - "app-next/src/lib/desktop*.ts"
       - "app-next/scripts/fetch-litert.mjs"
+      - "app-next/scripts/build-apple-speech.mjs"
       - "app-next/scripts/mac-updates.mjs"
       - "app-next/package.json"
       - "app-next/pnpm-lock.yaml"
@@ -98,6 +99,11 @@ jobs:
       - name: Fetch the LiteRT runtime
         working-directory: app-next
         run: pnpm desktop:litert
+
+      # Apple Speech's helper, built from Swift on this Mac, which the bundle's `externalBin` carries.
+      - name: Build Apple Speech's helper
+        working-directory: app-next
+        run: pnpm desktop:speech
 
       # One certificate signs every build, so a Mac keeps its Accessibility and Input Monitoring
       # grants across updates; an ad hoc signature changes each build and macOS forgets them.
@@ -166,6 +172,19 @@ jobs:
           for lib in libLiteRt.dylib libLiteRtMetalAccelerator.dylib; do
             test -f "$FRAMEWORKS/$lib" || { echo "no $lib in $FRAMEWORKS"; ls -la "$FRAMEWORKS" || true; exit 1; }
           done
+
+      # Apple Speech runs in its own helper beside the binary. One that is missing, unsigned or fails
+      # to load leaves the Model sheet without Apple Speech and says nothing, so ask it here. The
+      # runner may have no speech model, so the answer is only required to be the helper's own line.
+      - name: Check the bundle carries Apple Speech's helper
+        run: |
+          HELPER="app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app/Contents/MacOS/gots-speech"
+          test -x "$HELPER" || { echo "no gots-speech beside the app's binary"; exit 1; }
+          lipo -archs "$HELPER"
+          codesign --verify --strict --verbose=2 "$HELPER"
+          ANSWER=$("$HELPER" status)
+          echo "$ANSWER"
+          echo "$ANSWER" | grep -q '"available"' || { echo "gots-speech didn't answer its status"; exit 1; }
 
       - name: Upload the dmg
         uses: actions/upload-artifact@v7

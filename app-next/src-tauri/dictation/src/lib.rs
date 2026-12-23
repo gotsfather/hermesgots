@@ -2,6 +2,7 @@
 //! in Rust. `Dictation` is what the shell holds: the model store, the transcription engine and the
 //! Smart cleanup engine, one model in memory at a time as the phone keeps them (ADR 0284).
 
+pub mod apple;
 pub mod audio;
 pub mod catalogue;
 pub mod hold;
@@ -15,7 +16,9 @@ pub mod tdt;
 pub mod tokenizer;
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+use apple::Apple;
 
 pub use store::{ModelsState, Store};
 
@@ -30,6 +33,7 @@ pub struct Cleaned {
 pub struct Dictation {
     pub store: Store,
     engines: Mutex<Engines>,
+    apple: Option<Arc<Apple>>,
 }
 
 struct Engines {
@@ -47,12 +51,23 @@ impl Dictation {
                 stt: stt::Engine::new(runtime),
                 smart: smart::Smart::new(),
             }),
+            apple: None,
         }
     }
 
-    /// Whether this computer can run the transcription model at all.
+    /// Offers Apple Speech too: `helper` is the `gots-speech` program, `scratch` a folder for the
+    /// pieces it reads.
+    pub fn with_apple(mut self, helper: PathBuf, scratch: PathBuf) -> Self {
+        let apple = Arc::new(Apple::new(helper, scratch));
+        self.store = self.store.with_apple(apple.clone());
+        self.apple = Some(apple);
+        self
+    }
+
+    /// Whether this computer can run any transcription model at all: Fluid Speech Pro, or Apple's.
     pub fn available(&self) -> bool {
         self.engines.lock().unwrap().stt.available()
+            || self.apple.as_ref().is_some_and(|apple| apple.available())
     }
 
     /// Why a take can't be heard here, or `None` when it can.
@@ -69,6 +84,23 @@ impl Dictation {
     /// Hears one 16 kHz mono 16-bit WAV.
     pub fn transcribe_wav(&self, wav: &[u8]) -> Result<String, String> {
         let samples = audio::float_from_wav(wav)?;
+        if let (Some(model), Some(apple)) = (self.store.selected(), self.apple.as_ref())
+            && model.id == catalogue::APPLE_ID
+        {
+            // One model in memory at a time holds for Apple's too: Coot Scribe goes first.
+            let mut engines = self.engines.lock().unwrap();
+            if engines.smart.is_loaded() {
+                engines.smart.close();
+            }
+            if engines.stt.is_loaded() {
+                engines.stt.close();
+            }
+            drop(engines);
+            if samples.len() < audio::MIN_SAMPLES {
+                return Ok(String::new());
+            }
+            return apple.transcribe(wav);
+        }
         self.transcribe(&samples)
     }
 
@@ -77,6 +109,9 @@ impl Dictation {
             .store
             .selected()
             .ok_or("Choose a transcription model first.")?;
+        if model.id == catalogue::APPLE_ID {
+            return Err("Apple Speech hears a take through `transcribe_wav`.".into());
+        }
         let mut engines = self.engines.lock().unwrap();
         // One model in memory at a time: Coot Scribe goes before the transcription model loads.
         if engines.smart.is_loaded() {
@@ -104,6 +139,9 @@ impl Dictation {
         if engines.stt.is_loaded() {
             engines.stt.close();
         }
+        if let Some(apple) = self.apple.as_ref() {
+            apple.release();
+        }
         match engines.smart.clean(&path, words) {
             Ok(Some(text)) => Cleaned { text, smart: true },
             Ok(None) => heard,
@@ -119,5 +157,133 @@ impl Dictation {
         let mut engines = self.engines.lock().unwrap();
         engines.stt.close();
         engines.smart.close();
+        if let Some(apple) = self.apple.as_ref() {
+            apple.release();
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn dictation(name: &str, script: &str) -> (Dictation, PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "gots-dictation-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let helper = dir.join("gots-speech");
+        std::fs::write(&helper, format!("#!/bin/sh\n{script}")).unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let made = Dictation::new(dir.join("models"), dir.join("no-runtime"), 16 << 30)
+            .with_apple(helper, dir.join("scratch"));
+        (made, dir)
+    }
+
+    fn wav(samples: usize) -> Vec<u8> {
+        let data = (samples * 2) as u32;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36 + data).to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&16_000u32.to_le_bytes());
+        out.extend_from_slice(&32_000u32.to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&data.to_le_bytes());
+        out.resize(out.len() + samples * 2, 0);
+        out
+    }
+
+    const READY: &str = r#"case "$1" in
+status) echo '{"available":true,"installed":true}' ;;
+serve) while read -r line; do echo '{"text":"Hello there."}'; done ;;
+esac
+"#;
+
+    #[test]
+    fn apple_speech_is_listed_chosen_and_heard_without_litert() {
+        let _turn = apple::FORKING
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        let (dictation, _) = dictation("apple", READY);
+        assert!(
+            dictation.available(),
+            "Apple's model counts where LiteRT is missing"
+        );
+        let state = dictation.store.state();
+        let apple = state.models.iter().find(|one| one.id == "apple").unwrap();
+        assert_eq!(apple.phase, "ready");
+        assert_eq!(
+            dictation.problem().as_deref(),
+            Some("Choose a transcription model first.")
+        );
+        dictation.store.select("apple").unwrap();
+        assert_eq!(dictation.store.state().selected, Some("apple"));
+        assert_eq!(dictation.problem(), None);
+        assert_eq!(
+            dictation.transcribe_wav(&wav(16_000)).unwrap(),
+            "Hello there."
+        );
+        // Too short to hold words, as Fluid Speech Pro's own floor has it.
+        assert_eq!(dictation.transcribe_wav(&wav(10)).unwrap(), "");
+        assert!(
+            dictation.store.remove("apple").is_err(),
+            "the system keeps Apple's model"
+        );
+    }
+
+    #[test]
+    fn apple_speech_is_not_listed_where_the_mac_cannot_run_it() {
+        let _turn = apple::FORKING
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        let script =
+            "echo '{\"available\":false,\"installed\":false,\"problem\":\"Needs macOS 26.\"}'\n";
+        let (dictation, _) = dictation("no-apple", script);
+        assert!(
+            dictation
+                .store
+                .state()
+                .models
+                .iter()
+                .all(|one| one.id != "apple")
+        );
+        assert!(dictation.store.select("apple").is_err());
+        assert!(!dictation.available());
+    }
+
+    #[test]
+    fn apple_speech_is_downloaded_through_the_system() {
+        let _turn = apple::FORKING
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        let (dictation, dir) = dictation(
+            "install",
+            r#"mark="$(dirname "$0")/installed"
+case "$1" in
+status) if [ -f "$mark" ]; then echo '{"available":true,"installed":true}'; else echo '{"available":true,"installed":false}'; fi ;;
+install) echo '{"progress":50}'; touch "$mark"; echo '{"ok":true}' ;;
+esac
+"#,
+        );
+        let missing = dictation.store.state();
+        let apple = missing.models.iter().find(|one| one.id == "apple").unwrap();
+        assert_eq!(apple.phase, "missing");
+        assert!(dictation.store.select("apple").is_err());
+        dictation.store.download("apple", |_| {}).unwrap();
+        assert!(dir.join("installed").is_file());
+        dictation.store.select("apple").unwrap();
+        assert_eq!(dictation.problem(), None);
     }
 }

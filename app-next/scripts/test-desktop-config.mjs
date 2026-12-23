@@ -105,9 +105,17 @@ test("the window may open a link: the capability grants the plugin its default s
 test("the repository can build it without a Mac", () => {
   assert.ok(pkg.devDependencies["@tauri-apps/cli"], "the CLI the scripts call")
   // Dictation's runtime is fetched, not committed, so both start by fetching it.
-  assert.equal(pkg.scripts["desktop:build"], "pnpm desktop:litert && tauri build")
-  assert.equal(pkg.scripts["desktop:dev"], "pnpm desktop:litert && tauri dev")
+  // Apple Speech's helper is built from source on the Mac, so both build it too.
+  assert.equal(
+    pkg.scripts["desktop:build"],
+    "pnpm desktop:litert && pnpm desktop:speech && tauri build",
+  )
+  assert.equal(
+    pkg.scripts["desktop:dev"],
+    "pnpm desktop:litert && pnpm desktop:speech && tauri dev",
+  )
   assert.equal(pkg.scripts["desktop:litert"], "node scripts/fetch-litert.mjs")
+  assert.equal(pkg.scripts["desktop:speech"], "node scripts/build-apple-speech.mjs")
 })
 
 test("hold to dictate: its overlay page, window, permissions and runtime are wired", async () => {
@@ -147,4 +155,23 @@ test("hold to dictate: its overlay page, window, permissions and runtime are wir
     "the phone's version",
   )
   assert.match(read("dictation/src/litert.rs"), /libLiteRt\.dylib/)
+})
+
+test("Apple Speech: its helper is built, bundled beside the binary and found there", async () => {
+  const { NAMES, SOURCE } = await import("./build-apple-speech.mjs")
+  assert.ok(existsSync(new URL(`../src-tauri/${SOURCE}`, import.meta.url)))
+  // Tauri reads `externalBin` + "-<triple>": each architecture's build and the universal bundle.
+  assert.deepEqual(config.bundle.externalBin, ["binaries/gots-speech"])
+  assert.deepEqual(
+    [...NAMES].sort(),
+    ["aarch64-apple-darwin", "universal-apple-darwin", "x86_64-apple-darwin"]
+      .map((triple) => `gots-speech-${triple}`)
+      .sort(),
+  )
+  // A sidecar lands beside the app's binary with its triple dropped, which is where the shell looks.
+  assert.match(read("src/dictation.rs"), /with_file_name\("gots-speech"\)/)
+  assert.match(
+    read("Info.plist"),
+    /<key>NSSpeechRecognitionUsageDescription<\/key>\s*<string>[^<]+<\/string>/,
+  )
 })
