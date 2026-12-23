@@ -200,3 +200,38 @@ export function cleanupName(state?: LocalModelsState, smartCleanup = true): stri
 export function pickerDetail(model: LocalModel): string {
   return `${model.sizeLabel} · ${model.detail}`
 }
+
+/** A choice made before its model was downloaded, applied when the download lands. */
+export interface PendingModels {
+  speech?: LocalModelId
+  smart?: boolean
+}
+
+/** A pending model's name with how far its download has got, or `undefined` once it isn't downloading. */
+function downloading(state: LocalModelsState | undefined, id: LocalModelId | undefined) {
+  const status = id ? statusOf(state, id) : undefined
+  const title = localModel(id)?.title
+  return status?.phase === "downloading" && title
+    ? `${title} · ${status.progress ?? 0}%`
+    : undefined
+}
+
+/** What the card's Model row reads: a model still downloading with its percent, else the chosen one. */
+export function modelRowValue(state?: LocalModelsState, pending?: PendingModels): string {
+  return (
+    downloading(state, pending?.speech) ??
+    (localModel(chosenModelId(state) ?? undefined)?.title || "Not selected")
+  )
+}
+
+/** What the card's Cleanup row reads: Smart with its percent while it downloads, else `cleanupName`. */
+export function cleanupRowValue(
+  state?: LocalModelsState,
+  smartCleanup = true,
+  pending?: PendingModels,
+): string {
+  return (
+    (smartCleanup && pending?.smart ? downloading(state, SMART_MODEL_ID) : undefined) ??
+    cleanupName(state, smartCleanup)
+  )
+}

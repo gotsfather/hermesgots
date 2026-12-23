@@ -23,7 +23,7 @@ import {
   type HoldPermissions,
   type HoldSettings,
 } from "@/lib/desktop-dictation"
-import { chosenModelId, cleanupName, localModel } from "@/lib/local-model"
+import { chosenModelId, cleanupRowValue, modelRowValue } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 import { getBubbleProfile, setBubbleProfile } from "@/lib/device-settings"
 import { tell } from "@/lib/tell"
@@ -111,12 +111,12 @@ export function HoldSettingsCard({
       ? (availability.problem ?? "Local transcription isn’t available on this Mac.")
       : undefined
   const selected = chosenModelId(models.state)
-  const modelName = (selected && localModel(selected)?.title) || "Not selected"
+  const modelName = modelRowValue(models.state, models.pending)
   // A Mac that can run no model of its own has its takes heard by a bot's host, whatever was saved.
   const local = !problem && holdLocal(settings, models.state)
 
   const toggle = async (on: boolean) => {
-    if (on && local && !selected) {
+    if (on && local && !selected && !models.pending.speech) {
       models.setPicking(true)
       tell.error("Choose a transcription model first.")
       return
@@ -138,7 +138,7 @@ export function HoldSettingsCard({
         localTranscription={local}
         botName={heardBy?.name}
         modelName={modelName}
-        cleanupName={cleanupName(models.state, smartOn)}
+        cleanupName={cleanupRowValue(models.state, smartOn, models.pending)}
         smartCleanup={smartOn}
         busy={busy}
         onToggle={(on) => void toggle(on)}
@@ -180,6 +180,7 @@ export function HoldSettingsCard({
         {models.picking && (
           <LocalModelSheet
             state={models.state}
+            pending={models.pending}
             smartCleanup={smartOn}
             busy={models.busy}
             onPick={(id) => void models.choose(id)}

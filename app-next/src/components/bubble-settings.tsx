@@ -14,7 +14,7 @@ import { isDesktop } from "@/lib/desktop"
 import { pickHosts, useSpeechLines } from "@/components/bubble-pick"
 import { LocalModelSheet } from "@/components/local-model-sheet"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
-import { chosenModelId, cleanupName, localModel } from "@/lib/local-model"
+import { cleanupRowValue, modelRowValue } from "@/lib/local-model"
 import { useLocalModels } from "@/lib/use-local-models"
 import { useSmartCleanupShown } from "@/lib/use-developer-settings"
 import { liveBubbleBridge, type BubbleBridge } from "@/lib/bubble-bridge"
@@ -208,9 +208,8 @@ export function BubbleSettings({
   const bot = bubbleBot
     ? { name: bubbleBot.name, face: faceOf(bubbleBot.face, bubbleBot.id) }
     : undefined
-  const selectedModel = chosenModelId(models.state)
-  const modelName = (selectedModel && localModel(selectedModel)?.title) || "Not selected"
-  const chosenCleanupName = cleanupName(models.state, smartOn)
+  const modelName = modelRowValue(models.state, models.pending)
+  const chosenCleanupName = cleanupRowValue(models.state, smartOn, models.pending)
   return (
     <>
       <BubbleCard
@@ -245,6 +244,7 @@ export function BubbleSettings({
         {models.picking && (
           <LocalModelSheet
             state={models.state}
+            pending={models.pending}
             smartCleanup={smartOn}
             busy={models.busy}
             onPick={(id) => void models.choose(id)}

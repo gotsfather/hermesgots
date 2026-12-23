@@ -87,14 +87,17 @@ unlike its line here fails the tests.
   Recommended or names older or newer phones. While the Smart Cleanup switch is on, under a
   “Cleanup” heading the sheet lists Normal (“Transcribe your recordings as spoken”) and Smart
   (“0.5 GB · Cleans up filler words and punctuation.”); off, the heading and both rows are not
-  drawn, no take runs Smart, and the stored choice is kept. A missing model's whole row starts its
-  download (a ghost download icon closes the row), a downloading row shows its percent and takes
-  no press, a ready model shows an icon-only delete button (never a Downloaded text), and the
-  chosen model or cleanup choice wears a tick. No transcription model is chosen automatically: the
-  Model row reads “Not selected” until a downloaded model is chosen, and only a downloaded (ready)
-  model can be chosen on the sheet — a missing or downloading row takes no press. Normal is the
-  default cleanup; Smart can be chosen only once its model is downloaded, and deleting Smart
-  returns the choice to Normal. The Smart model is Coot Scribe 0.8B's Q4_K_M GGUF (0.5 GB,
+  drawn, no take runs Smart, and the stored choice is kept. Pressing a missing model's row (a ghost
+  download icon closes it) chooses it and starts its download at once: a transcription model
+  closes the sheet as a pick does, Smart leaves it open. Until the download lands the row wears the
+  chosen tint, its percent and a Stop button (a filled square), which stops the download and drops
+  its partial files; the card's Model or Cleanup row reads the model's name and percent, as
+  “Fluid Speech Pro · 42%” or “Smart · 42%”, and takes keep using what was chosen before. When it
+  lands, the device chooses it. Only one model downloads at a time, so the other missing rows wait.
+  A ready model shows an icon-only delete button (never a Downloaded text), and the chosen model or
+  cleanup choice wears a tick. No transcription model is chosen without a press: the Model row reads
+  “Not selected” until one is. Normal is the default cleanup, and deleting Smart returns the choice
+  to Normal. The Smart model is Coot Scribe 0.8B's Q4_K_M GGUF (0.5 GB,
   `Coot-AI/coot-scribe-0.8b`), run on the phone through llama.cpp and a separate cleanup step from
   the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
   off by default (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it

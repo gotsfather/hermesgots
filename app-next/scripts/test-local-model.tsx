@@ -160,36 +160,19 @@ test("no model is chosen until one is downloaded and chosen", async () => {
     )
     assert.equal(download?.disabled, false, "a missing model can be downloaded")
     await click(download ?? null)
-    assert.equal(
-      models.calls.includes("select:full"),
-      false,
-      "pressing an undownloaded row does not choose it",
-    )
-    assert.ok(find('[role="dialog"][aria-label="Model"]'), "the sheet stays open")
+    // Pressing an undownloaded model chooses it: the sheet closes as a pick does, the phone fetches
+    // it, and the choice is made on the phone once the download lands.
     await until(
       () => models.calls.includes("download:full"),
       "Download asks the phone to fetch the model",
     )
     await until(
-      () => Boolean(button("Delete Fluid Speech Pro")),
-      "the downloaded model shows the delete icon",
-    )
-    assert.equal(
-      sheet.textContent?.includes("Downloaded"),
-      false,
-      "the picker has no Downloaded label",
-    )
-    await until(
-      () =>
-        (button("Choose Fluid Speech Pro") as HTMLButtonElement | undefined)?.disabled === false,
-      "a downloaded model can then be chosen",
-    )
-    const readyChoose = button("Choose Fluid Speech Pro")
-    assert.ok(readyChoose, "the downloaded model's row is on the sheet")
-    await click(readyChoose)
-    await until(
       () => models.calls.includes("select:full"),
-      "choosing the downloaded model selects it",
+      "the downloaded model is chosen without a second press",
+    )
+    assert.ok(
+      models.calls.indexOf("download:full") < models.calls.indexOf("select:full"),
+      "the phone only selects a model it holds",
     )
     await leave()
     assert.equal(find('[role="dialog"][aria-label="Model"]'), null, "the sheet closes")
@@ -280,7 +263,7 @@ test("the model sheet shows the same two lines whichever model this phone recomm
   })
 })
 
-test("a downloading model shows its progress and offers no second download", async () => {
+test("a downloading model shows its progress, offers no second download, and stops", async () => {
   const models = fakeBridge({
     recommended: "full",
     selected: null,
@@ -298,15 +281,84 @@ test("a downloading model shows its progress and offers no second download", asy
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the model sheet opens")
     await until(() => Boolean(sheet.textContent?.includes("42%")), "progress lands")
-    const download = button("Download Fluid Speech Pro") as HTMLButtonElement | undefined
-    assert.ok(download, "the fetching row stays the Download control")
-    assert.equal(download?.disabled, true, "no second Download while fetching")
-    assert.match(download?.textContent ?? "", /42%/, "the fetching row shows its percent")
+    assert.equal(
+      button("Download Fluid Speech Pro"),
+      undefined,
+      "no second Download while fetching",
+    )
     assert.equal(
       button("Choose Fluid Speech Pro"),
       undefined,
       "a downloading model has no choose press",
     )
+    const other = button("Download Fluid Speech Pro Lite") as HTMLButtonElement | undefined
+    assert.equal(other?.disabled, true, "one download at a time")
+    await click(button("Stop downloading Fluid Speech Pro") ?? null)
+    await until(() => models.calls.includes("remove:full"), "Stop asks the phone to stop it")
+    await until(
+      () => Boolean(button("Download Fluid Speech Pro")),
+      "a stopped model offers Download again",
+    )
+  })
+})
+
+test("Smart chosen before it is downloaded shows its percent on the card, then turns on", async () => {
+  await saveSettings({ developer: true, smartCleanup: true })
+  let state: LocalModelsState = {
+    recommended: "full",
+    selected: "lite",
+    models: [
+      { id: "full", phase: "missing" },
+      { id: "lite", phase: "ready" },
+      { id: "smart", phase: "missing" },
+    ],
+    cleanup: "normal",
+  }
+  let reads = 0
+  const calls: string[] = []
+  const bridge: LocalModelBridge = {
+    available: () => true,
+    state: async () => {
+      // The first poll after the download began finds it landed.
+      if (state.models[2].phase === "downloading" && (reads += 1) > 1) {
+        state = {
+          ...state,
+          models: state.models.map((one) =>
+            one.id === "smart" ? { id: "smart", phase: "ready" } : one,
+          ),
+        }
+      }
+      return structuredClone(state)
+    },
+    download: async (id) => {
+      calls.push(`download:${id}`)
+      state = {
+        ...state,
+        models: state.models.map((one) =>
+          one.id === id ? { id, phase: "downloading", progress: 37 } : one,
+        ),
+      }
+    },
+    remove: async () => undefined,
+    select: async () => undefined,
+    transcribe: async () => ({ text: "" }),
+    clean: async (text: string) => ({ text }),
+    setCleanup: async (mode) => {
+      calls.push(`cleanup:${mode}`)
+      state = { ...state, cleanup: mode }
+    },
+  }
+  await mount(<BubbleSettings bridge={fakeBubble()} modelBridge={bridge} />, async () => {
+    await until(() => Boolean(row()), "the Model row draws")
+    await click(row())
+    await until(() => Boolean(button("Download Smart")), "Smart offers its download")
+    await click(button("Download Smart") ?? null)
+    const cleanup = () => document.querySelector('button[aria-label^="Cleanup,"]')
+    await until(
+      () => Boolean(cleanup()?.textContent?.includes("Smart · 37%")),
+      "the card's Cleanup row carries the percent",
+    )
+    await until(() => calls.includes("cleanup:smart"), "Smart turns on once it lands")
   })
 })
 
@@ -340,12 +392,13 @@ test("a download whose first state answer still says missing keeps showing progr
     const sheet = find('[role="dialog"][aria-label="Model"]')
     assert.ok(sheet, "the model sheet opens")
     await click(button("Download Fluid Speech Pro"))
+    // The sheet closes on the choice; the card's Model row carries the percent meanwhile.
     await until(
-      () => Boolean(sheet.textContent?.includes("0%")),
+      () => Boolean(row()?.textContent?.includes("Fluid Speech Pro · 0%")),
       "the row stays downloading before the phone reports progress",
     )
     await until(
-      () => Boolean(button("Delete Fluid Speech Pro")),
+      () => row()?.textContent?.includes("%") === false,
       "the poll picks up the finished download",
     )
   })
