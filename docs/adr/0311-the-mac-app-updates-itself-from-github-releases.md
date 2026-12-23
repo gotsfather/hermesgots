@@ -1,0 +1,41 @@
+---
+status: accepted
+---
+
+# The Mac app updates itself from GitHub releases
+
+The Mac app (ADR 0308) is not in the App Store, and until now a new build was a dmg downloaded from a
+workflow run by hand. It now updates itself with Tauri's updater plugin, reading a feed on the
+repository's own GitHub releases.
+
+- **The feed is `latest.json` on the newest release**, at
+  `https://github.com/gotsfather/hermesgots/releases/latest/download/latest.json`. A release that moved
+  `app-next/**` builds the Mac app (`macos-release.yml`, dispatched by `release.yml` beside the APK)
+  and attaches the dmg, the update bundle, its signature and the feed. A release that didn't move the
+  app copies the previous release's feed forward, since `latest/download` only ever looks at the
+  newest release.
+- **Updates are signed with the updater's own key**, a minisign pair from `tauri signer generate`.
+  The plugin refuses a bundle whose signature doesn't match the public key built into the app, and
+  that check can't be turned off. It needs no Apple account: the key is the repository's, kept as the
+  `TAURI_SIGNING_PRIVATE_KEY` secret, with the public half as the `TAURI_UPDATER_PUBKEY` variable.
+- **The public key is injected at build time, not committed.** `app-next/scripts/mac-updates.mjs
+  config` writes the `--config` overlay a workflow passes to `tauri build`. A build without it — a
+  local build, or any run before the key exists — has no `plugins.updater`, and the shell skips the
+  updater rather than refusing to start (`src-tauri/src/update.rs`).
+- **The shell checks, downloads and installs on its own, then asks once.** Thirty seconds after launch
+  and every six hours, a newer release is installed over the bundle on disk while the window stays
+  open; a native dialog then offers *Restart* or *Later*, and *Later* is the next launch. Nothing of
+  it is in the page, so the web build and its rules are untouched.
+- **The version is `package.json`'s**, which a release that moved the app has already bumped
+  (`release.mjs`), so every release that ships a Mac build is newer than the last.
+
+## What this leaves open
+
+- **The app is still not signed with a Developer ID.** The first install still needs a right-click
+  Open. An update downloaded by the app itself is not marked as quarantined, which is why it is not
+  expected to ask again, but that is untested on a real Mac.
+- **macOS ties privacy grants to the code signature.** An ad-hoc signed app changes identity with
+  each build, so a grant such as Accessibility or the microphone may be asked for again after an
+  update. A Developer ID signature is what fixes that, and `docs/agents/desktop.md` lists its secrets.
+- **A bundle the user can't write** (installed by another account into `/Applications`) fails the
+  install; the app logs it and keeps running.

@@ -82,9 +82,15 @@ jobs:
       # `tauri build` runs the config's own `beforeBuildCommand` (`pnpm build:native`), so the web
       # build inside the bundle is the one this commit makes, and the gate that would have built it
       # separately is not a second build of it.
+      # The updater's public key, so a dmg from a run updates itself from the releases like a
+      # released one (ADR 0311). No signed update bundle: only macos-release.yml has the private key.
       - name: Package the app
         working-directory: app-next
-        run: pnpm exec tauri build --target universal-apple-darwin
+        env:
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          node scripts/mac-updates.mjs config "$RUNNER_TEMP/updater.json"
+          pnpm exec tauri build --target universal-apple-darwin --config "$RUNNER_TEMP/updater.json"
 
       # A packaged plist is the only place the merge of `Info.plist` shows: App Transport Security
       # refusing plain-HTTP hosts is a window that opens and reaches nothing, and no test on Linux can

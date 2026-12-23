@@ -116,6 +116,12 @@ jobs:
           TAG: ${{ steps.decide.outputs.tag }}
         run: |
           if [ "$APP" != true ]; then
+            # Installed Mac apps read the newest release's latest.json (ADR 0311), so this release
+            # carries the previous one forward rather than leaving every Mac a feed that isn't there.
+            previous=$(gh release list --limit 20 --json tagName --jq '.[].tagName' | grep -vx "$TAG" | head -n1 || true)
+            if [ -n "$previous" ] && gh release download "$previous" -p latest.json -D "$RUNNER_TEMP/feed" 2>/dev/null; then
+              gh release upload "$TAG" "$RUNNER_TEMP/feed/latest.json" --clobber
+            fi
             echo "The app didn't change in this release: nothing is published, and no APK is built."
             echo "The plugin is the release's own version, installed at the ref $TAG."
             exit 0
@@ -125,3 +131,4 @@ jobs:
           # APK and attaches it to this release.
           gh workflow run deploy.yml --ref "$TAG" -f promote=true
           gh workflow run android-release.yml --ref "$TAG"
+          gh workflow run macos-release.yml --ref "$TAG"

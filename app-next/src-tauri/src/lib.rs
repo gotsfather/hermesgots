@@ -1,6 +1,9 @@
 // The web app is the whole of the window: this crate is the frame around it — one window at
 // `frontendDist`, links handed to the system browser, and a log for a build nobody can debug on the
-// machine that made it.
+// machine that made it. On a Mac it also updates itself from the releases (`update.rs`).
+#[cfg(desktop)]
+mod update;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -15,6 +18,8 @@ pub fn run() {
                         .build(),
                 )?;
             }
+            #[cfg(desktop)]
+            update::start(app.handle())?;
             Ok(())
         })
         .run(tauri::generate_context!())
