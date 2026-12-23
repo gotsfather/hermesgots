@@ -946,15 +946,13 @@ function BotHubFor({
       roomsPage.head
     ) : page === "chat" && lineup ? (
       // One of the Bots list's rows, opened: Back returns to the list, and the coin is its profile.
-      <ThreadBar
-        bot={chat.bot}
-        phone={device === "phone"}
-        title={bot.name}
-        line={chat.workingLine ?? (bot.presence === "offline" ? "Offline" : bot.host)}
-        backTo={backTo}
-        onBack={() => backPage()}
-        onCoin={{ label: `${bot.name}’s profile`, go: () => go("profile") }}
-      />
+      // There is no Roster here, so the coin takes no hold and counts no other bots.
+      <FaceBar phone={device === "phone"} back={{ to: backTo, go: () => backPage() }}>
+        <div className="flex flex-col items-center">
+          <FaceButton bot={chat.bot} others={0} onTap={() => go("profile")} />
+          {livePill}
+        </div>
+      </FaceBar>
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
         <div className="flex flex-col items-center">

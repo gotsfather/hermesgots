@@ -23,6 +23,7 @@ import { SEED } from "./canvas-data"
 import { CoinFace } from "./coin-face"
 import { LINEUP, FAN, asOf, modelOf, type Away } from "./lineup-seed"
 import { FaceStartBox, type FaceStartBoxProps } from "./face-start-box"
+import { FloatButton } from "./float-button"
 import { Hub } from "./hub"
 import { TODAY, type PlaceLine } from "./menu-data"
 import { ModelPill } from "./model-picker"
@@ -120,6 +121,7 @@ function LineupFrame({
   current,
   title,
   sub,
+  add,
   foot,
   over,
   children,
@@ -127,12 +129,19 @@ function LineupFrame({
   current: HubPlaceId
   title: string
   sub?: ReactNode
+  /** The page's own button, at the right of its title. */
+  add?: ReactNode
   foot?: ReactNode
   over?: ReactNode
   children: ReactNode
 }) {
   const phone = useDevice() === "phone"
-  const head = <PageTitle title={title} sub={sub} />
+  const head = (
+    <div className="flex items-center justify-between gap-2">
+      <PageTitle title={title} sub={sub} />
+      {add}
+    </div>
+  )
   return (
     <PageFrame current={current} bot={LINEUP} superAgent lines={LINES} foot={foot} over={over}>
       <div
@@ -178,7 +187,7 @@ const MAIN: (Pick<Thread, "line" | "when" | "day" | "state" | "reason" | "unread
 /**
  * Bots: a row per bot, the last to speak first, each opening that bot's main chat. It has no box: a
  * message to a bot is written in its chat, and Threads is where a new one starts. With no Roster in
- * this mode, New bot stands at the list's end.
+ * this mode, New bot is the plus at the right of the header.
  */
 export function LineupChats({
   away,
@@ -199,21 +208,17 @@ export function LineupChats({
         const thread: Thread = { ...said, id, kind: "chat", title: bot.name }
         return <ThreadRow key={id} thread={asLeft(thread, bot)} bot={bot} />
       })}
-      <button
-        type="button"
-        className="flex min-h-14 items-center gap-3 rounded-[18px] px-2 text-left font-medium text-muted-foreground hover:bg-accent"
-      >
-        <span className="inline-flex size-11 items-center justify-center rounded-full bg-muted">
-          <PlusIcon aria-hidden className="size-5" />
-        </span>
-        New bot
-      </button>
     </div>
   )
   const sub = <LiveSub away={away} waits="1 needs you" works="1 working" />
+  const add = (
+    <FloatButton aria-label="New bot">
+      <PlusIcon />
+    </FloatButton>
+  )
   if (!phone)
     return (
-      <LineupFrame current="chat" title="Bots" sub={sub}>
+      <LineupFrame current="chat" title="Bots" sub={sub} add={add}>
         {rows}
       </LineupFrame>
     )
@@ -239,7 +244,10 @@ export function LineupChats({
     >
       <div className="flex flex-col gap-3">
         <PhoneTop search="Search every bot" onMenu={() => setOpen(true)}>
-          <PageTitle title="Bots" sub={sub} />
+          <div className="flex items-center justify-between gap-2">
+            <PageTitle title="Bots" sub={sub} />
+            {add}
+          </div>
         </PhoneTop>
         {rows}
       </div>
