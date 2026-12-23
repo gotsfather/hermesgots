@@ -39,6 +39,11 @@ export const Messages: Story = {
       <MyBubble text="Can you find a plumber for Thursday?" botName="Hermes" />
       <BotText text="Two can come on Thursday morning. The cheaper one starts at 8:00." />
       <DayLine label="New" news />
+      <MyBubble
+        text="/plan the move, then ask @Scout for vans"
+        botName="Hermes"
+        picks={{ skills: ["plan"], mentions: ["Scout"] }}
+      />
     </>
   ),
 }

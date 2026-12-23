@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
+  type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
   type RefObject,
@@ -32,7 +33,12 @@ import { keyboardClick } from "@/lib/keyboard-click"
 interface ComposerProps {
   botName: string
   value: string
-  onChange?: (value: string) => void
+  /** The words as typed, with the caret the edit left. */
+  onChange?: (value: string, caret?: number) => void
+  /** The caret or selection moved without an edit. */
+  onCaret?: (start: number, end: number) => void
+  /** A key in the words field before the box acts on it: the menu's arrows, Tab, Enter and Escape. */
+  onFieldKey?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
   onSend?: () => void
   onStop?: () => void
   onPlus?: () => void
@@ -147,6 +153,8 @@ export function ComposerBox({
 export function PromptForm({
   value,
   onChange,
+  onCaret,
+  onFieldKey,
   onSend,
   onEscape,
   onFieldFocus,
@@ -168,9 +176,20 @@ export function PromptForm({
   value: string
   /** Sendable with no words: files are there. */
   ready?: boolean
-  onChange?: (value: string) => void
+  /** The words as typed, with the caret the edit left. */
+  onChange?: (value: string, caret?: number) => void
+  /** The caret or selection moved without an edit. */
+  onCaret?: (start: number, end: number) => void
+  /**
+   * A key in the words field before the form acts on it; one it calls `preventDefault` on is taken,
+   * which is how an open menu has the arrows, Tab, Enter and Escape.
+   */
+  onFieldKey?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
   onSend?: () => void
-  /** Escape in the box, told whether anything is typed. */
+  /**
+   * Escape in a box with no words, told whether a file is staged. Escape with words typed is the
+   * form's own: twice in quick succession clears them.
+   */
   onEscape?: (typed: boolean) => void
   /** The words field took focus. */
   onFieldFocus?: () => void
@@ -210,6 +229,7 @@ export function PromptForm({
   const mirror = useRef<HTMLDivElement>(null)
   const [wrapped, setWrapped] = useState(false)
   const wrappedAt = useRef(Infinity)
+  const lastEscape = useRef(-Infinity)
   const twoRow = !compact || (value.length > 0 && (value.includes("\n") || wrapped))
   const pasted = (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
     if (!onPasteFiles) return
@@ -302,7 +322,10 @@ export function PromptForm({
               ref={attachBox}
               rows={1}
               value={value}
-              onChange={(e) => onChange?.(e.target.value)}
+              onChange={(e) => onChange?.(e.target.value, e.target.selectionStart)}
+              onSelect={(e) =>
+                onCaret?.(e.currentTarget.selectionStart, e.currentTarget.selectionEnd)
+              }
               onFocus={onFieldFocus}
               inputMode={noKeyboard ? "none" : undefined}
               onPaste={pasted}
@@ -310,7 +333,21 @@ export function PromptForm({
                 if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop
               }}
               onKeyDown={(e) => {
-                if (e.key === "Escape") onEscape?.(typed)
+                onFieldKey?.(e)
+                if (e.defaultPrevented) return
+                if (e.key === "Escape") {
+                  if (!value) return onEscape?.(typed)
+                  // Words typed: one Escape arms, a second within the window clears them.
+                  const now = performance.now()
+                  if (now - lastEscape.current > ESCAPE_TWICE_MS) {
+                    lastEscape.current = now
+                    return
+                  }
+                  lastEscape.current = -Infinity
+                  e.preventDefault()
+                  onChange?.("", 0)
+                  return
+                }
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !enterSends())
                   return
                 e.preventDefault()
@@ -387,6 +424,9 @@ export function PromptForm({
   )
 }
 
+/** How close two Escapes come to clear the words: the gap a double press leaves. */
+const ESCAPE_TWICE_MS = 800
+
 /** One line of `leading-6` text is 24 px; anything past 30 px has wrapped onto a second line. */
 const ONE_LINE_MAX = 30
 /**
@@ -435,7 +475,15 @@ export function DraftComposer({
   marksFor?: (words: string) => FieldMark[]
 }) {
   const words = useDraftWords(draft)
-  return <Composer {...props} value={words} onChange={draft.set} marks={marksFor?.(words)} />
+  return (
+    <Composer
+      {...props}
+      value={words}
+      onChange={draft.edit}
+      onCaret={draft.moved}
+      marks={marksFor?.(words)}
+    />
+  )
 }
 
 /** Whether Enter sends: on a screen driven by a mouse and keyboard, not on a touch screen. */
@@ -447,6 +495,8 @@ export function Composer({
   botName,
   value,
   onChange,
+  onCaret,
+  onFieldKey,
   onSend,
   onStop,
   onPlus,
@@ -515,12 +565,16 @@ export function Composer({
             fieldRef={fieldRef}
             value={value}
             onChange={onChange}
+            onCaret={onCaret}
+            onFieldKey={onFieldKey}
             onSend={onSend}
             ready={ready}
             marks={marks}
             onPasteFiles={onPasteFiles}
             autoFocus={autoFocus}
-            onEscape={() => busy && onStop?.()}
+            onEscape={(typed) => {
+              if (busy && !typed) onStop?.()
+            }}
             label={words}
             before={
               <>

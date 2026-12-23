@@ -333,6 +333,7 @@ function SkillsDemo() {
         menu={
           <PickMenu
             label="Skills and commands"
+            active={0}
             items={[
               {
                 key: "skill:plan",

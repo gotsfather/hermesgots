@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import type { Connection } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
-import { Draft, useDraftWords } from "@/lib/draft"
+import { Draft, useDraftWith, useDraftWords } from "@/lib/draft"
 import { db, updateProfile, type ModelChoice } from "@/lib/db"
 import type { Mention } from "@/lib/mention-marker"
 import { storedPick, withRecent } from "@/lib/model-pick"
@@ -21,6 +21,7 @@ import { COMPOSER_CONTROLS_PAD, EdgeNote } from "./composer"
 import { ModelChooser, ModelPill } from "./model-picker"
 import { ModeBadge } from "./mode-badge"
 import { PickMenu } from "./pick-menu"
+import { usePickKeys } from "./use-pick-keys"
 import { Presence } from "./presence"
 import { BottomSheet, PlusSheet, ProjectSheet } from "./sheets"
 import { StartBox, StartSend } from "./start-box"
@@ -140,6 +141,7 @@ export function useThreadStart({
   )
   const text = useDraftWords(draft)
   const setText = draft.set
+  const at = useDraftWith(draft, (_, caret) => caret)
   const [seenScope, setSeenScope] = useState(scope)
   if (seenScope !== scope) {
     setSeenScope(scope)
@@ -197,7 +199,7 @@ export function useThreadStart({
     setModelPick(undefined)
     setModelOpen(false)
   }
-  const token = pickToken(text)
+  const token = at === null ? null : pickToken(text, at)
   const { picks, skillNames } = usePicks(botId ?? "hermes", connection, token)
   const take = useVoiceTake({
     botId: botId ?? "hermes",
@@ -293,18 +295,29 @@ export function useThreadStart({
     if (!modelPick?.used) return undefined
     return { modelChoice: storedPick(modelPick.pick) }
   }
+  const pick = (item: NonNullable<typeof picks>["items"][number]) => {
+    if (!token) return
+    const next = withPick(text, token, item.name)
+    draft.place(next.words, next.caret, fieldRef.current)
+    const mention = item.mention
+    if (mention) setMentions((was) => [...was.filter((one) => one.id !== mention.id), mention])
+  }
+  const pickKeys = usePickKeys({
+    items: picks?.items ?? [],
+    open: Boolean(picks && token),
+    onPick: pick,
+    draft,
+    skills: skillNames,
+  })
   const pickMenu =
     picks && token ? (
       <PickMenu
         label={picks.label}
         items={picks.items}
         note={picks.note}
-        onPick={(item) => {
-          setText(withPick(text, token, item.name))
-          const mention = item.mention
-          if (mention)
-            setMentions((was) => [...was.filter((one) => one.id !== mention.id), mention])
-        }}
+        active={pickKeys.active}
+        field={fieldRef}
+        onPick={pick}
       />
     ) : null
   const sendTyped = (typed: boolean) =>
@@ -350,7 +363,9 @@ export function useThreadStart({
       value={codeOn ? "code" : "thread"}
       onChoice={setChoice}
       text={text}
-      onText={setText}
+      onText={draft.edit}
+      onCaret={draft.moved}
+      onFieldKey={pickKeys.onKey}
       files={
         staged.length
           ? staged.map(({ id, file }) => ({
