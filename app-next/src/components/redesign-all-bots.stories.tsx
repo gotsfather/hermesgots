@@ -3,6 +3,8 @@
  * screens that exist. A row wears its bot's face, and the send button is the bot it goes to.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { ThemeProvider } from "next-themes"
+import { useState } from "react"
 
 import {
   EveryoneCanvas,
@@ -11,6 +13,8 @@ import {
   EveryoneNewProject,
   EveryoneThreads,
 } from "./all-bots-board"
+import { AppearanceSettings } from "./appearance-settings"
+import { BotsModePicker, type BotsMode } from "./bots-mode"
 import { SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
@@ -23,6 +27,50 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const WORDS = "Book the car in for its service"
+
+function AppearancePage() {
+  const [mode, setMode] = useState<BotsMode>("together")
+  return (
+    <div className="mx-auto flex h-full max-w-[600px] flex-col gap-6 overflow-y-auto bg-background px-4 py-6 text-foreground">
+      <h1 className="px-1 text-[26px] leading-tight font-semibold tracking-tight">Appearance</h1>
+      <AppearanceSettings />
+      <BotsModePicker mode={mode} onPick={setMode} />
+    </div>
+  )
+}
+
+/** The switch between the two modes; hidden where there is only one bot. */
+export const Appearance: Story = {
+  name: "Appearance · Solo or Together",
+  decorators: [
+    (Story, context) => (
+      <ThemeProvider
+        key={context.globals.mode}
+        attribute="class"
+        defaultTheme={context.globals.mode === "dark" ? "dark" : "light"}
+        enableSystem={false}
+        storageKey="gots-next:story-appearance"
+        scriptProps={{ type: "application/json" }}
+      >
+        <Story />
+      </ThemeProvider>
+    ),
+  ],
+  render: () => (
+    <Screen>
+      <AppearancePage />
+    </Screen>
+  ),
+}
+
+export const ChatsMenu: Story = {
+  name: "Bots · The menu, with no bot to switch",
+  render: () => (
+    <Screen>
+      <EveryoneChats menu />
+    </Screen>
+  ),
+}
 
 export const Chats: Story = {
   name: "Bots · Every bot’s main chat",

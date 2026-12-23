@@ -10,8 +10,7 @@ import {
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { BOTS, THREE, type Bot } from "./bots"
-import { CoinFace } from "./coin-face"
+import { BOTS, type Bot } from "./bots"
 import { ComposerBox, PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { FloatButton } from "./float-button"
@@ -32,8 +31,9 @@ interface FrameProps {
   place?: HubPlaceId
   /** A place's own live line over the sidebar's usual ones. */
   placeLines?: Partial<Record<HubPlaceId, PlaceLine>>
-  /** The bot whose screen this is. A super agent draws every bot's work in one. */
+  /** The bot whose screen this is. */
   bot?: Bot
+  /** Every bot's work in one, with no bot to switch: the sidebar and rail start at the places. */
   superAgent?: boolean
   /** This screen's own live status lines. */
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
@@ -79,7 +79,7 @@ export function PageFrame({
       <HubScope bot={bot} className="relative flex size-full bg-background text-foreground">
         {device === "desktop" && (
           <SidebarFrame>
-            <BotCard bot={bot} superAgent={superAgent} />
+            {!superAgent && <BotCard bot={bot} />}
             <SearchAnywhere bot={bot} />
             <PlaceList {...chrome.list} />
           </SidebarFrame>
@@ -88,11 +88,7 @@ export function PageFrame({
           <Rail
             bot={bot}
             {...chrome.list}
-            face={
-              superAgent ? (
-                <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
-              ) : undefined
-            }
+            noFace={superAgent}
           />
         )}
         {column}
@@ -103,10 +99,18 @@ export function PageFrame({
 }
 
 /** A phone's top row on these screens: the menu on the left, search on the right, any title between. */
-export function PhoneTop({ search, children }: { search: string; children?: ReactNode }) {
+export function PhoneTop({
+  search,
+  onMenu,
+  children,
+}: {
+  search: string
+  onMenu?: () => void
+  children?: ReactNode
+}) {
   return (
     <div className="flex min-h-14 items-center gap-2 pt-2 pb-2">
-      <FloatButton aria-label="Open the menu">
+      <FloatButton aria-label="Open the menu" onClick={onMenu}>
         <MenuIcon />
       </FloatButton>
       <div className="min-w-0 flex-1">{children}</div>

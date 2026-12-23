@@ -30,7 +30,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { useClosing } from "@/lib/motion"
-import { BOTS, THREE, botById, faceState, type Bot } from "./bots"
+import { THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
@@ -101,7 +101,7 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
         <span className="block truncate font-semibold">{superAgent ? "Everyone" : bot.name}</span>
         <span className="block truncate text-xs text-muted-foreground">
           {superAgent
-            ? `${BOTS.length} bots on ${new Set(BOTS.map((b) => b.host)).size} hosts`
+            ? "Hermes, Scout and Courier together"
             : `${bot.host} · ${bot.news ? `${bot.news} unread` : away ? "offline" : "online"}`}
         </span>
       </span>
@@ -844,6 +844,7 @@ export function Rail({
   editButtonRef,
   overflow,
   face,
+  noFace,
   onFace,
   faceOpen,
   onNewThread,
@@ -867,6 +868,8 @@ export function Rail({
   overflow?: ReactNode
   /** Drawn in place of the bot's face, as a super agent's joined Coin is. */
   face?: ReactNode
+  /** Leaves the face out, where every bot is shown and there is none to switch. */
+  noFace?: boolean
   /** Makes the face a button, as the desktop's bot card is: a click opens Roster beside the rail. */
   onFace?: () => void
   faceOpen?: boolean
@@ -887,7 +890,7 @@ export function Rail({
       aria-label="Places"
       className="relative flex h-full w-20 flex-col items-center gap-2 border-r border-border bg-sidebar py-3"
     >
-      {onFace ? (
+      {noFace ? null : onFace ? (
         <button
           type="button"
           aria-haspopup="dialog"

@@ -181,7 +181,7 @@ const SAYS = new Map<string, Record<string, string>>([
       empty: "Nothing runs on its own yet",
       home: "Next up: Watch Lisbon fares.",
       delete: "Delete “Watch Lisbon fares”?",
-      super: "20 bots on 2 hosts",
+      super: "Bots",
     },
   ],
   [
@@ -192,7 +192,7 @@ const SAYS = new Map<string, Record<string, string>>([
       ending: "Stop recording?",
       transcript: "The transcript doesn’t say who spoke.",
       empty: "No meetings yet",
-      super: "20 bots on 2 hosts",
+      super: "Bots",
     },
   ],
   [
@@ -218,7 +218,7 @@ const SAYS = new Map<string, Record<string, string>>([
       newwidget: "Say what it shows",
       picker: "Choose a widget",
       foreign: "Runs locked down until you trust it.",
-      everyone: "20 bots on 2 hosts",
+      everyone: "Bots",
       widget: "Home screen widgets are in the Android app.",
     },
   ],

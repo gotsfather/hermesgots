@@ -416,10 +416,17 @@ export function SendFace({
       >
         {bot ? (
           <>
-            <CoinFace coin={bot} size={44} cue={false} state={offline ? "offline" : undefined} />
+            <CoinFace
+              coin={bot}
+              size={38}
+              cue={false}
+              state={offline ? "offline" : undefined}
+              className={cn(typed && !offline && "-translate-x-0.5 -translate-y-0.5")}
+            />
             {typed && !offline && (
-              <span className="absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full bg-foreground text-background ring-2 ring-muted">
-                <ArrowUpIcon className="size-3" />
+              // Inside the button's own edge, so it stays clear of the box's rounded corner.
+              <span className="absolute right-1 bottom-1.5 inline-flex size-4 items-center justify-center rounded-full bg-foreground text-background ring-2 ring-muted">
+                <ArrowUpIcon className="size-2.5" strokeWidth={3} />
               </span>
             )}
           </>

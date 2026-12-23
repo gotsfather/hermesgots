@@ -1,10 +1,11 @@
 /**
- * Everyone: the precursor to a super agent. Picked like a bot, it shows every bot's chats, threads,
+ * Everyone: the precursor to a super agent. A mode picked in Appearance (`bots-mode.tsx`), it shows every bot's chats, threads,
  * code and canvases in the screens that already exist. A row wears its bot's face, and what you
  * start goes to the bot on the send button. This board draws it for review; nothing here is wired
  * to a host.
  */
 import {
+  PlusIcon,
   ChevronDownIcon,
   FrameIcon,
   LayoutGridIcon,
@@ -23,7 +24,7 @@ import { CoinFace } from "./coin-face"
 import { EVERYONE, FAN, asOf, modelOf, type Away } from "./everyone-seed"
 import { FaceStartBox, type FaceStartBoxProps } from "./face-start-box"
 import { Hub } from "./hub"
-import type { PlaceLine } from "./menu-data"
+import { TODAY, type PlaceLine } from "./menu-data"
 import { ModelPill } from "./model-picker"
 import {
   FootSlot,
@@ -31,12 +32,16 @@ import {
   PageSheet,
   PageTitle,
   PageTopBar,
+  PhoneTop,
   PageFrame,
   PillButton,
   SheetField,
 } from "./page-frame"
+import { PhoneMenuDrawer } from "./phone-drawer"
 import type { HubPlaceId } from "./places"
+import { Presence } from "./presence"
 import { useDevice } from "./responsive"
+import { SidebarFoot, ThreadGroups } from "./sidebar"
 import { StartTarget } from "./start-box"
 import { ThinkingPicker } from "./thinking-chip"
 import { ThreadRow } from "./thread-row"
@@ -135,7 +140,7 @@ function EveryoneFrame({
           phone ? "px-4 pb-6" : "px-7 pt-7 pb-8",
         )}
       >
-        {phone ? <PageTopBar backTo="Everyone">{head}</PageTopBar> : head}
+        {phone ? <PageTopBar backTo="Bots">{head}</PageTopBar> : head}
         {children}
       </div>
     </PageFrame>
@@ -170,11 +175,22 @@ const MAIN: (Pick<Thread, "line" | "when" | "day" | "state" | "reason" | "unread
 ]
 
 /**
- * Chat in Everyone: a row per bot, the last to speak first, each opening that bot's main chat. It
- * has no box: a message to a bot is written in its chat, and Threads is where a new one starts.
+ * Bots: a row per bot, the last to speak first, each opening that bot's main chat. It has no box: a
+ * message to a bot is written in its chat, and Threads is where a new one starts. With no Roster in
+ * this mode, New bot stands at the list's end.
  */
-export function EveryoneChats({ away, places }: { away?: Away; places?: "edit" }) {
+export function EveryoneChats({
+  away,
+  places,
+  menu,
+}: {
+  away?: Away
+  places?: "edit"
+  /** The phone's menu is open. */
+  menu?: boolean
+}) {
   const phone = useDevice() === "phone"
+  const [open, setOpen] = useState(Boolean(menu))
   const rows = (
     <div className="flex flex-col gap-0.5">
       {MAIN.map(({ bot: id, ...said }) => {
@@ -182,6 +198,15 @@ export function EveryoneChats({ away, places }: { away?: Away; places?: "edit" }
         const thread: Thread = { ...said, id, kind: "chat", title: bot.name }
         return <ThreadRow key={id} thread={asLeft(thread, bot)} bot={bot} />
       })}
+      <button
+        type="button"
+        className="flex min-h-14 items-center gap-3 rounded-[18px] px-2 text-left font-medium text-muted-foreground hover:bg-accent"
+      >
+        <span className="inline-flex size-11 items-center justify-center rounded-full bg-muted">
+          <PlusIcon aria-hidden className="size-5" />
+        </span>
+        New bot
+      </button>
     </div>
   )
   const sub = <LiveSub away={away} waits="1 needs you" works="1 working" />
@@ -191,16 +216,29 @@ export function EveryoneChats({ away, places }: { away?: Away; places?: "edit" }
         {rows}
       </EveryoneFrame>
     )
-  // Chat keeps the coin at its head on a phone, so the way to another bot stays where it was.
   return (
     <Hub
-      bot={away === true ? asOf(EVERYONE, true) : EVERYONE}
+      bot={EVERYONE}
+      bare
       lines={LINES}
       initialPlaces={places}
-      onMenu={() => {}}
+      over={
+        <Presence>
+          {open && (
+            <PhoneMenuDrawer onClose={() => setOpen(false)}>
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
+                <ThreadGroups groups={TODAY} superAgent />
+              </div>
+              <SidebarFoot />
+            </PhoneMenuDrawer>
+          )}
+        </Presence>
+      }
     >
       <div className="flex flex-col gap-3">
-        <PageTitle title="Bots" sub={sub} />
+        <PhoneTop search="Search every bot" onMenu={() => setOpen(true)}>
+          <PageTitle title="Bots" sub={sub} />
+        </PhoneTop>
         {rows}
       </div>
     </Hub>
