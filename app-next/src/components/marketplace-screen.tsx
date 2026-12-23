@@ -9,8 +9,6 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CodeXmlIcon,
-  DownloadIcon,
-  EllipsisIcon,
   FileTextIcon,
   GlobeIcon,
   GitPullRequestIcon,
@@ -29,7 +27,6 @@ import {
   ShieldCheckIcon,
   SparklesIcon,
   TerminalIcon,
-  TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
@@ -420,18 +417,6 @@ function IconAction({
   )
 }
 
-function rowAction(entry: Entry, installations: Installation[]) {
-  const needsSetup = installations.length === 1 && installations[0].status === "needs-setup"
-  return needsSetup
-    ? { label: `Set up ${entry.name}`, icon: KeyRoundIcon }
-    : installations.length
-      ? { label: `Manage ${entry.name}`, icon: EllipsisIcon }
-      : {
-          label: `${actionOf(entry)} ${entry.name}`,
-          icon: entry.kind === "mcp" ? PlugIcon : DownloadIcon,
-        }
-}
-
 function BotCoins({ bots }: { bots: Bot[] }) {
   const names = bots.map((bot) => bot.name).join(", ")
   return (
@@ -463,140 +448,87 @@ function BotCoins({ bots }: { bots: Bot[] }) {
   )
 }
 
-function InstallSummary({
+/** Both standard and featured rows are one tap target, with exactly two visible text lines. */
+function ItemRow({
   entry,
   installations,
   lineup,
+  onOpen,
+  featured = false,
 }: {
   entry: Entry
   installations: Installation[]
   lineup: boolean
+  onOpen: () => void
+  featured?: boolean
 }) {
-  if (!installations.length) return null
+  const summaryId = useId()
   const counts = (["installed", "disabled", "needs-setup"] as const)
     .map((status) => ({
       status,
       count: installations.filter((one) => one.status === status).length,
     }))
     .filter((one) => one.count)
+  const statusText = counts
+    .map(({ status, count }) =>
+      counts.length > 1
+        ? `${count} ${statusLabel(status, entry).toLowerCase()}`
+        : statusLabel(status, entry),
+    )
+    .join(" · ")
   const bots = [
     ...new Map(installations.flatMap((one) => one.bots).map((bot) => [bot.id, bot])).values(),
   ]
+  const scopedStatus = installations
+    .map(
+      (target) =>
+        `${target.name}${target.hostScoped ? ` (${target.bots.map((bot) => bot.name).join(", ")})` : ""}: ${statusLabel(target.status, entry)}`,
+    )
+    .join("; ")
   return (
-    <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      {lineup && <BotCoins bots={bots} />}
-      {entry.kind === "plugin" && (
-        <span className="whitespace-nowrap">{targetCount(installations)}</span>
+    <button
+      type="button"
+      data-marketplace-entry={entry.id}
+      data-marketplace-featured={featured || undefined}
+      className={cn(
+        "flex min-h-[60px] w-full min-w-0 items-center gap-3 px-3 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+        featured && "rounded-2xl bg-card ring-1 ring-border/60",
       )}
-      {counts.map(({ status, count }) => (
+      onClick={onOpen}
+      aria-label={`${featured ? "Explore" : "View"} ${entry.name}`}
+      aria-describedby={summaryId}
+    >
+      <IconTile entry={entry} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-semibold" data-marketplace-row-title>
+          {entry.name}
+        </span>
         <span
-          key={status}
-          className={cn(
-            "flex items-center gap-1 font-medium whitespace-nowrap",
-            status === "installed"
-              ? "text-success-ink"
-              : status === "needs-setup"
-                ? "text-warning-ink"
-                : "",
-          )}
+          className="mt-0.5 block truncate text-[13px] leading-snug text-muted-foreground"
+          data-marketplace-row-subtitle
         >
-          {status === "installed" ? (
-            <CheckIcon aria-hidden className="size-3" />
-          ) : status === "needs-setup" ? (
-            <TriangleAlertIcon aria-hidden className="size-3" />
-          ) : null}
-          {counts.length > 1
-            ? `${count} ${statusLabel(status, entry).toLowerCase()}`
-            : statusLabel(status, entry)}
+          {statusText && (
+            <>
+              <span
+                className={cn(
+                  "font-medium",
+                  counts.some((one) => one.status === "needs-setup") && "text-warning-ink",
+                )}
+              >
+                {statusText}
+              </span>{" "}
+              ·{" "}
+            </>
+          )}
+          {entry.description}
         </span>
-      ))}
-    </span>
-  )
-}
-
-function ItemRow({
-  entry,
-  installations,
-  lineup,
-  onOpen,
-  onAction,
-}: {
-  entry: Entry
-  installations: Installation[]
-  lineup: boolean
-  onOpen: () => void
-  onAction: () => void
-}) {
-  const action = rowAction(entry, installations)
-  const summaryId = useId()
-  return (
-    <div data-marketplace-entry={entry.id} className="flex items-center gap-2 px-3 py-2.5">
-      <button
-        type="button"
-        className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
-        onClick={onOpen}
-        aria-label={`View ${entry.name}`}
-        aria-describedby={installations.length ? summaryId : undefined}
-      >
-        <IconTile entry={entry} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold">{entry.name}</span>
-          <span
-            className={cn(
-              "mt-0.5 block text-[13px] leading-snug text-muted-foreground",
-              entry.kind === "skill" ? "truncate" : "line-clamp-2",
-            )}
-          >
-            {entry.description}
-          </span>
-          <span id={summaryId}>
-            <InstallSummary entry={entry} installations={installations} lineup={lineup} />
-            {installations.length > 0 && lineup && (
-              <span className="sr-only">
-                Installed scope: {installations.map((target) => target.name).join(", ")}.
-              </span>
-            )}
-          </span>
-        </span>
-      </button>
-      <IconAction {...action} onClick={onAction} />
-    </div>
-  )
-}
-
-function Featured({
-  entry,
-  onOpen,
-  onAction,
-}: {
-  entry: Entry
-  onOpen: () => void
-  onAction: () => void
-}) {
-  const action = rowAction(entry, [])
-  return (
-    <div className="flex min-w-0 items-center gap-2 rounded-2xl bg-card p-3 ring-1 ring-border/60 sm:flex-col sm:items-stretch sm:p-4">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`Explore ${entry.name}`}
-        className="flex min-h-11 min-w-0 flex-1 items-start gap-3 text-left sm:flex-col"
-      >
-        <IconTile entry={entry} large />
-        <span className="min-w-0 flex-1">
-          <span className="mb-1 block text-xs font-medium text-muted-foreground">
-            {kindLabel(entry)}
-          </span>
-          <span className="block text-[17px] font-semibold">{entry.name}</span>
-          <span className="mt-1 block text-sm leading-snug text-muted-foreground">
-            {entry.description}
-          </span>
-        </span>
-      </button>
-      <span className="shrink-0 self-center sm:self-end">
-        <IconAction {...action} onClick={onAction} />
       </span>
-    </div>
+      {lineup && bots.length > 0 && <BotCoins bots={bots} />}
+      <span id={summaryId} className="sr-only">
+        {entry.description}
+        {scopedStatus && `. ${scopedStatus}.`}
+      </span>
+    </button>
   )
 }
 
@@ -1073,7 +1005,6 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
     if (lineup) setLayer({ kind: "pick", id: entry.id })
     else installTargets(entry, available)
   }
-  const act = (entry: Entry) => manage(entry)
   const add = (name: string, kind: Kind, detail: string) => {
     const custom: Entry = {
       id: `custom-${extras.length}`,
@@ -1179,11 +1110,13 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
                   <SectionHead title="Start here" />
                   <div className="grid gap-2 sm:grid-cols-3 sm:gap-3">
                     {featured.map((entry) => (
-                      <Featured
+                      <ItemRow
                         key={entry.id}
                         entry={entry}
+                        featured
+                        installations={[]}
+                        lineup={lineup}
                         onOpen={() => manage(entry)}
-                        onAction={() => act(entry)}
                       />
                     ))}
                   </div>
@@ -1286,7 +1219,6 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
                         installations={installsOf(entry)}
                         lineup={lineup}
                         onOpen={() => manage(entry)}
-                        onAction={() => act(entry)}
                       />
                     ))}
                   </div>

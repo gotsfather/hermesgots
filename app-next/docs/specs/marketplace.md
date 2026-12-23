@@ -54,8 +54,11 @@ are selected by this board.
   artwork; other services use neutral initials until suitable publisher assets are available.
   Use local fixtures only. A future host-backed implementation must validate icon sources,
   redirect rules, MIME, size and SVG safety without transmitting credentials.
-- On phones, keep compact grouped rows, clear verbs and full-width view tabs. On larger displays,
-  allow featured cards in three columns and grouped sections in two, while keeping details in
+- Every marketplace row, including featured entries, is a single tap target with only a title and
+  one-line ellipsized subtitle. Show installation states inline and Lineup bot coins non-interactively;
+  expose the full purpose and scoped statuses to assistive technology. All install, connect, manage
+  and setup actions live inside the opened detail sheet, not on the row. On larger displays, allow
+  featured rows in three columns and grouped sections in two, while keeping details in
   the app's standard card overlay. No extra navigation layer is proposed.
 - Skills teach a bot how to work: show instructions/examples first, then Install. MCP servers
   connect tools: show authentication/setup requirements, with Connect as the action.

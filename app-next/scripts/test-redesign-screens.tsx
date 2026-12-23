@@ -438,8 +438,8 @@ test("Marketplace Spotlight stays in the active bot context", async () => {
     await click(button("Explore Code reviewer"))
     await click(button("Install"))
     assert.ok(says("Code reviewer installed for Hermes."))
-    assert.ok(button("Manage Code reviewer"))
-    await click(button("Manage Code reviewer"))
+    assert.ok(button("View Code reviewer"))
+    await click(button("View Code reviewer"))
     await click(button("Disable Code reviewer for Hermes"))
     assert.ok(says("Disabled"))
     assert.equal(document.querySelectorAll("[data-marketplace-installed-scope]").length, 1)
@@ -451,8 +451,8 @@ test("Marketplace Lineup aggregates installations and selects multiple bots on i
     assert.ok(!button("Choose bot"))
     assert.ok(!button("View GitHub"))
     await click(button("Installed"))
-    assert.ok(button("Manage GitHub"))
-    assert.ok(button("Manage Web reader"))
+    assert.ok(button("View GitHub"))
+    assert.ok(button("View Web reader"))
     assert.ok(document.querySelector('[data-marketplace-bot-coins][title="Hermes, Ledger"]'))
     await click(button("Discover"))
     await click(button("Explore Code reviewer"))
@@ -461,12 +461,36 @@ test("Marketplace Lineup aggregates installations and selects multiple bots on i
     await click(document.querySelector('[role="checkbox"][aria-label="Hermes"]'))
     await click(document.querySelector('[role="checkbox"][aria-label="Ledger"]'))
     await click(button("Install · 2 bots"))
-    await click(button("Manage Code reviewer"))
+    await click(button("View Code reviewer"))
     assert.equal(document.querySelectorAll("[data-marketplace-installed-scope]").length, 2)
     await click(button("Disable Code reviewer for Ledger"))
     assert.ok(button("Enable Code reviewer for Ledger"))
     assert.ok(button("Disable Code reviewer for Hermes"))
   })
+})
+
+test("Marketplace rows are single, two-line tap targets with accessible details", async () => {
+  for (const start of ["discover", "lineup-installed"] as const) {
+    await mount(at("phone", <MarketplaceScreen start={start} />), async () => {
+      const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-marketplace-entry]")]
+      assert.ok(rows.length > 0)
+      for (const row of rows) {
+        assert.equal(row.tagName, "BUTTON")
+        assert.equal(row.querySelectorAll("[data-marketplace-row-title]").length, 1)
+        assert.equal(row.querySelectorAll("[data-marketplace-row-subtitle]").length, 1)
+        assert.ok(
+          row.querySelector("[data-marketplace-row-subtitle]")?.classList.contains("truncate"),
+        )
+        assert.equal(row.querySelectorAll("button, [data-marketplace-icon-action]").length, 0)
+        assert.ok(
+          document.getElementById(row.getAttribute("aria-describedby") ?? "")?.textContent?.trim(),
+        )
+      }
+      assert.equal(document.querySelectorAll("[data-marketplace-icon-action]").length, 0)
+      await click(rows[0])
+      assert.ok(document.querySelector('[role="dialog"]'))
+    })
+  }
 })
 
 test("Marketplace keeps plugin installation scoped to deduplicated hosts", async () => {
