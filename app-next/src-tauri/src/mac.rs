@@ -82,6 +82,7 @@ unsafe extern "C" {
     ) -> CFRunLoopSourceRef;
     fn CFRunLoopGetCurrent() -> *mut c_void;
     fn CFRunLoopAddSource(run_loop: *mut c_void, source: CFRunLoopSourceRef, mode: CFTypeRef);
+    fn CFRunLoopRun();
     fn CFRunLoopRunInMode(mode: CFTypeRef, seconds: f64, return_after_source: bool) -> i32;
     fn CFRunLoopRemoveSource(run_loop: *mut c_void, source: CFRunLoopSourceRef, mode: CFTypeRef);
     fn CFMachPortInvalidate(port: CFMachPortRef);
