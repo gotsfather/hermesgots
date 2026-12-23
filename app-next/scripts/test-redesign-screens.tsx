@@ -23,6 +23,7 @@ import type { ReactNode } from "react"
 
 import { ChatScreen } from "@/components/chat-screen"
 import { chatSeed } from "@/components/chat-seed"
+import { ContinuousTalkPreview } from "@/components/continuous-talk-preview"
 import { CodeScreen } from "@/components/code-screen"
 import { FACT_TAG } from "@/components/facts"
 import { DictationScreen } from "@/components/dictation-screen"
@@ -54,6 +55,7 @@ import { act, isValidElement, useState } from "react"
 
 import * as chatStories from "@/components/redesign-screen-chat.stories"
 import * as dictationStories from "@/components/redesign-screen-dictation.stories"
+import * as talkStories from "@/components/redesign-screen-continuous-talk.stories"
 import * as codeStories from "@/components/redesign-screen-code.stories"
 import * as headerStories from "@/components/redesign-screen-header.stories"
 import * as hostsStories from "@/components/redesign-screen-hosts.stories"
@@ -101,6 +103,7 @@ const BOARDS: Board[] = [
   board("profile", (start) => <ProfileScreen start={start} />, profileStories),
   board("menu", (start) => <MenuScreen start={start} />, menuStories),
   board("projects", (start) => <ProjectsScreen start={start} />, projectsStories),
+  board("continuous-talk", (start) => <ContinuousTalkPreview start={start} />, talkStories),
   board("code", (start) => <CodeScreen start={start} />, codeStories),
   board("routines", (start) => <RoutinesScreen start={start} />, routinesStories),
   board("meetings", (start) => <MeetingsScreen start={start} />, meetingsStories),
@@ -1117,4 +1120,48 @@ test("shared research sources preserve claim counts, checked status, callbacks a
       },
     )
   }
+})
+
+test("Continuous Talk keeps the call when browsing and ends only the call", async () => {
+  await mount(at("phone", <ContinuousTalkPreview start="listening" />), async () => {
+    const control = (label: string) => {
+      const match = document.querySelector<HTMLElement>(
+        `[data-talk-preview] [aria-label="${label}"]`,
+      )
+      assert.ok(match, label)
+      return match
+    }
+    assert.ok(document.querySelector("[data-talk-preview] > div[inert]"))
+    await click(control("Mute microphone"))
+    assert.ok(says("Microphone muted"))
+    await click(control("Unmute microphone"))
+    assert.ok(says("Listening"))
+    await click(control("Show transcript"))
+    assert.ok(says("While that runs, research local LLMs."))
+    await click(control("Back to call"))
+    await click(control("Float call"))
+    assert.ok(!document.querySelector("[data-talk-preview] > div[inert]"))
+    await click(control("Fullscreen call"))
+    assert.ok(document.querySelector("[data-talk-preview] > div[inert]"))
+    await click(control("Minimize call"))
+    assert.ok(document.querySelector("[data-talk-compact]"))
+    assert.ok(!document.querySelector("[data-talk-preview] > div[inert]"))
+    await click(control("Expand call"))
+    assert.ok(document.querySelector("[data-talk-panel]"))
+    const work = [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("3 sessions working"),
+    )
+    assert.ok(work)
+    await click(work)
+    const research = [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Running LLMs on a home server"),
+    )
+    assert.ok(research)
+    await click(research)
+    assert.ok(document.querySelector("[data-talk-compact]"))
+    await click(control("End call"))
+    assert.ok(says("Your three sessions are still working."))
+    await click(control("Back to app"))
+    assert.ok(!document.querySelector("[data-talk-panel]"))
+  })
 })
