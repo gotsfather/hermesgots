@@ -24,7 +24,7 @@ on:
       - "app-next/android/app/src/main/res/raw/smart_cleanup_prompt.txt"
       - "bench/smart_cleanup/pass_cases.txt"
   # A pull request waits on the Mac build only where it changes the Mac app's own code: the shell,
-  # its dictation overlay, the bridge to it and the dependencies it is built from. Any other app
+  # its dictation overlay, the bridge to it and the package scripts and dependencies it is built from. Any other app
   # change is built after merge by the push above, so a busy macOS runner pool never holds up a pull
   # request that couldn't have broken the shell; one that should be packaged anyway is run by hand.
   pull_request:
@@ -34,6 +34,7 @@ on:
       - "app-next/src/hold/**"
       - "app-next/src/lib/desktop*.ts"
       - "app-next/scripts/fetch-litert.mjs"
+      - "app-next/package.json"
       - "app-next/pnpm-lock.yaml"
       - ".github/workflows/macos.yml"
       - "app-next/android/app/src/main/res/raw/smart_cleanup_prompt.txt"

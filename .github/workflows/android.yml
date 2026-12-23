@@ -7,13 +7,14 @@ on:
       - "app-next/**"
       - ".github/workflows/android.yml"
   # A pull request runs Gradle only where it changes the Android app's own code: the native project,
-  # Capacitor's config, or the dependencies the native plugins come from. The app's TypeScript is
-  # checked by Tests either way, and a push to main still packages every app change for testers.
+  # Capacitor's config, or the package scripts and dependencies the build runs. The app's TypeScript
+  # is checked by Tests either way, and a push to main still packages every app change for testers.
   pull_request:
     branches: [main]
     paths:
       - "app-next/android/**"
       - "app-next/capacitor.config.ts"
+      - "app-next/package.json"
       - "app-next/pnpm-lock.yaml"
       - ".github/workflows/android.yml"
   # Run by hand on any branch: the branch it is pointed at is packaged and its APK kept as an
@@ -163,7 +164,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          # A pull request touching only the app's TypeScript is checked, not packaged; anything on
+          # A pull request whose native project didn't move is checked, not packaged; anything on
           # main is packaged, because that is the build Firebase distributes to testers. The JVM unit
           # tests (the tray's notice model, `src/test/java`) run on every one.
           tasks="testDebugUnitTest lintDebug"
