@@ -430,7 +430,7 @@ test("a row's line says who is answering, else the last message and whose it was
   const working = { working: true, activity: [{ memberId: "m2", status: "running" }] }
   assert.equal(glanceLine(working, members), "Coder is answering…")
   assert.equal(glanceLine({ working: true, activity: [] }, members), "The room is answering…")
-  const last = (said) => ({ working: false, activity: [], last: { seq: 4, ...said } })
+  const last = (said) => ({ working: false, activity: [], last: { ...said } })
   assert.equal(glanceLine(last({ text: "Done.", memberId: "m1" }), members), "Hermes: Done.")
   assert.equal(glanceLine(last({ text: "Thanks" }), members), "You: Thanks")
   assert.equal(glanceLine(last({ files: 2, memberId: "m3" }), members), "writer: 2 files")

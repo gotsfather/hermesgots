@@ -1061,6 +1061,7 @@ class RoomInTheChatList(unittest.TestCase):
             rooms._projections.clear()
         with rooms._glances_lock:
             rooms._glances.clear()
+            rooms._glance_turns.clear()
 
     def asked(self, path, body=None, method=None):
         return asked_route(self, path, body=body, method=method)
@@ -1232,6 +1233,14 @@ def said(seq, text, member=None, **payload):
     }
 
 
+def step(seq):
+    """One row of a room's log that is no message: a turn that settled."""
+    return {
+        "room_id": "room-1", "seq": seq, "event_id": f"e{seq}", "kind": "turn.settled",
+        "actor": {"kind": "system", "id": "driver"}, "payload": {}, "created_at": 1_760_000_100.0,
+    }
+
+
 class RoomGlance(unittest.TestCase):
     """What a room's row says between its reads: its last message and who is at work (ADR 0307)."""
 
@@ -1239,9 +1248,15 @@ class RoomGlance(unittest.TestCase):
     asked = RoomInTheChatList.asked
     chats = RoomInTheChatList.chats
 
-    def glanced(self, host):
-        with mock.patch.object(rooms, "PROJECTION_TTL", 0.0):
+    def glanced(self, host, at=None):
+        """One projection's record for room-1, seen at ``at`` seconds where a case pins the clock."""
+        clock = mock.patch.object(rooms.time, "time", return_value=at) if at else contextlib.nullcontext()
+        with mock.patch.object(rooms, "PROJECTION_TTL", 0.0), clock:
             return self.chats(host=host)["room-1"]
+
+    def listed(self, host):
+        with mock.patch.object(rooms, "PROJECTION_TTL", 0.0):
+            return self.chats(host=host)
 
     def asks(self, host):
         return [one["method"] for one in host.requests if one["method"] in ("groups.state", "groups.log")]
@@ -1263,7 +1278,7 @@ class RoomGlance(unittest.TestCase):
             {
                 "working": True,
                 "activity": [{"memberId": "m1", "status": "running"}],
-                "last": {"seq": 2, "text": "I'll take QA. Today.", "memberId": "m2"},
+                "last": {"text": "I'll take QA. Today.", "memberId": "m2"},
             },
             "the newest message as one line, whose it is, and who the Host has at work",
         )
@@ -1279,7 +1294,7 @@ class RoomGlance(unittest.TestCase):
         )
         self.assertEqual(
             self.glanced(host)["value"]["glance"]["last"],
-            {"seq": 1, "files": 1},
+            {"files": 1},
             "a message of files is still the last one, and the user's own names nobody",
         )
 
@@ -1298,18 +1313,20 @@ class RoomGlance(unittest.TestCase):
             "peer_routes": [],
         }
         host = Host(listed=[{**ROOM, "latest_seq": 1}], events=[said(1, "Go")], driver_status=working)
-        first = self.glanced(host)
+        first = self.glanced(host, at=1_760_000_700)
         self.assertTrue(first["value"]["glance"]["working"])
+        self.assertEqual(first["at"], 1_760_000_700_000, "a first glance is a change, seen now")
         host.driver_status = {**working, "working": False, "member_activity": []}
-        later = self.glanced(host)
+        later = self.glanced(host, at=1_760_000_800)
         self.assertEqual(
             self.asks(host), ["groups.state", "groups.log", "groups.state"],
             "a room at work asks only who is at work, since its log didn't move",
         )
         self.assertFalse(later["value"]["glance"]["working"])
         self.assertEqual(later["value"]["glance"]["last"], first["value"]["glance"]["last"])
-        self.assertGreaterEqual(later["at"], first["at"], "a change a device must merge moves the clock")
-        self.assertGreater(later["at"], 1_760_000_600_500)
+        self.assertEqual(later["at"], 1_760_000_800_000, "a change a device must merge moves the clock")
+        again = self.glanced(host, at=1_760_000_900)
+        self.assertEqual(again["at"], later["at"], "a glance that says the same keeps its clock")
 
     def test_a_projection_reads_only_so_many_rooms(self):
         many = [{**ROOM, "room_id": f"room-{n}", "latest_seq": 1} for n in range(rooms.GLANCE_READS + 2)]
@@ -1321,6 +1338,75 @@ class RoomGlance(unittest.TestCase):
         with mock.patch.object(rooms, "PROJECTION_TTL", 0.0):
             listed = self.chats(host=host)
         self.assertTrue(all("glance" in listed[one]["value"] for one in chats_only(listed)))
+
+    def test_rooms_at_work_never_starve_a_room_that_moved(self):
+        listed = [{**ROOM, "room_id": f"room-{n}", "latest_seq": 1} for n in range(rooms.GLANCE_READS + 2)]
+        host = Host(
+            listed=listed,
+            events=[said(1, "Hi")],
+            driver_status={
+                "running": True, "working": True, "blocked": False, "counts": {},
+                "pending_actions": [], "member_activity": [{"member_id": "m1", "status": "running"}],
+                "peer_routes": [],
+            },
+        )
+        self.listed(host)
+        later = self.listed(host)
+        self.assertTrue(
+            all("glance" in later[one]["value"] for one in chats_only(later)),
+            "the rooms the first projection left are read before the ones only at work",
+        )
+        last = listed[-1]["room_id"]
+        host.listed = [*listed[:-1], {**listed[-1], "latest_seq": 2}]
+        host.events = [said(1, "Hi"), said(2, "Here", "m2")]
+        self.assertEqual(
+            self.listed(host)[last]["value"]["glance"]["last"]["text"], "Here",
+            "a room whose log moved is read on the next projection, whoever else is at work",
+        )
+        for _ in range(2):
+            self.listed(host)
+        state = [one["params"]["room_id"] for one in host.requests if one["method"] == "groups.state"]
+        self.assertEqual(
+            {one: state.count(one) > 2 for one in chats_only(later)},
+            {one: True for one in chats_only(later)},
+            "rooms only at work take turns, so every one is read again",
+        )
+
+    def test_a_last_message_behind_a_window_of_steps_is_still_found(self):
+        steps = [step(seq) for seq in range(2, rooms.GLANCE_WINDOW + 3)]
+        host = Host(listed=[{**ROOM, "latest_seq": steps[-1]["seq"]}], events=[said(1, "Hi"), *steps])
+        self.assertEqual(
+            self.glanced(host)["value"]["glance"].get("last"), {"text": "Hi"},
+            "the log is read back a window at a time until a message is found",
+        )
+
+    def test_a_room_whose_newest_rows_hold_no_message_names_its_members(self):
+        far = rooms.GLANCE_WINDOW * rooms.GLANCE_PAGES
+        steps = [step(seq) for seq in range(2, far + 3)]
+        host = Host(listed=[{**ROOM, "latest_seq": steps[-1]["seq"]}], events=[said(1, "Hi"), *steps])
+        self.assertNotIn("last", self.glanced(host)["value"]["glance"], "the read back is bounded")
+        self.assertEqual(self.asks(host).count("groups.log"), rooms.GLANCE_PAGES)
+
+    def test_steps_after_the_last_message_keep_it(self):
+        host = Host(listed=[{**ROOM, "latest_seq": 1}], events=[said(1, "Hi")])
+        self.glanced(host)
+        host.listed = [{**ROOM, "latest_seq": 3}]
+        host.events = [said(1, "Hi"), step(2), step(3)]
+        self.assertEqual(self.glanced(host)["value"]["glance"]["last"], {"text": "Hi"})
+        logs = [one["params"] for one in host.requests if one["method"] == "groups.log"]
+        self.assertEqual(logs[-1]["since_seq"], 1, "only what the log added is read")
+
+    def test_a_later_glance_that_fails_keeps_the_one_the_row_had(self):
+        host = Host(listed=[{**ROOM, "latest_seq": 1}], events=[said(1, "Hi")])
+        first = self.glanced(host, at=1_760_000_700)
+        host.listed = [{**ROOM, "latest_seq": 2}]
+        host.events = [said(1, "Hi"), said(2, "Later")]
+        host.refuse = "groups.state"
+        later = self.glanced(host, at=1_760_000_800)
+        self.assertEqual(later["value"]["glance"], first["value"]["glance"])
+        self.assertEqual(later["at"], first["at"], "nothing new was seen")
+        host.refuse = None
+        self.assertEqual(self.glanced(host)["value"]["glance"]["last"], {"text": "Later"})
 
     def test_a_glance_that_fails_leaves_the_row_without_one(self):
         host = Host(listed=[{**ROOM, "latest_seq": 1}], refuse="groups.state")

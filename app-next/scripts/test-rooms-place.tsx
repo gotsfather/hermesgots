@@ -121,7 +121,7 @@ async function seed() {
       glance: {
         working: false,
         activity: [],
-        last: { seq: 2, text: "I'll take QA.", memberId: "m2" },
+        last: { text: "I'll take QA.", memberId: "m2" },
       },
     },
     // A room that seats other bots is not this bot's.

@@ -296,7 +296,7 @@ function phase(
 export interface RoomGlance {
   working?: boolean
   activity?: { memberId: string; status: string }[]
-  last?: { seq: number; text?: string; files?: number; memberId?: string }
+  last?: { text?: string; files?: number; memberId?: string }
 }
 
 export function glanceLine(glance: RoomGlance | undefined, members: RoomMember[]) {

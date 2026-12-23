@@ -78,7 +78,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 
 ## Measures
 
-- A list row is 64 px: a 40 px member box (2×2 coins, `+N` in the fourth cell past four members), the title, and one muted line of names.
+- A list row is 64 px: a 40 px member box (2×2 coins, `+N` in the fourth cell past four members), the title, and one muted line: the room's glance (who is answering, else the last message), or the members' names where it has none.
 - A member reply: 22 px coin, the name in the bot's colour, a 3 px rail in the same colour. Consecutive replies by one member share one name line.
 - A notice is one centred 13 px muted line.
 - At most 8 files a message.
@@ -87,7 +87,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 
 - A room seats 2 to 6 bots on one host, and its roster can't change after it is made.
 - The `@` button inserts a member's handle. The Host answers a message that mentions members with only those members, one that mentions `@all` or `@everyone` or no one with every member (Hermes `gateway/hosted_room_discussion.py`, `resolve_mentions`, checked 2026-12-23).
-- A row's second line is the plugin's glance at the room (ADR 0307): "Ada is answering…" while a member works, else "Ada: …" or "You: …" for the last message, else the members' names. A plugin older than 0.162.0 sends no glance, so its rows name the members.
+- A row's second line is the plugin's glance at the room (ADR 0307): "Ada is answering…" while a member works, else "Ada: …" or "You: …" for the last message, else the members' names. The last message is looked for in the newest 256 rows of the room's log, so a room whose last 256 rows are all steps and settles names its members. A plugin older than 0.162.0 sends no glance, so its rows name the members.
 - The question card waits on the Host declaring `room_member_questions`. Hermes main doesn't declare it (checked 2026-12-23), so the card draws nowhere yet.
 - The read mark is the newest host sequence this device drew, kept on the device.
 - Not drawn, because the host doesn't give it: a member's steps while it works, roster editing and a room picture (future).
