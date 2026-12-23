@@ -306,7 +306,6 @@ export function HistoryHead({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** The head of a run: its version or ask, Go back where it isn't live, and the cross back. */
 /** Ends a build that is working: nothing is published, and the page stays the version it was. */
 export function StopBuild({ onStop, busy }: { onStop: () => void; busy?: boolean }) {
   return (
@@ -322,6 +321,7 @@ export function StopBuild({ onStop, busy }: { onStop: () => void; busy?: boolean
   )
 }
 
+/** The head of a run: its version or ask, Go back where it isn't live, and the cross back. */
 export function RunHead({
   title,
   sub,

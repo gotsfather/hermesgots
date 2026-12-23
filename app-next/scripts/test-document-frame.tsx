@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act, useState } from "react"
+import { act, useEffect, useState } from "react"
 
 import { mount, settle } from "./component-kit"
 
@@ -16,7 +16,9 @@ let show: (doc: string | undefined) => void = () => {}
 
 function Host() {
   const [doc, setDoc] = useState<string | undefined>(undefined)
-  show = setDoc
+  useEffect(() => {
+    show = setDoc
+  }, [])
   return <DocumentFrame title="Page" sandbox="allow-scripts" doc={doc} className="frame" />
 }
 
