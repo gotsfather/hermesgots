@@ -37,6 +37,16 @@ export const HostApi: Story = {
   ),
 }
 
+export const PluginUpdate: Story = {
+  name: "Plugin update available",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <HostsScreen start="plugin-update" />
+    </Screen>
+  ),
+}
+
 export const Empty: Story = {
   name: "No peers or agents yet",
   tags: ["new-in-the-app"],
