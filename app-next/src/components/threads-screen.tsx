@@ -354,7 +354,10 @@ export function useThreadsList({
         {chats.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
         <div ref={tabBody} className="flex flex-col gap-3">
           {chats.length === 0 ? (
-            <p className="py-16 text-center text-muted-foreground">{faces ? "No threads yet" : `No threads with ${botName} yet`}</p>
+            // With every bot away, what this device keeps is all it knows, so none is not "no threads".
+            faces && faces.bots.every((b) => b.presence === "offline") ? null : (
+              <p className="py-16 text-center text-muted-foreground">{faces ? "No threads yet" : `No threads with ${botName} yet`}</p>
+            )
           ) : (
             <AllView rows={chats} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
           )}

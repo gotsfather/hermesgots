@@ -167,6 +167,7 @@ interface Asking {
   answered?: boolean
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onBack, onSearch, backTo, homeRow, lineup } = options
   /** Lineup's rows are every bot's, so each says whose it is. */

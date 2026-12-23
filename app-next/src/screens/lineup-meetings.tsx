@@ -16,7 +16,7 @@ import {
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { BotMenu } from "@/components/bot-menu"
-import type { Bot } from "@/components/bots"
+import { hostKeyOf, type Bot } from "@/components/bots"
 import {
   Gather,
   InSlot,
@@ -123,7 +123,7 @@ function Page({
   const projects = new Map<string, { name: string; by: Map<string, string> }>()
   for (const { bot, board } of boards)
     for (const p of board.projects) {
-      const key = `${bot.host}/${p.id}`
+      const key = `${hostKeyOf(bot)}/${p.id}`
       const kept = projects.get(key) ?? { name: p.name, by: new Map() }
       kept.by.set(bot.id, p.id)
       projects.set(key, kept)
@@ -169,8 +169,12 @@ function Page({
     () => db.meetingRecordings.where("profileId").equals(NO_BOT).toArray(),
     [],
   )
+  const sending = new Set(boards.flatMap(({ board }) => board.sending))
   const loose = (kept ?? []).filter(
-    (r) => !isRecording(r.id) && !(giving?.what === "audio" && giving.saved === r.id),
+    (r) =>
+      !isRecording(r.id) &&
+      !sending.has(r.id) &&
+      !(giving?.what === "audio" && giving.saved === r.id),
   )
   const looseCard = (r: MeetingRecording): Part => ({
     key: r.id,
@@ -320,7 +324,10 @@ function Page({
         <RecordingRow
           paused={recorder.state === "paused"}
           elapsed={recorder.elapsed}
-          onStop={() => setGiving({ what: "recording" })}
+          onStop={() => {
+            recorder.pause()
+            setGiving({ what: "recording" })
+          }}
         />
       ) : undefined}
     </StartBox>
@@ -401,10 +408,14 @@ function Page({
               title="Who writes it up?"
               sub={
                 giving.what === "recording"
-                  ? `Recording ${stamp(Math.floor(recorder.elapsed / 1000))}`
+                  ? `Paused at ${stamp(Math.floor(recorder.elapsed / 1000))}`
                   : undefined
               }
-              onClose={() => setGiving(undefined)}
+              onClose={() => {
+                // Closed without a pick, the meeting goes on.
+                if (giving.what === "recording") recorder.resume()
+                setGiving(undefined)
+              }}
             >
               <BotMenu
                 bare

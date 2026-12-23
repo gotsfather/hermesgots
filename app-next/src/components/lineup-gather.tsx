@@ -3,11 +3,11 @@
  * own (`Gather`), so a card's buttons do exactly what they do on that bot's screen, and one host that
  * is away holds up no other. The page then draws the parts together, once for each thing.
  */
-import { Fragment, useRef, type ComponentType, type ReactNode } from "react"
+import { Fragment, useState, type ComponentType, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import { cn } from "@/lib/utils"
-import type { Bot } from "./bots"
+import { hostKeyOf, type Bot } from "./bots"
 import { useDevice } from "./responsive"
 import { StartBox, type StartBoxProps } from "./start-box"
 import { useSendFace, type FaceChoice, type FanFor } from "./use-send-face"
@@ -68,7 +68,9 @@ export function together<B, P extends Part>(
 ): P[] {
   const seen = new Set<string>()
   return boards
-    .flatMap(({ bot, board }) => pick(board).map((p) => ({ ...p, key: `${bot.host}/${p.key}` })))
+    .flatMap(({ bot, board }) =>
+      pick(board).map((p) => ({ ...p, key: `${hostKeyOf(bot)}/${p.key}` })),
+    )
     .filter((p) => !seen.has(p.key) && seen.add(p.key))
     .sort((a, b) => (order === "newest" ? b.at - a.at : a.at - b.at))
 }
@@ -130,10 +132,10 @@ export function PlaceBox({
   tail?: (withBot: (go: (bot: Bot) => void) => void) => ReactNode
 }) {
   const face = useSendFace(faces)
-  const waiting = useRef<(bot: Bot) => void>(undefined)
+  const [waiting, setWaiting] = useState<{ go: (bot: Bot) => void }>()
   const words = box.text.trim()
   const onPicked = (bot: Bot, why: FanFor) => {
-    if (why === "which") waiting.current?.(bot)
+    if (why === "which") waiting?.go(bot)
     else if (words) onSend(bot, words)
   }
   const send = () => {
@@ -143,7 +145,7 @@ export function PlaceBox({
   }
   const withBot = (go: (bot: Bot) => void) => {
     if (faces.bot && !face.offline) return go(faces.bot)
-    waiting.current = go
+    setWaiting({ go })
     face.openFan("which")
   }
   return face.wrap(

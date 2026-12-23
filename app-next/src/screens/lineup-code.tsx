@@ -7,7 +7,7 @@ import { CodeXmlIcon } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
-import { LineupPage, LineupSub, liveParts, useFaceChoice } from "@/components/lineup-parts"
+import { allAway, LineupPage, LineupSub, liveParts, useFaceChoice } from "@/components/lineup-parts"
 import { PageTitle, SectionHead } from "@/components/page-frame"
 import { ThreadRow } from "@/components/thread-row"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
@@ -255,7 +255,7 @@ export function useLineupCode(
           items={[{ key: "all", name: "All" }, ...chips.map((name) => ({ key: name, name }))]}
         />
       )}
-      {cards.length === 0 && (
+      {cards.length === 0 && !allAway(bots) && (
         <EmptyState icon={<CodeXmlIcon />} className="pt-16">
           Nothing is being built. Pick a project below and say what to change.
         </EmptyState>
@@ -305,6 +305,7 @@ export function useLineupCode(
   }
 }
 
+// oxlint-disable-next-line react/only-export-components
 function ProjectsReader({
   profile,
   onRead,

@@ -29,8 +29,8 @@ The rules every screen shares are in [DESIGN.md](../DESIGN.md). This file holds 
 - **Routines, Research, Canvas, Shelf, Rooms, Projects:** the same groups and order as one bot's
   page, over all of them. A thing two bots on one host share shows once. A shelf is a host's, so its first
   bot reads it.
-- **Meetings:** recording asks for no bot. When it stops, **Who writes it up?** lists the bots, greying
-  one whose host can't transcribe.
+- **Meetings:** recording asks for no bot. Stop pauses it and **Who writes it up?** lists the bots,
+  greying one whose host can't transcribe. A pick ends it; closing the list carries on recording.
 
 ## The send button
 

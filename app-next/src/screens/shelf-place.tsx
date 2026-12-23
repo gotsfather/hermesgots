@@ -687,7 +687,8 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     asks: has(F.ask),
     settled: lineup?.reads === false || Boolean(read.items) || missing !== undefined,
     note: read.unavailable || undefined,
-    items: items.map((item, i) => ({
+    // A bot that visited its shelf before has a copy in memory; the bot that reads it lists it.
+    items: (lineup?.reads === false ? [] : items).map((item, i) => ({
       item,
       at: raw[i].created_at,
       saver: nameOf(item),

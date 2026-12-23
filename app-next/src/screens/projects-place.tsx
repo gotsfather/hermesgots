@@ -167,12 +167,10 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   }
 
   const attachedOf = (p: HostProject): string[] | undefined =>
-    p.agents && p.agents.length > 1
+    p.agents?.length && (lineup || p.agents.length > 1)
       ? p.agents.map((agent) => agentNames.get(agent) ?? agent)
-      : lineup
-        ? p.agents
-          ? [bot.name]
-          : hostProfiles.map((row) => row.name)
+      : lineup && !p.agents
+        ? hostProfiles.map((row) => row.name)
         : undefined
 
   const list = useProjectList(host, has(F.list), bot.id)

@@ -105,7 +105,13 @@ function Page({
   const settled = boards.every(({ board }) => board.settled)
   const empty = settled && !count && !asking.length
   const shown =
-    fails.length + asking.length + running.length + heroes.length + later.length + paused.length
+    fails.length +
+    asking.length +
+    running.length +
+    heroes.length +
+    today.length +
+    later.length +
+    paused.length
 
   const lead: { t: string; tone?: Tone }[] = !settled
     ? []

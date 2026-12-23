@@ -221,14 +221,15 @@ export function useThreadStart({
       : {}),
   })
   /** The mic was pressed for a bot just picked: it starts once this box is on that bot's host. */
-  const talkTo = useRef<string>(undefined)
+  const [talkTo, setTalkTo] = useState<{ id: string }>()
+  const talked = useRef<{ id: string }>(undefined)
   const startTalking = useEffectEvent(() => {
-    if (!connection || talkTo.current === undefined || talkTo.current !== botId) return
-    talkTo.current = undefined
+    if (!connection || !talkTo || talkTo.id !== botId || talked.current === talkTo) return
+    talked.current = talkTo
     take.onTalk()
   })
   const host = connection?.server
-  useEffect(() => startTalking(), [botId, host])
+  useEffect(() => startTalking(), [botId, host, talkTo])
   const fieldMarks = pickMarks(
     text,
     skillNames,
@@ -236,7 +237,7 @@ export function useThreadStart({
   )
   const onFace = (to: Bot, why: FanFor) => {
     if (why === "talk") {
-      talkTo.current = to.id
+      setTalkTo({ id: to.id })
       return
     }
     if (take.listening) return take.onSendTake()
@@ -307,7 +308,11 @@ export function useThreadStart({
       />
     ) : null
   const sendTyped = (typed: boolean) =>
-    faces ? sendFace.face(typed, onFace) : <StartSend typed={typed && !(codeOn && !code?.project)} />
+    faces ? (
+      sendFace.face(typed, onFace)
+    ) : (
+      <StartSend typed={typed && !(codeOn && !code?.project)} />
+    )
   const placeholder = codeOn
     ? "What should it do?"
     : botId || !faces

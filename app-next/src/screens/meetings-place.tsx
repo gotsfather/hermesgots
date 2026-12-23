@@ -154,6 +154,8 @@ export interface MeetingsBoard {
   /** The projects a meeting can be filed under here. */
   projects: { id: string; name: string }[]
   work: Part[]
+  /** The recordings kept on this device that it is sending now. */
+  sending: string[]
   todos: (Part & { project: string })[]
   cards: (Part & { project: string; group: string })[]
   failed: number
@@ -218,6 +220,7 @@ interface Sending {
   saved?: string
 }
 
+// oxlint-disable-next-line react/only-export-components
 export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const { onScreen, open, onOpen, onStart, backTo, onBack, onSearch, homeRow, lineup } = options
   const tag = lineup ? `${bot.name} · ` : ""
@@ -1361,6 +1364,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     settled: info === null || (info !== undefined && !offered) || Boolean(listed) || read.failed,
     projects: projectList.projects?.map(({ id, name }) => ({ id, name })) ?? [],
     work: workParts,
+    sending: sending.flatMap((s) => s.saved ?? []),
     todos: allTodos.map((one) => ({
       key: `${one.m.id}:${one.mo.item}`,
       at: one.m.createdAt,

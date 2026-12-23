@@ -6,7 +6,7 @@
 import { BookmarkIcon, MessageCircleIcon, UploadIcon } from "lucide-react"
 import { useMemo, useRef, useState, type ReactNode } from "react"
 
-import type { Bot } from "@/components/bots"
+import { hostKeyOf, type Bot } from "@/components/bots"
 import {
   Gather,
   InSlot,
@@ -72,7 +72,9 @@ export function LineupShelf(props: LineupPlaceProps) {
   const readers = useMemo(
     () =>
       new Set(
-        bots.filter((b, i) => bots.findIndex((x) => x.host === b.host) === i).map((b) => b.id),
+        bots
+          .filter((b, i) => bots.findIndex((x) => hostKeyOf(x) === hostKeyOf(b)) === i)
+          .map((b) => b.id),
       ),
     [bots],
   )
@@ -106,13 +108,18 @@ function Page({
   const picker = useRef<HTMLInputElement>(null)
   const [to, setTo] = useState<Bot>()
 
-  // Two hosts may each have a bot saved under one name, so a saver is known by its host too.
+  // Two hosts may each use one id, or have a bot of one name, so both are known by their host too.
   const all = boards
     .flatMap(({ bot, board }) =>
       board.items.map((one) => ({
         ...one,
         bot,
-        item: { ...one.item, bot: `${bot.host}/${one.item.bot}` },
+        id: one.item.id,
+        item: {
+          ...one.item,
+          id: `${hostKeyOf(bot)}/${one.item.id}`,
+          bot: `${hostKeyOf(bot)}/${one.item.bot}`,
+        },
       })),
     )
     .toSorted((a, b) => b.at - a.at)
@@ -121,7 +128,7 @@ function Page({
   const saverNames = new Map(all.map((one) => [one.item.bot, one.saver]))
   const faceOf = (id: string) => {
     const one = byId.get(id)
-    return one && bots.find((b) => b.host === one.bot.host && b.name === one.saver)
+    return one && bots.find((b) => hostKeyOf(b) === hostKeyOf(one.bot) && b.name === one.saver)
   }
   const { ready, unread } = shelfCounts(items)
   const fit =
@@ -142,12 +149,12 @@ function Page({
   const settled = boards.every(({ board }) => board.settled)
   const open = (id: string) => {
     const one = byId.get(id)
-    if (one) openIn(one.bot.id, `shelf/${encodeURIComponent(id)}`)
+    if (one) openIn(one.bot.id, `shelf/${encodeURIComponent(one.id)}`)
   }
   /** Its host's shelf is read by its first bot, whichever bot saved to it. */
   const saved = (bot: Bot) => () => {
     setText("")
-    for (const one of boards) if (one.bot.host === bot.host) one.board.reread()
+    for (const one of boards) if (hostKeyOf(one.bot) === hostKeyOf(bot)) one.board.reread()
   }
   const notes = [...new Set(boards.flatMap(({ board }) => board.note ?? []))]
 

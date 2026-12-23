@@ -31,6 +31,7 @@ const ASKS: Record<FanFor, string> = {
 /** A face was let go. The box sends there, starts the mic there, or just points at it. */
 type Picked = (bot: Bot, why: FanFor) => void
 
+// oxlint-disable-next-line react/only-export-components
 export function useSendFace(choice: FaceChoice | undefined) {
   const [fan, setFan] = useState<FanFor>()
   const [every, setEvery] = useState<FanFor>()
