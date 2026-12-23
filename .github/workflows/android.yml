@@ -263,7 +263,9 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
-          target: google_apis
+          # Without Google's apps: on a fresh image Play services update and restart, and Android ends
+          # whatever app was using them, this one mid-drawing.
+          target: default
           arch: x86_64
           working-directory: app-next/android
           script: bash "$GITHUB_WORKSPACE/.github/scripts/widget-drawing.sh"

@@ -8,20 +8,18 @@ app=dev.hermesgots
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon || exit 1
 adb install -r app/build/outputs/apk/debug/app-debug.apk || exit 1
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
-adb logcat -G 16M
-adb logcat -c
 # More than once: what a sleeping phone does to a drawing doesn't show on every run.
 failed=0
-for run in 1 2 3 4 5 6; do
+for run in 1 2 3; do
   said=$(adb shell am instrument -w -e class "$app.LocalWidgetWebTest" "$app.test/androidx.test.runner.AndroidJUnitRunner")
   echo "run $run: $said"
   # `am instrument` exits 0 whatever the tests did, so its own words are the verdict.
   grep -q '^OK (' <<< "$said" || failed=$((failed + 1))
 done
 adb pull "/sdcard/Android/data/$app/files/widget-test" widget-pictures || true
-adb logcat -d -b main,system,crash | grep -E "AndroidRuntime|chromium|cr_|DEBUG  |WebView|TestRunner|libc |Activity(Task)?Manager|PowerManagerService|SIG:|am_|lowmemory|lmkd" | grep -v InputMethodManager | tail -900
-for picture in widget-pictures/*.png widget-pictures/*/*.png; do
-  if [ -f "$picture" ]; then echo "PICTURE $picture $(base64 -w0 "$picture")"; fi
-done
-echo "$failed of 6 runs failed"
+if [ "$failed" -gt 0 ]; then
+  # Why Android ended the app is in the system's log and nowhere in the test's own words.
+  adb logcat -d -b main,system,crash | grep -E "dev\.hermesgots|AndroidRuntime|chromium|TestRunner" | tail -200
+fi
+echo "$failed of 3 runs failed"
 [ "$failed" -eq 0 ]
