@@ -191,6 +191,20 @@ describe("the release decision", () => {
     assert.match(row, /installs over any older build/)
     assert.doesNotMatch(decision.notes, /version code/i)
   })
+
+  it("names the Mac build when the app moved, and the carried feed when it didn't", () => {
+    const moved = decideRelease(state())
+    const mac = moved.notes.split("\n").find((line) => line.startsWith("| Mac |"))
+    assert.match(mac, /dmg/)
+    const still = decideRelease(
+      state({ moved: { app: false, plugin: true }, appVersion: "0.1.0-beta", pluginVersion: "0.48.0" }),
+    )
+    assert.equal(still.ok, true, still.reason)
+    const app = still.notes.split("\n").find((line) => line.startsWith("| App |"))
+    assert.match(app, /no Mac build/)
+    assert.match(app, /carried forward/)
+    assert.equal(still.notes.split("\n").find((line) => line.startsWith("| Mac |")), undefined)
+  })
 })
 
 describe("what a release ships", () => {

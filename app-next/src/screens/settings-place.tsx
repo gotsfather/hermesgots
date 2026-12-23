@@ -44,6 +44,7 @@ import { LayoutPicker } from "@/components/layout-picker"
 import { LinkHostForm } from "@/components/link-host-form"
 import { BackButton } from "@/components/page-frame"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
+import { UpdateChannelRow } from "@/components/update-channel-row"
 import { HostDetailPlace } from "@/screens/host-detail-place"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
@@ -198,7 +199,10 @@ export function SettingsList({
   return (
     <div className="flex flex-col gap-6">
       <section aria-label="Settings" className="flex flex-col gap-6">
-        <SettingsSection title="This device">{deviceRows.map(row)}</SettingsSection>
+        <SettingsSection title="This device">
+          {deviceRows.map(row)}
+          <UpdateChannelRow />
+        </SettingsSection>
         {accountRows.length > 0 && (
           <SettingsSection title="Account">{accountRows.map(row)}</SettingsSection>
         )}

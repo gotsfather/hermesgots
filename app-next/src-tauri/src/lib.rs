@@ -1,10 +1,11 @@
 // The web app is the whole of the main window: this crate is the frame around it — the window at
 // `frontendDist`, links handed to the system browser, a log for a build nobody can debug on the
 // machine that made it, and hold to dictate (`dictation.rs`), which needs a window and a key of its
-// own outside the page.
+// own outside the page. It also updates itself from the releases (`update.rs`, ADR 0311).
 mod dictation;
 #[cfg(target_os = "macos")]
 mod mac;
+mod update;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 
@@ -25,6 +26,7 @@ pub fn run() {
             let state = dictation::state(app.handle())?;
             app.manage(state);
             dictation::setup(app.handle())?;
+            update::start(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -55,6 +57,8 @@ pub fn run() {
             dictation::hold_request_permission,
             dictation::hold_overlay,
             dictation::hold_deliver,
+            update::update_channel,
+            update::set_update_channel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Gots");

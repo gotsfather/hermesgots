@@ -6,7 +6,7 @@ authors = ["Gots Father"]
 license = "MIT"
 repository = "https://github.com/gotsfather/hermesgots"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.94"
 
 [lib]
 name = "gots_lib"
@@ -26,6 +26,9 @@ serde_json = "1"
 tauri = { version = "2.13.1", features = ["macos-private-api"] }
 tauri-plugin-log = "2"
 tauri-plugin-opener = "2"
+# The updater and the restart question it asks (`update.rs`, ADR 0311).
+tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
