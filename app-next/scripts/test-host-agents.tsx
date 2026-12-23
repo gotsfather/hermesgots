@@ -71,7 +71,7 @@ test("an older plugin hides Hermes peers and External agents and never asks thei
       assert.ok(!document.body.textContent?.includes("Hermes peers"))
       assert.ok(!document.body.textContent?.includes("External agents"))
       assert.deepEqual(
-        calls.filter((u) => !u.endsWith("/info") && u !== PLUGIN_MANIFEST_URL),
+        calls.filter((u) => !u.endsWith("/info")),
         [],
         "no peer or external-agent routes are called when features are absent",
       )
@@ -81,7 +81,7 @@ test("an older plugin hides Hermes peers and External agents and never asks thei
   }
 })
 
-test("the host's plugin version shows, with the newer one published under it", async () => {
+test("the host's plugin version shows on one line, with the newer one in brackets", async () => {
   const host = "https://behind-host.example.test:8642"
   const restore = stubFetch(async (url) => {
     if (url.endsWith("/info")) return json({ version: "0.161.0", features: [] })

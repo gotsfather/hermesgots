@@ -40,15 +40,20 @@ export function latestPluginVersion(): Promise<string | undefined> {
   return version
 }
 
-/** The newest published plugin version, or undefined until (or unless) it is read. */
-export function useLatestPluginVersion() {
+/**
+ * The newest published plugin version, or undefined until (or unless) it is read. Asked only once
+ * the host has named its own `running` version, since there is nothing to compare it with before.
+ */
+export function useLatestPluginVersion(running: string | undefined) {
   const [latest, setLatest] = useState<string>()
+  const known = Boolean(running)
   useEffect(() => {
+    if (!known) return
     let gone = false
     void latestPluginVersion().then((found) => !gone && setLatest(found))
     return () => {
       gone = true
     }
-  }, [])
+  }, [known])
   return latest
 }

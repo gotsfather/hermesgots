@@ -65,7 +65,7 @@ export function HostDetailPlace({
   )
 
   const info = usePluginInfo(conn)
-  const latest = useLatestPluginVersion()
+  const latest = useLatestPluginVersion(info?.version)
   const features = useMemo(() => new Set(info?.features ?? []), [info])
   const apiAgentsShown = useOpenaiAnthropicAgentsShown() === true
   const peersSupported = features.has(HERMES_PEERS_FEATURE)
