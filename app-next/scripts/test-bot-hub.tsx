@@ -21,6 +21,8 @@ import { setLayout } from "@/lib/layout-choice"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { SETUP_PROMPT } from "@/lib/browse"
 import { saveSettings } from "@/lib/device-settings"
+import { defaultFace, faceOf } from "@/lib/face"
+import { faceType } from "@/lib/new-face"
 import { hubBot, visitBot } from "@/lib/hub-bots"
 import { DEFAULT_PLACE_ORDER, type HubPlaceId } from "@/lib/place-order"
 import { moveNavigationPlace } from "@/lib/places-navigation"
@@ -283,7 +285,7 @@ function newBotHub() {
 test("New bot makes a bot on one of your linked hosts, as today's app does", async () => {
   const keyed = (p: Profile) => ({ ...p, apiKey: "k" })
   await db.profiles.bulkPut([
-    keyed(profile("p1", "Hermes", 1)),
+    keyed({ ...profile("p1", "Hermes", 1), face: defaultFace("host:https://p3.invalid/p/researcher") }),
     keyed({ ...profile("p2", "Scout", 2), baseUrl: "https://p1.invalid/p/scout/v1" }),
     keyed({ ...profile("p3", "Ada", 3), hostId: "host-3" }),
   ])
@@ -370,8 +372,12 @@ test("New bot makes a bot on one of your linked hosts, as today's app does", asy
       assert.equal(saved.name, "researcher")
       assert.equal(saved.hermesProfile, "researcher")
       assert.equal(saved.hostId, "host-3")
-      const bots = docs.get("bots")?.data as Record<string, { value?: { name?: string } }> | undefined
+      assert.ok(saved.face, "the coin is reserved and saved with the bot row")
+      const others = (await db.profiles.toArray()).filter(one => one.id !== saved.id)
+      assert.ok(others.every(one => faceType(faceOf(one.face, one.id)) !== faceType(saved.face!)), "not the same coin as an existing bot")
+      const bots = docs.get("bots")?.data as Record<string, { value?: { name?: string; face?: unknown } }> | undefined
       assert.equal(bots?.[saved.id]?.value?.name, "researcher", "the bots document gets the row")
+      assert.deepEqual(bots?.[saved.id]?.value?.face, saved.face, "the exact reserved face syncs to other devices")
     })
   } finally {
     globalThis.fetch = realFetch

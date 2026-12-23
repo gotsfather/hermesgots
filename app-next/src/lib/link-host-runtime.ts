@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from "react"
 
-import { db, saveProfile } from "@/lib/db"
+import { db, saveLocalProfile } from "@/lib/db"
 import { giveHostCredential, hostOf } from "@/lib/account-hosts"
 import { isSignedIn } from "@/lib/account-state"
 import {
@@ -46,7 +46,9 @@ export async function linkHostFromInput(input: { url: string; key: string }): Pr
         throw new HostLinkError("Couldn't read this host's synced bots. Try again.", {
           code: "sync_failed",
         })
-      await saveProfile(mergeLinkedBot(bot, await db.profiles.get(bot.id)))
+      await saveLocalProfile(mergeLinkedBot(bot, await db.profiles.get(bot.id)), {
+        firstLink: true,
+      })
     },
   })
   await syncNow()

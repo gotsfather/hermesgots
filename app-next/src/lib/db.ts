@@ -6,7 +6,8 @@ import type { Row } from "@/chat-next/fold"
 import { removeCanvasWidgetBot, syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
 import type { HeldForm } from "@/lib/clarify-form"
 import type { LiveTurn, MessageStats, SentSteer, Unsent } from "@/lib/chat-records"
-import type { Face } from "@/lib/face"
+import { faceOf, type Face } from "@/lib/face"
+import { newFace } from "@/lib/new-face"
 import type { RoomEvent } from "@/lib/room-log"
 import { mediaKeyPrefix } from "@/lib/media-key"
 import type { ReasoningRun } from "@/lib/thinking"
@@ -44,7 +45,7 @@ export interface Profile {
   model: string
   /** Today's app's character for the bot; kept so its devices still draw one. */
   botId: string
-  /** The face this app draws; synced, and unset until one is picked (`lib/face.ts`). */
+  /** The face this app draws; synced. Legacy rows and first-run onboarding may have none. */
   face?: Face
   /** The linked host that registered it. */
   hostId?: string
@@ -353,6 +354,31 @@ export async function writeSetting(key: string, value: unknown) {
 /** Writes one bot row and clears any tombstone left for it on this device. */
 export async function saveProfile(profile: Profile) {
   await saveProfiles([profile])
+}
+
+/**
+ * A locally created, discovered or linked bot reserves its face in the same transaction that
+ * inserts the row. This serializes concurrent creations on this device. Existing profiles keep
+ * their face (including a legacy fallback); a returning sync record is written by saveProfiles
+ * and is never recoloured. First-run linking keeps its first bot unchosen so setup still asks.
+ */
+export async function saveLocalProfile(profile: Profile, { firstLink = false } = {}) {
+  await db.transaction("rw", db.profiles, db.tombstones, db.settings, async () => {
+    const profiles = await db.profiles.toArray()
+    const previous = profiles.find((one) => one.id === profile.id)
+    const onboarding = firstLink && !profiles.length && !(await db.settings.get("setupDone"))?.value
+    const face =
+      profile.face ??
+      previous?.face ??
+      (!previous && !onboarding
+        ? newFace(
+            profile.id,
+            profiles.map((one) => faceOf(one.face, one.id)),
+          )
+        : undefined)
+    await db.profiles.put({ ...profile, ...(face ? { face } : {}) })
+    await db.tombstones.delete(`bot:${profile.id}`)
+  })
 }
 
 /** Writes pulled bot rows and clears their tombstones in one local transaction. */

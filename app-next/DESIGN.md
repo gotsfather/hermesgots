@@ -890,7 +890,7 @@ Every bot is a coin with eyes, drawn by `BotCoin` (`src/components/bot-coin.tsx`
   tone (solid or light); and a turn. That is more than a thousand looks.
 - **Ten ready faces** (Ember, Copper, Marigold, Pickle, Pine, Lagoon, Sky, Cobalt, Plum, Blush) are
   the ones onboarding offers. A bot with no face gets one from its id.
-- **A new bot gets a look no other bot has.** The maker warns when you pick a twin.
+- **A new bot gets a look no other bot has.** Reserve a ready face or an unused maker type in the same local transaction as the new row, then sync it. Count the drawn accent, eyes, finish, outline and visible tone; aliases and edge rotation are not new types. Reuse a type only when all available types are occupied. Hidden bots count too. Keep existing and explicitly picked faces untouched; the first link still offers the onboarding choice. The maker warns when you pick a twin.
 - **A list always shows the name beside the coin.** A coin is never the only label.
 - **States:** ready, thinking, writing, tool, working, needs you, done, stopped, listening and
   offline, each with its own pose and motion. The plugin reports idle, running, waiting, ended
