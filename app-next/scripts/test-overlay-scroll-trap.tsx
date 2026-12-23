@@ -117,12 +117,12 @@ test("a phone page sheet traps scroll at its layer, its scrim and its scroll box
   await mount(
     at(
       "phone",
-      <PageSheet title="Finish this session" onClose={() => undefined}>
+      <PageSheet title="Session settings" onClose={() => undefined}>
         <p>Body</p>
       </PageSheet>,
     ),
     async () => {
-      const sheet = dialog("Finish this session")
+      const sheet = dialog("Session settings")
       await assertTrapped(sheet, "the page sheet")
       assert.ok(sheet && scrollBoxes(sheet).length > 0, "the page sheet body scrolls")
     },
@@ -174,12 +174,12 @@ test("a wide screen's card traps scroll at its layer, its scrim and its scroll b
   await mount(
     at(
       "desktop",
-      <PageSheet title="Finish this session" onClose={() => undefined}>
+      <PageSheet title="Session settings" onClose={() => undefined}>
         <p>Body</p>
       </PageSheet>,
     ),
     async () => {
-      const card = dialog("Finish this session")
+      const card = dialog("Session settings")
       await assertTrapped(card, "the card")
       assert.ok(card && scrollBoxes(card).length > 0, "the card body scrolls")
     },

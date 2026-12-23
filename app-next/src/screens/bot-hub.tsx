@@ -19,7 +19,6 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { CheckCheckIcon } from "lucide-react"
 import { useLocation, useParams } from "react-router"
 import { useHubNavigation } from "@/lib/hub-navigation"
 
@@ -886,7 +885,6 @@ function BotHubFor({
   const faceHold = () => openRosterAt("face")
   const cardHold = () => openRosterAt("side")
   const session = codeSession.on ? codeSession.header : null
-  const finish = session?.finish
   // An open thread's bar, a chat thread's and a coding session's alike; on a wider screen the main
   // chat floats the bot's face over its top, as a phone's header does.
   /** The compact pill tucked under the coin on both widths: what the bot is doing now, or its name
@@ -931,13 +929,9 @@ function BotHubFor({
         elsewhere={elsewhere}
         progress={codeSession.on ? codeSession.progress : null}
         onMenu={
-          openChat &&
-          ((button) =>
-            threads.openMenu(
-              openChat.id,
-              finish && [{ icon: CheckCheckIcon, title: "Finish session", onClick: finish }],
-              button,
-            ))
+          openChat && (openChat.kind !== "session" || session)
+            ? (button) => threads.openMenu(openChat.id, session?.actions, button)
+            : undefined
         }
       />
     ) : page === "routines" ? (
@@ -1047,7 +1041,9 @@ function BotHubFor({
       onSettings={() => goRoot("settings")}
       dock={
         page === "chat" || opens !== undefined ? (
-          openChat?.state === "resolved" ? (
+          codeSession.on && openChat?.archived ? (
+            codeSession.slot
+          ) : openChat?.state === "resolved" ? (
             <ResolvedCard onReopen={() => void reopenThread(openChat.id)} />
           ) : codeSession.on ? (
             chat.dockWith({

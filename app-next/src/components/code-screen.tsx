@@ -5,17 +5,15 @@
  * screen and behind the header pill on a phone; when it waits on you, the wait takes the box's place.
  */
 import {
-  CheckCheckIcon,
-  CheckIcon,
   CodeXmlIcon,
+  EllipsisIcon,
   MapIcon,
   MessageCircleQuestionIcon,
   PlusIcon,
   ShieldAlertIcon,
   SquareIcon,
-  Trash2Icon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { DONE_FIRST, DONE_PAGE, sessionProgress, type FileChange } from "@/lib/session-work"
 import type { PullRequest } from "@/lib/project-board"
@@ -25,7 +23,6 @@ import { CoinFace } from "./coin-face"
 import {
   AskBox,
   BackButton,
-  HeadAction,
   PageSheet,
   PageFrame,
   FootSlot,
@@ -50,6 +47,9 @@ import { ModeBadge } from "./mode-badge"
 import { StartEmpty } from "./start-empty"
 import { useThreadStart } from "./thread-start"
 import { Hub } from "./hub"
+import { OptionsMenu } from "./options-menu"
+import { ThreadMenuRows } from "./threads-screen"
+import { CodeArchiveConfirm } from "./code-archive-confirm"
 import {
   NeedCard,
   PlanCard,
@@ -72,8 +72,6 @@ import {
   EmptyState,
   FilterChips,
   GREEN_FILL,
-  GREEN_SOFT,
-  GREEN_TEXT,
   LeadParts,
   type Tone,
 } from "./work-marks"
@@ -89,7 +87,8 @@ export type CodeStart =
   | "ready"
   | "work"
   | "file"
-  | "finish"
+  | "session-menu"
+  | "archive"
   | "started"
   | "empty"
   | "super"
@@ -103,7 +102,8 @@ const OPEN: Partial<Record<CodeStart, string>> = {
   ready: "roster",
   work: "storybook",
   file: "storybook",
-  finish: "roster",
+  "session-menu": "roster",
+  archive: "roster",
 }
 
 interface Said {
@@ -126,13 +126,12 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const [fresh, setFresh] = useState<string[]>(start === "started" ? ["n1"] : [])
   const [extra, setExtra] = useState<Record<string, Said[]>>({})
   const [chip, setChip] = useState("all")
-  const [sheet, setSheet] = useState<"" | "work" | "file" | "finish">(
-    start === "agent"
-      ? "work"
-      : start === "work" || start === "file" || start === "finish"
-        ? start
-        : "",
+  const [sheet, setSheet] = useState<"" | "work" | "file">(
+    start === "agent" ? "work" : start === "work" || start === "file" ? start : "",
   )
+  const [menu, setMenu] = useState(start === "session-menu")
+  const [archiving, setArchiving] = useState(start === "archive")
+  const menuAnchor = useRef<HTMLButtonElement>(null)
   const [file, setFile] = useState(start === "file" ? ".storybook/preview.ts" : "")
   const [helper, setHelper] = useState<WorkListHelper | undefined>(
     start === "agent" ? { id: "sub-1", goal: "Read the diff", state: "running" } : undefined,
@@ -340,7 +339,8 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       superAgent={superAgent}
       extra={extra[s.id] ?? []}
       onBack={() => setOpen(null)}
-      onFinish={() => setSheet("finish")}
+      menuAnchor={menuAnchor}
+      onMenu={() => setMenu(true)}
       onWork={() => setSheet("work")}
       onFile={openFile}
       onGithub={github}
@@ -593,35 +593,41 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               }}
             />
           )}
-          {s && sheet === "finish" && (
-            <PageSheet title="Finish this session" sub={s.title} onClose={() => setSheet("")}>
-              <FinishChoice
-                tone="green"
-                title="Resolve"
-                sub={
-                  s.pr
-                    ? `It moves to Done. Its branch and #${s.pr.n} stay as they are.`
-                    : "It moves to Done. Its branch stays as it is."
-                }
-                onClick={() => {
-                  resolve(s.id)
-                  setOpen(null)
-                  setSheet("")
-                  say(`Resolved ${s.title}`)
+          {s && menu && (
+            <OptionsMenu label="Thread options" title={s.title} anchor={menuAnchor} onClose={() => setMenu(false)}>
+              <ThreadMenuRows
+                row={{ pinned: false, muted: false, archived: false }}
+                code={{
+                  resolve: () => {
+                    setMenu(false)
+                    resolve(s.id)
+                    setOpen(null)
+                    say(`Resolved ${s.title}`)
+                  },
+                  archive: () => {
+                    setMenu(false)
+                    setArchiving(true)
+                  },
                 }}
+                onPin={() => { setMenu(false); say("Pinned") }}
+                onRename={() => { setMenu(false); say("Opens Rename") }}
+                onMute={() => { setMenu(false); say("Muted notifications") }}
+                onArchive={() => setMenu(false)}
+                onDelete={() => { setMenu(false); say("Asks to delete the conversation") }}
               />
-              <FinishChoice
-                tone="danger"
-                title="Discard"
-                sub={`${s.pr ? `Hermes closes #${s.pr.n}, deletes its branch on GitHub` : "Hermes deletes its branch"} and removes its copies of the project. A copy with unpushed work is kept.`}
-                onClick={() => {
-                  resolve(s.id)
-                  setOpen(null)
-                  setSheet("")
-                  say("Discarding. You’ll hear what it kept when it’s done.")
-                }}
-              />
-            </PageSheet>
+            </OptionsMenu>
+          )}
+          {s && archiving && (
+            <CodeArchiveConfirm
+              title={s.title}
+              onArchive={() => {
+                setSessions((all) => all.filter((one) => one.id !== s.id))
+                setOpen(null)
+                setArchiving(false)
+                say("Archived. You’ll hear what it kept when it’s done.")
+              }}
+              onCancel={() => setArchiving(false)}
+            />
           )}
           {toast && <Toast>{toast}</Toast>}
         </>
@@ -659,43 +665,6 @@ function Band({
       <SectionHead name={name} dot={dot} tone={tone} count={count} />
       {children}
     </section>
-  )
-}
-
-function FinishChoice({
-  tone,
-  title,
-  sub,
-  onClick,
-}: {
-  tone: "green" | "danger"
-  title: string
-  sub: string
-  onClick?: () => void
-}) {
-  const Icon = tone === "green" ? CheckIcon : Trash2Icon
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-start gap-3 rounded-2xl bg-muted p-3.5 text-left hover:bg-accent"
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "inline-flex size-10 shrink-0 items-center justify-center rounded-xl",
-          tone === "green" ? cn(GREEN_SOFT, GREEN_TEXT) : "bg-destructive/12 text-destructive-ink",
-        )}
-      >
-        <Icon className="size-[18px]" />
-      </span>
-      <span>
-        <span className={cn("block font-semibold", tone === "danger" && "text-destructive-ink")}>
-          {title}
-        </span>
-        <span className="block text-sm text-muted-foreground">{sub}</span>
-      </span>
-    </button>
   )
 }
 
@@ -754,7 +723,8 @@ function SessionPage({
   superAgent,
   extra,
   onBack,
-  onFinish,
+  onMenu,
+  menuAnchor,
   onWork,
   onFile,
   onGithub,
@@ -769,7 +739,8 @@ function SessionPage({
   superAgent: boolean
   extra: Said[]
   onBack: () => void
-  onFinish: () => void
+  onMenu: () => void
+  menuAnchor: RefObject<HTMLButtonElement | null>
   onWork: () => void
   onFile: (path: string) => void
   onGithub: (n: number) => void
@@ -866,9 +837,16 @@ function SessionPage({
             {titleBlock}
           </>
         )}
-        <HeadAction icon={CheckCheckIcon} label="Finish session" onClick={onFinish}>
-          Finish
-        </HeadAction>
+        <button
+          ref={menuAnchor}
+          type="button"
+          aria-label="Thread options"
+          aria-haspopup="menu"
+          onClick={onMenu}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
+        >
+          <EllipsisIcon aria-hidden className="size-5" />
+        </button>
       </header>
       <div className="flex min-h-0 flex-1">
         <div
