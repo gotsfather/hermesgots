@@ -157,5 +157,5 @@ test("a picked channel goes to the shell by the command's own argument name", as
   const shell = fakeShell()
   await setUpdateChannel("latest", shell)
   assert.deepEqual(shell.calls, [{ command: "set_update_channel", args: { channel: "latest" } }])
-  await assert.rejects(setUpdateChannel("releases", undefined))
+  await assert.rejects(setUpdateChannel("stable", undefined))
 })

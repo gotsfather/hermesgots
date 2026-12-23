@@ -81,8 +81,8 @@ export function handleDesktop() {
   openLinksOutside()
 }
 
-/** Which builds the Mac app updates to: the dated releases, or every merge to main (ADR 0311). */
-export type UpdateChannel = "releases" | "latest"
+/** Which builds the Mac app updates to: Stable, the dated releases, or Latest, every merge (ADR 0311). */
+export type UpdateChannel = "stable" | "latest"
 
 /**
  * The channel the Mac app follows, or nothing where there is none to pick: a browser, the Android
@@ -92,7 +92,7 @@ export async function updateChannel(runtime = shell()): Promise<UpdateChannel | 
   if (!runtime) return undefined
   try {
     const channel = await runtime.invoke("update_channel")
-    return channel === "releases" || channel === "latest" ? channel : undefined
+    return channel === "stable" || channel === "latest" ? channel : undefined
   } catch (error) {
     console.debug("[gots] the shell has no update channel", error)
     return undefined

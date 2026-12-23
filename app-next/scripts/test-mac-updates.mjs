@@ -95,5 +95,5 @@ test("the shell reads the same two feeds the workflows publish", () => {
   // checks an address nothing writes to.
   const update = readFileSync(new URL("../src-tauri/src/update.rs", import.meta.url), "utf8")
   assert.ok(update.includes(`"${FEED}"`), "Releases")
-  assert.ok(update.includes(`"${LATEST_FEED}"`), "Latest build")
+  assert.ok(update.includes(`"${LATEST_FEED}"`), "Latest")
 })

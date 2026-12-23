@@ -70,8 +70,8 @@ The app updates itself from the repository's GitHub releases, without the App St
 checks its channel's `latest.json` thirty seconds after launch, every six hours and when the channel
 changes, installs that build over the bundle on disk, and then asks *Restart* or *Later* in a native
 dialog. Settings › This device › Updates (`components/update-channel-row.tsx`, through the shell's
-`update_channel` and `set_update_channel` commands) picks the channel: **Releases**, the newest dated
-release, or **Latest build**, `mac.json` on the rolling `latest` pre-release, whose Mac files every
+`update_channel` and `set_update_channel` commands) picks the channel: **Stable**, the newest dated
+release, or **Latest**, `mac.json` on the rolling `latest` pre-release, whose Mac files every
 merge's `macos.yml` run replaces.
 
 `macos-release.yml` builds and attaches the release's Mac files when `release.yml` dispatches it (a

@@ -2,8 +2,8 @@
 //
 // The shell asks its channel's feed a little after launch and then every few hours. A different build
 // is downloaded and put in place of the bundle on disk while the window stays open, and only then is
-// the user asked: restart now, or later, which is the next launch. There are two channels — Releases,
-// the dated releases, and Latest build, every merge to main — and the page switches between them
+// the user asked: restart now, or later, which is the next launch. There are two channels — Stable,
+// the dated releases, and Latest, every merge to main — and the page switches between them
 // through the two commands below.
 //
 // A build made without the updater's public key (a local `tauri build`, a run before the repository
@@ -36,14 +36,14 @@ const LATEST: &str = "https://github.com/gotsfather/hermesgots/releases/download
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Channel {
-    Releases,
+    Stable,
     Latest,
 }
 
 impl Channel {
     fn parse(word: &str) -> Option<Self> {
         match word.trim() {
-            "releases" => Some(Self::Releases),
+            "stable" => Some(Self::Stable),
             "latest" => Some(Self::Latest),
             _ => None,
         }
@@ -51,14 +51,14 @@ impl Channel {
 
     fn word(self) -> &'static str {
         match self {
-            Self::Releases => "releases",
+            Self::Stable => "stable",
             Self::Latest => "latest",
         }
     }
 
     fn feed(self) -> &'static str {
         match self {
-            Self::Releases => RELEASES,
+            Self::Stable => RELEASES,
             Self::Latest => LATEST,
         }
     }
@@ -70,7 +70,7 @@ pub struct Updates {
     wake: Mutex<Option<Sender<()>>>,
 }
 
-/// The file the choice is kept in, beside the app's other data; Releases when it is missing.
+/// The file the choice is kept in, beside the app's other data; Stable when it is missing.
 fn channel_file(app: &AppHandle) -> Option<PathBuf> {
     app.path()
         .app_config_dir()
@@ -82,7 +82,7 @@ fn stored_channel(app: &AppHandle) -> Channel {
     channel_file(app)
         .and_then(|file| fs::read_to_string(file).ok())
         .and_then(|word| Channel::parse(&word))
-        .unwrap_or(Channel::Releases)
+        .unwrap_or(Channel::Stable)
 }
 
 /// Whether this build was given the updater's config, which carries the key every update is
@@ -163,7 +163,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
 /// Checks the channel's feed and installs its build when it isn't this one; answers its version.
 ///
 /// Any other version counts, not only a newer one: a channel's build is what this Mac should run,
-/// so switching back from Latest build to Releases moves to the release, and a main build's version
+/// so switching back from Latest to Stable moves to the release, and a main build's version
 /// (`0.1.0-beta.main.512`) has no order against the next release's that the updater could trust.
 async fn install(
     app: &AppHandle,

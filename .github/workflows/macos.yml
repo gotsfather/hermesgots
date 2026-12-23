@@ -4,7 +4,7 @@ name: macOS
 # cannot be cross-compiled for macOS, so this job is the only build of it there is — the repository
 # carries no Mac. It packages a universal bundle (Apple Silicon and Intel) and keeps the dmg as a run
 # artifact: a pull request's run is the gate that the shell still builds, and a merge's run is what
-# anyone downloads. A merge's build is also the Mac app's Latest build update channel, published to
+# anyone downloads. A merge's build is also the Mac app's Latest update channel, published to
 # the rolling `latest` pre-release (ADR 0311). The build is unsigned, so a download opens with a
 # right-click Open; signing and notarization are one step more (docs/agents/desktop.md).
 on:
@@ -84,7 +84,7 @@ jobs:
       # build inside the bundle is the one this commit makes, and the gate that would have built it
       # separately is not a second build of it.
       # The updater's public key, so a dmg from a run updates itself like a released one (ADR 0311).
-      # A merge's build is also the Latest build channel's: numbered as main's own version and with a
+      # A merge's build is also the Latest channel's: numbered as main's own version and with a
       # signed update bundle, which the publish job below puts on the `latest` pre-release. A pull
       # request's build is neither, and gets no signing key.
       - name: Package the app
@@ -144,13 +144,13 @@ jobs:
     outputs:
       signed: ${{ steps.update.outputs.signed }}
 
-  # The Latest build channel: every merge to main replaces the Mac files on the rolling `latest`
+  # The Latest channel: every merge to main replaces the Mac files on the rolling `latest`
   # pre-release — a release other platforms' latest builds can join — and the Mac feed, `mac.json`,
   # goes up last, so a Mac never reads a feed whose bundle isn't there yet. A pre-release is
-  # never the repository's "latest" release, so the Releases channel's feed doesn't move. The tag
+  # never the repository's "latest" release, so the Stable channel's feed doesn't move. The tag
   # stays where the pre-release was first made; the feed's version names the build.
   latest:
-    name: Publish the Latest build
+    name: Publish the latest build
     needs: dmg
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.dmg.outputs.signed == 'true'
     runs-on: ubuntu-latest
@@ -187,7 +187,7 @@ jobs:
           cat "$out/mac.json"
           gh release view latest > /dev/null 2>&1 || gh release create latest \
             --prerelease --latest=false --target "$GITHUB_SHA" --title "Latest build" \
-            --notes "What main builds, for the Latest build update channel (ADR 0311). Not a release."
+            --notes "What main builds, for the Latest update channel (ADR 0311). Not a release."
           gh release upload latest "$out/$update" "$out/$update.sig" "$out/Gots_latest_universal.dmg" --clobber
           gh release upload latest "$out/mac.json" --clobber
           # The previous builds' bundles: nothing points at them once the feed has moved.
