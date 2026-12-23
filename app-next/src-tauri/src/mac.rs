@@ -1,0 +1,328 @@
+//! The parts of hold to dictate only macOS can do: hear the dictation key held in any app, keep the
+//! overlay above everything without taking focus, and put a take's words on the clipboard and paste
+//! them where the person was typing.
+//!
+//! The key is heard through a listen-only Quartz event tap, which macOS allows once the app is trusted
+//! for Input Monitoring or Accessibility; pasting is a synthetic ⌘V, which needs Accessibility. Neither
+//! is granted silently: without them the key does nothing and a take stays on the clipboard.
+
+use std::ffi::c_void;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicPtr, Ordering};
+use std::time::{Duration, Instant};
+
+use core_foundation::base::TCFType;
+use core_foundation::boolean::CFBoolean;
+use core_foundation::dictionary::CFDictionary;
+use core_foundation::string::CFString;
+use gots_dictation::hold::{Action, Event, Hold, Key};
+use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString, NSWindow, NSWindowCollectionBehavior};
+use objc2_foundation::NSString;
+
+type CFTypeRef = *const c_void;
+type CFMachPortRef = *mut c_void;
+type CFRunLoopSourceRef = *mut c_void;
+type CGEventRef = *mut c_void;
+type CGEventTapProxy = *mut c_void;
+type AXUIElementRef = *mut c_void;
+
+type TapCallback = extern "C" fn(CGEventTapProxy, u32, CGEventRef, *mut c_void) -> CGEventRef;
+
+const SESSION_TAP: u32 = 1;
+const HEAD_INSERT: u32 = 0;
+const LISTEN_ONLY: u32 = 1;
+const KEY_DOWN: u32 = 10;
+const FLAGS_CHANGED: u32 = 12;
+const TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
+const TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
+const KEYCODE_FIELD: u32 = 9;
+const HID_TAP: u32 = 0;
+const KEY_V: u16 = 9;
+const FLAG_COMMAND: u64 = 0x0010_0000;
+const AX_ERROR_SUCCESS: i32 = 0;
+
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventTapCreate(
+        tap: u32,
+        place: u32,
+        options: u32,
+        events_of_interest: u64,
+        callback: TapCallback,
+        user_info: *mut c_void,
+    ) -> CFMachPortRef;
+    fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
+    fn CGEventGetIntegerValueField(event: CGEventRef, field: u32) -> i64;
+    fn CGEventGetFlags(event: CGEventRef) -> u64;
+    fn CGEventCreateKeyboardEvent(source: *const c_void, keycode: u16, down: bool) -> CGEventRef;
+    fn CGEventSetFlags(event: CGEventRef, flags: u64);
+    fn CGEventPost(tap: u32, event: CGEventRef);
+    fn CGPreflightListenEventAccess() -> bool;
+    fn CGRequestListenEventAccess() -> bool;
+    fn AXIsProcessTrusted() -> bool;
+    fn AXIsProcessTrustedWithOptions(options: CFTypeRef) -> bool;
+    fn AXUIElementCreateSystemWide() -> AXUIElementRef;
+    fn AXUIElementCopyAttributeValue(
+        element: AXUIElementRef,
+        attribute: CFTypeRef,
+        value: *mut CFTypeRef,
+    ) -> i32;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFMachPortCreateRunLoopSource(
+        allocator: *const c_void,
+        port: CFMachPortRef,
+        order: isize,
+    ) -> CFRunLoopSourceRef;
+    fn CFRunLoopGetCurrent() -> *mut c_void;
+    fn CFRunLoopAddSource(run_loop: *mut c_void, source: CFRunLoopSourceRef, mode: CFTypeRef);
+    fn CFRunLoopRun();
+    fn CFRelease(object: CFTypeRef);
+    static kCFRunLoopCommonModes: CFTypeRef;
+}
+
+/// What the person has allowed: Accessibility pastes (and hears the key), Input Monitoring hears it.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Permissions {
+    pub accessibility: bool,
+    pub input_monitoring: bool,
+}
+
+pub fn permissions() -> Permissions {
+    unsafe {
+        Permissions {
+            accessibility: AXIsProcessTrusted(),
+            input_monitoring: CGPreflightListenEventAccess(),
+        }
+    }
+}
+
+/// Asks macOS for a permission: its own prompt the first time, System Settings after that.
+pub fn request(which: &str) {
+    match which {
+        "accessibility" => {
+            let key = CFString::from_static_string("AXTrustedCheckOptionPrompt");
+            let options = CFDictionary::from_CFType_pairs(&[(
+                key.as_CFType(),
+                CFBoolean::true_value().as_CFType(),
+            )]);
+            if !unsafe { AXIsProcessTrustedWithOptions(options.as_concrete_TypeRef() as CFTypeRef) }
+            {
+                open_settings("Privacy_Accessibility");
+            }
+        }
+        "inputMonitoring" if !unsafe { CGRequestListenEventAccess() } => {
+            open_settings("Privacy_ListenEvent");
+        }
+        _ => {}
+    }
+}
+
+fn open_settings(anchor: &str) {
+    let url = format!("x-apple.systempreferences:com.apple.preference.security?{anchor}");
+    let _ = std::process::Command::new("open").arg(url).spawn();
+}
+
+/// The key being listened for, and the hold it is part of, shared with the tap's callback.
+struct Listening {
+    key: Option<Key>,
+    hold: Hold,
+}
+
+static LISTENING: Mutex<Listening> = Mutex::new(Listening {
+    key: None,
+    hold: Hold::new(),
+});
+static TAP: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+type OnAction = Box<dyn Fn(Action) + Send>;
+static ON_ACTION: Mutex<Option<OnAction>> = Mutex::new(None);
+
+fn act(action: Option<Action>) {
+    if let Some(action) = action
+        && let Some(on) = ON_ACTION.lock().unwrap().as_ref()
+    {
+        on(action);
+    }
+}
+
+extern "C" fn on_event(
+    _proxy: CGEventTapProxy,
+    kind: u32,
+    event: CGEventRef,
+    _info: *mut c_void,
+) -> CGEventRef {
+    if kind == TAP_DISABLED_BY_TIMEOUT || kind == TAP_DISABLED_BY_USER_INPUT {
+        let tap = TAP.load(Ordering::SeqCst);
+        if !tap.is_null() {
+            unsafe { CGEventTapEnable(tap, true) };
+        }
+        return event;
+    }
+    let action = {
+        let mut listening = LISTENING.lock().unwrap();
+        let Some(key) = listening.key else {
+            return event;
+        };
+        let now = Instant::now();
+        match kind {
+            FLAGS_CHANGED => {
+                let code = unsafe { CGEventGetIntegerValueField(event, KEYCODE_FIELD) };
+                if code == key.keycode() {
+                    let down = unsafe { CGEventGetFlags(event) } & key.flag() != 0;
+                    listening.hold.on(Event::Key { down }, now)
+                } else if listening.hold.held() {
+                    // Another modifier joined in: a shortcut, not a take.
+                    listening.hold.on(Event::Other, now)
+                } else {
+                    None
+                }
+            }
+            KEY_DOWN => listening.hold.on(Event::Other, now),
+            _ => None,
+        }
+    };
+    act(action);
+    event
+}
+
+/// Listens for the dictation key in every app, on a thread of its own, from now until the app quits;
+/// `set_key` says which key (or none). The tap is made again every few seconds until macOS allows it,
+/// so granting Input Monitoring later starts the key without a restart.
+pub fn listen(on_action: impl Fn(Action) + Send + 'static) {
+    *ON_ACTION.lock().unwrap() = Some(Box::new(on_action));
+    std::thread::Builder::new()
+        .name("gots-hold-key".into())
+        .spawn(|| {
+            let tap = loop {
+                let tap = unsafe {
+                    CGEventTapCreate(
+                        SESSION_TAP,
+                        HEAD_INSERT,
+                        LISTEN_ONLY,
+                        (1 << KEY_DOWN) | (1 << FLAGS_CHANGED),
+                        on_event,
+                        std::ptr::null_mut(),
+                    )
+                };
+                if !tap.is_null() {
+                    break tap;
+                }
+                std::thread::sleep(Duration::from_secs(3));
+            };
+            TAP.store(tap, Ordering::SeqCst);
+            unsafe {
+                let source = CFMachPortCreateRunLoopSource(std::ptr::null(), tap, 0);
+                CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
+                CGEventTapEnable(tap, true);
+                CFRunLoopRun();
+            }
+        })
+        .expect("the hold key's thread");
+    // The tap only hears changes; the hold's start is a matter of time passing.
+    std::thread::Builder::new()
+        .name("gots-hold-clock".into())
+        .spawn(|| {
+            loop {
+                std::thread::sleep(Duration::from_millis(30));
+                let action = LISTENING
+                    .lock()
+                    .unwrap()
+                    .hold
+                    .on(Event::Tick, Instant::now());
+                act(action);
+            }
+        })
+        .expect("the hold key's clock");
+}
+
+/// Which key starts a take, or `None` while hold to dictate is off. A take in progress is cancelled.
+pub fn set_key(key: Option<Key>) {
+    let mut listening = LISTENING.lock().unwrap();
+    let was = listening.hold.held();
+    listening.key = key;
+    listening.hold = Hold::new();
+    drop(listening);
+    if was {
+        act(Some(Action::Cancel));
+    }
+}
+
+/// Whether something in the front app holds keyboard focus that a paste could land in. Without
+/// Accessibility nothing can be asked, and nothing is pasted.
+fn focused_element() -> bool {
+    unsafe {
+        if !AXIsProcessTrusted() {
+            return false;
+        }
+        let system = AXUIElementCreateSystemWide();
+        if system.is_null() {
+            return false;
+        }
+        let attribute = CFString::from_static_string("AXFocusedUIElement");
+        let mut value: CFTypeRef = std::ptr::null();
+        let error = AXUIElementCopyAttributeValue(
+            system,
+            attribute.as_concrete_TypeRef() as CFTypeRef,
+            &mut value,
+        );
+        CFRelease(system as CFTypeRef);
+        if !value.is_null() {
+            CFRelease(value);
+        }
+        error == AX_ERROR_SUCCESS && !value.is_null()
+    }
+}
+
+/// Puts `text` on the general pasteboard. Must run on the main thread.
+pub fn copy(text: &str) -> bool {
+    let pasteboard = NSPasteboard::generalPasteboard();
+    pasteboard.clearContents();
+    pasteboard.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString })
+}
+
+/// Presses ⌘V in the front app when something there has focus; answers whether it did.
+pub fn paste_if_focused() -> bool {
+    if !focused_element() {
+        return false;
+    }
+    unsafe {
+        for down in [true, false] {
+            let event = CGEventCreateKeyboardEvent(std::ptr::null(), KEY_V, down);
+            if event.is_null() {
+                return false;
+            }
+            CGEventSetFlags(event, FLAG_COMMAND);
+            CGEventPost(HID_TAP, event);
+            CFRelease(event as CFTypeRef);
+        }
+    }
+    true
+}
+
+/// Makes the overlay a panel above every app and Space that the mouse goes through, and shows it
+/// without making Gots the active app, so the app being dictated into keeps its focus. Must run on
+/// the main thread.
+pub fn float(ns_window: *mut c_void, show: bool) {
+    if ns_window.is_null() {
+        return;
+    }
+    // SAFETY: Tauri hands out its own NSWindow, alive while the window is.
+    let window = unsafe { &*(ns_window as *const NSWindow) };
+    window.setLevel(objc2_app_kit::NSStatusWindowLevel);
+    window.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::FullScreenAuxiliary
+            | NSWindowCollectionBehavior::Stationary
+            | NSWindowCollectionBehavior::IgnoresCycle,
+    );
+    window.setIgnoresMouseEvents(true);
+    window.setHasShadow(false);
+    if show {
+        window.orderFrontRegardless();
+    } else {
+        window.orderOut(None);
+    }
+}

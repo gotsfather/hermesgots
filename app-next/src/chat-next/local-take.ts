@@ -8,6 +8,7 @@
  * asked for again on Retry.
  */
 import { bubbleState } from "@/lib/bubble"
+import { isDesktop } from "@/lib/desktop"
 import { getSettings } from "@/lib/device-settings"
 import { smartCleanupShown } from "@/lib/developer-settings"
 import { chosenCleanup, chosenModelId, localModel } from "@/lib/local-model"
@@ -40,8 +41,12 @@ const STREAM_GAP_SAMPLES = Math.round(0.22 * LOCAL_RATE)
 /** A chunk quieter than this counts as a pause; room hiss and a phone's own noise floor sit below. */
 const STREAM_QUIET_RMS = 0.015
 
-/** Whether Settings' Local Transcription switch is on for this device. */
+/**
+ * Whether Settings' Local Transcription switch is on for this device. The Mac app has no host route
+ * to choose between: choosing a model in Settings › Dictation is what turns its composer local.
+ */
 export async function localTranscriptionOn(): Promise<boolean> {
+  if (isDesktop()) return Boolean(chosenModelId(await liveLocalModelBridge.state()))
   const state = await bubbleState()
   return state?.localTranscription === true
 }
@@ -55,7 +60,8 @@ export async function localTakeSetup(
   switchedOn: () => Promise<boolean> = localTranscriptionOn,
 ): Promise<{ local: boolean; problem?: string }> {
   if (!(await switchedOn())) return { local: false }
-  if (!bridge.available()) return { local: true, problem: "Local transcription isn’t available here." }
+  if (!bridge.available())
+    return { local: true, problem: "Local transcription isn’t available here." }
   const state = await bridge.state()
   if (!chosenModelId(state)) return { local: true, problem: "Choose a transcription model first." }
   return { local: true }

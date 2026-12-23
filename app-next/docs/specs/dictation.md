@@ -46,6 +46,16 @@ unlike its line here fails the tests.
   A take a host heard and tidied: Transcribed over the words as heard, then Cleaned up over the words that landed, with “Medium” between them.
 - **Cleaned up, nothing to change** · `unchanged` · New in the app
   A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
+- **Hold to dictate** · `hold` · New in the app · desktop
+  The Mac app's card on: the waveform disc, “Hold a key and talk into any app.”, the switch, then Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right Option ⌥) and Overlay (Dune), and the line that it works with the window closed.
+- **Hold to dictate, not allowed yet** · `hold-allow` · New in the app · desktop
+  The card on before macOS allows it: “Hear the key in other apps” and “Paste where you type”, each with Allow, under the Key and Overlay rows.
+- **Hold key** · `hold-key` · New in the app · desktop
+  The Key sheet: Right Option, Right Command, Right Control and Fn, each with its symbol, Right Option ticked.
+- **Holding, Dune** · `hold-dune` · New in the app · desktop
+  The key held over another app: a 560 px card at the bottom centre of the screen with the Dune mound and the words as they are heard.
+- **Holding, compact** · `hold-compact` · New in the app · desktop
+  The same take in the compact look: a 300 px pill with the live level bars and the clock, like a hosted take's.
 
 ## Rules
 
@@ -122,6 +132,41 @@ unlike its line here fails the tests.
 - The page is centred at 600 px at its widest, on a phone and a tablet alike.
 - A browser has no Bubble window or accessibility service: there the row and the section are not
   drawn at all.
+
+## Hold to dictate, on the Mac
+
+The Mac app (ADR 0308) has no Bubble: Settings › Dictation holds the Hold to dictate card instead,
+over the same History (ADR 0310).
+
+- The card is the Bubble card's shape: the 56 px dark disc with a neutral waveform, “Hold to
+  dictate” over “Hold a key and talk into any app.”, and the switch. Below it are the Model and
+  Cleanup rows, which open the phone's Model sheet with the same models, sizes and Smart cleanup;
+  then, while it is on, Key (“Hold it to talk”) and Overlay (“What shows while you talk”), each
+  opening a sheet of its own. Turning it on with no model chosen opens the Model sheet.
+- Key is one of Right Option (the default), Right Command, Right Control and Fn. The key counts once
+  it has been held alone for 150 ms; a press with any other key or modifier is a shortcut and starts
+  nothing, or cancels the take it started. Release stops the take.
+- Overlay is Dune (“Your words as they are heard”, the default) or Compact (“A small bar with the
+  level and the time”). Either shows at the bottom centre of the screen the pointer is on, 12 pt
+  above the Dock, in a window that never takes focus or a click, over full-screen apps too. While the
+  model hears the last piece or Smart tidies the take, the Dune view says Writing or Tidying and the
+  compact pill a spinner with the same word. Then one chip says where the words went: “Pasted”,
+  “Copied” or “Didn’t hear anything”, and the overlay goes. A take stops itself at 10 minutes.
+- The words always go to the clipboard. ⌘V is pressed for the person only where Accessibility is
+  allowed and something in the app in front has keyboard focus; otherwise the words stay on the
+  clipboard and the chip reads Copied. The take is logged to History as a composer take the Mac
+  heard.
+- macOS has to allow two things, each a row with Allow while it is missing: Input Monitoring (“Hear
+  the key in other apps”) and Accessibility (“Paste where you type”). The microphone is asked the
+  first time a key is held.
+- The models run on the Mac through LiteRT 2.4.1, the version the phone pins, with the Metal
+  accelerator tried first for Fluid Speech Pro, and Smart cleanup through llama.cpp on Metal. Only an
+  Apple Silicon Mac on macOS 14 or later can load them; elsewhere the card's line reads “Local
+  transcription isn’t available on this Mac.” and it draws no switch or rows. One model is in memory
+  at a time, as on the phone.
+- It works while Gots is open, even with its window closed: closing the window hides it while Hold
+  to dictate is on, and the Dock icon brings it back.
+- The composer's mic in the Mac app uses the same model once one is chosen.
 
 ## What the phone draws over other apps
 

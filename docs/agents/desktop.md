@@ -9,6 +9,7 @@ built, and what to check when the window opens and reaches nothing.
 ```bash
 cd app-next
 rustup target add aarch64-apple-darwin x86_64-apple-darwin   # a universal bundle needs both
+pnpm desktop:litert   # LiteRT's dylibs into src-tauri/lib/ (desktop:dev and desktop:build run it first)
 pnpm desktop:dev      # vite on :5173 in a window, reloading as the page does
 pnpm desktop:build    # Gots.app and Gots.dmg for this Mac's architecture
 pnpm exec tauri build --target universal-apple-darwin        # both, which is what CI ships
@@ -41,6 +42,32 @@ app and keeps the dmg as `gots-macos-dmg`, which is what anyone downloads.
 
 `isNative()` stays false in the shell, so every Capacitor path keeps its browser fallback; a change
 that needs a *Mac* native call is a new line in `desktop.ts` and a command in `app-next/src-tauri/src/lib.rs`.
+
+## Hold to dictate
+
+[ADR 0310](../adr/0310-the-mac-app-dictates-with-a-held-key-and-the-phones-models.md) is the decision;
+`app-next/docs/specs/dictation.md` is what it draws. The parts:
+
+- `app-next/src-tauri/dictation/` is the engine, a crate of its own: the model catalogue and download
+  store, the LiteRT calls (loaded at run time from `libLiteRt.dylib`), the TDT decoder and tokenizer,
+  Smart cleanup through llama.cpp (feature `smart`, with `metal`, on Apple Silicon only), SmartPass,
+  and the hold state machine. Its tests run anywhere:
+  `cargo test --manifest-path app-next/src-tauri/dictation/Cargo.toml --no-default-features`.
+  `tests/litert_pipeline.rs` runs the real runtime over stand-in graphs that
+  `scripts/make-stand-in-models.py` writes; it needs `GOTS_LITERT_DIR` (a folder holding the Linux
+  `libLiteRt.so` from the same release) and `GOTS_STAND_IN_MODELS`, and skips without them.
+- `app-next/src-tauri/src/mac.rs` is the macOS side: the listen-only event tap, the clipboard, the
+  focused-element check and ⌘V, the permission prompts and the overlay window's level.
+  `app-next/src-tauri/src/dictation.rs` is the commands the page calls and the overlay window.
+- `app-next/hold.html` and `app-next/src/hold/` are the overlay page; `app-next/src/lib/desktop-dictation.ts`
+  is the page's side of the commands, and `liveLocalModelBridge` sends the model sheet and the
+  composer's local takes to it on a Mac.
+- LiteRT's dylibs are not committed: `app-next/scripts/fetch-litert.mjs` fetches them by hash into
+  `src-tauri/lib/`, the bundle's `macOS.frameworks` copies them into `Contents/Frameworks`, and CI
+  fails a bundle without them. Bump the version with Android's Gradle pin, and both hashes with it.
+- When a held key does nothing: Input Monitoring is missing (the card shows Allow), the app was
+  rebuilt unsigned and macOS forgot the grant (remove Gots from the list and allow it again), or the
+  Mac cannot load the runtime (the card says so).
 
 ## When the window reaches nothing
 
@@ -91,6 +118,8 @@ Each is a Capacitor path with no desktop equivalent, and each falls back rather 
 - **`gots://` deep links.** The sign-in return, a Server access handoff and the push reply links open
   nothing, since the bundle declares no URL scheme. The manual link form covers a new install.
 - **Bluetooth (the Charm screen)**, the Android back button, a tray or menu-bar item.
+- **The Bubble.** Hold to dictate is the Mac's way into other apps; it needs the app open, with its
+  window closed or not.
 - **A file opened in a new tab** (a shelf item the Previewer can't draw): `window.open` with a
   `blob:` address draws nothing in a webview, and the shell's opener takes http, https, mailto and
   tel only.

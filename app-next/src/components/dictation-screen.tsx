@@ -2,16 +2,20 @@
  * Dictation, as the Bubble board draws it: Settings › Dictation's Bubble card over its History
  * section at each moment the board shows — off with the four Android grants, turning on at its
  * last step, on with the Bot row and History below, and the Bot for the Bubble sheet. A story
- * wrapper over the real card, sheet and history entry sheet, with a seeded phone's answers.
+ * wrapper over the real card, sheet and history entry sheet, with a seeded phone's answers. The Mac
+ * app's moments draw its Hold to dictate card, its Key sheet and the overlay a held key shows.
  */
 import { ArrowLeftIcon } from "lucide-react"
 import { useState } from "react"
 
 import { BotBubbleSheet, BubbleCard, type BubblePickHost } from "./bubble-card"
 import { DictationEntrySheet, type DictationSheetItem } from "./dictation-history"
+import { HoldCard, HoldKeySheet, HoldLookSheet } from "./hold-card"
+import { HoldOverlayView } from "./hold-overlay-view"
 import { LocalModelSheet } from "./local-model-sheet"
 import { Presence } from "./presence"
 import type { BubbleGrant, BubbleState } from "@/lib/bubble-setup"
+import type { HoldPermissions, HoldSettings } from "@/lib/desktop-dictation"
 import {
   chosenModelId,
   cleanupName,
@@ -24,7 +28,7 @@ import { byDay } from "@/lib/dictation-history"
 import { countWords } from "@/lib/dictation-take"
 import type { Face } from "@/lib/face"
 
-export type DictationStart =
+type BubbleStart =
   | "off"
   | "setup"
   | "on"
@@ -37,6 +41,13 @@ export type DictationStart =
   | "nosmart"
   | "changed"
   | "unchanged"
+
+/** The Mac app's moments: its Hold to dictate card, and the overlay a held key shows. */
+type HoldStart = "hold" | "hold-allow" | "hold-key" | "hold-dune" | "hold-compact"
+
+export type DictationStart = BubbleStart | HoldStart
+
+const isHold = (start: DictationStart): start is HoldStart => start.startsWith("hold")
 
 const HERMES: Face = {
   hue: 150,
@@ -116,7 +127,7 @@ const LITE: LocalModelsState = {
 }
 
 const STATE: Record<
-  DictationStart,
+  BubbleStart,
   { state: BubbleState; asking: BubbleGrant | null; bot: string; models: LocalModelsState }
 > = {
   off: {
@@ -335,21 +346,15 @@ function history(
 }
 
 const HISTORY: DictationSheetItem[] = [
-  history(
-    "h0",
-    "Hermes",
-    "Testing one, two, three.",
-    20 * 60_000,
-    {
-      // Smart cleanup answered this one with the words it was given: the sheet says it ran and that
-      // there was nothing to change.
-      heard: "Testing one, two, three.",
-      level: "smart",
-      cleaned: false,
-      provider: "Local",
-      model: "Fluid Speech Pro",
-    },
-  ),
+  history("h0", "Hermes", "Testing one, two, three.", 20 * 60_000, {
+    // Smart cleanup answered this one with the words it was given: the sheet says it ran and that
+    // there was nothing to change.
+    heard: "Testing one, two, three.",
+    level: "smart",
+    cleaned: false,
+    provider: "Local",
+    model: "Fluid Speech Pro",
+  }),
   history(
     "h1",
     "Hermes",
@@ -387,6 +392,129 @@ const HISTORY: DictationSheetItem[] = [
 ]
 
 export function DictationScreen({ start }: { start: DictationStart }) {
+  return isHold(start) ? <HoldBoard start={start} /> : <BubbleBoard start={start} />
+}
+
+/** The page's bar, the same on the phone's page and the Mac's. */
+function DictationBar() {
+  return (
+    <header className="flex h-15 shrink-0 items-center gap-2 px-2">
+      <button
+        type="button"
+        aria-label="Back to Settings"
+        className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
+      >
+        <ArrowLeftIcon className="size-[22px]" />
+      </button>
+      <h2 className="text-xl font-semibold tracking-[-0.01em]">Dictation</h2>
+    </header>
+  )
+}
+
+const HELD_WORDS = ["Move", "the", "standup", "to", "ten", "and", "tell", "the", "team"]
+const HELD_LEVELS = [0.2, 0.5, 0.8, 0.4, 0.65, 0.3, 0.9, 0.55, 0.35, 0.7, 0.45, 0.25]
+
+/**
+ * The Mac app's Dictation page: the Hold to dictate card on, with its Key sheet or with what macOS
+ * still has to allow, and the overlay a held key shows over whatever app is in front, in each look.
+ */
+function HoldBoard({ start }: { start: HoldStart }) {
+  const [settings, setSettings] = useState<HoldSettings>({
+    enabled: true,
+    key: "rightOption",
+    look: start === "hold-compact" ? "compact" : "dune",
+  })
+  const [permissions, setPermissions] = useState<HoldPermissions>({
+    accessibility: start !== "hold-allow",
+    inputMonitoring: start !== "hold-allow",
+  })
+  const [picking, setPicking] = useState<"key" | "look" | null>(start === "hold-key" ? "key" : null)
+  const [modelPick, setModelPick] = useState(false)
+  const [models, setModels] = useState(LITE)
+  const held = start === "hold-dune" || start === "hold-compact"
+  return (
+    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
+      <DictationBar />
+      <div className="flex flex-1 flex-col gap-3 overflow-auto px-4 pt-1 pb-6">
+        <div className="mx-auto flex w-full max-w-[600px] flex-col">
+          <HoldCard
+            settings={settings}
+            permissions={permissions}
+            modelName={localModel(chosenModelId(models) ?? undefined)?.title ?? "Not selected"}
+            cleanupName={cleanupName(models, true)}
+            smartCleanup
+            onToggle={(enabled) => setSettings((now) => ({ ...now, enabled }))}
+            onAllow={(which) => setPermissions((now) => ({ ...now, [which]: true }))}
+            onPickKey={() => setPicking("key")}
+            onPickLook={() => setPicking("look")}
+            onPickModel={() => setModelPick(true)}
+            onPickCleanup={() => setModelPick(true)}
+          />
+        </div>
+      </div>
+      {held && (
+        <HoldOverlayView
+          look={settings.look}
+          phase="listening"
+          words={HELD_WORDS}
+          levels={HELD_LEVELS}
+          startedAt={NOW - 7000}
+        />
+      )}
+      <Presence>
+        {picking === "key" && (
+          <HoldKeySheet
+            chosen={settings.key}
+            onPick={(key) => {
+              setSettings((now) => ({ ...now, key }))
+              setPicking(null)
+            }}
+            onClose={() => setPicking(null)}
+          />
+        )}
+      </Presence>
+      <Presence>
+        {picking === "look" && (
+          <HoldLookSheet
+            chosen={settings.look}
+            onPick={(look) => {
+              setSettings((now) => ({ ...now, look }))
+              setPicking(null)
+            }}
+            onClose={() => setPicking(null)}
+          />
+        )}
+      </Presence>
+      <Presence>
+        {modelPick && (
+          <LocalModelSheet
+            state={models}
+            smartCleanup
+            onPick={(id) => {
+              if (id === "smart" || !selectableModel(models, id)) return
+              setModels({ ...models, selected: id })
+              setModelPick(false)
+            }}
+            onCleanup={(mode) => {
+              if (mode === "smart" && !selectableModel(models, "smart")) return
+              setModels({ ...models, cleanup: mode })
+            }}
+            onDownload={(id) => setModels(readyModel(models, id))}
+            onDelete={(id) =>
+              setModels({
+                ...missingModel(models, id),
+                cleanup: id === "smart" ? "normal" : models.cleanup,
+              })
+            }
+            onClose={() => setModelPick(false)}
+          />
+        )}
+      </Presence>
+    </div>
+  )
+}
+
+function BubbleBoard({ start }: { start: BubbleStart }) {
   const seed = STATE[start]
   const [state, setState] = useState(seed.state)
   const [asking, setAsking] = useState(seed.asking)
@@ -408,16 +536,7 @@ export function DictationScreen({ start }: { start: DictationStart }) {
   )
   return (
     <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
-      <header className="flex h-15 shrink-0 items-center gap-2 px-2">
-        <button
-          type="button"
-          aria-label="Back to Settings"
-          className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
-        >
-          <ArrowLeftIcon className="size-[22px]" />
-        </button>
-        <h2 className="text-xl font-semibold tracking-[-0.01em]">Dictation</h2>
-      </header>
+      <DictationBar />
       <div className="flex flex-1 flex-col gap-3 overflow-auto px-4 pt-1 pb-6">
         <div className="mx-auto flex w-full max-w-[600px] flex-col">
           <BubbleCard

@@ -3,8 +3,9 @@
  * `window.open` and an `<a target="_blank">` both go nowhere — so every address that belongs to
  * another app is handed to the shell, which opens it in the browser.
  *
- * Nothing else changes: the page is the web build, so `isNative()` stays false and each Capacitor
- * path falls back to what the browser does. `docs/agents/desktop.md` says what the shell does not
+ * The page is the web build, so `isNative()` stays false and each Capacitor path falls back to what
+ * the browser does. Dictation is the one place the shell adds its own commands: the Mac's models and
+ * hold to dictate (`desktop-dictation.ts`). `docs/agents/desktop.md` says what the shell does not
  * carry yet.
  */
 
@@ -17,6 +18,23 @@ interface Shell {
 function shell(): Shell | undefined {
   const internals = (globalThis as { __TAURI_INTERNALS__?: Partial<Shell> }).__TAURI_INTERNALS__
   return typeof internals?.invoke === "function" ? (internals as Shell) : undefined
+}
+
+/**
+ * Calls one of the shell's own commands (`src-tauri/src/dictation.rs`). Throws where there is no
+ * shell, and with the shell's own words where a command refuses.
+ */
+export async function desktopInvoke<T>(
+  command: string,
+  args?: Record<string, unknown>,
+  runtime = shell(),
+): Promise<T> {
+  if (!runtime) throw new Error("This isn’t the Mac app.")
+  try {
+    return (await runtime.invoke(command, args)) as T
+  } catch (error) {
+    throw error instanceof Error ? error : new Error(String(error))
+  }
 }
 
 /** Whether this page runs inside the Mac app rather than in a browser. */
