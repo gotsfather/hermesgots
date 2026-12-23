@@ -208,12 +208,11 @@ function agentStatus(agent: ExternalAgentItem): string {
 function PluginRow({ version, latest }: { version: string; latest?: string }) {
   const update = updateAvailable(version, latest)
   return (
-    <SettingsSection title="Gots plugin">
+    <SettingsSection title="Gots">
       <SettingsRow
         icon={update ? CircleArrowUpIcon : PuzzleIcon}
-        title="Version"
-        value={version}
-        sub={update ? `${latest} available` : latest ? "Up to date" : undefined}
+        title="Plugin version"
+        value={update ? `${version} · Update available (${latest})` : version}
       />
     </SettingsSection>
   )
@@ -244,7 +243,7 @@ export function HostDetailView({
   agents: ExternalAgentItem[]
   /**
    * The Gots plugin the host runs and the newest one published; the row waits for the host's
-   * answer, and says nothing of updates until the newest is read.
+   * answer, and names an update only once the newest is read and is newer.
    */
   plugin?: { version?: string; latest?: string }
   /** Whether OpenAI and Anthropic agents show; A2A and MCP always do. */
@@ -280,6 +279,8 @@ export function HostDetailView({
         </div>
       </div>
 
+      {plugin?.version && <PluginRow version={plugin.version} latest={plugin.latest} />}
+
       <SettingsSection title="Bots on this host" aside={hostUrl.replace(/^https?:\/\//, "")}>
         {bots.map((bot) => (
           <label key={bot.id} className="flex min-h-[60px] items-center gap-3 px-4 py-2">
@@ -301,8 +302,6 @@ export function HostDetailView({
           </label>
         ))}
       </SettingsSection>
-
-      {plugin?.version && <PluginRow version={plugin.version} latest={plugin.latest} />}
 
       {peersSupported && (
         <SettingsSection title="Hermes peers">

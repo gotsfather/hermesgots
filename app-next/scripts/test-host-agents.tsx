@@ -92,13 +92,11 @@ test("the host's plugin version shows, with the newer one published under it", a
   try {
     await mount(<HostDetailPlace host={makeHost(host)} onBack={() => undefined} />, async () => {
       await until(
-        () => document.body.textContent?.includes("0.162.0 available") === true,
+        () => document.body.textContent?.includes("0.161.0 · Update available (0.162.0)") === true,
         "the newer version is drawn",
       )
       const text = document.body.textContent ?? ""
-      assert.ok(text.includes("Gots plugin"))
-      assert.ok(text.includes("0.161.0"))
-      assert.ok(!text.includes("Up to date"))
+      assert.ok(text.includes("Plugin version"))
     })
   } finally {
     restore()
