@@ -66,13 +66,14 @@ export async function startRoom(
   picks: Profile[],
   seatable: (bot: Profile) => readonly string[] | undefined,
   roomId = randomId(),
-): Promise<{ roomId: string; maker: Profile }> {
+): Promise<{ roomId: string; maker: Profile; seated: string[] }> {
   const maker =
     picks[makerOf(picks.map((bot) => ({ profile: bot.hermesProfile, seatable: seatable(bot) })))]
   const host = { baseUrl: maker.baseUrl, apiKey: maker.apiKey }
   const record = await createRoom(host, roomId, ROOM_NAME, roomSeats(picks))
-  await writeRoomRecord(roomId, record, maker.id)
-  return { roomId, maker }
+  const { seated = [], ...entry } = record
+  await writeRoomRecord(roomId, entry, maker.id)
+  return { roomId, maker, seated }
 }
 
 /** How many of the plugin's pages one read follows, so a long room can't hold a read for ever. */
@@ -210,6 +211,8 @@ export interface RoomLive {
   canSend?: boolean
   /** The last read failed: the room draws what it holds, read-only. */
   away?: boolean
+  /** The room this reading is of, so it never draws in another. */
+  roomId?: string
 }
 
 const AT_REST: RoomLive = {
@@ -230,6 +233,26 @@ export class RoomFileRefused extends Error {
   }
 }
 
+/** The ids a failed send minted, by room, so its retry is the same message to the Host. */
+const failed = new Map<
+  string,
+  { key: string; eventId: string; uploads: Map<string, RoomAttachment | string> }
+>()
+const sendKey = (said: string, files: File[]) =>
+  [said, ...files.map((f) => `${f.name}:${f.size}:${f.lastModified}`)].join("\u0000")
+
+/**
+ * A room's first message, sent as it is made. Where it fails, the words go back in the box and the
+ * room's own send retries them under the same event id, so a send that landed is not posted twice.
+ */
+export async function sendFirst(host: HostConnection, roomId: string, words: string) {
+  const said = words.trim()
+  const eventId = randomId()
+  failed.set(roomId, { key: sendKey(said, []), eventId, uploads: new Map() })
+  await sendToRoom(host, roomId, eventId, said, [])
+  failed.delete(roomId)
+}
+
 /**
  * One room's screen: its rows folded from the page this device keeps, and the live state of the
  * Host's last answer. It reads as it opens, every `CHAT_POLL_MS` while a member works and every
@@ -241,17 +264,12 @@ export function useRoom(
   onScreen = true,
 ) {
   const roomId = chat?.id
-  const [live, setLive] = useState<RoomLive>(AT_REST)
+  const [reading, setLive] = useState<RoomLive>(AT_REST)
+  // A reading belongs to its room: another room draws at rest until its own first read lands.
+  const live = reading.roomId === roomId ? reading : AT_REST
   const rows = useLiveQuery(async () => (roomId ? pageRange(roomId).toArray() : []), [roomId])
   const busy = useRef(false)
   const [tick, setTick] = useState(0)
-  /** The ids a failed send minted, kept so its retry is the same message to the Host. */
-  const failed = useRef<{
-    key: string
-    eventId: string
-    uploads: Map<string, RoomAttachment | string>
-  }>(undefined)
-
   // The chat is a live-query object, new on every write, so the read takes its members through a ref.
   const chatNow = useRef(chat)
   useEffect(() => {
@@ -274,6 +292,7 @@ export function useRoom(
           waiting: found.waiting,
           canStop: found.canStop,
           canSend: found.canSend,
+          roomId,
         }
         return equal(next, held) ? held : next
       })
@@ -282,7 +301,8 @@ export function useRoom(
       // read (a room the Host no longer has) stops taking sends.
       const refused = error instanceof PluginRefused && error.status >= 400 && error.status < 500
       setLive((held) => ({
-        ...held,
+        ...(held.roomId === roomId ? held : AT_REST),
+        roomId,
         working: [],
         queued: [],
         busy: false,
@@ -314,23 +334,22 @@ export function useRoom(
     async (words: string, files: File[] = []) => {
       const said = words.trim()
       if (!roomId || !host || (!said && !files.length)) return
-      const key = [said, ...files.map((f) => `${f.name}:${f.size}:${f.lastModified}`)].join(
-        "\u0000",
-      )
-      const kept = failed.current?.key === key ? failed.current : undefined
-      const eventId = kept?.eventId ?? randomId()
-      const uploads = kept?.uploads ?? new Map<string, RoomAttachment | string>()
-      failed.current = { key, eventId, uploads }
+      const key = sendKey(said, files)
+      const kept = failed.get(roomId)
+      const held = kept?.key === key ? kept : undefined
+      const eventId = held?.eventId ?? randomId()
+      const uploads = held?.uploads ?? new Map<string, RoomAttachment | string>()
+      failed.set(roomId, { key, eventId, uploads })
       try {
         const manifests: RoomAttachment[] = []
         for (const file of files) {
           const slot = `${file.name}:${file.size}:${file.lastModified}`
-          const held = uploads.get(slot)
-          if (held && typeof held !== "string") {
-            manifests.push(held)
+          const got = uploads.get(slot)
+          if (got && typeof got !== "string") {
+            manifests.push(got)
             continue
           }
-          const uploadId = held ?? randomId()
+          const uploadId = got ?? randomId()
           uploads.set(slot, uploadId)
           try {
             const manifest = await uploadToRoom(host, roomId, file, uploadId)
@@ -347,7 +366,7 @@ export function useRoom(
         // The Host's own row goes on the page at once, only where it is the next one owed.
         if (sent && sent.seq === (await readMark(roomId)) + 1)
           await db.roomLog.put({ ...sent, roomId })
-        failed.current = undefined
+        failed.delete(roomId)
       } finally {
         after()
       }

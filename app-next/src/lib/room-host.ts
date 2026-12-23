@@ -294,6 +294,8 @@ export interface RoomRecord {
     updatedAt?: number
     room?: { id: string; members: RoomMember[] }
   }
+  /** The profiles a create added to the making profile's roster, said once (`widen`). */
+  seated?: string[]
 }
 
 export function recordOf(raw: Raw): RoomRecord {
@@ -312,6 +314,9 @@ export function recordOf(raw: Raw): RoomRecord {
         ? { room: { id: room.id, members: objects(room.members).map(memberOf) } }
         : {}),
     },
+    ...(Array.isArray(raw.seated)
+      ? { seated: raw.seated.filter((one): one is string => typeof one === "string" && !!one) }
+      : {}),
   }
 }
 

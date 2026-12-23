@@ -10,9 +10,10 @@ import {
   newestSeq,
   queuedMembers,
   roomBlocks,
-  workingLine,
   workingMembers,
 } from "../src/lib/room-log.ts"
+
+const labels = (list) => list.map(memberLabel)
 
 const members = [
   { memberId: "m1", profile: "default", handle: "hermes", displayName: "Hermes" },
@@ -136,16 +137,20 @@ test("who is working is the member the host has answering now, not the one queue
     ["Hermes"],
   )
   assert.equal(
-    workingLine(workingMembers(members, activity), queuedMembers(members, activity)),
-    "Coder is working…",
+    answeringLine(
+      labels(workingMembers(members, activity)),
+      labels(queuedMembers(members, activity)),
+      false,
+    ),
+    "Coder is answering…",
   )
 })
 
 test("a member the roster does not seat is drawn by nothing, and a room at rest says nothing", () => {
   const activity = [{ memberId: "outsider", status: "running" }]
   assert.deepEqual(workingMembers(members, activity), [])
-  assert.equal(workingLine([], []), undefined)
-  assert.equal(workingLine(workingMembers(members, [])), undefined)
+  assert.equal(answeringLine([], [], false), undefined)
+  assert.equal(answeringLine(labels(workingMembers(members, [])), [], false), undefined)
 })
 
 test("two members at work are named as two", () => {
@@ -153,13 +158,20 @@ test("two members at work are named as two", () => {
     { memberId: "m1", status: "running" },
     { memberId: "m2", status: "stopping" },
   ]
-  assert.equal(workingLine(workingMembers(members, activity)), "Hermes and Coder are working…")
+  assert.equal(
+    answeringLine(labels(workingMembers(members, activity)), [], false),
+    "Hermes and Coder are answering…",
+  )
 })
 
 test("a room whose members are all queued says who is next instead", () => {
   const activity = [{ memberId: "m1", status: "queued" }]
   assert.equal(
-    workingLine(workingMembers(members, activity), queuedMembers(members, activity)),
+    answeringLine(
+      labels(workingMembers(members, activity)),
+      labels(queuedMembers(members, activity)),
+      false,
+    ),
     "Hermes is next…",
   )
 })
@@ -205,8 +217,8 @@ test("a bound with a reason the app doesn't know still says the room stopped", (
 })
 
 test("a room whose host reports work without naming a member still says it is answering", () => {
-  assert.equal(workingLine([], [], true), "The room is answering…")
-  assert.equal(workingLine([], [], false), undefined)
+  assert.equal(answeringLine([], [], true), "The room is answering…")
+  assert.equal(answeringLine([], [], false), undefined)
 })
 
 test("a member is named by its label: the seat's name, its handle, its profile, then its id", () => {

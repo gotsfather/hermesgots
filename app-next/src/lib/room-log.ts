@@ -288,34 +288,17 @@ function phase(
   return found
 }
 
+/** Names as a sentence lists them: “Ada”, “Ada and Bo”, “Ada, Bo and Cy”. */
+export const nameList = (names: string[]) =>
+  names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+
 /**
- * The who-is-working line: the members now answering, named, or the ones queued where none has
- * started, or the room itself answering where its Host reports work but names no member (an older
- * gateway, or a state read that lands between two turns). The line is the room's, so it says who —
- * or, failing that, that the room is at work — and never what: the Host names the member, not the
- * tool it ran.
+ * The who-is-answering line: the members the Host has answering now, else the ones queued, else the
+ * room itself where the Host reports work but names no member. It says who, never what.
  */
-export function workingLine(
-  working: RoomMember[],
-  queued: RoomMember[] = [],
-  roomWorking = false,
-): string | undefined {
-  const names = (members: RoomMember[]) => members.map(memberLabel).filter(Boolean)
-  if (names(working).length) return line(names(working), "working")
-  if (names(queued).length) return line(names(queued), "next")
-  return roomWorking ? "The room is answering…" : undefined
-}
-
-function line(names: string[], doing: string): string {
-  if (names.length === 1) return `${names[0]} is ${doing}…`
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} are ${doing}…`
-}
-
-/** The words of the who-is-answering line: who works, or who is next, or the room as a whole. */
 export function answeringLine(working: string[], queued: string[], busy: boolean) {
-  const list = (names: string[]) =>
-    names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
-  if (working.length) return `${list(working)} ${working.length === 1 ? "is" : "are"} answering…`
-  if (queued.length) return `${list(queued)} ${queued.length === 1 ? "is" : "are"} next…`
+  if (working.length)
+    return `${nameList(working)} ${working.length === 1 ? "is" : "are"} answering…`
+  if (queued.length) return `${nameList(queued)} ${queued.length === 1 ? "is" : "are"} next…`
   return busy ? "The room is answering…" : undefined
 }

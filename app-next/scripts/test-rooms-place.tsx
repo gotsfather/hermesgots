@@ -1,22 +1,29 @@
 /**
  * The Rooms place over a faked host: the list of the rooms that seat this bot, a room's transcript
- * read from the host, a send that reaches it, and New room only where the host can make one.
+ * read from the host, a send that reaches it, the offline line, and New room only where the host can
+ * make one. `useRoom` is driven alone where a room changes under it.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { useLiveQuery } from "dexie-react-hooks"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
 import { forgetPluginInfo } from "@/lib/plugin-info"
+import { useRoom } from "@/lib/room"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { find, mount, settle, until } from "./component-kit"
+import { act, useState } from "react"
+import { click, find, mount, settle, until } from "./component-kit"
 
 const T = Date.now()
+
+// Each test has a host of its own, so one test's host going away is not the next one's.
+let hostUrl = "https://host0.invalid/v1"
 
 const profile = (id: string, name: string, hermesProfile: string): Profile => ({
   id,
   name,
-  baseUrl: "https://host.invalid/v1",
+  baseUrl: hostUrl,
   apiKey: "key",
   model: "",
   botId: id,
@@ -47,40 +54,61 @@ const json = (body: unknown) =>
     headers: { "content-type": "application/json" },
   })
 
-/** A host that seats rooms: its info, one room's page, and every send it was handed. */
-function host(features: string[]) {
-  const sent: unknown[] = []
+const PAGE = {
+  room: { id: "r1", name: "Launch checklist", members: MEMBERS },
+  events: [
+    { seq: 1, kind: "message.user", eventId: "e1", text: "Split the checklist, please." },
+    { seq: 2, kind: "message.member", eventId: "e2", memberId: "m2", text: "I'll take QA." },
+  ],
+  cursor: 2,
+  latestSeq: 2,
+  hasMore: false,
+  working: false,
+  activity: [],
+  waiting: [],
+  canStop: false,
+  canSend: true,
+}
+
+const APPROVAL = {
+  kind: "approval",
+  memberId: "m2",
+  taskId: "t1",
+  generation: 0,
+  requestId: "q1",
+  command: "rm -rf /tmp/r1-marker",
+}
+
+/**
+ * A host that seats rooms: its info, each room's page (r1 answers; any other room never does), and
+ * every send it was handed. From then on, `down` fails everything, `unread` fails reads and `refuse`
+ * fails sends.
+ */
+function host(features: string[], pages: Record<string, object> = { r1: PAGE }) {
+  const sent: { room: string; body: Record<string, unknown> }[] = []
+  const state = { down: false, refuse: false, unread: false }
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const at = url.indexOf("/api/plugins/gots")
     const path = at >= 0 ? url.slice(at + "/api/plugins/gots".length).split("?")[0] : ""
     if (path === "/info") return json({ features, rooms: { seatable: ["hermes", "scout"] } })
-    if (path === "/rooms/r1/send" && init?.method === "POST") {
-      sent.push(JSON.parse(String(init.body)))
+    if (state.down) throw new TypeError("Failed to fetch")
+    const send = path.match(/^\/rooms\/([^/]+)\/send$/)
+    if (send && init?.method === "POST") {
+      sent.push({ room: send[1], body: JSON.parse(String(init.body)) })
+      if (state.refuse) throw new TypeError("Failed to fetch")
       return json({ ok: true })
     }
-    if (path === "/rooms/r1")
-      return json({
-        room: { id: "r1", name: "Launch checklist", members: MEMBERS },
-        events: [
-          { seq: 1, kind: "message.user", eventId: "e1", text: "Split the checklist, please." },
-          { seq: 2, kind: "message.member", eventId: "e2", memberId: "m2", text: "I'll take QA." },
-        ],
-        cursor: 2,
-        latestSeq: 2,
-        hasMore: false,
-        working: false,
-        activity: [],
-        waiting: [],
-        canStop: false,
-        canSend: true,
-      })
+    if (state.unread && init?.method !== "POST") throw new TypeError("Failed to fetch")
+    const read = path.match(/^\/rooms\/([^/]+)$/)
+    if (read && pages[read[1]]) return json(pages[read[1]])
     return new Promise(() => undefined)
   }) as typeof fetch
-  return sent
+  return { sent, state }
 }
 
 async function seed() {
+  hostUrl = `https://host${Number(/host(\d+)/.exec(hostUrl)![1]) + 1}.invalid/v1`
   await db.profiles.bulkPut([
     profile("p1", "Hermes", "hermes"),
     profile("p2", "Scout", "scout"),
@@ -147,7 +175,7 @@ test("a host that can't make rooms offers no New room", async () => {
 
 test("a room reads its transcript from the host, and keeps it on the device", async () => {
   const realFetch = globalThis.fetch
-  const sent = host(["rooms", "rooms_write"])
+  const { sent } = host(["rooms", "rooms_write"])
   await seed()
   try {
     await mount(at("/bot/p1/rooms/r1"), async () => {
@@ -174,6 +202,114 @@ test("a room that left this device takes the reader back", async () => {
       await settle()
       await settle()
       assert.ok(!(find("main")?.textContent ?? "").includes("Message the room"))
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await clear()
+  }
+})
+
+async function typeInto(input: Element | null, text: string) {
+  assert.ok(input instanceof HTMLTextAreaElement)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(input, text)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await settle()
+}
+
+test("a send reaches the room, and a read that fails after it says the host is away", async () => {
+  const realFetch = globalThis.fetch
+  const { sent, state } = host(["rooms", "rooms_write"])
+  await seed()
+  try {
+    await mount(at("/bot/p1/rooms/r1"), async () => {
+      await until(() => (document.body.textContent ?? "").includes("I'll take QA."), "the reply")
+      await typeInto(find('textarea[placeholder="Message the room"]'), "QA first, then copy.")
+      // The send lands, and the read it makes after it fails: the host went away.
+      state.unread = true
+      await click(find('button[aria-label="Send"]'))
+      await until(() => sent.length === 1, "the send")
+      await until(
+        () => (document.body.textContent ?? "").includes("Can’t reach this room’s host."),
+        "the offline line after a good read",
+      )
+      assert.equal(sent[0].room, "r1")
+      assert.equal(sent[0].body.text, "QA first, then copy.")
+      assert.equal(find('textarea[placeholder="Message the room"]'), null, "no box while away")
+      assert.match(document.body.textContent ?? "", /I'll take QA\./, "what it holds stays drawn")
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await clear()
+  }
+})
+
+test("New room on a host that can't make rooms leaves for the list", async () => {
+  const realFetch = globalThis.fetch
+  host(["rooms"])
+  await seed()
+  try {
+    await mount(at("/bot/p1/rooms/new"), async () => {
+      for (let i = 0; i < 5; i += 1) await settle()
+      assert.equal(find('textarea[placeholder="Say what the room is for"]'), null)
+    })
+  } finally {
+    globalThis.fetch = realFetch
+    await clear()
+  }
+})
+
+/** `useRoom` over one room or another, switched by a button, drawing what a screen would. */
+function Switching({ send }: { send?: string }) {
+  const [id, setId] = useState("r1")
+  const chat = useLiveQuery(() => db.conversations.get(id), [id])
+  const [link] = useState(() => ({ baseUrl: hostUrl, apiKey: "key" }))
+  const room = useRoom(chat, link)
+  const ask = room.live.waiting.find((w) => w.kind === "approval")
+  return (
+    <div>
+      <p data-asks>{ask && "command" in ask ? ask.command : ""}</p>
+      <p data-names>{room.live.members.map((m) => m.displayName).join(", ")}</p>
+      <button type="button" onClick={() => setId("r2")}>
+        Other room
+      </button>
+      {send && (
+        <button type="button" onClick={() => void room.send(send).catch(() => undefined)}>
+          Send it
+        </button>
+      )}
+    </div>
+  )
+}
+
+test("a room's reading never draws in the next room, and its failed send isn't replayed there", async () => {
+  const realFetch = globalThis.fetch
+  const { sent, state } = host(["rooms", "rooms_write"], {
+    r1: { ...PAGE, waiting: [APPROVAL] },
+  })
+  await seed()
+  try {
+    await mount(<Switching send="Same words" />, async () => {
+      await until(() => find("[data-asks]")?.textContent === APPROVAL.command, "r1's approval")
+      state.refuse = true
+      await click(
+        [...document.querySelectorAll("button")].find((b) => b.textContent === "Send it")!,
+      )
+      await until(() => sent.length === 1, "r1's failed send")
+      await click(
+        [...document.querySelectorAll("button")].find((b) => b.textContent === "Other room")!,
+      )
+      await settle()
+      // r2's read never answers, so nothing of r1's reading may stand in for it.
+      assert.equal(find("[data-asks]")?.textContent, "", "r1's approval is not in r2")
+      assert.equal(find("[data-names]")?.textContent, "Scout, Ledger", "r2's own roster")
+      await click(
+        [...document.querySelectorAll("button")].find((b) => b.textContent === "Send it")!,
+      )
+      await until(() => sent.length === 2, "r2's send")
+      assert.equal(sent[1].room, "r2")
+      assert.notEqual(sent[1].body.event_id, sent[0].body.event_id, "a new message in r2")
     })
   } finally {
     globalThis.fetch = realFetch

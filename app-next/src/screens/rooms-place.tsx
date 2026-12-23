@@ -7,7 +7,15 @@
  * without `room_media`, no question card without `rooms_questions`.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { ArchiveIcon, PinIcon, PencilIcon, PinOffIcon, Trash2Icon } from "lucide-react"
+import {
+  ArchiveIcon,
+  FileIcon,
+  PinIcon,
+  PencilIcon,
+  PinOffIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
@@ -45,23 +53,19 @@ import {
   ROOM_SEATS,
   membersOf,
   needsYou,
+  sendFirst,
   startRoom,
   useRoom,
   useRoomNeeds,
 } from "@/lib/room"
-import {
-  roomFileUrl,
-  sendToRoom,
-  type RoomApproval as Approval,
-  type RoomAsked,
-} from "@/lib/room-host"
-import { answeringLine, memberLabel, type RoomMember, type RoomRow } from "@/lib/room-log"
+import { roomFileUrl, type RoomApproval as Approval, type RoomAsked } from "@/lib/room-host"
+import { answeringLine, memberLabel, nameList, type RoomMember, type RoomRow } from "@/lib/room-log"
+import { seatedByAny } from "@/lib/room-seats"
 import { hostKey, seatingBots } from "@/lib/rooms"
 import { tell } from "@/lib/tell"
 import { archiveThreads, removeThreads, renameThread, togglePin } from "@/lib/thread-marks"
 import { groupOf } from "@/lib/threads"
 import { useMinute } from "@/lib/use-minute"
-import { randomId } from "@/lib/utils"
 import { useVoiceTake } from "./use-voice-take"
 import { usePreviewer } from "./use-previewer"
 
@@ -277,15 +281,17 @@ export function useRoomsPlace(
     }
   }
 
+  // New room has no room yet, so its words are dictated on this bot's own host.
+  const talksOn = chat ? by : me
   const voice = useVoiceTake({
     botId: bot.id,
     botName: bot.name,
-    connection: by ? { server: by.baseUrl, key: by.apiKey } : undefined,
+    connection: talksOn ? { server: talksOn.baseUrl, key: talksOn.apiKey } : undefined,
     fieldRef: field,
     onScreen: onScreen && Boolean(open),
     scope: `room:${open ?? ""}`,
     draft,
-    onSend: (words) => void (open === "new" ? createWith(words) : sendWords(words)),
+    onSend: (words) => void (chat ? sendWords(words) : createWith(words)),
   })
 
   const mentionable = room.live.members.flatMap((m) =>
@@ -298,15 +304,21 @@ export function useRoomsPlace(
     files.length > 0 ? (
       <>
         {files.map((file, at) => (
-          <button
+          <span
             key={`${file.name}-${at}`}
-            type="button"
-            aria-label={`Remove ${file.name}`}
-            onClick={() => setFiles(files.filter((_, i) => i !== at))}
-            className="inline-flex h-9 max-w-[200px] items-center rounded-full bg-background px-3 text-sm font-medium whitespace-nowrap"
+            className="inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-full bg-background pr-1 pl-3 text-xs font-medium shadow-sm"
           >
-            <span className="truncate">{file.name}</span>
-          </button>
+            <FileIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 truncate">{file.name}</span>
+            <button
+              type="button"
+              aria-label={`Remove ${file.name}`}
+              onClick={() => setFiles(files.filter((_, i) => i !== at))}
+              className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:bg-accent hover:text-foreground"
+            >
+              <XIcon aria-hidden className="size-3.5" />
+            </button>
+          </span>
         ))}
       </>
     ) : undefined
@@ -333,6 +345,7 @@ export function useRoomsPlace(
     ? room.live.waiting.find((w): w is RoomAsked => w.kind === "question")
     : undefined
   const away = reach !== "online" || room.live.away
+  const seatedNames = room.live.members.map(memberLabel).filter(Boolean)
   const closed = room.live.canSend === false
 
   const roomDock = !chat ? undefined : approval ? (
@@ -363,7 +376,7 @@ export function useRoomsPlace(
           )
       }
     />
-  ) : away && room.live.canSend === undefined ? (
+  ) : away ? (
     <RoomClosed>Can’t reach this room’s host.</RoomClosed>
   ) : closed ? (
     <RoomClosed>This room can’t be written to.</RoomClosed>
@@ -391,7 +404,13 @@ export function useRoomsPlace(
       onTalkPress={voice.onTalkPress}
       micOff={voice.micOff}
       voice={voice.voice}
-      edge={voice.note ? <EdgeNote>{voice.note}</EdgeNote> : undefined}
+      edge={
+        voice.note ? (
+          <EdgeNote>{voice.note}</EdgeNote>
+        ) : room.loaded && room.rows.length === 0 && seatedNames.length > 1 ? (
+          <EdgeNote>{nameList(seatedNames)} are in the room</EdgeNote>
+        ) : undefined
+      }
       tools={
         mentionable.length > 0 ? (
           <AtButton open={mention} onClick={() => setMention(!mention)} />
@@ -413,7 +432,8 @@ export function useRoomsPlace(
   )
 
   // --- New room ---------------------------------------------------------------------------
-  const isNew = open === "new"
+  // New room only where the host can make one; elsewhere `/rooms/new` leaves for the list.
+  const isNew = open === "new" && canRooms && canWrite
   const seatable = info?.roomSeats
   const choices = useMemo(
     () =>
@@ -426,7 +446,10 @@ export function useRoomsPlace(
                 ? [
                     {
                       bot: face,
-                      setsUp: Boolean(seatable && !seatable.includes(p.hermesProfile ?? "")),
+                      setsUp: !seatedByAny(
+                        [{ profile: p.hermesProfile, seatable }],
+                        p.hermesProfile,
+                      ),
                     },
                   ]
                 : []
@@ -460,16 +483,22 @@ export function useRoomsPlace(
     setCreateRefused(undefined)
     let made: string | undefined
     try {
-      const { roomId, maker } = await startRoom(chosen, (p) =>
+      const { roomId, maker, seated } = await startRoom(chosen, (p) =>
         p.id === bot.id ? seatable : undefined,
       )
       made = roomId
       draft.set("")
+      if (seated.length)
+        tell(
+          `The host now seats ${nameList(
+            seated.map((name) => profiles.find((p) => p.hermesProfile === name)?.name ?? name),
+          )}.`,
+        )
       const said = words.trim()
       if (said) {
         // The first send is the room's first turn; a create that landed and a send that didn't
         // leaves the room empty with the words back in its box (ADR 0125).
-        await sendToRoom(hostOf(maker), roomId, randomId(), said).catch(() => {
+        await sendFirst(hostOf(maker), roomId, said).catch(() => {
           draftFor(roomId).set(said)
           tell("The room is made, but the message didn’t go. Try again.")
         })
@@ -542,7 +571,9 @@ export function useRoomsPlace(
       <div className="mx-auto flex max-w-[672px] flex-col">{list}</div>
     )
 
-  const missing = open && open !== "new" && all !== undefined && !chat
+  const missing =
+    (open && open !== "new" && all !== undefined && !chat) ||
+    (open === "new" && info !== undefined && !isNew)
   // A room the list doesn't hold (disbanded, or another bot's) leaves for the list.
   const leftFor = useRef<string>(undefined)
   const leave = useRef(onLeave)
