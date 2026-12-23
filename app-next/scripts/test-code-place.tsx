@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import test, { beforeEach } from "node:test"
 import { act } from "react"
-import { Toaster } from "sonner"
+import { Toaster, toast } from "sonner"
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
@@ -1062,9 +1062,9 @@ test("Archive asks once, closes the coding workspace, and retains the conversati
         await click(codeAction("Archive"))
         await until(() => Boolean(find('[role="alertdialog"]')), "archive asks first")
         const body = find('[role="alertdialog"]')?.textContent ?? ""
-        assert.match(body, /Closes open PRs/)
+        assert.match(body, /Closes open pull requests/)
         assert.match(body, /deletes pushed branches/)
-        assert.match(body, /Keeps chat and uncommitted or unpushed work/)
+        assert.match(body, /Keeps the conversation and copies with uncommitted or unpushed work/)
         assert.match(body, /Archive session\?/)
         assert.doesNotMatch(button("Archive")?.className ?? "", /destructive/, "Archive uses standard confirmation styling")
         assert.equal(wrote.some((one) => /\/closes?$/.test(one.url)), false)
@@ -1162,6 +1162,52 @@ test("archived code sessions can unarchive their conversation and ordinary chat 
       assert.equal(wrote.some((one) => /\/closes?$/.test(one.url)), false, "neither chat archive nor unarchive closes work")
     }, "/bot/p1/threads/plain-archive")
   } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("Resolve and Archive explain why they cannot act while a session close is being accepted", async () => {
+  const realFetch = globalThis.fetch
+  const wrote: { url: string; body: unknown }[] = []
+  const base = host([...FEATURES, "closes", "session_archive"], PROJECTS, wrote)
+  let release: (() => void) | undefined
+  globalThis.fetch = (async (input, init) => {
+    if (String(input).endsWith("/sessions/s-busy-archive/closes") && init?.method === "POST") {
+      wrote.push({ url: String(input), body: JSON.parse(String(init.body)) })
+      await new Promise<void>((ok) => { release = ok })
+      return new Response(JSON.stringify({ state: "done", kept: [] }))
+    }
+    return base(input, init)
+  }) as typeof fetch
+  try {
+    await db.profiles.put(profile("archive-busy"))
+    await db.conversations.put(session("busy-archive", "Archive in progress"))
+    await onCode(async () => {
+      await until(() => Boolean(find('button[aria-label="Thread options"]')), "session menu draws")
+      await click(find('button[aria-label="Thread options"]'))
+      await click(codeAction("Archive"))
+      await click(button("Archive"))
+      await until(() => Boolean(release), "close request is still in flight")
+      const waitMessage = "Please wait for the current session action to finish."
+      const waitToasts = () => toast.getHistory().filter((one) => "title" in one && one.title === waitMessage).length
+      for (const action of ["Resolve", "Archive"]) {
+        const before = waitToasts()
+        await click(find('button[aria-label="Thread options"]'))
+        await click(codeAction(action))
+        await until(() => waitToasts() === before + 1, `${action} gives its own wait message`)
+        await until(() => document.body.textContent?.includes(waitMessage) === true, "shows the busy message")
+        assert.equal(find('[role="alertdialog"]'), null, "does not open a second confirmation")
+        assert.equal((await db.conversations.get("busy-archive"))?.resolvedAt, undefined)
+        assert.equal(wrote.filter((one) => one.url.endsWith("/closes")).length, 1)
+      }
+      await act(async () => release?.())
+      await until(() => wrote.some((one) => one.url.endsWith("/archived")), "the accepted close archives the chat")
+      assert.equal((await db.conversations.get("busy-archive"))?.archived, true)
+    }, "/bot/p1/threads/busy-archive", true)
+  } finally {
+    release?.()
     globalThis.fetch = realFetch
     await db.conversations.clear()
     await db.profiles.clear()

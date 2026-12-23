@@ -172,7 +172,7 @@ const SAYS = new Map<string, Record<string, string>>([
       plan: "The plan is ready",
       empty: "Nothing is being built",
       "session-menu": "Resolve",
-      archive: "Keeps chat and uncommitted or unpushed work",
+      archive: "Keeps the conversation and copies with uncommitted or unpushed work",
     },
   ],
   [

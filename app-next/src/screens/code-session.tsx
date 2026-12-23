@@ -309,8 +309,15 @@ export function useCodeSession(
     }
   }
 
+  /** A racing menu action must not look like it did something when another action still owns the session. */
+  const actionBusy = () => {
+    if (!busy && !closing.current) return false
+    tell("Please wait for the current session action to finish.")
+    return true
+  }
+
   const resolve = async () => {
-    if (busy || closing.current) return
+    if (actionBusy()) return
     const current = await db.conversations.get(row.id)
     if (!current || isArchived(current) || current.resolvedAt) return
     await resolveThreads([row.id])
@@ -326,7 +333,7 @@ export function useCodeSession(
         : `Archived “${title}”`
 
   const archive = async () => {
-    if (!host || !profile || !canClose || busy || closing.current) return
+    if (actionBusy() || !host || !profile || !canClose) return
     closing.current = true
     setBusy(true)
     setArchiveFor(undefined)
@@ -363,7 +370,7 @@ export function useCodeSession(
     actions: {
       resolve: !resolved && !archived ? () => void resolve() : undefined,
       archive: () => {
-        if (busy || closing.current || archived) return
+        if (actionBusy() || archived) return
         if (!canClose) {
           tell("This host can’t archive code sessions. Update its Gots plugin first.")
           return

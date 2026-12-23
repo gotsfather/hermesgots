@@ -11,7 +11,7 @@ export function CodeArchiveConfirm({
   return (
     <AskOnce
       title="Archive session?"
-      body="Closes open PRs, deletes pushed branches and removes clean checkouts. Keeps chat and uncommitted or unpushed work."
+      body="Closes open pull requests, deletes pushed branches and removes clean project copies. Keeps the conversation and copies with uncommitted or unpushed work."
       yes="Archive"
       danger={false}
       no="Cancel"
