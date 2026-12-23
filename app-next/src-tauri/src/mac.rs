@@ -82,9 +82,12 @@ unsafe extern "C" {
     ) -> CFRunLoopSourceRef;
     fn CFRunLoopGetCurrent() -> *mut c_void;
     fn CFRunLoopAddSource(run_loop: *mut c_void, source: CFRunLoopSourceRef, mode: CFTypeRef);
-    fn CFRunLoopRun();
+    fn CFRunLoopRunInMode(mode: CFTypeRef, seconds: f64, return_after_source: bool) -> i32;
+    fn CFRunLoopRemoveSource(run_loop: *mut c_void, source: CFRunLoopSourceRef, mode: CFTypeRef);
+    fn CFMachPortInvalidate(port: CFMachPortRef);
     fn CFRelease(object: CFTypeRef);
     static kCFRunLoopCommonModes: CFTypeRef;
+    static kCFRunLoopDefaultMode: CFTypeRef;
 }
 
 /// What the person has allowed: Accessibility pastes (and hears the key), Input Monitoring hears it.
@@ -201,48 +204,64 @@ extern "C" fn on_event(
     event
 }
 
+/// How often a tap that can't be made yet, or only listens, is tried again.
+const RETRY: Duration = Duration::from_secs(3);
+
+/// Makes the tap: active where Accessibility is allowed, else listen-only. Null while neither works.
+fn make_tap() -> (CFMachPortRef, bool) {
+    let make = |option| unsafe {
+        CGEventTapCreate(
+            SESSION_TAP,
+            HEAD_INSERT,
+            option,
+            (1 << KEY_DOWN) | (1 << KEY_UP) | (1 << FLAGS_CHANGED),
+            on_event,
+            std::ptr::null_mut(),
+        )
+    };
+    if unsafe { AXIsProcessTrusted() } {
+        let tap = make(ACTIVE);
+        if !tap.is_null() {
+            return (tap, true);
+        }
+    }
+    (make(LISTEN_ONLY), false)
+}
+
 /// Listens for the dictation key in every app, on a thread of its own, from now until the app quits;
 /// `set_key` says which key (or none). The tap is made again every few seconds until macOS allows it,
-/// so granting Input Monitoring later starts the key without a restart.
+/// so granting Input Monitoring later starts the key without a restart, and a listen-only tap is
+/// swapped for an active one once Accessibility is granted.
 pub fn listen(on_action: impl Fn(Action) + Send + 'static) {
     *ON_ACTION.lock().unwrap() = Some(Box::new(on_action));
     std::thread::Builder::new()
         .name("gots-hold-key".into())
-        .spawn(|| {
-            let tap = loop {
-                // An active tap, which can keep a shortcut's key from typing, needs Accessibility;
-                // without it the tap only listens, which Input Monitoring allows.
-                let make = |option| unsafe {
-                    CGEventTapCreate(
-                        SESSION_TAP,
-                        HEAD_INSERT,
-                        option,
-                        (1 << KEY_DOWN) | (1 << KEY_UP) | (1 << FLAGS_CHANGED),
-                        on_event,
-                        std::ptr::null_mut(),
-                    )
-                };
-                let tap = if unsafe { AXIsProcessTrusted() } {
-                    make(ACTIVE)
-                } else {
-                    std::ptr::null_mut()
-                };
-                let tap = if tap.is_null() {
-                    make(LISTEN_ONLY)
-                } else {
-                    tap
-                };
-                if !tap.is_null() {
-                    break tap;
+        .spawn(|| unsafe {
+            let run_loop = CFRunLoopGetCurrent();
+            loop {
+                let (tap, active) = make_tap();
+                if tap.is_null() {
+                    std::thread::sleep(RETRY);
+                    continue;
                 }
-                std::thread::sleep(Duration::from_secs(3));
-            };
-            TAP.store(tap, Ordering::SeqCst);
-            unsafe {
                 let source = CFMachPortCreateRunLoopSource(std::ptr::null(), tap, 0);
-                CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
+                CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes);
+                TAP.store(tap, Ordering::SeqCst);
                 CGEventTapEnable(tap, true);
-                CFRunLoopRun();
+                if active {
+                    CFRunLoopRun();
+                    continue;
+                }
+                // Listen-only: run in slices, and trade the tap up once Accessibility is allowed.
+                while !AXIsProcessTrusted() {
+                    CFRunLoopRunInMode(kCFRunLoopDefaultMode, RETRY.as_secs_f64(), false);
+                }
+                TAP.store(std::ptr::null_mut(), Ordering::SeqCst);
+                CGEventTapEnable(tap, false);
+                CFRunLoopRemoveSource(run_loop, source, kCFRunLoopCommonModes);
+                CFMachPortInvalidate(tap);
+                CFRelease(source);
+                CFRelease(tap);
             }
         })
         .expect("the hold key's thread");

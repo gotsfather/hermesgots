@@ -99,6 +99,14 @@ jobs:
         working-directory: app-next
         run: pnpm desktop:litert
 
+      # One certificate signs every build, so a Mac keeps its Accessibility and Input Monitoring
+      # grants across updates; an ad hoc signature changes each build and macOS forgets them.
+      - name: The signing certificate
+        env:
+          MAC_SIGNING_CERTIFICATE: ${{ secrets.MAC_SIGNING_CERTIFICATE }}
+          MAC_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MAC_SIGNING_CERTIFICATE_PASSWORD }}
+        run: app-next/scripts/mac-signing.sh keychain
+
       # `tauri build` runs the config's own `beforeBuildCommand` (`pnpm build:native`), so the web
       # build inside the bundle is the one this commit makes, and the gate that would have built it
       # separately is not a second build of it. The updater's public key goes in too, so a dmg from a
@@ -137,6 +145,18 @@ jobs:
           [ "$ATS" = "true" ] || { echo "a host on plain HTTP would be blocked"; exit 1; }
           MIC=$(plutil -extract NSMicrophoneUsageDescription raw "$BUNDLE")
           [ -n "$MIC" ] || { echo "no microphone usage string: the overlay's first take would crash"; exit 1; }
+
+      # macOS keeps a grant for the identifier and certificate the bundle's designated requirement
+      # names; a bundle signed ad hoc, or only by the linker, names a hash that every build changes.
+      - name: Check the bundle's signature
+        run: |
+          APP="app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dv "$APP" 2>&1 | tee "$RUNNER_TEMP/signature.txt"
+          REQUIREMENT=$(codesign -d -r- "$APP" 2>&1)
+          echo "$REQUIREMENT"
+          grep -q '^Identifier=dev.hermesgots$' "$RUNNER_TEMP/signature.txt" || { echo "the bundle is not signed as dev.hermesgots"; exit 1; }
+          echo "$REQUIREMENT" | grep -q 'certificate leaf' || { echo "the signature names no certificate, so a Mac forgets its grants on update"; exit 1; }
 
       # Dictation loads LiteRT from the bundle's Frameworks at run time, so a bundle without it builds
       # and runs and only says dictation is unavailable.

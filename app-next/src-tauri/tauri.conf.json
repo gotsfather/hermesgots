@@ -40,6 +40,7 @@
     ],
     "macOS": {
       "minimumSystemVersion": "10.15",
+      "hardenedRuntime": false,
       "infoPlist": "Info.plist",
       "frameworks": ["lib/libLiteRt.dylib", "lib/libLiteRtMetalAccelerator.dylib"]
     }

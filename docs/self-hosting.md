@@ -184,6 +184,7 @@ looks like a code bug — a candidate deploy with no `SHARE_CANDIDATE_URL` refus
 | `FIREBASE_RELEASE_TESTER_GROUPS` | variable | `android-release.yml` | the group a release tag's APK reaches. Unset, a release reaches no testers — the step still runs and says so. |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | secrets | both Android workflows | the keystore a release is signed with. Unset, the APK comes out unsigned. |
 | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | secrets | `macos-release.yml`, `macos.yml` on main | the updater's private key (`tauri signer generate`), which signs a Mac update bundle. Unset, no Mac release is built and no merge reaches the Latest channel. |
+| `MAC_SIGNING_CERTIFICATE`, `MAC_SIGNING_CERTIFICATE_PASSWORD` | secrets | `macos.yml`, `macos-release.yml` | the self-signed certificate (`app-next/scripts/mac-signing.sh make`) every Mac build is signed with, so a Mac keeps its Accessibility and Input Monitoring grants across updates. Unset, a build signs with a throwaway certificate and no Mac release is built. |
 | `TAURI_UPDATER_PUBKEY` | variable | `macos.yml`, `macos-release.yml` | its public half, built into the Mac app. Unset, a Mac build doesn't update itself. |
 
 `GITHUB_TOKEN` in a workflow is the run's own token, not a secret to add; the one the community

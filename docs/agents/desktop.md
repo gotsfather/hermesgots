@@ -67,7 +67,8 @@ that needs a *Mac* native call is a new line in `desktop.ts` and a command in `a
   `src-tauri/lib/`, the bundle's `macOS.frameworks` copies them into `Contents/Frameworks`, and CI
   fails a bundle without them. Bump the version with Android's Gradle pin, and both hashes with it.
 - When a held key does nothing: Input Monitoring is missing (the card shows Allow), the app was
-  rebuilt unsigned and macOS forgot the grant (remove Gots from the list and allow it again), or the
+  signed with another certificate and macOS forgot the grant while still showing it on (remove Gots
+  from both lists with the minus button and allow it again; see **Signing**), or the
   Mac cannot load the runtime (the card says so).
 
 ## When the window reaches nothing
@@ -117,10 +118,29 @@ Then set, on the repository: the private key file's contents as the secret
 installed app accepts another update, so keep a copy outside GitHub. Until the variable is set, every
 build skips the updater, and `macos-release.yml` refuses to run.
 
-## Signing, when the repository has an Apple account
+## Signing
 
-The dmg is unsigned: a download opens with a right-click Open. Tauri reads six names from the
-environment, so signing is secrets and entitlements rather than code:
+Every build is signed with one self-signed certificate, `scripts/mac-signing.sh`'s. macOS keeps an
+Accessibility or Input Monitoring grant for the bundle's identifier and the certificate it was signed
+with, so the same certificate on every build is what lets a grant survive an update. An ad hoc
+signature changes on every build: macOS then forgets the grant while System Settings still shows Gots
+switched on, the Hold to dictate card keeps saying Allow, and `tccutil reset … dev.hermesgots` finds
+nothing to reset. Make the certificate once, on a Mac:
+
+```bash
+app-next/scripts/mac-signing.sh make ~/gots-signing
+```
+
+and store what it prints as the secrets `MAC_SIGNING_CERTIFICATE` and
+`MAC_SIGNING_CERTIFICATE_PASSWORD`. Keep the folder outside GitHub: a new certificate makes every Mac
+allow Gots once more. `macos.yml` imports it into a keychain of its own and hands its hash to `tauri
+build` as `APPLE_SIGNING_IDENTITY`, then fails a bundle whose designated requirement names no
+certificate; without the secret it signs with a throwaway certificate, and `macos-release.yml` refuses
+to run. A self-signed certificate doesn't satisfy Gatekeeper, so a download still opens with a
+right-click Open, and the hardened runtime is off (`bundle.macOS.hardenedRuntime`), as notarization
+is the only thing that needs it.
+
+A Developer ID replaces it: Tauri reads six names from the environment.
 
 | Name | What it is |
 | --- | --- |
@@ -129,9 +149,11 @@ environment, so signing is secrets and entitlements rather than code:
 | `APPLE_SIGNING_IDENTITY` | its common name, `Developer ID Application: …` |
 | `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | the account and an app-specific password, for notarization |
 
-Set them on the workflow and add `bundle.macOS.entitlements` where a capability needs one (push
-does, since APNs needs the aps-environment entitlement). `docs/self-hosting.md` lists every secret
-the CI reads, which is where a new name is added in the same pull request.
+Set them on the workflow in place of the self-signed step, turn the hardened runtime back on with the
+microphone's `com.apple.security.device.audio-input` entitlement, and add `bundle.macOS.entitlements`
+where a capability needs one (push does, since APNs needs the aps-environment entitlement). Moving to
+it makes every Mac allow Gots once more. `docs/self-hosting.md` lists every secret the CI reads, which
+is where a new name is added in the same pull request.
 
 ## What it does not carry
 
