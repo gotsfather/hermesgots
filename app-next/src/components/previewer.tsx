@@ -49,6 +49,7 @@ import { words as saidBy } from "@/lib/profile-words"
 import { previewerPage } from "@/lib/sandboxed-document"
 import { tell } from "@/lib/tell"
 import { cn } from "@/lib/utils"
+import { DocumentFrame } from "./document-frame"
 import { Markdown } from "./markdown"
 import { OverlayFrameContext, STILL_LAYER, useOverlayLayer } from "./overlay"
 import { Presence } from "./presence"
@@ -272,10 +273,10 @@ export function Previewer(props: PreviewerProps) {
         </Middle>
       ) : view === "page" ? (
         <div className="min-h-0 flex-1 px-4 pb-3">
-          <iframe
+          <DocumentFrame
             title={file.name}
             sandbox="allow-scripts"
-            srcDoc={previewerPage(file.text ?? "", file.folder)}
+            doc={previewerPage(file.text ?? "", file.folder)}
             className="size-full rounded-[18px] bg-background ring-1 ring-border"
           />
         </div>

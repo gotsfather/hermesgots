@@ -20,7 +20,7 @@ that carries it and both checkouts are checked — and a move to a third home fa
 reading as text that changed.
 
 The prompt caps are pinned for the same reason rather than mirrored by Gots: a system-prompt section
-past its cap is dropped whole, and a context file past its own is truncated. Gots tells neither —
+past its cap is dropped whole on the release and becomes a stub on main, and a context file past its own is truncated. Gots tells neither —
 the host reads SOUL.md as the session's identity — so what drifts is what Gots believed about the host.
 
 The line the API server writes into a message's own row for each photo it committed is pinned too: the
@@ -56,7 +56,9 @@ BACKGROUND_PATHS: Tuple[str, ...] = (
     "tools/async_delegation.py",
 )
 
-ANCHORS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
+# Each is the paths a text may live at, and the text — or, where the release and main word one fact
+# differently, every wording a supported host may carry, any of which will do.
+ANCHORS: Tuple[Tuple[Tuple[str, ...], Union[str, Tuple[str, ...]]], ...] = (
     # The live-subagent registry: the record a delegation's own card reads, and the per-child stop
     # that card's button calls. Core moved both out of `tools/` into the subagents package.
     (REGISTRY_PATHS, "_active_subagents"),
@@ -113,12 +115,26 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     # It moved out of `session_persistence.py` into the rules module that words a transcript.
     (("session_rules/turns.py", "agent/session_persistence.py"), "_image_marker"),
     # The caps on what a plugin may add to the system prompt as a section, and on the host's own
-    # context files. A section past the first is dropped whole at render — the reason
-    # plugin/openui.py refuses to register one — and SOUL.md past the third is truncated head and
-    # tail with a marker naming the file read_file recovers it from. Gots injects neither: the host
-    # reads SOUL.md as the session's identity, for coding sessions too. Pinned, never copied.
-    (("hermes_cli/plugins_dispatch.py",), "DEFAULT_SYSTEM_PROMPT_SECTION_MAX_CHARS = 4_000"),
-    (("hermes_cli/plugins_dispatch.py",), "MAX_SYSTEM_PROMPT_SECTIONS_TOTAL_CHARS = 8_000"),
+    # context files. On the release a section past the first is dropped whole at render — the reason
+    # plugin/openui.py refuses to register one; main has no cap of its own for a section, only the
+    # limit they share, which is never under the release's 8,000 unless the user pins it lower.
+    # SOUL.md past the third is truncated head and tail with a marker naming the file read_file
+    # recovers it from. Gots injects neither: the host reads SOUL.md as the session's identity, for
+    # coding sessions too. Pinned, never copied.
+    (
+        ("hermes_cli/plugins_dispatch.py",),
+        (
+            "def system_prompt_sections_limit(",
+            "DEFAULT_SYSTEM_PROMPT_SECTION_MAX_CHARS = 4_000",
+        ),
+    ),
+    (
+        ("hermes_cli/plugins_dispatch.py",),
+        (
+            "_MIN_SYSTEM_PROMPT_SECTIONS_CHARS = 8_000",
+            "MAX_SYSTEM_PROMPT_SECTIONS_TOTAL_CHARS = 8_000",
+        ),
+    ),
     (("agent/prompt_builder.py",), "CONTEXT_FILE_MAX_CHARS = 20_000"),
     # The queue Hermes keeps for a session, as `plugin/pending.py` reads it: the ledger's own reader,
     # the fence that holds a paused FIFO, the owner path that clears it, and the restore that puts an
@@ -585,11 +601,14 @@ def main(argv: List[str]) -> int:
         failures.append(f"hermes:{' or '.join(rels)}: {what} not found")
 
     # The Hermes side: the internals, then the text.
-    for rels, literal in ANCHORS:
+    for rels, wanted in ANCHORS:
         if absent(rels):
             continue
-        if not any(literal in (read(hermes / rel) or "") for rel in rels):
-            failures.append(f"hermes:{' or '.join(rels)}: missing {literal!r}")
+        literals = (wanted,) if isinstance(wanted, str) else wanted
+        sources = [read(hermes / rel) or "" for rel in rels]
+        if not any(literal in src for literal in literals for src in sources):
+            missing = " or ".join(repr(literal) for literal in literals)
+            failures.append(f"hermes:{' or '.join(rels)}: missing {missing}")
 
     # A text constant, or the set of them a check compares (an item's status markers, a
     # placeholder's details).
