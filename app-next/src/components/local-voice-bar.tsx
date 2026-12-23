@@ -24,6 +24,7 @@ export function LocalVoiceBar({
   words,
   levels,
   cleaning = false,
+  hosted = false,
   onCancel,
   onStop,
   onSend,
@@ -34,6 +35,8 @@ export function LocalVoiceBar({
   levels?: number[]
   /** Whether the Smart cleanup model is cleaning the finished words up. */
   cleaning?: boolean
+  /** Live cloud speech, rather than speech heard on this device. */
+  hosted?: boolean
   onCancel: () => void
   onStop: () => void
   onSend: () => void
@@ -117,9 +120,9 @@ export function LocalVoiceBar({
             processing={hearing}
             level={level}
             placeholder="Go ahead…"
-            listeningLabel="Go ahead…"
+            listeningLabel={hosted ? "Live transcription" : "Go ahead…"}
             processingLabel={cleaning ? "Tidying" : "Writing"}
-            ariaLabel="Local dictation"
+            ariaLabel={hosted ? "Live cloud dictation" : "Local dictation"}
             showButton={false}
             footerInset={DICTATION_FOOTER_INSET}
             fill

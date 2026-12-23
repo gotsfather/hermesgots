@@ -49,6 +49,7 @@ const profile: Profile = {
 
 /** The host: answers the reads, takes a run, and streams it when the test says. */
 function host({
+  liveDictation = false,
   refuse = false,
   refuseSteer = false,
   delivered = false,
@@ -61,6 +62,7 @@ function host({
   projects,
   rows: initialRows = [] as unknown[],
 }: {
+  liveDictation?: boolean
   refuse?: boolean
   refuseSteer?: boolean
   delivered?: boolean
@@ -95,9 +97,40 @@ function host({
     seen.push(`${method} ${url.replace(HOST, "")}`)
     if (url.endsWith("/health")) return json({ status: "ok" })
     if (url.endsWith("/info"))
-      return json({ dictation: { ready: true }, ...(features ? { features } : {}) })
+      return json({
+        dictation: {
+          ready: true,
+          ...(liveDictation
+            ? {
+                provider: { name: "openai", cloud: true },
+                live: { provider: "openai", rate: 16000 },
+              }
+            : {}),
+        },
+        ...(features ? { features } : {}),
+      })
     if (url.endsWith("/api/plugins/gots/projects")) return json({ projects: projects ?? [] })
     if (method === "POST" && url.endsWith("/dictation/warm")) return json({ ok: true })
+    if (method === "POST" && url.endsWith("/dictations")) {
+      bodies.dictationHistory = JSON.parse(String(init?.body))
+      return json({ ok: true })
+    }
+    if (method === "POST" && url.endsWith("/live/start")) return json({ provider: "openai" })
+    if (method === "POST" && url.includes("/live/frame?"))
+      return json({
+        index: Number(new URL(url).searchParams.get("index")),
+        text: "turn the heating",
+      })
+    if (method === "POST" && url.endsWith("/live/finish"))
+      return json({
+        text: "turn the heating down",
+        heard: "turn the heating down",
+        ms: 250,
+        provider: "openai",
+        model: "gpt-live-transcribe",
+        level: "none",
+        cleaned: false,
+      })
     if (method === "POST" && /\/dictation\/[^/]+\/piece\?/.test(url)) return json({ ok: true })
     if (method === "POST" && /\/dictation\/[^/]+\/confirm$/.test(url)) {
       bodies.confirm = JSON.parse(String(init?.body))
@@ -1799,6 +1832,82 @@ test("the mic opens the voice bar, and Stop puts the host's words in the box", a
   })
   await db.conversations.clear()
   await db.profiles.clear()
+})
+
+test("selected live cloud provider uses the real Dune and immediately permits another take", async () => {
+  await db.profiles.put(profile)
+  const fake = host({ liveDictation: true })
+  mic()
+  const realAudio = globalThis.AudioContext
+  const realGetContext = window.HTMLCanvasElement.prototype.getContext
+  Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
+    configurable: true, writable: true, value: () => null,
+  })
+  let capture: ((event: unknown) => void) | undefined
+  class FakeAudio {
+    sampleRate = 16000
+    destination = {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      return {
+        connect() {},
+        disconnect() {},
+        set onaudioprocess(fn: ((event: unknown) => void) | undefined) {
+          capture = fn
+        },
+      }
+    }
+    createAnalyser() {
+      return { fftSize: 512, getByteTimeDomainData() {} }
+    }
+    async close() {}
+    async resume() {}
+  }
+  globalThis.AudioContext = FakeAudio as unknown as typeof AudioContext
+  try {
+    await mount(screen, async () => {
+      await settle()
+      await click(find('[aria-label="Talk"]'))
+      await settle()
+      assert.ok(
+        find('[data-slot="local-dictation"]'),
+        "cloud gets the Dune, not the ordinary voice bar",
+      )
+      await act(async () => {
+        capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } })
+      })
+      await settle()
+      assert.ok(
+        voiceBar()?.textContent?.includes("heating"),
+        "partial transcript appears before Stop",
+      )
+      await click(inBar("Stop"))
+      await settle()
+      assert.equal((find("form textarea") as HTMLTextAreaElement).value, "turn the heating down")
+      await click(find('[aria-label="Talk"]'))
+      await settle()
+      assert.ok(find('[data-slot="local-dictation"]'))
+      await click(inBar("Cancel"))
+      await settle()
+      assert.equal(voiceBar(), null)
+      assert.equal(fake.seen.filter((line) => /\/live\/start$/.test(line)).length, 2)
+      assert.equal(fake.seen.filter((line) => /\/live\/finish$/.test(line)).length, 1)
+      assert.equal(fake.seen.filter((line) => /^POST .*\/dictations$/.test(line)).length, 1)
+      assert.equal((fake.bodies.dictationHistory as { provider?: string }).provider, "openai")
+      assert.equal((fake.bodies.dictationHistory as { model?: string }).model, "gpt-live-transcribe")
+      assert.ok(
+        !fake.seen.some((line) => /\/piece\?/.test(line)),
+        "successful stream does not send its backup",
+      )
+    })
+  } finally {
+    globalThis.AudioContext = realAudio
+    window.HTMLCanvasElement.prototype.getContext = realGetContext
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
 })
 
 test("words in the box keep the mic beside Send, and Stop lands them at the caret", async () => {
