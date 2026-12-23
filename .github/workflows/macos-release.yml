@@ -109,6 +109,14 @@ jobs:
         working-directory: app-next
         run: pnpm desktop:litert
 
+      # One certificate signs every build, so a Mac keeps its Accessibility and Input Monitoring
+      # grants across updates; an ad hoc signature changes each build and macOS forgets them.
+      - name: The signing certificate
+        env:
+          MAC_SIGNING_CERTIFICATE: ${{ secrets.MAC_SIGNING_CERTIFICATE }}
+          MAC_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MAC_SIGNING_CERTIFICATE_PASSWORD }}
+        run: app-next/scripts/mac-signing.sh keychain --require
+
       - name: Package the app
         working-directory: app-next
         run: |

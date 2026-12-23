@@ -47,6 +47,9 @@ test("a Mac is asked for the formats a download needs, on macOS 10.15 and later"
   assert.deepEqual(config.bundle.targets, ["app", "dmg"])
   assert.equal(config.bundle.active, true)
   assert.equal(config.bundle.macOS.minimumSystemVersion, "10.15")
+  // The self-signed build has no Team ID: with the hardened runtime on, library validation refuses
+  // the bundled LiteRT dylibs and the microphone needs an entitlement (docs/agents/desktop.md).
+  assert.equal(config.bundle.macOS.hardenedRuntime, false)
   for (const icon of config.bundle.icon) assert.ok(existsSync(new URL(icon, SHELL)), icon)
 })
 
