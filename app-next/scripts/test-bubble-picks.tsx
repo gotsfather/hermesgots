@@ -5,8 +5,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { useState } from "react"
+
 import { MyBubble } from "@/components/chat-parts"
-import { mount } from "./component-kit"
+import { click, find, mount } from "./component-kit"
 
 const lit = () =>
   [...document.querySelectorAll('[data-slot="my-bubble"] [data-pick]')].map(
@@ -42,5 +44,28 @@ test("code, links and paths stay plain", async () => {
 test("a bubble with no names to match draws its words as before", async () => {
   await mount(<MyBubble text="/plan it" botName="Hermes" />, async () => {
     assert.deepEqual(lit(), [])
+  })
+})
+
+test("skills read after the bubble is drawn still reach it", async () => {
+  function Late() {
+    const [skills, setSkills] = useState<string[]>([])
+    return (
+      <>
+        <button type="button" id="read" onClick={() => setSkills(["plan"])}>
+          read
+        </button>
+        <MyBubble
+          text="/plan it"
+          botName="Hermes"
+          picks={skills.length ? { skills: [...skills], mentions: [] } : undefined}
+        />
+      </>
+    )
+  }
+  await mount(<Late />, async () => {
+    assert.deepEqual(lit(), [])
+    await click(find("#read"))
+    assert.deepEqual(lit(), ["/plan"], "the accent lands once the skills arrive")
   })
 })

@@ -284,9 +284,7 @@ export function usePicks(
     picks: {
       label: "Mention a bot, agent or thread",
       items,
-      note: allEntries.length
-        ? `Nothing matches “${token.query}”`
-        : "No other threads or agents yet.",
+      note: allEntries.length ? `Nothing matches “${token.query}”` : "No other threads or agents yet.",
     },
     skillNames,
   }

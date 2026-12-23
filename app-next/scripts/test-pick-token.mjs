@@ -60,20 +60,13 @@ test("matched skills and @ references are marked in the typed text", () => {
       ["mention", 31, 41],
     ],
   )
-  assert.equal(
-    marks.some((mark) => mark.start === 0),
-    false,
-    "no leading-space-only match",
-  )
+  assert.equal(marks.some((mark) => mark.start === 0), false, "no leading-space-only match")
 })
 
 test("a name only matches whole, at a word boundary", () => {
   assert.deepEqual(pickMarks("/planning please", ["plan"]), [], "a longer word stays plain")
   assert.deepEqual(pickMarks("mail me@home", ["home"], ["home"]), [], "an email stays plain")
-  assert.deepEqual(
-    pickMarks("/plan\nnext", ["plan"]).map((m) => [m.start, m.end]),
-    [[0, 5]],
-  )
+  assert.deepEqual(pickMarks("/plan\nnext", ["plan"]).map((m) => [m.start, m.end]), [[0, 5]])
   assert.deepEqual(pickMarks("@ScoutX", [], ["Scout"]), [], "a longer name stays plain")
   assert.deepEqual(pickMarks("", ["plan"], ["Scout"]), [])
 })

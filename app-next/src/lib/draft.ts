@@ -10,11 +10,13 @@ import { useSyncExternalStore } from "react"
 export class Draft {
   #words: string
   /**
-   * Where the caret was left by the last edit, which is where a `/` or `@` menu reads its word: the
-   * end of the words after a set from code, and nowhere once the caret moves off it by itself or
-   * Escape closes the menu, until the next edit.
+   * Where the caret is, which is where a `/` or `@` menu reads its word: the end of the words after a
+   * set from code, and nowhere while a range is selected. `pickToken` decides whether a word is
+   * under it.
    */
   #at: number | "end" | null = "end"
+  /** Escape closed the menu: no caret opens it again until the next edit. */
+  #shut = false
   #listeners = new Set<() => void>()
 
   constructor(words = "") {
@@ -25,22 +27,24 @@ export class Draft {
   get = () => this.#words
 
   /** The caret the menu reads its word at, or null while no menu may open. */
-  at = () => (this.#at === "end" ? this.#words.length : this.#at)
+  at = () => (this.#shut ? null : this.#at === "end" ? this.#words.length : this.#at)
 
   set = (next: string | ((words: string) => string)) => {
     const words = typeof next === "function" ? next(this.#words) : next
     if (words === this.#words) return
     this.#words = words
     this.#at = "end"
+    this.#shut = false
     this.#tell()
   }
 
   /** The words as the reader typed them, with the caret where the edit left it. */
   edit = (words: string, caret?: number | null) => {
     const at = caret ?? "end"
-    if (words === this.#words && at === this.#at) return
+    if (words === this.#words && at === this.#at && !this.#shut) return
     this.#words = words
     this.#at = at
+    this.#shut = false
     this.#tell()
   }
 
@@ -53,23 +57,29 @@ export class Draft {
       field.value = words
       field.setSelectionRange(caret, caret)
     }
-    if (words === this.#words && this.#at === null) return
+    if (words === this.#words && this.#at === caret) return
     this.#words = words
-    this.#at = null
+    this.#at = caret
+    this.#shut = false
     this.#tell()
   }
 
-  /** The caret moved without an edit: off the word the menu read, the menu closes. */
+  /**
+   * The caret moved without an edit: the menu follows it, open on a word the caret sits in and shut
+   * off one or over a selected range.
+   */
   moved = (start: number, end = start) => {
-    if (this.#at === null || (start === end && start === this.at())) return
-    this.#at = null
+    const at = start === end ? start : null
+    const was = this.#at === "end" ? this.#words.length : this.#at
+    if (at === was) return
+    this.#at = at
     this.#tell()
   }
 
   /** Escape: no menu until the next edit. */
   close = () => {
-    if (this.#at === null) return
-    this.#at = null
+    if (this.#shut) return
+    this.#shut = true
     this.#tell()
   }
 

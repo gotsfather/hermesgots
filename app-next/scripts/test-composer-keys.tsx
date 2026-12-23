@@ -140,6 +140,34 @@ test("Backspace back into a picked skill opens the menu with every skill, that o
   })
 })
 
+/** Puts the caret at `at` without an edit, as an arrow key or a click would. */
+async function caretTo(at: number) {
+  await act(async () => {
+    field().focus()
+    field().setSelectionRange(at, at)
+    field().dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowLeft", bubbles: true }))
+    document.dispatchEvent(new Event("selectionchange"))
+  })
+}
+
+test("the menu follows the caret: inside the word it stays, onto an earlier skill it opens", async () => {
+  await withSkills(async () => {
+    await type("/pla")
+    await until(menuOpen, "the menu")
+    await caretTo(3)
+    await until(() => litName() === "plan", "still open, read up to the caret")
+    assert.equal(menuOpen(), true)
+    await type("/plan the trip ")
+    await until(() => !menuOpen(), "no menu past the space")
+    await caretTo(2)
+    await until(menuOpen, "a caret put back into the skill opens it")
+    await press("Escape")
+    await until(() => !menuOpen(), "Escape closes it")
+    await caretTo(3)
+    assert.equal(menuOpen(), false, "and a caret move does not open it again before an edit")
+  })
+})
+
 test("a caret moved off the word by itself closes the menu", async () => {
   await withSkills(async () => {
     await type("ask /")

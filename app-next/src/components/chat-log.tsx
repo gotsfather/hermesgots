@@ -146,9 +146,7 @@ export function ChatLog({
   const routineJobs = useMemo(
     () =>
       Array.from(
-        new Set(
-          turns.flatMap((turn) => (turn.routine && turn.routineJobId ? [turn.routineJobId] : [])),
-        ),
+        new Set(turns.flatMap((turn) => (turn.routine && turn.routineJobId ? [turn.routineJobId] : []))),
       ).sort(),
     [turns],
   )
@@ -523,7 +521,11 @@ export function ChatLog({
             )
             if (!calm || row.caret) return reply
             return (
-              <ActivityReveal key={row.id} work={made} onOpen={onOpenActivity}>
+              <ActivityReveal
+                key={row.id}
+                work={made}
+                onOpen={onOpenActivity}
+              >
                 {reply}
               </ActivityReveal>
             )
