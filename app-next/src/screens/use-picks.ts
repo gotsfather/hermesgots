@@ -12,7 +12,7 @@ import { createElement, useEffect, useState, type ReactNode } from "react"
 import { CoinFace } from "@/components/coin-face"
 import type { PickItem } from "@/components/pick-menu"
 import { ProviderMark } from "@/components/provider-marks"
-import { readSkills, type Connection, type SkillItem } from "@/chat-next/api"
+import type { Connection, SkillItem } from "@/chat-next/api"
 import { ranked, type PickToken } from "@/chat-next/pick-token"
 import { NEW_CHAT_TITLE } from "@/lib/chats"
 import { db } from "@/lib/db"
@@ -22,6 +22,7 @@ import { hostLabel, profileSlugOf } from "@/lib/host-url"
 import { AGENT_ROSTER_FEATURE, readAgentRoster, type RosterAgent } from "@/lib/host-agents"
 import type { Mention } from "@/lib/mention-marker"
 import { pluginInfo } from "@/lib/plugin-info"
+import { skillsFor } from "@/lib/skill-list"
 import { useOpenaiAnthropicAgentsShown } from "@/lib/use-developer-settings"
 
 const MOST = 8
@@ -83,7 +84,7 @@ export function usePicks(
     if (sign !== "/" || !server || !apiKey || read !== undefined) return
     let live = true
     const forKey = key
-    readSkills({ server, key: apiKey }).then(
+    skillsFor(botId, { server, key: apiKey }).then(
       (value) => {
         if (live) setSkills({ key: forKey, value })
       },
@@ -94,7 +95,7 @@ export function usePicks(
     return () => {
       live = false
     }
-  }, [sign, server, apiKey, key, read])
+  }, [sign, botId, server, apiKey, key, read])
   const active = read ?? (server && apiKey ? "reading" : undefined)
 
   const [rosterState, setRosterState] = useState<{ key: string; value: RosterAgent[] }>()

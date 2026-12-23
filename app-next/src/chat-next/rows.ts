@@ -50,8 +50,11 @@ export interface RoutineRow {
 
 export type ChatRow =
   | { k: "day"; id: string; t: string }
-  /** Your message, and the files it carried. `at` is when you sent it. */
-  | { k: "me"; id: string; t: string; files?: SentFile[]; at?: number }
+  /**
+   * Your message, and the files it carried. `at` is when you sent it, and `names` the threads and
+   * bots it mentioned, which its bubble accents.
+   */
+  | { k: "me"; id: string; t: string; files?: SentFile[]; at?: number; names?: string[] }
   /** A message that never reached the host, with its row so it can be sent again or removed. */
   | { k: "unsent"; id: string; t: string; row: Unsent }
   /**
@@ -268,6 +271,7 @@ export function chatRows({
         t: turn.user,
         ...(turn.at !== undefined ? { at: turn.at } : {}),
         ...(files?.length ? { files } : {}),
+        ...(turn.mentions?.length ? { names: turn.mentions.map((one) => one.name) } : {}),
       })
     const own = cards[at] ?? []
     const turnCards = cardsByPart(turn, own)
@@ -438,7 +442,9 @@ function routineLineOf(
       when: routineWhen(hit.run.at, now),
     }
   }
-  const runs = jobId ? (lookup?.runs?.[jobId] ?? lookup?.all?.find((job) => job.id === jobId)?.runs) : undefined
+  const runs = jobId
+    ? (lookup?.runs?.[jobId] ?? lookup?.all?.find((job) => job.id === jobId)?.runs)
+    : undefined
   const run = runs && turn.at !== undefined ? routineRunFor(runs, turn.at) : undefined
   const at = run?.at ?? turn.at
   return {
@@ -550,7 +556,7 @@ const quiet = (entry: Entry) =>
 /** The block's steps, each run of reads and searches folded into one that lists what they read. */
 function foldSteps(entries: Entry[]): Step[] {
   const steps: Step[] = []
-  for (let at = 0; at < entries.length; ) {
+  for (let at = 0; at < entries.length;) {
     let end = at
     while (end < entries.length && quiet(entries[end])) end++
     if (end - at >= FOLD_AT) {
@@ -607,11 +613,12 @@ function workRow({ id, entries, stopped }: Block, working: boolean): ChatRow {
   const n = entries.length
   // A simple chat's pill says what it did before it says how long: "Read 2 files · 9s".
   const did = titleOf(tools)
-  const summary = done && worked !== undefined && tools.length
-    ? `${did} · ${formatThoughtSpan(worked)}`
-    : tools.length
-      ? did
-      : undefined
+  const summary =
+    done && worked !== undefined && tools.length
+      ? `${did} · ${formatThoughtSpan(worked)}`
+      : tools.length
+        ? did
+        : undefined
   const sub = [
     ...(tools.length ? [`${n} ${n === 1 ? "step" : "steps"}`] : []),
     ...(failed ? [`${failed} failed`] : []),
@@ -664,4 +671,3 @@ export function withWork(rows: ChatRow[]) {
   }
   return shown
 }
-
