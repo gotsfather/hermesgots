@@ -5,7 +5,7 @@
  * canvas's sizes and refresh.
  *
  * The host draws the picture at the launcher's own cell and density, in the app's palette
- * (`syncCanvasWidgetTheme`).
+ * (`syncCanvasWidgetTheme`); with Developer › Draw on this device on, the phone does (ADR 0315).
  *
  * On the web, or an older Android build without the bridge, `canPinCanvasWidget()` is false and
  * nothing here does anything.
@@ -26,6 +26,7 @@ import { pluginRoot } from "@/lib/host-url"
 import { isNative } from "@/lib/platform"
 import { subscribeTheme } from "@/lib/theme"
 import { widgetPalette } from "@/lib/widget-palette"
+import type { WidgetRefresh } from "@/lib/widget-refresh-log"
 
 const PLUGIN = "CanvasWidget"
 
@@ -71,6 +72,8 @@ interface CanvasWidgetBridge {
     light: Record<string, string>
     dark: Record<string, string>
   }): Promise<{ changed: boolean }>
+  setDrawHere(options: { on: boolean }): Promise<{ changed: boolean }>
+  refreshLog(): Promise<{ entries: WidgetRefresh[] }>
   syncCatalog(options: {
     botId: string
     botName: string
@@ -194,6 +197,21 @@ export async function syncCanvasWidgetTheme() {
     light: widgetPalette("light"),
     dark: widgetPalette("dark"),
   }).catch(() => undefined)
+}
+
+/** Whether the phone draws every pinned widget itself; each is drawn again when that changes (ADR 0315). */
+export async function setCanvasWidgetDrawHere(on: boolean) {
+  if (!canPinCanvasWidget()) return
+  await CanvasWidget.setDrawHere({ on }).catch(() => undefined)
+}
+
+/** What became of the refreshes the phone drew, oldest first; undefined off Android. */
+export async function canvasWidgetRefreshes(): Promise<WidgetRefresh[] | undefined> {
+  if (!canPinCanvasWidget()) return undefined
+  return CanvasWidget.refreshLog().then(
+    (log) => log.entries,
+    () => undefined,
+  )
 }
 
 /** Mirrors the theme now and on every change; the launcher redraws only when the palette moved. */

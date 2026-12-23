@@ -120,6 +120,7 @@ import {
   type HostPage,
 } from "@/lib/canvas-host"
 import { canvasView, historyOf, isWorking, type HistoryRow } from "@/lib/canvas-view"
+import { usePhoneWidgets } from "@/lib/use-developer-settings"
 import { forgetWidgetSource } from "@/lib/widget-source"
 import {
   WIDGET_CREATE_PROMPT,
@@ -246,6 +247,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const offered = has(F.canvas)
   const localWidgets = has(F.localWidgets)
+  // Drawn from its own HTML here, a widget has no layout to be upgraded to.
+  const phoneWidgets = usePhoneWidgets()
   const rasterWidgets = has(F.widgets)
   const widgetsOffered = localWidgets || rasterWidgets
   const now = useMinute()
@@ -1121,7 +1124,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             native={native}
             onHome={canPinWidget ? () => pin(record, widgetSize) : undefined}
             onUpgrade={
-              localWidgets && record.widget && !record.widget.localLayout
+              localWidgets && !phoneWidgets && record.widget && !record.widget.localLayout
                 ? () =>
                     void write(async () => {
                       await askChange(

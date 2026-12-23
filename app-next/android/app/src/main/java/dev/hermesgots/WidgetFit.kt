@@ -53,6 +53,16 @@ object WidgetFit {
         )
     }
 
+    /** The cell of a size class, as the app's board draws it, for a launcher that has named none yet. */
+    fun ofSizeClass(size: String, density: Float): Cell {
+        val (w, h) = when (size) {
+            "2x2" -> 170 to 170
+            "4x2" -> 356 to 170
+            else -> 356 to 356
+        }
+        return pick(w, h, w, h, portrait = true, density = density)!!
+    }
+
     /** The most cells a widget keeps a picture for: RemoteViews holds every one in memory at once. */
     const val MAX_CELLS = 2
 

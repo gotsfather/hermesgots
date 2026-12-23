@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.SystemClock
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import androidx.work.Constraints
@@ -25,7 +27,9 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * Fetches a host-rendered PNG (`GET canvases/{id}/widget/render?size=...&mode=...`, with the
+ * Refreshes one pinned Canvas home-screen widget off the main thread. With Developer › Draw on this
+ * device on, the phone draws it (`PhoneWidgetRefresh`) and nothing below that branch runs. Otherwise it
+ * fetches a host-rendered PNG (`GET canvases/{id}/widget/render?size=...&mode=...`, with the
  * launcher's cell, density and the app's palette) for one pinned Canvas home-screen widget, caches it in app-private storage, and updates `RemoteViews` off the
  * main thread.
  */
@@ -44,6 +48,11 @@ class CanvasWidgetWorker(
         val targetFile = WidgetConfig.imageFile(applicationContext, appWidgetId)
 
         val encodedId = URLEncoder.encode(binding.canvasId, "UTF-8").replace("+", "%20")
+        if (WidgetConfig.drawsHere(applicationContext)) {
+            val offline = inputData.getBoolean(KEY_LOCAL_ONLY, false)
+            if (offline && (connected(applicationContext) || binding.removed)) return Result.success()
+            return drawHere(PhoneWidgetRefresh(applicationContext, binding, encodedId, size, mode, offline), binding)
+        }
         // Independent local redraw work has no connected-network constraint. It only uses a known
         // declarative snapshot while offline; the original connected worker still syncs on schedule.
         if (inputData.getBoolean(KEY_LOCAL_ONLY, false)) {
@@ -116,18 +125,27 @@ class CanvasWidgetWorker(
         }
     }
 
+    /** Draws on the phone and never asks the host for a picture, whatever comes of it (ADR 0315). */
+    private fun drawHere(refresh: PhoneWidgetRefresh, binding: WidgetConfig.Binding): Result {
+        val began = SystemClock.elapsedRealtime()
+        val outcome = runCatching { refresh.run() }
+            .getOrElse { PhoneWidgetRefresh.Outcome("kept: ${it.javaClass.simpleName}", Result.retry()) }
+        val stopped = if (!isStopped) "" else
+            " (Android stopped it" + (if (Build.VERSION.SDK_INT >= 31) ", reason $stopReason)" else ")")
+        WidgetRefreshLog.add(
+            applicationContext, binding.title, binding.refreshMinutes, inputData.getBoolean(KEY_CLOCK, false),
+            outcome.said + stopped, SystemClock.elapsedRealtime() - began,
+        )
+        // A few tries, then the widget's own clock: a page that can't be drawn isn't worth the battery.
+        return if (outcome.result == Result.retry() && runAttemptCount >= 3) Result.failure() else outcome.result
+    }
+
     private fun stillCurrent(binding: WidgetConfig.Binding): Boolean {
         val now=WidgetConfig.get(applicationContext,binding.appWidgetId)?:return false
         return now.botId==binding.botId&&now.canvasId==binding.canvasId&&now.botRoot==binding.botRoot&&now.apiKey==binding.apiKey&&now.sizeClass==binding.sizeClass&&now.removed==binding.removed
     }
 
-    private fun clear(binding: WidgetConfig.Binding) = synchronized(LocalWidgetCache) {
-        if(!stillCurrent(binding))return@synchronized
-        val updated=binding.withRemoved(true)
-        WidgetConfig.deleteImage(applicationContext,binding.appWidgetId)
-        WidgetConfig.put(applicationContext,updated)
-        CanvasWidgetProvider.renderWidget(applicationContext,binding.appWidgetId,binding=updated)
-    }
+    private fun clear(binding: WidgetConfig.Binding) = LocalWidgetCache.clear(applicationContext, binding)
 
     /** Null explicitly means this host/widget uses the original PNG renderer. */
     private fun tryLocal(binding:WidgetConfig.Binding, encodedId:String,size:String,mode:String,cell:WidgetFit.Cell?,extras:List<WidgetFit.Cell>):Result? {
@@ -263,6 +281,7 @@ class CanvasWidgetWorker(
     companion object {
         private const val KEY_WIDGET_ID = "appWidgetId"
         private const val KEY_LOCAL_ONLY = "localOnly"
+        private const val KEY_CLOCK = "clock"
         private const val MAX_SOURCE_BYTES = 8L * 1024 * 1024
         private const val CONNECT_MS = 15_000
         private const val READ_MS = 45_000
@@ -287,8 +306,8 @@ class CanvasWidgetWorker(
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
 
-        private fun inputFor(appWidgetId: Int,localOnly:Boolean=false): Data =
-            Data.Builder().putInt(KEY_WIDGET_ID, appWidgetId).putBoolean(KEY_LOCAL_ONLY,localOnly).build()
+        private fun inputFor(appWidgetId: Int,localOnly:Boolean=false,clock:Boolean=false): Data =
+            Data.Builder().putInt(KEY_WIDGET_ID, appWidgetId).putBoolean(KEY_LOCAL_ONLY,localOnly).putBoolean(KEY_CLOCK,clock).build()
 
         fun schedulePeriodic(context: Context, appWidgetId: Int, refreshMinutes: Int) {
             val manager = WorkManager.getInstance(context)
@@ -303,7 +322,7 @@ class CanvasWidgetWorker(
                 TimeUnit.MINUTES,
             )
                 .setConstraints(connectedConstraints())
-                .setInputData(inputFor(appWidgetId))
+                .setInputData(inputFor(appWidgetId,clock=true))
                 .build()
             manager.enqueueUniquePeriodicWork(
                 periodicName(appWidgetId),
@@ -319,7 +338,7 @@ class CanvasWidgetWorker(
             // Only declarative widgets need this offline-only redraw. Legacy widgets keep the
             // original single connected job, unchanged.
             val local=PeriodicWorkRequestBuilder<CanvasWidgetWorker>(minutes.toLong(),TimeUnit.MINUTES)
-                .setInputData(inputFor(appWidgetId,true)).build()
+                .setInputData(inputFor(appWidgetId,true,clock=true)).build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(localName(appWidgetId),ExistingPeriodicWorkPolicy.UPDATE,local)
         }
 
@@ -335,7 +354,8 @@ class CanvasWidgetWorker(
                 request,
             )
             val binding=WidgetConfig.get(context,appWidgetId)
-            if(binding!=null&&LocalWidgetCache.get(context,binding)!=null&&!connected(context)){
+            val kept=binding!=null&&(LocalWidgetCache.get(context,binding)!=null||WidgetConfig.drawsHere(context)&&LocalWidgetCache.page(context,binding)!=null)
+            if(kept&&!connected(context)){
                 val local=OneTimeWorkRequestBuilder<CanvasWidgetWorker>().setInputData(inputFor(appWidgetId,true)).build()
                 manager.enqueueUniqueWork(localNowName(appWidgetId),ExistingWorkPolicy.REPLACE,local)
             }

@@ -17,6 +17,7 @@ object WidgetConfig {
     private const val PREFIX_CATALOG = "catalog:"
     private const val WIDGET_DIR = "widgets"
     private const val KEY_THEME = "theme"
+    private const val KEY_DRAW_HERE = "drawHere"
 
     /** Fields shared by a bound widget and a pending pin before Android assigns an `appWidgetId`. */
     data class Spec(
@@ -217,6 +218,16 @@ object WidgetConfig {
         JSONObject(prefs(context).getString(KEY_THEME, null) ?: return null)
             .optJSONObject(mode)?.takeIf { it.length() > 0 }?.toString()
     }.getOrNull()
+
+    /** Developer › Draw on this device, mirrored from the app: the phone draws every widget itself (ADR 0315). */
+    fun drawsHere(context: Context): Boolean = prefs(context).getBoolean(KEY_DRAW_HERE, false)
+
+    /** Answers whether it changed. */
+    fun saveDrawsHere(context: Context, on: Boolean): Boolean {
+        if (drawsHere(context) == on) return false
+        prefs(context).edit().putBoolean(KEY_DRAW_HERE, on).apply()
+        return true
+    }
 
     fun all(context: Context): List<Binding> =
         prefs(context).all.entries

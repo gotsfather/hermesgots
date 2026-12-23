@@ -217,3 +217,62 @@ jobs:
             --apk "${apks[0]}" \
             --groups "$FIREBASE_TESTER_GROUPS" \
             --notes "$notes"
+
+  # Whether the phone draws a widget with the app closed is a fact about a WebView and a display, which
+  # no JVM test holds (ADR 0315). It runs beside the installable build someone asked for, never as a
+  # pull request's gate: an emulator that fails to boot says nothing about the change.
+  widget-drawing:
+    name: Widgets drawn on an emulator
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app-next
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app-next/pnpm-lock.yaml
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build:android
+
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Draw widgets
+        uses: reactivecircus/android-emulator-runner@e93c997dcab69054e999e3924af3d21c4a736e13 # v2.9.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          working-directory: app-next/android
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/widget-drawing.sh"
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: widget-pictures-${{ github.run_number }}
+          path: app-next/android/widget-pictures
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,19 +1,21 @@
-/** A legacy HTML widget in the existing opaque-origin Canvas sandbox. It is never a full page: all
- * writes/opens are refused, the only network reads are narrow host reads, and tools fall back to
- * the original host-rendered picture rather than gaining new background privileges. */
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
-import { answerRead, bridgeHandler, WIDGET_READY_MESSAGE } from "@/lib/canvas-bridge"
-import { canvasDocument, canvasLibraryPlan, type CanvasMode } from "@/lib/canvas-document"
-import { canvasCss } from "@/lib/canvas-css"
-import { loadLibraries, librarySource } from "@/lib/canvas-library-sources"
+/**
+ * A widget's own HTML in the opaque-origin Canvas sandbox. It is never a full page: writes and opens
+ * are refused, and the only network reads are narrow host reads. By default a page with tools or
+ * unusual markup falls back to the host's picture; with Developer › Draw on this device (`phone`)
+ * there is no picture to fall back to, so a tool goes to the host, which answers only one the reader
+ * already allowed, and markup ahead of the head is dropped (ADR 0315).
+ */
+import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { WIDGET_READY_MESSAGE } from "@/lib/canvas-bridge"
+import type { CanvasMode } from "@/lib/canvas-document"
 import { callCanvas } from "@/lib/canvas-host"
-import { snapshotCopy, snapshotQuery, type WidgetSource } from "@/lib/widget-source"
+import type { WidgetSource } from "@/lib/widget-snapshot"
 import type { WidgetSize } from "@/lib/widget-sizes"
 import type { HostConnection } from "@/lib/plugin-info"
 import { isNative } from "@/lib/platform"
 import { findHead } from "@/lib/sandboxed-document"
+import { headFirst, widgetBridge, widgetPage } from "@/lib/widget-page"
 import { widgetPalette } from "@/lib/widget-palette"
-import { WIDGET_FONT_CSS } from "@/lib/widget-font"
 
 // The sandbox policy must precede every user script. An unusual legacy source stays with the
 // gateway renderer rather than letting pre-head markup bypass CSP on the phone.
@@ -32,6 +34,7 @@ export function LocalWidgetFrame({
   size,
   mode,
   stale,
+  phone = false,
   onFallback,
 }: {
   source: WidgetSource
@@ -39,37 +42,31 @@ export function LocalWidgetFrame({
   size: WidgetSize
   mode: CanvasMode
   stale: boolean
+  /** Developer › Draw on this device: everything is drawn here, tools and unusual markup too. */
+  phone?: boolean
+  /** The widget can't be drawn here. */
   onFallback: () => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null),
     fallback = useEffectEvent(onFallback)
-  const copy = useMemo(() => snapshotCopy(source), [source])
   const [document, setDocument] = useState<string>()
   useEffect(() => {
     let live = true
-    const body = source.html
-    if (!safePrefix(body)) {
+    const body = phone ? headFirst(source.html) : source.html
+    if (!body || (!phone && !safePrefix(body))) {
       fallback()
       return
     }
-    const tokens = widgetPalette(mode)
-    Promise.all([
-      canvasCss(`widget:${host.baseUrl}:${host.apiKey}:${source.id}`, source.version, body),
-      loadLibraries(canvasLibraryPlan(body), librarySource),
-    ])
-      .then(([css, libraries]) => {
-        if (live)
-          setDocument(
-            canvasDocument(body, {
-              mode,
-              tokens,
-              css: WIDGET_FONT_CSS + css,
-              libraries,
-              foreign: true,
-              native: isNative(),
-              widgetSize: size,
-            }),
-          )
+    widgetPage(body, {
+      key: `widget:${host.baseUrl}:${host.apiKey}:${source.id}`,
+      version: source.version,
+      mode,
+      tokens: widgetPalette(mode),
+      size,
+      native: isNative(),
+    })
+      .then((page) => {
+        if (live) setDocument(page)
       })
       .catch(() => {
         if (live) fallback()
@@ -77,41 +74,21 @@ export function LocalWidgetFrame({
     return () => {
       live = false
     }
-  }, [source, mode, size, host.baseUrl, host.apiKey])
+  }, [source, mode, size, phone, host.baseUrl, host.apiKey])
   useEffect(() => {
-    const denied = () => Promise.reject(new Error("A widget is read-only."))
-    let calls = 0
-    const hear = bridgeHandler({
+    const ask = stale
+      ? undefined
+      : (shape: string, args: Record<string, unknown>) => callCanvas(host, source.id, shape, args)
+    const hear = widgetBridge({
+      source,
       frame: () => frame.current?.contentWindow ?? null,
-      read: async (c) => {
-        if (++calls > 30) throw new Error("Widget read limit reached.")
-        return answerRead(c, copy)
-      },
-      write: denied,
-      call: async (c) => {
-        if (++calls > 30) throw new Error("Widget read limit reached.")
-        if (c.method === "query") {
-          try {
-            return await snapshotQuery(source, c)
-          } catch (error) {
-            if (stale) throw error
-            return callCanvas(host, source.id, "data.query", {
-              collection: c.collection,
-              where: c.where,
-              order: c.order,
-              limit: c.limit,
-              offset: c.offset,
-            })
-          }
-        }
-        if (c.method === "read" && !stale) return callCanvas(host, source.id, c.shape, c.args)
-        // Calling arbitrary MCP from a background renderer is not safe to expand. Preserve the old renderer.
-        fallback()
+      ask,
+      tool: async (name, args) => {
+        if (phone && ask) return ask(name, args)
+        // Without the switch a tool keeps the host's picture rather than gaining a new caller.
+        if (!phone) fallback()
         throw new Error("This widget needs its host.")
       },
-      consent: async () => false,
-      open: () => {},
-      mayOpen: () => false,
     })
     const listen = (e: MessageEvent) => {
       if (e.source === frame.current?.contentWindow && e.data?.type === WIDGET_READY_MESSAGE) return
@@ -119,7 +96,7 @@ export function LocalWidgetFrame({
     }
     window.addEventListener("message", listen)
     return () => window.removeEventListener("message", listen)
-  }, [source, host, copy, stale])
+  }, [source, host, stale, phone])
   return (
     <iframe
       ref={frame}

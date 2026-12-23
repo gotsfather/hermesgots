@@ -92,16 +92,20 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       rolldownOptions: {
-        // The Mac app's hold-to-dictate overlay is a page of its own, drawn in a window of its own.
-        // Only the Tauri CLI's build carries it: a second entry splits the shared modules out of the
-        // startup chunk into a dozen preloads, about 17 kB more gzip that the site and phone don't
-        // need for a page they never open.
-        input: process.env.TAURI_ENV_PLATFORM
-          ? {
-              index: path.resolve(import.meta.dirname, "index.html"),
-              hold: path.resolve(import.meta.dirname, "hold.html"),
-            }
-          : undefined,
+        // Two pages of their own, each only in the build that opens it: the Mac app's hold-to-dictate
+        // overlay (the Tauri CLI's build) and the page Android draws a home screen widget in (the
+        // native build outside Tauri's, ADR 0315). A second entry splits the shared modules out of
+        // the startup chunk into preloads, about 17 kB more gzip, which the site would pay for over
+        // the network and these read off the disk.
+        input: {
+          index: path.resolve(import.meta.dirname, "index.html"),
+          ...(process.env.TAURI_ENV_PLATFORM
+            ? { hold: path.resolve(import.meta.dirname, "hold.html") }
+            : {}),
+          ...(mode === "native" && !process.env.TAURI_ENV_PLATFORM
+            ? { widget: path.resolve(import.meta.dirname, "widget.html") }
+            : {}),
+        },
         output: {
           chunkFileNames: (chunk) => {
             const named = mermaid.fileNames(chunk)

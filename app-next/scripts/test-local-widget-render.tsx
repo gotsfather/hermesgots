@@ -1,14 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { HostPicture } from "@/components/canvas-picture"
-import {
-  readWidgetSource,
-  snapshotCopy,
-  snapshotQuery,
-  type WidgetSource,
-} from "@/lib/widget-source"
+import { snapshotCopy, snapshotQuery, type WidgetSource } from "@/lib/widget-snapshot"
+import { readWidgetSource } from "@/lib/widget-source"
 import { find, mount, until } from "./component-kit"
 import { db } from "@/lib/db"
+import { saveSettings } from "@/lib/device-settings"
+import { headFirst } from "@/lib/widget-page"
 
 const source = {
   id: "c1",
@@ -97,6 +95,7 @@ test("the bounded local legacy data adapter refuses partial counts and handles c
     foreign: false,
     documents: source.documents,
     partial: false,
+    whole: true,
   }
   const copy = snapshotCopy(s)
   assert.equal(await copy.count("log"), 2)
@@ -154,4 +153,68 @@ test("a traditional host without a source endpoint is still supported by the PNG
     await db.hostAnswers.clear()
     await db.mediaCache.clear()
   }
+})
+
+test("with Draw on this device on, no widget ever asks its host for a picture", async () => {
+  const real = globalThis.fetch
+  const asked: string[] = []
+  let features = ["canvas_widget_local"]
+  let widget: object | undefined
+  globalThis.fetch = (async (input) => {
+    const path = String(input)
+    asked.push(path)
+    if (path.endsWith("/info")) return new Response(JSON.stringify({ features }))
+    if (path.includes("/widget/source") && widget)
+      return new Response(JSON.stringify({ widget: { ...widget, whole: path.includes("whole") } }))
+    return new Response(null, { status: 503 })
+  }) as typeof fetch
+  await saveSettings({ developer: true, phoneWidgets: true })
+  const at = (name: string) => ({
+    ...props,
+    host: { baseUrl: `https://${name}.invalid/v1`, apiKey: "owner" },
+  })
+  const failed = () => document.body.textContent?.includes("Couldn’t draw Habits") === true
+  try {
+    // A layout widget is drawn from its own HTML, over documents with every field.
+    widget = source
+    await mount(<HostPicture {...at("phone-layout")} />, async () => {
+      await until(() => Boolean(find("[data-local-widget] iframe")), "its own HTML")
+      assert.equal(find("[data-local-widget] svg"), null)
+      assert.ok(asked.some((path) => path.endsWith("/widget/source?data=whole")))
+    })
+    // Markup the host's picture used to be kept for is drawn here too.
+    widget = { ...source, html: `<!-- made by hand -->${source.html}` }
+    await mount(<HostPicture {...at("phone-markup")} />, async () => {
+      await until(
+        () => Boolean(find<HTMLIFrameElement>("[data-local-widget] iframe")?.srcdoc),
+        "unusual markup",
+      )
+    })
+    widget = undefined
+    await mount(<HostPicture {...at("phone-refused")} />, async () => {
+      await until(failed, "a source that can't be read says so")
+    })
+    features = ["canvas_widgets"]
+    await mount(<HostPicture {...at("phone-old-plugin")} />, async () => {
+      await until(failed, "an old plugin says so")
+    })
+    assert.deepEqual(
+      asked.filter((path) => /widget\/(render|refresh)/.test(path)),
+      [],
+    )
+  } finally {
+    globalThis.fetch = real
+    await saveSettings({ developer: false, phoneWidgets: false })
+    await db.hostAnswers.clear()
+  }
+})
+
+test("a widget's page starts at its head, with nothing the page wrote ahead of it", () => {
+  assert.equal(
+    headFirst(
+      `<script>early()</script><!doctype html><html lang="en" onload="x()" class='a b'><head data-x><title>t</title></head><body>b</body></html>`,
+    ),
+    `<!doctype html><html lang="en" class='a b'><head><title>t</title></head><body>b</body></html>`,
+  )
+  assert.equal(headFirst("<p>no head</p>"), undefined)
 })

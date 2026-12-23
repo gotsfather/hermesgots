@@ -21,6 +21,14 @@ class WidgetFitTest {
     }
 
     @Test
+    fun aSizeClassStandsInForALauncherThatNamedNoCell() {
+        val cell = WidgetFit.ofSizeClass("4x2", 3f)
+        assertEquals(356, cell.widthDp)
+        assertEquals(170, cell.heightDp)
+        assertEquals(170, WidgetFit.ofSizeClass("2x2", 3f).widthDp)
+    }
+
+    @Test
     fun noCellWithoutALauncherSize() {
         assertNull(WidgetFit.pick(0, 0, 0, 0, portrait = true, density = 3f))
     }
