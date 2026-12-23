@@ -5850,8 +5850,14 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         )
 
     async def canvas_widget_source(request: "web.Request") -> "web.Response":
-        """Source and own-data snapshot for on-device rendering (no browser dependency)."""
-        return await canvas_answer(request, canvases.widget_payload, kind="gots.canvas.widget.source", key="widget")
+        """Source and own-data snapshot for on-device rendering (no browser dependency).
+
+        ``?data=whole`` keeps every document field for an app that draws the HTML itself (ADR 0315).
+        """
+        whole = request.query.get("data") == "whole"
+        return await canvas_answer(
+            request, canvases.widget_payload, whole, kind="gots.canvas.widget.source", key="widget"
+        )
 
     async def render_canvas_widget(request: "web.Request") -> "web.Response":
         """Renders or returns the cached PNG of a canvas's widget view, honoring If-None-Match."""

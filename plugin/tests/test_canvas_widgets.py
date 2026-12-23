@@ -824,6 +824,14 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
             self.assertEqual(source["documents"][0]["doc"], {})
             self.assertFalse(source["partial"])
             self.assertEqual(source["html"], WIDGET_HTML)
+            self.assertFalse(source["whole"])
+            # An app that draws the HTML itself needs the fields the layout never names.
+            whole = canvases.widget_payload(self.path, self.canvas_id, True)
+            self.assertTrue(whole["whole"])
+            self.assertNotEqual(whole["documents"][0]["doc"], {})
+            asked = self._call("/canvases/{canvas_id}/widget/source", canvas_id=self.canvas_id,
+                               query={"data": "whole"})
+            self.assertEqual(asked["payload"]["widget"]["documents"], whole["documents"])
             draw.assert_not_called()
         for bad in ({"version": 2}, {**layout,"blocks": [{"type":"script","label":"bad"}]},
                     {**layout,"blocks": [{"type":"metric","label":"bad","value":{"op":"tool","collection":"items"}}]}):

@@ -1226,8 +1226,13 @@ def widget_source(path: Path, canvas_id: str) -> Optional[Dict[str, Any]]:
         }
 
 
-def widget_payload(path: Path, canvas_id: str) -> Dict[str, Any]:
-    """One version-consistent widget source and bounded own-data snapshot, without Chromium."""
+def widget_payload(path: Path, canvas_id: str, whole: bool = False) -> Dict[str, Any]:
+    """One version-consistent widget source and bounded own-data snapshot, without Chromium.
+
+    ``whole`` is asked by an app that draws the widget's HTML itself (ADR 0315): its page may read any
+    field, so a layout's projection would hand it documents with the fields it needs missing. The
+    answer says which it is, since an older plugin ignores the ask.
+    """
     if not canvas_id or not path.exists():
         raise CanvasError("There is no such canvas.", 404)
     with _reading(path) as conn:
@@ -1238,7 +1243,8 @@ def widget_payload(path: Path, canvas_id: str) -> Dict[str, Any]:
         if not version or not version.get("widget_html"):
             raise CanvasError("This canvas has no widget.", 404, "no_widget")
         layout = version["widget_meta"].get("layout")
-        if layout is None:
+        whole = whole or layout is None
+        if whole:
             total = conn.execute("SELECT COUNT(*) FROM canvas_docs WHERE canvas_id = ?", (canvas_id,)).fetchone()[0]
             rows = canvas_docs.upto(conn, canvas_id, LEGACY_DATA_BYTES)
             partial = len(rows) < total
@@ -1261,7 +1267,7 @@ def widget_payload(path: Path, canvas_id: str) -> Dict[str, Any]:
         return {"id": canvas_id, "version": found["version"], "at": found["at"],
                 "docs_at": found["docs_at"], "foreign": found["foreign"],
                 "html": version["widget_html"], "widget": version["widget_meta"],
-                "documents": rows, "partial": partial}
+                "documents": rows, "partial": partial, "whole": whole}
 
 
 def widget_snapshot(path: Path, canvas_id: str) -> Tuple[Dict[str, List[Dict[str, Any]]], bool]:
