@@ -54,8 +54,8 @@ unlike its line here fails the tests.
 
 - **Visit a place** · `visit` · Works today · desktop
   A short plan, then the centre, places, food and where to stay. Today’s visit guide has these sections and a map.
-- **Literature review** · `review` · Works today · desktop
-  Before: today’s funnel line on top, then the flattened findings and sources.
+- **Literature review** · `review` · New in the app · desktop
+  The confirmed question as a subtitle, TL;DR as verbatim opening excerpts of the first two themes, and the themes with the stored paper and full-text counts. Explore papers for a theme opens its linked papers, not a fresh search. Recorded disagreements open the two findings with their original quotations. Research gaps follow. The evidence base distinguishes full text, abstract only and metadata only rather than assigning a quality score.
 
 ### After it’s done
 
@@ -113,8 +113,6 @@ unlike its line here fails the tests.
 
 ### Literature review workspace
 
-- **Review — findings** · `review-findings` · New in the app · phone
-  The confirmed question as a subtitle, TL;DR as verbatim opening excerpts of the first two themes, and the themes with the stored paper and full-text counts. Explore papers for a theme opens its linked papers, not a fresh search. Recorded disagreements open the two findings with their original quotations. Research gaps follow. The evidence base distinguishes full text, abstract only and metadata only rather than assigning a quality score.
 - **Review — papers** · `review-papers` · New in the app · desktop
   Search by paper title, author, year, venue or DOI; filter included (including unsure), excluded, not screened or all papers, and reading depth. An expanded paper shows its screening reason, criterion, citation, reading level, checked extracted fields and omitted fields. The real app opens the original paper; the fictional Storybook sample keeps its citation but no fake live link.
 - **Review — method** · `review-method` · New in the app · phone

@@ -39,7 +39,7 @@ from typing import Any, Callable, Dict, Iterable, NamedTuple, Optional
 
 from . import webbridge
 from .browser_gots import BROWSER_TOOLS as BUILTIN_TOOLS
-from .tools_common import tool_schema as _schema
+from .tools_common import register_tools, tool_schema as _schema, trim_tools, wire_switched
 
 logger = logging.getLogger(__name__)
 
@@ -426,60 +426,15 @@ def before_tool(tool_name: str, **_kwargs: Any) -> Optional[Dict[str, Any]]:
 
 def trim_agent(agent: Any) -> None:
     """Takes the tools the bot's mode switched off out of an agent the API server built."""
-    tools = getattr(agent, "tools", None)
-    names = getattr(agent, "valid_tool_names", None)
-    if not isinstance(tools, list) or not isinstance(names, set):
-        return
     switched = switched_off(_setting()["mode"])
-    off = switched.builtin | switched.webbridge
-    if not off:
-        return
-
-    def name_of(tool: Any) -> Optional[str]:
-        function = tool.get("function") if isinstance(tool, dict) else None
-        return function.get("name") if isinstance(function, dict) else None
-
-    tools[:] = [tool for tool in tools if name_of(tool) not in off]
-    names.difference_update(off)
+    trim_tools(agent, switched.builtin | switched.webbridge)
 
 
 def register(ctx: Any) -> bool:
     """Registers every tool with Hermes; the mode decides, per bot, which an agent is given."""
-    register_tool = getattr(ctx, "register_tool", None)
-    if not callable(register_tool):
-        return False
-    done = True
-    for name, schema in SCHEMAS.items():
-        try:
-            if register_tool(name=name, toolset="gots", schema=schema, handler=handler(name), emoji="🌐") is False:
-                done = False
-        except Exception:
-            logger.warning("gots: couldn't register the %s tool", name, exc_info=True)
-            done = False
-    return done
+    return register_tools(ctx, SCHEMAS, handler, "🌐")
 
 
 def wire(adapter: Any) -> bool:
-    """Gives every agent the API server builds the WebBridge tools, then takes away what its bot's
-    mode switched off, reading the mode once per build (``trim_agent``)."""
-    from . import tools_common
-
-    original = getattr(adapter, "_create_agent", None)
-    if not callable(original):
-        return False
-    wired = all(
-        tools_common.wire_tool(adapter, name, schema, name) for name, schema in SCHEMAS.items()
-    )
-    inner = adapter._create_agent
-
-    def create_agent(*args: Any, **kwargs: Any) -> Any:
-        agent = inner(*args, **kwargs)
-        try:
-            trim_agent(agent)
-        except Exception:
-            logger.debug("gots: couldn't trim an agent's browser tools", exc_info=True)
-        return agent
-
-    adapter._create_agent = create_agent
-    return wired
-
+    """Gives every agent the API server builds the WebBridge tools its bot's mode allows."""
+    return wire_switched(adapter, SCHEMAS, trim_agent, "browser")

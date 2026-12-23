@@ -84,6 +84,33 @@ export const pageMoving = () => {
   return Boolean(page || morph || swap)
 }
 
+const settleWaiters = new Set<() => void>()
+
+/** Wakes what waits for the page to stop moving, once no transition holds a flag. */
+function settled() {
+  if (pageMoving()) return
+  for (const go of [...settleWaiters]) go()
+}
+
+/**
+ * Runs `then` once no page, morph or swap transition is running, at once where none is. Focus that
+ * raises a phone's keyboard waits for it: the keyboard resizes the window, and a window resized
+ * mid-transition cuts the transition short, so the page would jump to where it lands. Returns the
+ * cancel.
+ */
+export function afterPageMoves(then: () => void): () => void {
+  if (!pageMoving()) {
+    then()
+    return () => undefined
+  }
+  const go = () => {
+    settleWaiters.delete(go)
+    then()
+  }
+  settleWaiters.add(go)
+  return () => void settleWaiters.delete(go)
+}
+
 /** What measures itself as a page change commits, since a snapshot comes before any observer reports. */
 const commitListeners = new Set<() => void>()
 
@@ -141,18 +168,20 @@ function transition(change: () => void | Promise<void>, before?: () => void) {
  */
 export type PagePattern = "top" | "forward" | "back" | "settings" | "fade"
 
-/** The move a history pop runs: a page pattern or the bot face's container transform. */
+/** The move a history pop runs: a page pattern, or the bot face's or the box's container transform. */
 export type PageMotion =
-  { kind: "page"; pattern: PagePattern; dir: 1 | -1 } | { kind: "face"; dir: "forward" | "back" }
+  | { kind: "page"; pattern: PagePattern; dir: 1 | -1 }
+  | { kind: "face"; dir: "forward" | "back" }
+  | { kind: "box" }
 
 /** The page transition under way; an earlier one ending late leaves the flag to the newer one. */
 let paging = 0
 
 /**
  * Runs a history pop inside a view transition, setting the flag its CSS pattern reads before the old
- * snapshot. The update callback waits for the route's next commit. An explicit page, face or swap
- * transition already running owns the snapshot, so a pop under it starts none. Returns whether the
- * pop started a transition.
+ * snapshot: the page pattern's, or the face's or box's container transform. The update callback
+ * waits for the route's next commit. An explicit page, morph or swap transition already running
+ * owns the snapshot, so a pop under it starts none. Returns whether the pop started a transition.
  */
 export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<void>): boolean {
   const doc = document as Document & {
@@ -161,15 +190,17 @@ export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<voi
   const root = document.documentElement
   if (!doc.startViewTransition) return false
   if (root.dataset.page || root.dataset.morph || root.dataset.swap) return false
-  if (motion.kind === "face") {
+  if (motion.kind !== "page") {
     const mine = ++morphing
-    root.dataset.morph = "face"
-    root.dataset.morphDir = motion.dir
+    root.dataset.morph = motion.kind
+    if (motion.kind === "face") root.dataset.morphDir = motion.dir
+    else delete root.dataset.morphDir
     const t = doc.startViewTransition(() => drawnAfter(wait()))
     void t?.finished.finally(() => {
       if (morphing !== mine) return
       delete root.dataset.morph
       delete root.dataset.morphDir
+      settled()
     })
     return true
   }
@@ -179,6 +210,7 @@ export function runHistoryPop(motion: PageMotion, wait: () => void | Promise<voi
   const t = doc.startViewTransition(() => drawnAfter(wait()))
   void t?.finished.finally(() => {
     if (paging === mine) delete root.dataset.page
+    settled()
   })
   return true
 }
@@ -200,6 +232,7 @@ export function changePage(
   })
   void t?.finished.finally(() => {
     if (paging === mine) delete root.dataset.page
+    settled()
   })
 }
 
@@ -237,7 +270,7 @@ export function useCoinFlying(): boolean {
  * browser can't, the change just runs.
  */
 function morph(
-  kind: "face" | "coin",
+  kind: "face" | "coin" | "box",
   change: () => void | Promise<void>,
   dir?: "forward" | "back",
 ) {
@@ -256,6 +289,7 @@ function morph(
       delete root.dataset.morphDir
       if (kind === "coin") rememberCoinFlying(false)
     }
+    settled()
   })
 }
 
@@ -275,6 +309,16 @@ export function morphFace(change: () => void | Promise<void>, dir: "forward" | "
  */
 export function morphCoin(change: () => void | Promise<void>) {
   morph("coin", change)
+}
+
+/**
+ * Opens a place's start from the box at the foot of its list, or goes back to the list: the box
+ * glides between its two places as the one thing that persists, while the header, the row of
+ * places and the page fade behind it (`data-morph="box"` in `src/index.css`). Where the browser
+ * can't, the page just changes.
+ */
+export function morphBox(change: () => void | Promise<void>) {
+  morph("box", change)
 }
 
 /** The lateral swap under way; an earlier one that ends late leaves the flag to the newer one. */
@@ -305,6 +349,7 @@ function swap(
     root.style.removeProperty("--swap-dir")
     swappingBody?.classList.remove("m-tab")
     swappingBody = null
+    settled()
   })
 }
 

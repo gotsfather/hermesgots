@@ -8,6 +8,7 @@ import {
   agentKindAllowed,
   composerModelPickerShown,
   developerShown,
+  kimiWebBridgeShown,
   openaiAnthropicAgentsShown,
   smartCleanupShown,
   tapUnlock,
@@ -64,6 +65,12 @@ test("OpenAI and Anthropic agents are off by default and need both Developer and
     assert.equal(openaiAnthropicAgentsShown(settings), false)
   }
   assert.equal(openaiAnthropicAgentsShown({ developer: true, openaiAnthropicAgents: true }), true)
+})
+
+test("Kimi WebBridge is off by default and needs both Developer and its own switch", () => {
+  for (const settings of [undefined, {}, { developer: true }, { kimiWebBridge: true }])
+    assert.equal(kimiWebBridgeShown(settings), false)
+  assert.equal(kimiWebBridgeShown({ developer: true, kimiWebBridge: true }), true)
 })
 
 test("A2A and MCP kinds always show, while OpenAI and Anthropic kinds need the switch", () => {

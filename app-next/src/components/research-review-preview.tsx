@@ -9,7 +9,7 @@ import { useDevice } from "./responsive"
 import { REVIEW_EXAMPLE } from "./research-review-example"
 import { Toast } from "./hub"
 
-export type ReviewStart = "review" | "review-findings" | "review-papers" | "review-method"
+export type ReviewStart = "review" | "review-papers" | "review-method"
 const host = missionOf(REVIEW_EXAMPLE)!
 const mission = cardOf(host, BOTS[0].id, REVIEW_EXAMPLE.updated_at)
 const content = contentOf(host, REVIEW_EXAMPLE.updated_at)
@@ -18,7 +18,6 @@ for (const source of Object.values(content.src)) delete source.url
 
 export function ReviewPreview({ start, onBack }: { start: ReviewStart; onBack: () => void }) {
   const phone = useDevice() === "phone"
-  const shown = start === "review" ? { ...content, review: undefined } : content
   const [sheet, setSheet] = useState<Sheet>("")
   const [claim, setClaim] = useState("")
   const [toast, setToast] = useState("")
@@ -29,7 +28,7 @@ export function ReviewPreview({ start, onBack }: { start: ReviewStart; onBack: (
   const page = (
     <MissionPage
       m={mission}
-      c={shown}
+      c={content}
       coin={BOTS[0]}
       view={{ tab, revs: [], made: ["Narrative review"], making: "", picked: {}, missed: false }}
       act={{
@@ -55,7 +54,7 @@ export function ReviewPreview({ start, onBack }: { start: ReviewStart; onBack: (
     <>
       <Sheets
         m={mission}
-        c={shown}
+        c={content}
         sheet={sheet}
         claimId={claim}
         share={{ days: 7, incl: false, include: "", links: [], change: () => {}, copy: () => {} }}

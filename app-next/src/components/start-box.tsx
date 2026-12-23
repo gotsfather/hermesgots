@@ -343,7 +343,7 @@ function StartBoxBase({
       onClick={onActivate ? activateClick : undefined}
     >
       {shown && (
-        <div className="relative -mx-1">
+        <div data-start-row className="relative -mx-1">
           <div
             ref={row}
             role={targetOnly ? undefined : "radiogroup"}
@@ -475,6 +475,7 @@ function StartBoxBase({
               onSend={onSend}
               onEscape={onEscape}
               onFieldFocus={onActivate ? activate : undefined}
+              noKeyboard={Boolean(onActivate)}
               onPasteFiles={onPasteFiles}
               autoFocus={autoFocus}
               ready={ready}

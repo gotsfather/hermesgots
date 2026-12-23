@@ -35,7 +35,7 @@ with no row fails the gates.
 | `projects` | cached | The server's projects, a session's files and pull requests keep their last answer; the board opens from that copy (step 5). |
 | `code` | cached | A code session is a chat over the same transcripts and its own host reads, so it opens from the copy chat and projects keep. |
 | `routines` | cached | The routine list and its recent runs open from the last answer; changes require the host. |
-| `rooms` | local | The Rooms placeholder explains that the destination is not in this build; it needs no host. |
+| `rooms` | cached | The room list is the chat list's own room records, and a visited room's page of the Host's log is kept on the device (ADR 0116), so both open offline; sending, answering and making a room need the host. |
 
 ### screen
 
@@ -78,6 +78,7 @@ with no row fails the gates.
 | `src/lib/push-routes.ts` | online-only | Subscribing a device, muting a bot and dismissing a notice are writes to a host; a press with no host tells the reader so. |
 | `src/lib/read-sync.ts` | local | A chat's read point is written here first and batched to its host, so the mark stands with the host away. |
 | `src/lib/research-host.ts` | cached | A mission's last answer keeps on the device; starting one or answering its brief is a write and is refused (step 5). |
+| `src/lib/room-host.ts` | cached | A room's log is read by sequence and kept on the device; a send, an answer, a stop, a file and a create are writes the host must answer, and are refused with it away. |
 | `src/lib/research-share.ts` | online-only | A share is sealed on the device and then written to the site, so the link only exists once the site answers. |
 | `src/lib/routines-host.ts` | cached | A bot's routines and their runs keep their last answer; a change to a routine is refused (step 5). |
 | `src/lib/session-host.ts` | cached | A session's workspace and mode are kept on the chat's own row already, so the screen opens from it and writes are refused (steps 5 and 6). |
@@ -87,6 +88,7 @@ with no row fails the gates.
 | `src/lib/stt-host.ts` | cached | A provider's masked key and address keep their last answer; writing one is refused (step 5). |
 | `src/lib/sync-server.ts` | local | The six documents are merged into rows this device keeps; a pass that cannot reach the server leaves them as they are. |
 | `src/lib/thread-marks.ts` | local | A pin, mute, rename, archive or delete is written here first and travels to the host afterwards. |
+| `src/lib/browse-host.ts` | online-only | The tabs open in your Chrome and a picture of one: both are only true now, and driving a page needs the host. |
 | `src/lib/webbridge-host.ts` | cached | The WebBridge setting keeps the host's last answer in place of the separate local-storage copy it kept before (step 5). |
 | `src/chat-next/api.ts` | cached | The chat's own reads: the newest page of a transcript, an older page, the archive, and the run a turn is following. The chat store keeps the rows the chat and code session drivers read, so a visited chat opens without its host; the sub-agent and routine callers still need their step 6 copy. |
 | `src/chat-next/attach.ts` | online-only | A file a message is sent with goes up to the host before the turn starts, so a send with an attachment has nothing to keep and no host to save it on. |

@@ -250,10 +250,13 @@ export function BrowserTab({
   host,
   info,
   has,
+  bare,
 }: {
   name: string
   host: HostConnection | undefined
   info: { browserReason?: string } | null | undefined
+  /** Draws its visits or nothing: the button that sets a browser up says all there is to say. */
+  bare?: boolean
   has: (feature: string) => boolean
 }) {
   const browses = has("browser")
@@ -285,6 +288,8 @@ export function BrowserTab({
     }
   }, [host, key, lists])
 
+  const rows = sessions?.key === key ? sessions.rows : undefined
+  if (bare && !rows?.length) return null
   if (info === undefined)
     return <BrowserSkeleton label={`Asking ${name}’s host…`} />
   if (info === null)
@@ -299,7 +304,6 @@ export function BrowserTab({
       </Quiet>
     )
   if (!lists) return <Quiet>{name}’s host doesn’t list its browser sessions.</Quiet>
-  const rows = sessions?.key === key ? sessions.rows : undefined
   if (!rows)
     return failed ? (
       <Quiet>{failed}</Quiet>

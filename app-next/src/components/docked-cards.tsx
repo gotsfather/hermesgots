@@ -285,13 +285,15 @@ export function QuestionCard({
         })}
       </div>
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onOwnWords}
-          className="h-11 rounded-full px-2 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-        >
-          Answer in my own words
-        </button>
+        {onOwnWords && (
+          <button
+            type="button"
+            onClick={onOwnWords}
+            className="h-11 rounded-full px-2 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+          >
+            Answer in my own words
+          </button>
+        )}
         <span className="flex-1" />
         {onSkip && (
           <button

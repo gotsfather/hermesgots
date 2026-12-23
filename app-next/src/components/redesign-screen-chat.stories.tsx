@@ -126,6 +126,16 @@ export const AskedWork: Story = {
   ),
 }
 
+export const Stuck: Story = {
+  name: "Stuck in Chrome",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="stuck" />
+    </Screen>
+  ),
+}
+
 export const Busytype: Story = {
   name: "Talking while it works",
   tags: ["works-today"],

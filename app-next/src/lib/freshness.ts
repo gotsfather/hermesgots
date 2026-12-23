@@ -172,6 +172,13 @@ export const AFK_MS = 5_000
 /** A browser session appears the moment a turn asks for one, which is while this tab is being read. */
 export const BROWSER_SESSIONS_MS = 15_000
 
+/** The bot's open tabs, read while they are listed: one it is stuck in should show within a moment. */
+export const BROWSE_TABS_MS = 5_000
+
+/** The rest between two pictures of a tab being watched, and after one that didn't come. */
+export const BROWSE_FRAME_MS = 200
+export const BROWSE_RETRY_MS = 2_000
+
 /**
  * How long a bot's WebBridge settings are trusted after its host answered them: the browser page
  * draws the kept answer at once without asking the host again inside this window, and a retry

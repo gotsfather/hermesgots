@@ -190,13 +190,7 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       start === "compare-sources")
   )
     return <CompareProposal start={start} onBack={() => setBack(true)} />
-  if (
-    !back &&
-    (start === "review" ||
-      start === "review-findings" ||
-      start === "review-papers" ||
-      start === "review-method")
-  )
+  if (!back && (start === "review" || start === "review-papers" || start === "review-method"))
     return <ReviewPreview start={start} onBack={() => setBack(true)} />
   if (
     !back &&

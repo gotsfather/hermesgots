@@ -66,10 +66,23 @@ function forwardMotion(place: Place): PageMotion | undefined {
   if (!parseHub(place.pathname)) return undefined
   const back = headerBackMotion(place)
   if (!back) return { kind: "page", pattern: "top", dir: 1 }
-  if (back.kind === "face") return { kind: "face", dir: "forward" }
+  if (back.kind !== "page") return back.kind === "face" ? { kind: "face", dir: "forward" } : back
   if (back.pattern === "settings") return { ...back, dir: 1 }
   if (back.pattern === "back") return { kind: "page", pattern: "forward", dir: 1 }
   return back
+}
+
+/** A place whose list's box opens its start at `<place>/new`, the box gliding between the two. */
+const BOX_PLACES = new Set(["threads", "code"])
+
+/** Whether one address is a place's list and the other its start: the box glides between them. */
+function boxBetween(a: Place, b: Place): boolean {
+  const one = parseHub(a.pathname)
+  const two = parseHub(b.pathname)
+  if (!one || !two || one.page !== two.page || !BOX_PLACES.has(one.page)) return false
+  return (
+    (one.sub === "new" && two.sub === undefined) || (one.sub === undefined && two.sub === "new")
+  )
 }
 
 /**
@@ -85,6 +98,7 @@ export function popMotionFor(
   const source = splitPath(from)
   const destination = splitPath(to)
   if (!parseHub(source.pathname) || !parseHub(destination.pathname)) return undefined
+  if (boxBetween(source, destination)) return { kind: "box" }
   if (direction === "forward") return forwardMotion(destination)
   return headerBackMotion(source) ?? { kind: "page", pattern: "back", dir: -1 }
 }

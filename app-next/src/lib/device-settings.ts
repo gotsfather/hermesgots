@@ -18,6 +18,8 @@ export interface DeviceSettings {
   pushTransport?: "firebase" | "ntfy"
   /** Whether this phone is notified over ntfy; the target is each bot's own, held by its host. */
   ntfyOn?: boolean
+  /** Bots, by connection key, whose host missed this phone leaving ntfy: told again on each sync. */
+  ntfyLeaving?: string[]
   /** Which categories of push this device wants; unset ones follow `PUSH_CATEGORIES`. */
   pushCategories?: Partial<Record<string, boolean>>
   /** The Meetings experiment, whose pushes are reachable only while it is on. */
@@ -30,6 +32,8 @@ export interface DeviceSettings {
   composerModelPicker?: boolean
   /** Developer › External agents › OpenAI & Anthropic agents: off by default (ADR 0298). */
   openaiAnthropicAgents?: boolean
+  /** Developer › Browser › Kimi WebBridge: off by default (ADR 0306). */
+  kimiWebBridge?: boolean
   /** The bot this phone's Bubble dictates with; never synced, and never moved by a chat. */
   bubbleProfileId?: string
   /**

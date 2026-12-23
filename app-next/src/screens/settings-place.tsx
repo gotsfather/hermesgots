@@ -330,6 +330,7 @@ function DeveloperPage() {
       onSmartCleanup={(on) => void saveSettings({ smartCleanup: on })}
       onComposerModelPicker={(on) => void saveSettings({ composerModelPicker: on })}
       onOpenaiAnthropicAgents={(on) => void saveSettings({ openaiAnthropicAgents: on })}
+      onKimiWebBridge={(on) => void saveSettings({ kimiWebBridge: on })}
     />
   )
 }

@@ -22,6 +22,7 @@ import {
 
 import { type Draft, useDraftWords } from "@/lib/draft"
 import { pastedFiles } from "@/lib/attachment-caps"
+import { afterPageMoves } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { ModeBadge } from "./mode-badge"
@@ -35,6 +36,10 @@ interface ComposerProps {
   onSend?: () => void
   onStop?: () => void
   onPlus?: () => void
+  /** What + is called, where it adds less than a photo, file or skill: a room's files. */
+  plusLabel?: string
+  /** No + at all, where nothing can be added: a room whose host keeps no files. */
+  noPlus?: boolean
   /** The + button, which the add menu hangs from on a wider screen. */
   plusAnchor?: RefObject<HTMLButtonElement | null>
   /** Whether the add menu is open, for the + button's state. */
@@ -145,6 +150,7 @@ export function PromptForm({
   onSend,
   onEscape,
   onFieldFocus,
+  noKeyboard,
   autoFocus,
   label,
   ariaLabel,
@@ -168,6 +174,11 @@ export function PromptForm({
   onEscape?: (typed: boolean) => void
   /** The words field took focus. */
   onFieldFocus?: () => void
+  /**
+   * Focusing the field raises no on-screen keyboard: a box that only opens the start, whose own
+   * field raises it once the page has moved.
+   */
+  noKeyboard?: boolean
   /** Puts the cursor in the words field when the form appears. */
   autoFocus?: boolean
   label: string
@@ -250,8 +261,10 @@ export function PromptForm({
     if (!el) return
     syncWrap(el)
   }, [value, multiline, syncWrap])
+  // Waits out a page change under way, so a phone's keyboard rising never cuts its motion short.
   useEffect(() => {
-    if (autoFocus) box.current?.focus()
+    if (!autoFocus) return
+    return afterPageMoves(() => box.current?.focus())
   }, [autoFocus])
   // A box drawn wider or narrower wraps its words afresh, so it fits them again.
   useLayoutEffect(() => {
@@ -291,6 +304,7 @@ export function PromptForm({
               value={value}
               onChange={(e) => onChange?.(e.target.value)}
               onFocus={onFieldFocus}
+              inputMode={noKeyboard ? "none" : undefined}
               onPaste={pasted}
               onScroll={(e) => {
                 if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop
@@ -436,6 +450,8 @@ export function Composer({
   onSend,
   onStop,
   onPlus,
+  plusLabel,
+  noPlus,
   plusAnchor,
   plusOpen,
   busy,
@@ -508,22 +524,24 @@ export function Composer({
             label={words}
             before={
               <>
-                <button
-                  ref={plusAnchor}
-                  type="button"
-                  aria-label={
-                    mode
-                      ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
-                      : "Add a photo, file or skill"
-                  }
-                  aria-haspopup="dialog"
-                  aria-expanded={plusOpen ?? undefined}
-                  onClick={onPlus}
-                  className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-                >
-                  <PlusIcon className="size-5" />
-                  {mode && <ModeBadge mode={mode} />}
-                </button>
+                {!noPlus && (
+                  <button
+                    ref={plusAnchor}
+                    type="button"
+                    aria-label={
+                      mode
+                        ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+                        : (plusLabel ?? "Add a photo, file or skill")
+                    }
+                    aria-haspopup="dialog"
+                    aria-expanded={plusOpen ?? undefined}
+                    onClick={onPlus}
+                    className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                  >
+                    <PlusIcon className="size-5" />
+                    {mode && <ModeBadge mode={mode} />}
+                  </button>
+                )}
                 {tools && (
                   // Pulled in against +: the button is 44px with its glyph in the middle, so the
                   // pill's own inset is most of the space a reader reads as a gap.

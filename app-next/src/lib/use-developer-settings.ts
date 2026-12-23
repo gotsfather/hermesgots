@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import {
   composerModelPickerShown,
   developerShown,
+  kimiWebBridgeShown,
   openaiAnthropicAgentsShown,
   smartCleanupShown,
 } from "@/lib/developer-settings"
@@ -26,4 +27,9 @@ export function useComposerModelPickerShown(): boolean | undefined {
 /** Whether Developer's OpenAI & Anthropic agents switch is on; undefined until the settings row is read. */
 export function useOpenaiAnthropicAgentsShown(): boolean | undefined {
   return useLiveQuery(async () => openaiAnthropicAgentsShown(await getSettings()), [])
+}
+
+/** Whether Developer's Kimi WebBridge switch is on; undefined until the settings row is read. */
+export function useKimiWebBridgeShown(): boolean | undefined {
+  return useLiveQuery(async () => kimiWebBridgeShown(await getSettings()), [])
 }

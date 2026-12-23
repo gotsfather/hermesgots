@@ -43,6 +43,7 @@ import { PreviewerScreen } from "@/components/previewer-screen"
 import { ShelfScreen } from "@/components/shelf-screen"
 import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
 import { RoutinesScreen } from "@/components/routines-screen"
+import { RoomsScreen } from "@/components/rooms-screen"
 import { Screen } from "@/components/screen-story"
 import { ThreadsScreen } from "@/components/threads-screen"
 import { BOTS } from "@/components/bots"
@@ -66,6 +67,7 @@ import * as canvasBuildStories from "@/components/redesign-screen-canvas-build.s
 import * as previewerStories from "@/components/redesign-screen-previewer.stories"
 import * as shelfStories from "@/components/redesign-screen-shelf.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
+import * as roomsStories from "@/components/redesign-screen-rooms.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
 import { absent, click, leave as playedOut, missing, mount, pressDown } from "./component-kit.tsx"
@@ -109,6 +111,7 @@ const BOARDS: Board[] = [
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
   board("hosts", (start) => <HostsScreen start={start} />, hostsStories),
+  board("rooms", (start) => <RoomsScreen start={start} />, roomsStories),
 ]
 
 test("every screen spec belongs to a screen these tests draw", () => {
@@ -969,6 +972,25 @@ test("Verify cannot tell when only unchecked leads exist, without treating no ev
 test("a Verify board mission without a stored verdict has no verdict tag", () => {
   const template = MISSIONS.find((m) => m.kind === "verify")!
   assert.equal(contentOf({ ...template, id: "new-verify" }, "Hermes").verdict, undefined)
+})
+
+test("the canonical Literature review story opens the delivered Findings workspace", async () => {
+  for (const device of DEVICES) {
+    await mount(at(device, <ResearchScreen start="review" />), async () => {
+      const tabs = document.querySelectorAll('[aria-label="Literature review workspace"]')
+      assert.equal(tabs.length, 1)
+      assert.equal(
+        tabs[0]?.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+        "Findings",
+      )
+      assert.match(document.body.textContent ?? "", /TL;DR/)
+      await click(button("Papers"))
+      assert.equal(
+        tabs[0]?.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+        "Papers",
+      )
+    })
+  }
 })
 
 test("Review method keeps reading depth and versions without repeating screening totals", async () => {

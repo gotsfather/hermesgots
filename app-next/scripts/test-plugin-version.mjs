@@ -25,3 +25,18 @@ test("a plugin below the floor is out of date; a prerelease of the floor, or an 
   assert.equal(pluginOutdated(undefined), false)
   assert.equal(pluginOutdated("dev"), false)
 })
+
+test("the published version is read off the manifest, and only a newer one is an update", async () => {
+  const { manifestVersion, updateAvailable } = await import("../src/lib/plugin-release.ts")
+  assert.equal(
+    manifestVersion('name: gots\nversion: "0.162.0"\nrequires_hermes: ">=0.22.5"\n'),
+    "0.162.0",
+  )
+  assert.equal(manifestVersion("version: 0.162.0 # stamp\n"), "0.162.0")
+  assert.equal(manifestVersion("name: gots\n"), undefined)
+  assert.equal(updateAvailable("0.161.0", "0.162.0"), true)
+  assert.equal(updateAvailable("0.162.0", "0.162.0"), false)
+  assert.equal(updateAvailable("0.163.0", "0.162.0"), false)
+  assert.equal(updateAvailable("0.161.0", undefined), false)
+  assert.equal(updateAvailable(undefined, "0.162.0"), false)
+})

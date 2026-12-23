@@ -34,6 +34,7 @@ export type ChatItem =
   | { k: "wait"; t: string }
   | { k: "answer"; t: string; deny?: boolean }
   | { k: "asked"; model: Receipt }
+  | { k: "stuck"; t: string }
   | { k: "compaction" }
   | {
       /** A turn the host gave up on: its words, and a classified provider failure's typed fields. */
@@ -58,6 +59,7 @@ export type ChatStart =
   | "question"
   | "asked"
   | "askedwork"
+  | "stuck"
   | "busytype"
   | "plus"
   | "failed"
@@ -448,6 +450,25 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
           },
         ],
         made: "1 file",
+      }
+    case "stuck":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Check when my parcel from the bookshop arrives." },
+          {
+            k: "work",
+            title: "Worked for 20s",
+            sub: "2 steps",
+            done: true,
+            steps: [{ kind: "web", t: "Browsed", input: "https://books.example/orders" }],
+          },
+          { k: "stuck", t: "Sign in to the bookshop." },
+          {
+            k: "bot",
+            t: "The bookshop wants you to sign in. Once you give the tab back I’ll look the parcel up.",
+          },
+        ],
       }
     case "askedwork":
       return {

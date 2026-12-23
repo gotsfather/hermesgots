@@ -59,7 +59,7 @@ def record(
 ) -> bool:
     """Name the session Hermes just opened, with the page the browser is on. Never raises.
 
-    ``browser`` names a browser other than the bot's own (``webbridge``), so the tab can tell a row
+    ``browser`` names a browser other than the bot's own (``webbridge``, ``browse``), so the tab can tell a row
     whose page is in the user's Chrome from one it can open on the phone; the bot's own leaves it out.
     """
     row = {

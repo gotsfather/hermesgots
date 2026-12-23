@@ -53,6 +53,7 @@ export function usePreviewer({
   onQuote,
   closeOnQuote,
   embedded,
+  sign,
 }: {
   host: HostConnection | undefined
   /** The host's name, for the sentence a failed read says. */
@@ -65,6 +66,11 @@ export function usePreviewer({
   onQuote?: (file: HostFile) => boolean
   /** Closes the Previewer once a file has been quoted, as a phone sheet does for the composer. */
   closeOnQuote?: boolean
+  /**
+   * Signs a file's address another way than the host's media route: a room's files are signed over
+   * the room, the message and the file (ADR 0119).
+   */
+  sign?: (path: string) => Promise<{ url: string; type?: string; size?: number; folder?: string }>
 }): {
   open: (files: HostFile[], index: number) => void
   close: () => void
@@ -101,7 +107,7 @@ export function usePreviewer({
           return
         }
         try {
-          const signed = await loadMedia(host, one.path)
+          const signed = await (sign ? sign(one.path) : loadMedia(host, one.path))
           if (stale) return
           setReads((all) =>
             keep(all, one.path, {
@@ -121,7 +127,7 @@ export function usePreviewer({
       stale = true
     }
     // `again` reads a failed picture a second time.
-  }, [host, shown, path, hostName, again])
+  }, [host, shown, path, hostName, again, sign])
 
   // The file shown that is not a picture: a clip or a recording points at its URL, and a note or a
   // page reads its words through it. A file whose URL is spent is minted another by the store.
@@ -136,7 +142,7 @@ export function usePreviewer({
     const { path, name, type } = file
     void (async () => {
       try {
-        const signed = await loadMedia(host, path)
+        const signed = await (sign ? sign(path) : loadMedia(host, path))
         if (stop.signal.aborted) return
         const shownView = previewView(signed.type ?? type, name)
         const text = readsText(shownView) ? await readFileText(signed.url, stop.signal) : undefined
@@ -157,7 +163,7 @@ export function usePreviewer({
     })()
     return () => stop.abort()
     // `again` reads a failed file a second time.
-  }, [host, file, hostName, again, shownGot])
+  }, [host, file, hostName, again, shownGot, sign])
 
   const files: PreviewFile[] = (shown?.files ?? []).map((one) => {
     const got = reads[one.path]?.got
@@ -187,7 +193,7 @@ export function usePreviewer({
           onClose={() => setShown(undefined)}
           onRetry={() => {
             if (!path || !host) return
-            forgetMedia(host, path)
+            if (!sign) forgetMedia(host, path)
             setReads((all) => {
               const rest = { ...all }
               delete rest[path]

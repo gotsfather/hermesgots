@@ -738,6 +738,16 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   content pinned to its right, so it slides in while the chat column makes room rather than the
   column jumping. A group that joins the panel later (a pull request read, the first edit) unfolds
   into place (`.m-arrive`) rather than pushing the groups under it down in one frame.
+- **The app opens out of its splash.** The first paint already carries the stored mode and theme
+  (an inline script in `index.html`), so a dark device never opens on white. Over it the intro
+  (`#boot`) holds the Face mark at 168px on white or black, where the Android splash draws it, so
+  the system splash hands over without a seam (on Android the intro follows the phone's mode, as the
+  splash does, and fades into the app's own colour as it leaves); the web scales the mark in on `--dur-medium2` with
+  `--ease-emphasized-decelerate`. The intro covers only the stand-ins (`Mark`) and never waits on a
+  screen that has drawn, so it adds nothing but its own crossfade; from 700ms after the first paint
+  the mark breathes. Then the mark lifts away as the intro fades on `--dur-short4` with an accelerate curve,
+  while the app fades and settles in from 97% scale on the same token decelerating
+  (`src/lib/boot.ts`). Under reduced motion the intro only fades.
 - **What a chat's opening read finds is not news.** A work row that the host's first read shows
   over takes its place without folding (`still` on `WorkRow`, a beat after `ChatSnapshot.read`);
   only a change after the chat has settled folds on screen.
@@ -763,6 +773,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Chat to thread, Code board to session | Forward and backward | Have | `openThread` and `leaveThread` in `bot-hub.tsx` call `changePage` with forward and back. These stay a slide. The change waits for the chat to draw: `useHoldPage` in `chat-place.tsx` (until its device copy or first page is drawn) and `code-session.tsx` (until its row answers), capped by `HOLD_MS`; `useHeight` in `hub.tsx` reads the box's height as the page commits so the log is padded for its own box before the snapshot. |
 | Sidebar thread or session to its chat | Fade (no gap) | Have | `sidebarThread` in `bot-hub.tsx` calls `changePage(..., "fade")`: `:root[data-page="fade"]` fades the old page out and the new, opaque, in on `--dur-short3` at the same time. |
 | Work panel with its page, and on its own | Enter and exit (beyond: slide from the right) | Have | `WorkAside` in `code-parts.tsx` is `.m-aside`, named `hub-aside`: `::view-transition-new(hub-aside):only-child` runs `m-aside-in` (from `translateX(100%)`) on `--dur-medium2` decelerate, the old one `m-aside-out` on `--dur-short4` accelerate; mounted outside a page change it carries `data-arrives` and grows (`m-aside-grow`, min and max width from 0). Its groups that come later wrap in `.m-arrive`. |
+| Threads or Code list's box to its blank start, and Back to the list | Container transform | Have | `boxPage` in `bot-hub.tsx` runs `morphBox` (`src/lib/motion.ts`), setting `data-morph="box"` before the snapshot; a header or system Back between `threads` ↔ `threads/new` and `code` ↔ `code/new` is a history pop that `popMotionFor` gives `{ kind: "box" }`, and a start opened elsewhere goes Back with the page pattern. The composer box (`hub-box`) and the start's chip row (`hub-box-row`) glide on `--dur-medium2` with `--ease-standard`; the words (`hub-box-words`) fade through, the old out on `--dur-short2`, the new in on `--dur-short4` after a `--dur-short2` delay; the header, row of places and page fade with the root, old out on `--dur-short3`, new in on `--dur-short4` after `--dur-short2`; the sidebar holds still. The list's box raises no keyboard (`inputmode="none"`) and the start's field focuses through `afterPageMoves`, since a keyboard resizing the window mid-transition cuts it short. `scripts/test-motion.tsx`, `scripts/test-composer.tsx` and `scripts/test-thread-start.tsx` pin the flag, the pops, the CSS and the focus timing. |
 | New session's first send to its thread header | Container transform | Have | `morphCoin` in `src/lib/motion.ts` sets `data-morph="coin"` before the snapshot: `:root[data-morph="coin"]:not(:has([data-thread-head])) [data-start-coin]` and `:root[data-morph="coin"] [data-thread-coin]` name one shared `bot-coin`, its group runs `--dur-long2` on `--ease-standard`, and the page fades through behind it — old out on `--dur-short4`, new in on `--dur-medium2` after a `--dur-short4` delay. `scripts/test-motion.tsx`, `scripts/test-code-place.tsx` and `scripts/test-chat-place.tsx` pin the flag, the naming and both sends. |
 | Roster open and close | Enter and exit (within: expand from the anchor) | Have | `.m-roster` runs `m-grow`/`m-shrink` with `clip-path` from `transform-origin: top center` on `--dur-short4` (200ms) with emphasized decelerate/accelerate; the panel surface stays opaque, and rows run `m-row-in` on `--dur-short4` with 24ms `--i` delay. As a face-opened Roster opens, the status pill folds up and fades on `--dur-short4` decelerate (`.status-pill-away`) and the Roster drop closes 24px on the same token (114→90 phone, 118→94 wide), reversing as it closes. |
 | Phone bottom sheets, edge sheets, `MenuSheet` and the Previewer sheet | Enter and exit (beyond: slide on and off the edge) | Have | `.m-sheet` runs `m-rise` on `--dur-medium2` decelerate and `m-sink` on `--dur-short4` accelerate; `.m-scrim` fades in on `--dur-medium2` and out on `--dur-short4`, and `Presence` holds the layer for `EXIT_MS` in `src/lib/motion.ts`. |
@@ -825,6 +836,13 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   active-row highlight fades out, and Back fades it in again. The rule is `data-morph="face"` with
   `data-morph-dir` in `src/index.css`; it is the one page move that does not follow the page pattern
   under it.
+- **The box glides into the start.** Tapping the box under the Threads or Code list opens its blank
+  start with Material's container transform (`morphBox` in `src/lib/motion.ts`): the box is the one
+  element that persists, gliding from its place over the row of places to the foot on
+  `--dur-medium2` with the standard curve, its chip row with it and its words fading through, while
+  the header, the row and the page fade behind it; Back to the list runs it in reverse. The start's
+  field takes focus only once the box has landed, so a phone's keyboard rises after the glide rather
+  than resizing the window under it, which would cut the transition short.
 - **The start's coin flies into the thread header.** The first send of a new session — from a blank
   thread page or the blank New code session page — is Material's container transform (`morphCoin` in
   `src/lib/motion.ts`): the start page's own 96 px coin is the one element that persists and lands in
