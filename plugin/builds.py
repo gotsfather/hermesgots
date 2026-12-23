@@ -1018,7 +1018,8 @@ def publish(
     is really happening, and the version it wrote rides the finished record as its number.
     """
     build = _by_id(path, build_id)
-    if build is None:
+    # A build the reader stopped while its check ran publishes nothing when the check comes back.
+    if build is None or build["phase"] in FINISHED:
         return None
     canvas_id = build["canvas_id"]
     staged = draft if draft is not None else _draft_bundle(path, canvas_id)
@@ -1068,7 +1069,8 @@ def publish(
 def fail(path: Path, build_id: str) -> None:
     """Ends a build `failed`: nothing is published and the draft is kept for the next request."""
     build = _by_id(path, build_id)
-    if build is None:
+    # A stopped run ends its session too; the build it belonged to already says how it ended.
+    if build is None or build["phase"] in FINISHED:
         return
     _phase(path, build_id, FAILED, None)
     _note(path, build["canvas_id"])
@@ -1134,7 +1136,9 @@ def _placed(conn: sqlite3.Connection, build_id: str, phase: str) -> Optional[int
     with the flag it stamps; None where there is no such build.
     """
     row = conn.execute("SELECT phase FROM canvas_builds WHERE id = ?", (build_id,)).fetchone()
-    if row is None:
+    # A build that ended — the reader's Stop above all — stays ended: a run or a check still
+    # winding down after it never moves it back to work.
+    if row is None or row[0] in FINISHED:
         return None
     now = now_ms()
     conn.execute(

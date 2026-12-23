@@ -741,6 +741,50 @@ def plant_no_vision() -> patch:
     return patch.dict(sys.modules, {"agent": agent, "agent.models_dev": module})
 
 
+class StopMidBuildTest(unittest.TestCase):
+    """Stop ends a build that is still working, not only a plan that waits: its run is stopped with
+    it, and nothing that run or its check does afterwards publishes or moves it back to work."""
+
+    def setUp(self) -> None:
+        self.host = Host(self)
+
+    def building(self) -> Dict[str, Any]:
+        found = self.host.start()
+        self.host.plan(found["session_id"], changes="Add a widget.", checks=[], wait=False)
+        self.host.write(found["session_id"], DOCUMENT)
+        return found
+
+    def test_stop_while_building_stops_its_run(self) -> None:
+        build = self.building()
+        run_id = builds._by_id(self.host.path, build["id"])["run_id"]
+        self.assertTrue(run_id, "the dispatcher noted the build's run")
+
+        answered = self.host.ask(f"{PREFIX}/canvases/{{canvas_id}}/build/stop")["payload"]
+        self.assertEqual(answered["build"]["phase"], builds.STOPPED)
+        self.assertEqual(self.host.posted[-1]["path"], f"/v1/runs/{run_id}/stop")
+
+        # The stopped run ends unfinished: the build stays stopped rather than failed, and the
+        # page it was writing is never published.
+        self.host.end(build["session_id"], completed=False, interrupted=True)
+        self.assertEqual(self.host.newest()["phase"], builds.STOPPED)
+        self.assertEqual(self.host.version(), 0)
+
+    def test_nothing_after_a_stop_moves_the_build_or_publishes(self) -> None:
+        build = self.building()
+        self.host.ask(f"{PREFIX}/canvases/{{canvas_id}}/build/stop")
+
+        # A check that was running comes back and would publish; a late turn would mark it working.
+        self.assertIsNone(builds.publish(self.host.path, self.home(), build["id"], SUMMARY))
+        builds.note_run(self.host.path, build["id"], "run_9")
+        builds.fail(self.host.path, build["id"])
+        self.assertEqual(self.host.newest()["phase"], builds.STOPPED)
+        self.assertEqual(self.host.version(), 0)
+        self.assertIsNone(self.host.build(), "the canvas has no build open")
+
+    def home(self) -> Any:
+        return self.host.home
+
+
 class CheckedBeforePublishTest(unittest.TestCase):
     """The plan's step 10 checks: a build is checked on its rendered page before it publishes.
 
