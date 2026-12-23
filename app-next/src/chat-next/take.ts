@@ -9,10 +9,13 @@ import {
   HostSaid,
   uploadPiece,
   warmDictation,
+  readDictation,
+  type ConfirmedTake,
   type Connection,
 } from "./api"
 import { prefersReducedMotion } from "@/lib/media"
 import { randomId } from "@/lib/utils"
+import { LiveTake, type LiveCallbacks } from "./live-take"
 
 /** A piece's longest run: today's app's own cap. */
 const PIECE_MS = 25_000
@@ -80,6 +83,10 @@ export class Take {
   private refused?: HostSaid
   private started = 0
   private stopping = false
+  private cancelled = false
+  private live?: LiveTake
+  private liveResult?: ConfirmedTake
+  private uploadsStarted = false
   private readonly connection: Connection
 
   /** How long the host says a confirm may take, from its `info`. */
@@ -89,7 +96,15 @@ export class Take {
   private audio?: AudioContext
   private meter?: ReturnType<typeof setInterval>
 
-  constructor(connection: Connection, waitMs?: number, onLevels?: (levels: number[]) => void) {
+  private readonly liveCallbacks?: LiveCallbacks
+
+  constructor(
+    connection: Connection,
+    waitMs?: number,
+    onLevels?: (levels: number[]) => void,
+    liveCallbacks?: LiveCallbacks,
+  ) {
+    this.liveCallbacks = liveCallbacks
     this.connection = connection
     this.waitMs = waitMs
     this.onLevels = onLevels
@@ -97,7 +112,7 @@ export class Take {
 
   /** Asks for the mic and starts recording; throws when the mic can't be had. */
   async start() {
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
         echoCancellation: true,
@@ -105,7 +120,18 @@ export class Take {
         autoGainControl: true,
       },
     })
-    void warmDictation(this.connection)
+    if (this.stopping) {
+      for (const track of stream.getTracks()) track.stop()
+      return
+    }
+    this.stream = stream
+    if (this.liveCallbacks) {
+      this.live = new LiveTake(this.connection, this.liveCallbacks)
+      void this.live.start(stream)
+    } else {
+      this.uploadsStarted = true
+      void warmDictation(this.connection)
+    }
     this.next()
     this.measure()
   }
@@ -144,10 +170,10 @@ export class Take {
     recorder.ondataavailable = (event) => event.data.size && chunks.push(event.data)
     recorder.onstop = () => {
       const ms = Date.now() - this.started
-      if (chunks.length) {
+      if (chunks.length && !this.cancelled) {
         const clip = new Blob(chunks, { type: recorder.mimeType || chunks[0].type })
         const index = this.pieces.push({ clip, ms }) - 1
-        this.uploads.push(this.send(index))
+        if (this.uploadsStarted) this.uploads.push(this.send(index))
       }
       if (!this.stopping) this.next()
     }
@@ -191,8 +217,20 @@ export class Take {
    */
   async finish(): Promise<TakeResult> {
     await this.end()
+    if (this.cancelled) return NO_TAKE
+    if (this.live && !this.uploadsStarted) {
+      this.liveResult ??= await this.live.finish()
+      if (this.cancelled) return NO_TAKE
+      if (this.liveResult) return this.result(this.liveResult)
+      // A stream failure must not silently send audio to a newly configured vendor.
+      const now = await readDictation(this.connection)
+      if (now.provider !== this.liveCallbacks?.provider)
+        throw new Error("The speech-to-text provider changed. Try a new recording.")
+      this.uploadsStarted = true
+      this.uploads = this.pieces.map((_, index) => this.send(index))
+    }
     await Promise.all(this.uploads)
-    if (!this.pieces.length) return NO_TAKE
+    if (this.cancelled || !this.pieces.length) return NO_TAKE
     let answer = await confirmTake(this.connection, this.id, this.pieces.length, this.waitMs)
     if ("missing" in answer) {
       // Sent once more, as the host asks, with each piece's own length; a second miss fails the take.
@@ -203,6 +241,10 @@ export class Take {
       if ("missing" in answer)
         throw this.refused ?? new Error("Some of what you said didn’t reach the host.")
     }
+    return this.result(answer)
+  }
+
+  private result(answer: ConfirmedTake): TakeResult {
     return {
       text: answer.text.trim(),
       // The host answers the words it heard beside the ones it landed, so a take heard elsewhere is
@@ -218,7 +260,11 @@ export class Take {
 
   /** Stops and drops the take, on this device and the host. */
   async cancel() {
+    this.cancelled = true
     await this.end()
-    void cancelTake(this.connection, this.id)
+    // An onstop handler must never upload a cancelled take, and an upload already in flight
+    // must finish before the DELETE. The next take waits for this release.
+    await Promise.all([this.live?.cancel(), Promise.all(this.uploads)])
+    if (this.uploadsStarted) await cancelTake(this.connection, this.id)
   }
 }

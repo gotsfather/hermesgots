@@ -501,7 +501,11 @@ def _dictation_info(path: Optional[Path]) -> Dict[str, Any]:
     ``path`` is resolved on the loop, where the request's profile is scoped; the level's store read
     and the rest run here, off it.
     """
-    return dictation.info(_cleanup_level(path) if path is not None else None)
+    answer = dictation.info(_cleanup_level(path) if path is not None else None)
+    live = dictation.live_info(answer)
+    if live is not None:
+        answer["live"] = live
+    return answer
 
 
 def mirror_for_profiles(app: Any, web: Any) -> None:
@@ -4517,6 +4521,50 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, "Transcription failed.", 502)
         return web.json_response({"object": "gots.dictation", **result})
 
+    async def live_dictation(request: "web.Request") -> "web.Response":
+        """The same authenticated profile routes as uploaded takes; no dashboard or vendor token."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, take = store_path(), request.match_info["take"]
+        action = request.match_info["action"]
+        try:
+            if action == "frame":
+                data = await request.read()
+                try:
+                    index = int(request.query.get("index", ""))
+                except ValueError:
+                    index = -1
+                result = await asyncio.to_thread(dictation.stream_frame, path, take, index, data)
+            else:
+                body = await json_body(request)
+                if body is None:
+                    if action == "finish":
+                        await asyncio.to_thread(dictation.abort_live, path, take)
+                    return _error(web, "Body must be a JSON object", 400)
+                if action == "start":
+                    result = await asyncio.to_thread(dictation.stream_start, path, take, body.get("provider"))
+                elif action == "finish":
+                    level, cleanup_model = await asyncio.to_thread(
+                        lambda: (_cleanup_level(path), _cleanup_pick(path))
+                    )
+                    result = await asyncio.to_thread(
+                        dictation.stream_finish, path, take, body.get("frames"),
+                        level=level, model=cleanup_model,
+                    )
+                else:
+                    return _error(web, "Unknown live dictation action.", 404)
+        except dictation.DictationError as error:
+            return _error(web, str(error), error.status)
+        except web.HTTPRequestEntityTooLarge:
+            if action in ("frame", "finish"):
+                await asyncio.to_thread(dictation.abort_live, path, take)
+            return _error(web, "The live audio frame is too long.", 413)
+        except Exception:
+            logger.warning("gots: live dictation failed", exc_info=True)
+            return _error(web, "Live transcription failed.", 502)
+        return web.json_response({"object": "gots.dictation_live", **result})
+
     async def cancel_dictation(request: "web.Request") -> "web.Response":
         """Takes a take off the host at once, rather than leaving its audio to expire."""
         denied = unauthorized(request)
@@ -4646,6 +4694,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # and Cancel takes its audio away at once.
     app.router.add_post(f"{PREFIX}/dictation/{{take}}/piece", dictation_piece)
     app.router.add_post(f"{PREFIX}/dictation/{{take}}/confirm", confirm_dictation)
+    app.router.add_post(f"{PREFIX}/dictation/{{take}}/live/{{action}}", live_dictation)
     app.router.add_delete(f"{PREFIX}/dictation/{{take}}", cancel_dictation)
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/attachments", upload_attachment)
     app.router.add_get(f"{PREFIX}/runs/live", live_runs)

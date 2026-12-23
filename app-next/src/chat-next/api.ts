@@ -978,10 +978,18 @@ async function said(response: Response) {
 }
 
 /** Whether the bot's host can turn speech into words (the plugin's `info`), and why not. */
+export interface DictationReady {
+  ready: boolean
+  reason?: string
+  waitMs?: number
+  provider?: string
+  live?: { provider: string; rate: 16000 }
+}
+
 export async function readDictation(
   connection: Connection,
   signal?: AbortSignal,
-): Promise<{ ready: boolean; reason?: string; waitMs?: number }> {
+): Promise<DictationReady> {
   const response = await callHost(connection, `${plugin(connection)}/info`, {
     headers: headers(connection),
     signal: within(signal),
@@ -989,12 +997,24 @@ export async function readDictation(
   ensure(response)
   const raw = (
     (await response.json()) as {
-      dictation?: { ready?: unknown; reason?: unknown; wait_ms?: unknown }
+      dictation?: {
+        ready?: unknown
+        reason?: unknown
+        wait_ms?: unknown
+        provider?: { name?: unknown }
+        live?: { provider?: unknown; rate?: unknown }
+      }
     }
   )?.dictation
   if (!raw || typeof raw !== "object") return { ready: false }
   return {
     ready: Boolean(raw.ready),
+    ...(typeof raw.provider?.name === "string" ? { provider: raw.provider.name } : {}),
+    ...(raw.live?.rate === 16000 &&
+    typeof raw.live.provider === "string" &&
+    ["openai", "xai", "elevenlabs"].includes(raw.live.provider)
+      ? { live: { provider: raw.live.provider, rate: 16000 as const } }
+      : {}),
     ...(typeof raw.reason === "string" && raw.reason ? { reason: raw.reason } : {}),
     // How long the host says a take's confirm may take (ADR 0074).
     ...(typeof raw.wait_ms === "number" && raw.wait_ms > 0 ? { waitMs: raw.wait_ms } : {}),
@@ -1045,7 +1065,8 @@ export async function uploadPiece(
 ) {
   const query = new URLSearchParams({ index: String(index) })
   if (ms > 0) query.set("ms", String(Math.round(ms)))
-  const response = await callHost(connection, 
+  const response = await callHost(
+    connection,
     `${plugin(connection)}/dictation/${encodeURIComponent(take)}/piece?${query}`,
     {
       method: "POST",
@@ -1080,7 +1101,8 @@ export async function confirmTake(
   pieces: number,
   waitMs = CONFIRM_MS,
 ): Promise<ConfirmedTake | { missing: number[] }> {
-  const response = await callHost(connection, 
+  const response = await callHost(
+    connection,
     `${plugin(connection)}/dictation/${encodeURIComponent(take)}/confirm`,
     {
       method: "POST",
@@ -1097,6 +1119,11 @@ export async function confirmTake(
     if (Array.isArray(body?.missing))
       return { missing: body.missing.filter((one): one is number => Number.isInteger(one)) }
   }
+  return confirmed(response)
+}
+
+/** The live and uploaded take return the same authoritative History envelope. */
+async function confirmed(response: Response): Promise<ConfirmedTake> {
   await said(response)
   const body = (await response.json()) as {
     text?: unknown
@@ -1121,6 +1148,51 @@ export async function confirmTake(
     ...(word(body.model) ? { model: word(body.model) } : {}),
     ...(typeof body.ms === "number" && Number.isFinite(body.ms) ? { ms: body.ms } : {}),
   }
+}
+
+/** Bearer-authenticated PCM frames keep the provider socket open on the bot, not the device. */
+const livePath = (connection: Connection, take: string, action: string) =>
+  `${plugin(connection)}/dictation/${encodeURIComponent(take)}/live/${action}`
+
+export async function openLiveDictation(connection: Connection, take: string, provider: string) {
+  const response = await callHost(connection, livePath(connection, take, "start"), {
+    method: "POST",
+    headers: { ...headers(connection), "Content-Type": "application/json" },
+    body: JSON.stringify({ provider }),
+    signal: within(undefined, 5000),
+  })
+  await said(response)
+  const answer = await response.json()
+  if (answer.provider !== provider) throw new Error("Live transcription provider changed.")
+}
+
+export async function pushLiveDictation(
+  connection: Connection,
+  take: string,
+  index: number,
+  pcm: Blob,
+) {
+  const response = await callHost(connection, livePath(connection, take, `frame?index=${index}`), {
+    method: "POST",
+    headers: { ...headers(connection), "Content-Type": "application/octet-stream" },
+    body: pcm,
+    signal: within(undefined, 4000),
+  })
+  await said(response)
+  const answer = await response.json()
+  if (answer.index !== index || typeof answer.text !== "string")
+    throw new Error("Live audio frame was not acknowledged.")
+  return answer.text as string
+}
+
+export async function finishLiveDictation(connection: Connection, take: string, frames: number) {
+  const response = await callHost(connection, livePath(connection, take, "finish"), {
+    method: "POST",
+    headers: { ...headers(connection), "Content-Type": "application/json" },
+    body: JSON.stringify({ frames }),
+    signal: within(undefined, 40_000),
+  })
+  return confirmed(response)
 }
 
 /** Takes a take off the host at once, rather than waiting for it to expire. */

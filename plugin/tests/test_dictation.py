@@ -281,6 +281,7 @@ class TakeCase(unittest.TestCase):
         """Ends every take this process holds, so a case never hears the one before it."""
         for profile, take in list(dictation._takes):
             dictation.cancel(profile, take)
+        dictation._cancelled.clear()
 
     def upload(self, take="take-1", index=0, data=b"one", profile="p", ms=2500, **options):
         return dictation.upload(
@@ -397,9 +398,9 @@ class TakeTest(TakeCase):
             self.assertTrue(dictation.cancel("p", "take-1"))
             self.assertNotIn(("p", "take-1"), dictation._takes)
             self.assertFalse(dictation.cancel("p", "take-1"), "cancelling twice is not an error")
-            self.upload(index=1, data=b"two")
-            self.heard()
-        self.assertEqual(self.held().order, [1], "a late Piece starts a take of its own")
+            with self.assertRaisesRegex(dictation.DictationError, "cancelled"):
+                self.upload(index=1, data=b"two")
+        self.assertNotIn(("p", "take-1"), dictation._takes, "a late Piece cannot resurrect a take")
 
     def test_a_second_take_on_one_bot_is_refused_while_the_first_is_live(self) -> None:
         _, patch = hermes()
@@ -1157,6 +1158,113 @@ class MediaTakeTest(TakeCase):
     def test_local_decoder_is_absent_without_an_installed_recogniser(self) -> None:
         with self.host(), mock.patch.object(hermes_media, "local_installed", lambda: False):
             self.assertIsNone(dictation.local_decoder())
+
+
+class LiveTakeTests(TakeCase):
+    def live_wire(self, provider="openai", transcript="Hello there."):
+        state = {"ready": True, "provider": {"name": provider, "cloud": True}}
+        session = mock.Mock(provider=provider, model="gpt-live-transcribe", url="", _audio=None)
+        session.partial_transcript.return_value = "Hello"
+        session.finalize.return_value = {"success": True, "transcript": transcript, "provider": provider}
+        wire = mock.Mock()
+        wire.streaming_available.return_value = True
+        wire.open_streaming_session.return_value = session
+        return state, wire, session
+
+    def test_live_frames_and_final_preserve_real_provider_and_model(self):
+        state, wire, session = self.live_wire()
+        with mock.patch.object(dictation, "info", return_value=state), \
+             mock.patch.object(dictation, "_live_config", return_value=(wire, {}, "openai")):
+            self.assertEqual(dictation.stream_start("p", "live", "openai"), {"provider": "openai"})
+            self.assertEqual(dictation.stream_frame("p", "live", 0, bytes(3200)), {"index": 0, "text": "Hello"})
+            with self.assertRaises(dictation.DictationError):
+                dictation.stream_frame("other", "live", 1, bytes(3200))
+            self.assertTrue(dictation.holds_a_take(), "another profile cannot release this take")
+            result = dictation.stream_finish("p", "live", 1, level="none")
+            self.assertEqual(result["heard"], "Hello there.")
+            self.assertEqual(result["text"], "Hello there.")
+            self.assertEqual(result["ms"], 100)
+            self.assertEqual(result["model"], "gpt-live-transcribe")
+            self.assertEqual(result["provider"], "openai")
+            session.push_audio.assert_called_once_with(bytes(3200))
+            self.assertFalse(dictation.holds_a_take())
+            dictation.stream_start("p", "next", "openai")
+            self.assertTrue(dictation.cancel("p", "next"))
+
+    def test_cancel_before_first_piece_or_stream_start_prevents_resurrection(self):
+        state, wire, _ = self.live_wire()
+        with mock.patch.object(dictation, "info", return_value=state), \
+             mock.patch.object(dictation, "_live_config", return_value=(wire, {}, "openai")):
+            dictation.cancel("p", "late")
+            with self.assertRaisesRegex(dictation.DictationError, "cancelled"):
+                dictation.stream_start("p", "late", "openai")
+            wire.open_streaming_session.assert_not_called()
+            with self.assertRaisesRegex(dictation.DictationError, "cancelled"):
+                dictation.upload("p", "late", 0, b"late")
+            self.assertFalse(dictation.holds_a_take())
+            dictation.stream_start("p", "fresh", "openai")
+
+    def test_live_failure_releases_take_for_file_fallback(self):
+        state, wire, session = self.live_wire()
+        session.finalize.return_value = {"success": False, "error": "secret upstream error"}
+        with mock.patch.object(dictation, "info", return_value=state), \
+             mock.patch.object(dictation, "_live_config", return_value=(wire, {}, "openai")):
+            dictation.stream_start("p", "live", "openai")
+            dictation.stream_frame("p", "live", 0, bytes(3200))
+            with self.assertRaisesRegex(dictation.DictationError, "^Live transcription failed"):
+                dictation.stream_finish("p", "live", 1, level="none")
+            self.assertFalse(dictation.holds_a_take())
+            dictation.upload("p", "backup", 0, b"whole take")
+            session.cancel.assert_called()
+
+
+    def test_silence_hallucination_never_lands_or_is_cleaned_as_spoken(self):
+        state, wire, session = self.live_wire(transcript="Thank you.")
+        with media_host(provider="openai"), mock.patch.object(dictation, "info", return_value=state), \
+             mock.patch.object(dictation, "_live_config", return_value=(wire, {}, "openai")):
+            dictation.stream_start("p", "live", "openai")
+            dictation.stream_frame("p", "live", 0, bytes(3200))
+            result = dictation.stream_finish("p", "live", 1, level="none")
+            self.assertEqual(result["heard"], "")
+            self.assertEqual(result["text"], "")
+            self.assertFalse(dictation.holds_a_take())
+
+    def test_refused_frame_or_finish_releases_without_client_delete(self):
+        state, wire, session = self.live_wire()
+        with mock.patch.object(dictation, "info", return_value=state), \
+             mock.patch.object(dictation, "_live_config", return_value=(wire, {}, "openai")):
+            for n, refusal in enumerate((
+                lambda: dictation.stream_frame("p", "live-0", 2, bytes(3200)),
+                lambda: dictation.stream_frame("p", "live-1", 1, bytes(3)),
+                lambda: dictation.stream_finish("p", "live-2", 2, level="none"),
+            )):
+                with self.subTest(n=n):
+                    take = f"live-{n}"
+                    dictation.stream_start("p", take, "openai")
+                    dictation.stream_frame("p", take, 0, bytes(3200))
+                    with self.assertRaises(dictation.DictationError):
+                        refusal()
+                    self.assertFalse(dictation.holds_a_take(), "no DELETE needed")
+                    with self.assertRaisesRegex(dictation.DictationError, "cancelled"):
+                        dictation.stream_start("p", take, "openai")
+                    backup = f"backup-{n}"
+                    dictation.upload("p", backup, 0, b"whole take")
+                    dictation.cancel("p", backup)
+            self.assertTrue(session.cancel.called)
+
+
+    def test_abort_malformed_request_only_releases_its_own_live_take(self):
+        state, wire, _ = self.live_wire()
+        with mock.patch.object(dictation, "info", return_value=state), \
+             mock.patch.object(dictation, "_live_config", return_value=(wire, {}, "openai")):
+            dictation.stream_start("p", "live", "openai")
+            dictation.abort_live("other", "live")
+            self.assertTrue(dictation.holds_a_take())
+            dictation.abort_live("p", "live")
+            self.assertFalse(dictation.holds_a_take())
+            dictation.upload("p", "backup", 0, b"whole take")
+            dictation.abort_live("p", "backup")
+            self.assertTrue(dictation.holds_a_take())
 
 
 if __name__ == "__main__":

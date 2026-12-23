@@ -96,3 +96,20 @@ export const LongTranscript: Story = {
     </div>
   ),
 }
+
+/** Exactly the composer's Dune used when the bot is receiving live cloud transcription. */
+export const CloudStreaming: Story = {
+  render: () => (
+    <div className="w-full max-w-[500px]">
+      <LocalVoiceBar
+        state="listening"
+        hosted
+        words={["Let's", "move", "the", "meeting", "to", "Friday"]}
+        levels={[0.35, 0.6]}
+        onCancel={() => undefined}
+        onStop={() => undefined}
+        onSend={() => undefined}
+      />
+    </div>
+  ),
+}
