@@ -67,6 +67,16 @@ export const Settings: Story = {
   ),
 }
 
+export const SettingsOnAMac: Story = {
+  name: "Settings on a Mac",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <MenuScreen start="settings-mac" />
+    </Screen>
+  ),
+}
+
 export const SettingsSignedOut: Story = {
   name: "Settings signed out",
   tags: ["works-today"],

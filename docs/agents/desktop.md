@@ -90,6 +90,32 @@ Four separate refusals, in this order:
 4. **The address is not what the Mac can reach.** A `localhost` host is the Mac; a Tailscale or LAN
    address is what a phone would have used.
 
+## Updates
+
+The app updates itself from the repository's GitHub releases, without the App Store
+([ADR 0311](../adr/0311-the-mac-app-updates-itself-from-github-releases.md)). `src-tauri/src/update.rs`
+checks its channel's feed thirty seconds after launch, every six hours and when the channel
+changes, installs that build over the bundle on disk, and then asks *Restart* or *Later* in a native
+dialog. Settings › This device › Updates (`components/update-channel-row.tsx`, through the shell's
+`update_channel` and `set_update_channel` commands) picks the channel: **Stable**, the newest dated
+release, or **Latest**, `mac.json` on the rolling `latest` pre-release, whose Mac files every
+merge's `macos.yml` run replaces.
+
+`macos-release.yml` builds and attaches the release's Mac files when `release.yml` dispatches it (a
+release that moved the app); `app-next/scripts/mac-updates.mjs` writes the build's updater config and
+the feed. The updater needs its own key pair, which has nothing to do with Apple. Make it once:
+
+```bash
+cd app-next
+pnpm exec tauri signer generate -w ~/.tauri/gots-updater.key
+```
+
+Then set, on the repository: the private key file's contents as the secret
+`TAURI_SIGNING_PRIVATE_KEY`, its password as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the public key
+(`~/.tauri/gots-updater.key.pub`) as the variable `TAURI_UPDATER_PUBKEY`. A lost private key means no
+installed app accepts another update, so keep a copy outside GitHub. Until the variable is set, every
+build skips the updater, and `macos-release.yml` refuses to run.
+
 ## Signing, when the repository has an Apple account
 
 The dmg is unsigned: a download opens with a right-click Open. Tauri reads six names from the

@@ -4,8 +4,9 @@ name: macOS
 # cannot be cross-compiled for macOS, so this job is the only build of it there is — the repository
 # carries no Mac. It packages a universal bundle (Apple Silicon and Intel) and keeps the dmg as a run
 # artifact: a pull request's run is the gate that the shell still builds, and a merge's run is what
-# anyone downloads. The build is unsigned, so a download opens with a right-click Open; signing and
-# notarization are one step more (docs/agents/desktop.md).
+# anyone downloads. A merge's build is also the Mac app's Latest update channel, published to
+# the rolling `latest` pre-release (ADR 0311). The build is unsigned, so a download opens with a
+# right-click Open; signing and notarization are one step more (docs/agents/desktop.md).
 on:
   push:
     branches: [main]
@@ -97,10 +98,25 @@ jobs:
 
       # `tauri build` runs the config's own `beforeBuildCommand` (`pnpm build:native`), so the web
       # build inside the bundle is the one this commit makes, and the gate that would have built it
-      # separately is not a second build of it.
+      # separately is not a second build of it. The updater's public key goes in too, so a dmg from a
+      # run updates itself like a released one (ADR 0311).
+      # A merge's build is also the Latest channel's: numbered as main's own version and with a
+      # signed update bundle, which the publish job below puts on the `latest` pre-release. A pull
+      # request's build is neither, and gets no signing key.
       - name: Package the app
         working-directory: app-next
-        run: pnpm exec tauri build --target universal-apple-darwin
+        env:
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          RUN: ${{ github.run_number }}
+        run: |
+          if [ -n "$TAURI_UPDATER_PUBKEY" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            node scripts/mac-updates.mjs config "$RUNNER_TEMP/updater.json" --artifacts --main-build "$RUN"
+          else
+            node scripts/mac-updates.mjs config "$RUNNER_TEMP/updater.json"
+          fi
+          pnpm exec tauri build --target universal-apple-darwin --config "$RUNNER_TEMP/updater.json"
 
       # A packaged plist is the only place the merge of `Info.plist` shows: App Transport Security
       # refusing plain-HTTP hosts is a window that opens and reaches nothing, and no test on Linux can
@@ -135,3 +151,74 @@ jobs:
           path: app-next/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
           retention-days: 14
+
+      - name: Keep the update bundle
+        id: update
+        run: |
+          macos=app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos
+          if [ -f "$macos/Gots.app.tar.gz.sig" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: steps.update.outputs.signed == 'true'
+        with:
+          name: gots-macos-update
+          path: |
+            app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app.tar.gz
+            app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app.tar.gz.sig
+          if-no-files-found: error
+          retention-days: 14
+    outputs:
+      signed: ${{ steps.update.outputs.signed }}
+
+  # The Latest channel: every merge to main replaces the Mac files on the rolling `latest`
+  # pre-release — a release other platforms' latest builds can join — and the Mac feed, `mac.json`,
+  # goes up last, so a Mac never reads a feed whose bundle isn't there yet. A pre-release is
+  # never the repository's "latest" release, so the Stable channel's feed doesn't move. The tag
+  # stays where the pre-release was first made; the feed's version names the build.
+  latest:
+    name: Publish the latest build
+    needs: dmg
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.dmg.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: macos-latest-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v7
+        with:
+          path: ${{ runner.temp }}/built
+          merge-multiple: true
+      - name: Publish to latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_number }}
+          BUILT: ${{ runner.temp }}/built
+        run: |
+          version=$(node -e 'import("./app-next/scripts/mac-updates.mjs").then((m) => console.log(m.mainVersion(require("./app-next/package.json").version, process.env.RUN)))')
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          update="Gots_${version}_universal.app.tar.gz"
+          cp "$BUILT/Gots.app.tar.gz" "$out/$update"
+          cp "$BUILT/Gots.app.tar.gz.sig" "$out/$update.sig"
+          cp "$BUILT"/*.dmg "$out/Gots_latest_universal.dmg"
+          node app-next/scripts/mac-updates.mjs feed "$out/mac.json" \
+            --version "$version" --tag latest --bundle "$update" --signature "$out/$update.sig"
+          cat "$out/mac.json"
+          gh release view latest > /dev/null 2>&1 || gh release create latest \
+            --prerelease --latest=false --target "$GITHUB_SHA" --title "Latest build" \
+            --notes "What main builds, for the Latest update channel (ADR 0311). Not a release."
+          gh release upload latest "$out/$update" "$out/$update.sig" "$out/Gots_latest_universal.dmg" --clobber
+          gh release upload latest "$out/mac.json" --clobber
+          # The previous builds' bundles: nothing points at them once the feed has moved.
+          gh release view latest --json assets --jq '.assets[].name' \
+            | grep -E '^Gots_.*_universal\.app\.tar\.gz(\.sig)?$' | grep -vxF -e "$update" -e "$update.sig" \
+            | while read -r old; do gh release delete-asset latest "$old" --yes; done
+
