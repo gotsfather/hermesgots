@@ -1,7 +1,7 @@
 /**
  * A chat Hermes compacted shows the messages the compaction archived. app-next reads the live
- * transcript on open, which leaves only the summary and the rows written after it. The reader asks
- * for the archived rows with the Earlier messages control; the host answers that read with
+ * transcript on open, which leaves only the summary and the rows written after it. The archived rows
+ * are read once the top of the log is in view; the host answers that read with
  * `include_compacted=true`.
  */
 import assert from "node:assert/strict"
@@ -202,68 +202,99 @@ test("an archive the host answers empty marks the control spent", async () => {
   }
 })
 
-test("a compacted chat loads its archived rows from the Earlier messages control", async () => {
+/** A browser where whatever the log watches is in view at once, as a short chat's top is. */
+function inView() {
+  const was = globalThis.IntersectionObserver
+  globalThis.IntersectionObserver = class {
+    private readonly seen: IntersectionObserverCallback
+    constructor(seen: IntersectionObserverCallback) {
+      this.seen = seen
+    }
+    observe(target: Element) {
+      queueMicrotask(() =>
+        this.seen(
+          [{ isIntersecting: true, target } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        ),
+      )
+    }
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return []
+    }
+  } as unknown as typeof IntersectionObserver
+  return () => {
+    globalThis.IntersectionObserver = was
+  }
+}
+
+const hub = () => (
+  <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+    <Routes>
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+test("a compacted chat loads its archived rows by itself once the top is in view", async () => {
   const fake = host()
   await seed()
-  const screen = (
-    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>
-  )
-  await mount(screen, async () => {
-    await until(() => Boolean(find("[data-earlier]")), "the Earlier messages control")
-    const log = () => find('[role="log"]')?.textContent ?? ""
-    assert.doesNotMatch(log(), /First request, before the context was compacted\./)
-    await click(find("[data-earlier]"))
-    await until(
-      () => /First request, before the context was compacted\./.test(log()),
-      "the archived turn is back in the thread",
-    )
-    assert.equal(
-      log().split("First request, before the context was compacted.").length - 1,
-      1,
-      "the archived turn draws once",
-    )
-    assert.equal(
-      document.querySelectorAll('[data-slot="compaction"]').length,
-      2,
-      "one Compaction divider for each boundary the recording holds",
-    )
-    assert.ok(!find("[data-earlier]"), "the control goes once the archive is loaded")
-    assert.ok(
-      fake.asked.some((one) => one.archive),
-      "the host was asked for the display order",
-    )
-  })
+  const restore = inView()
+  try {
+    await mount(hub(), async () => {
+      const log = () => find('[role="log"]')?.textContent ?? ""
+      await until(
+        () => /First request, before the context was compacted\./.test(log()),
+        "the archived turn is back in the thread with nothing pressed",
+      )
+      assert.equal(
+        log().split("First request, before the context was compacted.").length - 1,
+        1,
+        "the archived turn draws once",
+      )
+      assert.equal(
+        document.querySelectorAll('[data-slot="compaction"]').length,
+        0,
+        "a bot's Main is one long chat: it draws no Compaction divider",
+      )
+      assert.ok(!find("[data-earlier]"), "no control is offered")
+      assert.equal(
+        fake.asked.filter((one) => one.archive && one.offset === 0).length,
+        1,
+        "the host was asked for the display order once",
+      )
+    })
+  } finally {
+    restore()
+  }
 })
 
-test("the Earlier messages control is disabled while the archive read runs", async () => {
+test("the archive read shows a spinner, and only a failed one offers a retry", async () => {
   const fake = host()
   fake.holdArchive()
+  fake.archive("fail")
   await seed()
-  const screen = (
-    <MemoryRouter initialEntries={["/bot/p1/chat"]}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-      </Routes>
-    </MemoryRouter>
-  )
-  await mount(screen, async () => {
-    await until(() => Boolean(find("[data-earlier]")), "the Earlier messages control")
-    await click(find("[data-earlier]"))
-    await until(() => fake.asked.some((one) => one.archive), "the archive read is under way")
-    const button = find("[data-earlier]") as HTMLButtonElement | null
-    assert.equal(button?.disabled, true, "the control refuses a second press while it reads")
-    fake.releaseArchive()
-    const log = () => find('[role="log"]')?.textContent ?? ""
-    await until(
-      () => /First request, before the context was compacted\./.test(log()),
-      "the archived turn is back in the thread",
-    )
-    assert.ok(!find("[data-earlier]"), "the control goes once the archive is loaded")
-  })
+  const restore = inView()
+  try {
+    await mount(hub(), async () => {
+      await until(() => fake.asked.some((one) => one.archive), "the archive read is under way")
+      assert.ok(find('[aria-label="Loading earlier messages"]'), "a spinner while it reads")
+      assert.ok(!find("[data-earlier]"), "and no control")
+      fake.releaseArchive()
+      await until(() => Boolean(find("[data-earlier]")), "the retry after the failed read")
+      fake.archive("rows")
+      await click(find("[data-earlier]"))
+      const log = () => find('[role="log"]')?.textContent ?? ""
+      await until(
+        () => /First request, before the context was compacted\./.test(log()),
+        "the retry brings the archived turn back",
+      )
+      assert.ok(!find("[data-earlier]"), "the retry goes once the archive is loaded")
+    })
+  } finally {
+    restore()
+  }
 })
 
 test("reopening after a close during the archive read offers the control again", async () => {

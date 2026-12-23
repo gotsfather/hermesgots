@@ -32,6 +32,12 @@ export interface RunEvent {
   text?: string
   /** What the run cost, on its end (`run.completed`). */
   usage?: { input_tokens?: number; output_tokens?: number }
+  /**
+   * The reply's whole words, on its end (`run.completed`). A Main's delivered turn may say them
+   * nowhere else: its relayed deltas start a beat after the turn does, and a reply the provider
+   * never streamed has none.
+   */
+  output?: string
   /** An interim line (`message.interim`) the deltas already carried. */
   already_streamed?: boolean
   tool?: string

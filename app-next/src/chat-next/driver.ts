@@ -133,6 +133,11 @@ const AGENTS_AGAIN = 4000
  * shared poll takes over. A host that closes a stream it says is running should not spin the page.
  */
 const REJOIN_LIMIT = 3
+/**
+ * When the rows are read again after a turn ended with its reply on screen but the host's transcript
+ * not holding it yet: the host writes the reply's row a beat after the run's end on some paths.
+ */
+const BEHIND_READS = [1000, 2000, 4000, 8000]
 /** How often a followed run's status is asked for a prompt the stream never carried. */
 const STATUS_CHECK_MS = 2_000
 /** A followed run this quiet, with no prompt on screen, may be waiting on one it never heard. */
@@ -281,9 +286,76 @@ export class ChatDriver {
    */
   see(live: LiveRuns) {
     const before = this.hostWorking()
+    const session = this.session
+    const endedBefore = session ? this.live.ended[session] : undefined
+    const first = this.live === NO_RUNS
     this.live = live
-    if (before !== this.hostWorking()) this.set({})
+    const after = this.hostWorking()
+    if (before !== after) this.set({})
+    // Work this page never followed — a wake after a helper, a turn sent from elsewhere, a Main turn
+    // the host ran with no run to join — ends with the poll alone saying so: its reply is read then,
+    // rather than when the chat is next opened.
+    // The first answer after opening has no stamp of its own to compare with, so a run end later than
+    // the open's read is the news: the host may have written the reply after that read.
+    const ended = session ? live.ended[session] : undefined
+    const moved = ended !== undefined && (first ? ended > this.readAt : ended !== endedBefore)
+    if (!after && (before || moved)) void this.catchUp()
     this.joinLive()
+  }
+
+  /** When the open's read of the rows was asked for, in ms: a run end after it is news to this page. */
+  private readAt = 0
+
+  /** One read of the newest rows at a time, for work that ended without this page following it. */
+  private catching = false
+
+  /** Reads the rows the host wrote since the ones held, when nothing this page follows will. */
+  private async catchUp() {
+    const session = this.session
+    const thread = this.snap.thread
+    if (!session || this.catching || this.following || this.starting) return
+    if (thread.status === "loading" || thread.running || !this.canAsk()) return
+    const { signal } = this.alive
+    this.catching = true
+    try {
+      const read = await readNewest(this.connection, session, signal, this.snap.thread.rows)
+      if (signal.aborted || this.following || this.starting || this.snap.thread.running) return
+      this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
+      this.set({ todos: todosOf(this.snap.thread.rows) ?? undefined })
+    } catch {
+      // The next end the poll reports, or the next open, reads it.
+    } finally {
+      this.catching = false
+    }
+    if (!signal.aborted) {
+      void this.readBeside()
+      void this.readFailure()
+      void this.readCompactions()
+    }
+  }
+
+  /**
+   * Reads the rows again while the turn that just ended stands over a transcript without its reply
+   * (`ThreadState.live` kept done), until a read holds it or the reads run out; the reply stays drawn
+   * either way. The page is free meanwhile: a send ends this, since its turn is the live one then.
+   */
+  private async readBehind() {
+    const session = this.session
+    if (!session) return
+    const { signal } = this.alive
+    for (const ms of BEHIND_READS) {
+      if (!this.snap.thread.live?.turn.done) return
+      await new Promise((done) => setTimeout(done, ms))
+      if (signal.aborted || this.following || this.starting) return
+      if (!this.snap.thread.live?.turn.done) return
+      try {
+        const read = await readNewest(this.connection, session, signal, this.snap.thread.rows)
+        if (signal.aborted || this.following || this.starting) return
+        this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
+      } catch {
+        if (signal.aborted) return
+      }
+    }
   }
 
   /** Joins the run the shared answer names for this session, unless this page is already on it. */
@@ -485,6 +557,7 @@ export class ChatDriver {
     // A send this device started from a page that closed may still be on its way: its run is the one
     // to follow, since the host has no sign of it yet. Either way it is asked beside the rows.
     const live = sendOf(this.session) ?? readLiveRun(this.connection, this.session, signal)
+    this.readAt = Date.now()
     try {
       const read = await readNewest(this.connection, this.session, signal)
       if (signal.aborted) return
@@ -1102,6 +1175,7 @@ export class ChatDriver {
       if (!signal.aborted) this.set({})
     }
     if (signal.aborted) return
+    void this.readBehind()
     void this.readBeside()
     if (this.snap.thread.queue?.items.length) void this.pickUpQueue()
     void this.readFailure()
