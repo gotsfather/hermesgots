@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use crate::apple::Apple;
 use crate::catalogue::{self, Kind, Model};
 
-const VERIFIED: &str = ".verified";
+pub(crate) const VERIFIED: &str = ".verified";
 const CHOICES: &str = "choices.json";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -96,10 +96,6 @@ impl Store {
     pub fn with_apple(mut self, apple: Arc<Apple>) -> Self {
         self.apple = Some(apple);
         self
-    }
-
-    pub fn apple(&self) -> Option<&Arc<Apple>> {
-        self.apple.as_ref()
     }
 
     pub fn dir(&self, id: &str) -> PathBuf {

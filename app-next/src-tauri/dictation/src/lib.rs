@@ -113,9 +113,12 @@ impl Dictation {
             return Err("Apple Speech hears a take through `transcribe_wav`.".into());
         }
         let mut engines = self.engines.lock().unwrap();
-        // One model in memory at a time: Coot Scribe goes before the transcription model loads.
+        // One model in memory at a time: Coot Scribe and Apple's helper go before this one loads.
         if engines.smart.is_loaded() {
             engines.smart.close();
+        }
+        if let Some(apple) = self.apple.as_ref() {
+            apple.release();
         }
         let folder = self.store.dir(model.id);
         Ok(engines.stt.transcribe(model.id, &folder, samples)?.text)
@@ -285,5 +288,49 @@ esac
         assert!(dir.join("installed").is_file());
         dictation.store.select("apple").unwrap();
         assert_eq!(dictation.problem(), None);
+    }
+
+    #[test]
+    fn switching_away_from_apple_releases_its_helper() {
+        let _turn = apple::FORKING
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        let (dictation, dir) = dictation(
+            "switch",
+            r#"case "$1" in
+status) echo '{"available":true,"installed":true}' ;;
+serve) echo $$ > "$(dirname "$0")/pid"; while read -r line; do echo '{"text":"Hi."}'; done ;;
+esac
+"#,
+        );
+        dictation.store.select("apple").unwrap();
+        assert_eq!(dictation.transcribe_wav(&wav(16_000)).unwrap(), "Hi.");
+        let pid = std::fs::read_to_string(dir.join("pid")).unwrap();
+        let alive = || {
+            std::process::Command::new("kill")
+                .args(["-0", pid.trim()])
+                .status()
+                .unwrap()
+                .success()
+        };
+        assert!(alive(), "the helper serves while Apple is chosen");
+
+        // Lite on disk as far as the store can tell; LiteRT itself is missing, so hearing fails.
+        let lite = catalogue::model("lite").unwrap();
+        let folder = dictation.store.dir(lite.id);
+        std::fs::create_dir_all(&folder).unwrap();
+        for file in lite.files {
+            std::fs::File::create(folder.join(file.name))
+                .unwrap()
+                .set_len(file.bytes)
+                .unwrap();
+        }
+        std::fs::write(folder.join(store::VERIFIED), "").unwrap();
+        dictation.store.select("lite").unwrap();
+        let _ = dictation.transcribe_wav(&wav(16_000));
+        assert!(
+            !alive(),
+            "the Apple helper is still serving while LiteRT is asked to hear"
+        );
     }
 }

@@ -9,10 +9,11 @@ built, and what to check when the window opens and reaches nothing.
 ```bash
 cd app-next
 rustup target add aarch64-apple-darwin x86_64-apple-darwin   # a universal bundle needs both
-pnpm desktop:litert   # LiteRT's dylibs into src-tauri/lib/ (desktop:dev and desktop:build run it first)
+pnpm desktop:litert   # LiteRT's dylibs into src-tauri/lib/
+pnpm desktop:speech   # Apple Speech's Swift helper into src-tauri/binaries/ (desktop:dev and desktop:build run both first)
 pnpm desktop:dev      # vite on :5173 in a window, reloading as the page does
 pnpm desktop:build    # Gots.app and Gots.dmg for this Mac's architecture
-pnpm exec tauri build --target universal-apple-darwin        # both, which is what CI ships
+pnpm exec tauri build --target universal-apple-darwin        # both, which is what CI ships (after the two above)
 ```
 
 It wants Xcode's command-line tools and a Rust toolchain (Tauri's own prerequisites page has the

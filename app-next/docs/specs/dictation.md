@@ -191,7 +191,9 @@ over the same History (ADR 0310).
 - On macOS 26, where the Speech framework says the Mac can run it and knows the Mac's language, the
   Model sheet also lists Apple Speech (SpeechTranscriber, ADR 0313) after the two Fluid Speech Pro
   sets, as “On this Mac · Built into macOS”. Its download arrow asks macOS for the language's model,
-  which macOS keeps and shares with other apps, so a chosen Apple Speech has no delete icon. It hears
+  which macOS keeps and shares with other apps, so a chosen Apple Speech has no delete icon, and
+  while macOS downloads it the row shows its percent with no Stop, since that download cannot be
+  stopped from Gots. It hears
   the same pieces Fluid Speech Pro does, and Smart cleanup tidies its words the same way.
 - It works while Gots is open, even with its window closed: closing the window hides it while Hold
   to dictate is on, and the Dock icon brings it back.

@@ -46,7 +46,11 @@ done
 # speech model, so the answer is only required to be the helper's own line.
 HELPER="$APP/Contents/MacOS/gots-speech"
 [ -x "$HELPER" ] || fail "no gots-speech beside the app's binary"
-lipo -archs "$HELPER"
+archs="$(lipo -archs "$HELPER")"
+echo "$archs"
+for arch in arm64 x86_64; do
+  grep -qw "$arch" <<<"$archs" || fail "gots-speech has no $arch slice"
+done
 codesign --verify --strict --verbose=2 "$HELPER"
 answer="$("$HELPER" status)"
 echo "$answer"
