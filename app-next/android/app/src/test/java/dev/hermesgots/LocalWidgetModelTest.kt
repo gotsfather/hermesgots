@@ -33,6 +33,21 @@ class LocalWidgetModelTest {
         assertNull(LocalWidgetModel.parse(p,"c1"))
         assertTrue(LocalWidgetModel.models(LocalWidgetModel.parse(payload(true),"c1")!!).all{it.missing})
     }
+    @Test fun textBoundsCountUtf16Units(){
+        val p=payload()
+        val layout=p.getJSONObject("widget").getJSONObject("layout")
+        layout.put("title","😀".repeat(32))
+        val metric=layout.getJSONArray("blocks").getJSONObject(1)
+        metric.put("label","😀".repeat(24)).put("suffix","😀".repeat(6)).put("value","😀".repeat(80))
+        assertNotNull(LocalWidgetModel.parse(p,"c1"))
+        for ((key,count) in listOf("label" to 24,"suffix" to 6,"value" to 80)){
+            metric.put(key,"😀".repeat(count+1))
+            assertNull(LocalWidgetModel.parse(p,"c1"))
+            metric.put(key,"😀".repeat(count))
+        }
+        layout.put("title","😀".repeat(33))
+        assertNull(LocalWidgetModel.parse(p,"c1"))
+    }
     @Test fun allSizeClassesKeepCellsInsideTheirViewport(){
         for((size,count) in listOf("2x2" to 1,"4x2" to 2,"4x4" to 4)){
             val(w,h)=LocalWidgetModel.dimensions(size);val cells=LocalWidgetModel.cells(size,4)

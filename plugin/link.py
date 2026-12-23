@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_PROFILE_ONLY = (
     "Only the default profile links to Gots. Run `hermes gots link` from the default profile."
 )
-APP_ORIGINS = ("https://app.hermesgots.dev", "https://localhost")
+APP_ORIGINS = ("https://app.hermesgots.dev", "https://localhost", "tauri://localhost")
 DEEP_LINK = "gots://link"
 TIMEOUT_SECONDS = 15
 RESTART_HINT = "Restart the gateway to apply the changes: hermes gateway restart"

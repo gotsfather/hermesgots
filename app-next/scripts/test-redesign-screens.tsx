@@ -171,7 +171,8 @@ const SAYS = new Map<string, Record<string, string>>([
       approval: "Allow this command?",
       plan: "The plan is ready",
       empty: "Nothing is being built",
-      finish: "Discard",
+      "session-menu": "Resolve",
+      archive: "Keeps the conversation and copies with uncommitted or unpushed work",
     },
   ],
   [
@@ -181,7 +182,7 @@ const SAYS = new Map<string, Record<string, string>>([
       empty: "Nothing runs on its own yet",
       home: "Next up: Watch Lisbon fares.",
       delete: "Delete “Watch Lisbon fares”?",
-      super: "Everyone’s routines",
+      super: "Bots",
     },
   ],
   [
@@ -192,7 +193,7 @@ const SAYS = new Map<string, Record<string, string>>([
       ending: "Stop recording?",
       transcript: "The transcript doesn’t say who spoke.",
       empty: "No meetings yet",
-      super: "Everyone’s meetings",
+      super: "Bots",
     },
   ],
   [
@@ -218,8 +219,12 @@ const SAYS = new Map<string, Record<string, string>>([
       newwidget: "Say what it shows",
       picker: "Choose a widget",
       foreign: "Runs locked down until you trust it.",
-      everyone: "Every bot’s canvases",
-      widget: "Home screen widgets are in the Android app.",
+      everyone: "Bots",
+      widget: "Add to home screen",
+      widgetlegacy: "Enable local background refresh",
+      widgetmissing: "This widget needs a local layout",
+      cachedloading: "Reading canvases…",
+      cachedaway: "Couldn’t reach Hermes’s host",
     },
   ],
   [
@@ -245,7 +250,6 @@ const SAYS = new Map<string, Record<string, string>>([
       reading: "It shows up on your shelf when it’s ready.",
       failed: "Use your Chrome",
       empty: "Save it once. Your bots read it and can answer from it.",
-      super: "Everyone’s shelf",
     },
   ],
   [
@@ -424,6 +428,42 @@ const button = (name: string) =>
   ) ?? null
 
 const says = (words: string) => (document.body.textContent ?? "").includes(words)
+
+test("Canvas widget moments distinguish local rendering from legacy upgrade paths", async () => {
+  await mount(at("phone", <CanvasScreen start="widget" />), async () => {
+    assert.ok(document.querySelector("[data-local-widget] svg"))
+    assert.ok(button("Add to home screen"))
+    assert.ok(!button("Enable local background refresh"))
+  })
+  await mount(at("phone", <CanvasScreen start="widgetlegacy" />), async () => {
+    assert.ok(button("Add to home screen"))
+    assert.ok(button("Enable local background refresh"))
+  })
+  await mount(at("phone", <CanvasScreen start="widgetmissing" />), async () => {
+    assert.ok(!button("Add to home screen"))
+    assert.ok(says("This widget needs a local layout"))
+    const upgrade = button("Enable local background refresh")
+    assert.ok(upgrade)
+    await click(upgrade)
+    assert.ok(says("Hermes is planning local background refresh"))
+  })
+})
+
+test("Canvas keeps a saved board while loading or away", async () => {
+  for (const start of ["cachedloading", "cachedaway"] as const) {
+    await mount(at("phone", <CanvasScreen start={start} />), async () => {
+      const board = document.querySelector('section[aria-label="Your board"]')
+      assert.ok(board)
+      assert.equal(board.querySelectorAll("[data-local-widget] svg").length, 2)
+      assert.ok(board.textContent?.includes("Saved data"))
+      assert.ok(
+        ![...board.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Widget"),
+      )
+      assert.ok(says(start === "cachedaway" ? "Couldn’t reach Hermes’s host" : "Reading canvases…"))
+      if (start === "cachedaway") assert.equal(document.querySelector("textarea"), null)
+    })
+  }
+})
 
 test("a screen's width picks its layout: a tablet from 1024 px, a desktop from 1280 px", () => {
   const at = [1023, 1024, 1279, 1280].map(deviceFor)

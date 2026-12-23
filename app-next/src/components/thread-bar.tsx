@@ -275,16 +275,42 @@ export function StartBack({
 
 /**
  * The main chat's header on a tablet or desktop, as a phone's floats over its chat: the bot's face
- * in the middle over a fade, opening what it opens on a phone.
+ * in the middle over a fade, opening what it opens on a phone. With `back` it is Lineup's on every
+ * screen, where the chat was opened from the list of bots and Back returns there.
  */
-export function FaceBar({ children }: { children: ReactNode }) {
+export function FaceBar({
+  back,
+  phone,
+  children,
+}: {
+  back?: { to: string; go: () => void }
+  /** A phone's bar stands below the status bar and camera. */
+  phone?: boolean
+  children: ReactNode
+}) {
   return (
     <div className="relative pb-2">
       <div
         aria-hidden
         className="absolute inset-x-0 top-0 -bottom-6 bg-linear-to-b from-background via-background/85 to-transparent"
       />
-      <div className="pointer-events-auto relative flex justify-center pt-3">{children}</div>
+      <div
+        className={cn(
+          "relative flex justify-center px-3",
+          phone ? "pt-[calc(var(--safe-top)+8px)]" : "pt-3",
+        )}
+      >
+        {back && (
+          <FloatButton
+            aria-label={`Back to ${back.to}`}
+            onClick={back.go}
+            className="pointer-events-auto absolute left-3 mt-1"
+          >
+            <ArrowLeftIcon />
+          </FloatButton>
+        )}
+        <div className="pointer-events-auto">{children}</div>
+      </div>
     </div>
   )
 }

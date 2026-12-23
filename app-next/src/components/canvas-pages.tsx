@@ -49,6 +49,36 @@ import { FilterChips, LeadParts, type Tone } from "./work-marks"
  * Canvas's home: the title and what needs you, the board, then every canvas with its filter, and
  * the Gallery. With nothing made yet the same sections stand, each with one line in its place.
  */
+export function CanvasCachedBoard({
+  heading,
+  board,
+  note,
+  inHub = false,
+}: {
+  heading: ReactNode
+  board?: ReactNode
+  note: ReactNode
+  inHub?: boolean
+}) {
+  const phone = useDevice() === "phone"
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-6",
+        phone ? (inHub ? "pb-6" : "px-4 pb-6") : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
+      )}
+    >
+      {heading}
+      {board}
+      {typeof note === "string" ? (
+        <p className="text-[15px] text-muted-foreground">{note}</p>
+      ) : (
+        note
+      )}
+    </div>
+  )
+}
+
 export function CanvasHome({
   title,
   lead,
@@ -66,8 +96,11 @@ export function CanvasHome({
   onBack,
   backTo,
   onSearch,
+  top,
 }: {
   title: string
+  /** Puts the title in a bar of the page's own, as Lineup does. */
+  top?: (title: ReactNode) => ReactNode
   lead: { t: string; tone?: Tone }[]
   /** The board, its tiles from every bot, or its one line where it has none. */
   board?: ReactNode
@@ -104,7 +137,9 @@ export function CanvasHome({
       )}
     >
       {phone && !inHub && <PhoneTop search="Search canvases" />}
-      {bar ? (
+      {top ? (
+        top(heading)
+      ) : bar ? (
         <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
           {heading}
         </PageTopBar>

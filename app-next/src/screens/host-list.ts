@@ -2,7 +2,7 @@
  * A list a host keeps, read while its place shows: once a minute, and every few seconds while the
  * host is working on something. Meetings, Research, Canvas and Shelf read their lists this way. Each
  * place says how one round reads its list and when it is busy; this hook keeps what each host last
- * answered (the newest two), reads again on a reread, and reads the open item at once when it opens.
+ * answered (the newest dozen, since Lineup reads every bot’s at once), reads again on a reread, and reads the open item at once when it opens.
  */
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
@@ -27,11 +27,11 @@ export interface Listed<T, D> {
 /** What one host's list was, per host, so a place coming back draws at once. */
 export type ListCache<T, D> = Map<string, Listed<T, D>>
 
-const HELD_HOSTS = 2
+const HELD_HOSTS = 12
 
 const keyOf = (host: HostConnection | undefined) => (host ? `${host.baseUrl}\n${host.apiKey}` : "")
 
-/** Keeps a host's list, the newest two hosts only. */
+/** Keeps a host's list, the newest dozen only. */
 function hold<T, D>(cache: ListCache<T, D>, held: Listed<T, D>) {
   cache.delete(held.key)
   cache.set(held.key, held)

@@ -9,7 +9,7 @@ import { LocalWidgetFrame } from "@/components/local-widget-frame"
 import { LocalWidgetLayout } from "@/components/local-widget-layout"
 import { readWidgetSource, widgetAuthKey, type WidgetSource } from "@/lib/widget-source"
 import { onReconnect } from "@/lib/reach"
-import { PluginRefused } from "@/lib/plugin-info"
+import { pluginInfo, PluginRefused } from "@/lib/plugin-info"
 import { cachedMedia, rememberMediaBlob, forgetCached } from "@/lib/media-cache"
 
 import type { WidgetSize } from "@/components/canvas-data"
@@ -152,27 +152,36 @@ export function HostPicture(props: {
   useEffect(() => onReconnect(() => setBack((n) => n + 1)), [])
   useEffect(() => {
     let live = true
-    readWidgetSource(host, id).then(
-      (answer) => {
-        if (live)
-          setHeld({
-            identity,
-            stamp,
-            source: answer.value,
-            renderedAt: Date.now(),
-            stale: answer.kept,
-          })
-      },
-      (error) => {
+    pluginInfo(host)
+      .then((info) => {
         if (!live) return
-        if (
-          error instanceof PluginRefused &&
-          (error.status === 401 || error.status === 403 || error.code === "no_widget")
-        )
-          setHeld({ identity, stamp, removed: true })
-        else setHeld({ identity, stamp, legacy: true })
-      },
-    )
+        if (info && !info.features.includes("canvas_widget_local")) {
+          setHeld({ identity, stamp, legacy: true })
+          return
+        }
+        return readWidgetSource(host, id)
+      })
+      .then(
+        (answer) => {
+          if (live && answer)
+            setHeld({
+              identity,
+              stamp,
+              source: answer.value,
+              renderedAt: Date.now(),
+              stale: answer.kept,
+            })
+        },
+        (error) => {
+          if (!live) return
+          if (
+            error instanceof PluginRefused &&
+            (error.status === 401 || error.status === 403 || error.code === "no_widget")
+          )
+            setHeld({ identity, stamp, removed: true })
+          else setHeld({ identity, stamp, legacy: true })
+        },
+      )
     return () => {
       live = false
     }

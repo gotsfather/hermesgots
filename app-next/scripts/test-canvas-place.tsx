@@ -447,11 +447,10 @@ test("Canvas start uploads a picked file before creating the canvas", async () =
       const chatId = String(sent.chat_id ?? "")
       const path = `/uploads/gots-${chatId}/photo.jpg`
       assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
-      assert.equal(
-        decodeURIComponent(uploads[0] ?? ""),
-        `/sessions/gots-${chatId}/attachments?name=photo.jpg`,
-      )
-      assert.deepEqual(sent.files, [{ name: "photo.jpg", type: "image/jpeg", size: 1, path }])
+      assert.equal(decodeURIComponent(uploads[0] ?? ""), `/sessions/gots-${chatId}/attachments?name=photo.jpg`)
+      assert.deepEqual(sent.files, [
+        { name: "photo.jpg", type: "image/jpeg", size: 1, path },
+      ])
       const body = sent.body as { input?: { content?: string }[] } | undefined
       const content = body?.input?.[0]?.content ?? ""
       assert.ok(content.startsWith("Make a chart\n"), "the reader's words start the turn")
@@ -488,24 +487,17 @@ test("Canvas start uploads a pasted file and names it in the canvas's first turn
       const chatId = String(sent.chat_id ?? "")
       const path = `/uploads/gots-${chatId}/notes.txt`
       assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
-      assert.equal(
-        decodeURIComponent(uploads[0] ?? ""),
-        `/sessions/gots-${chatId}/attachments?name=notes.txt`,
-      )
-      assert.deepEqual(sent.files, [{ name: "notes.txt", type: "text/plain", size: 5, path }])
+      assert.equal(decodeURIComponent(uploads[0] ?? ""), `/sessions/gots-${chatId}/attachments?name=notes.txt`)
+      assert.deepEqual(sent.files, [
+        { name: "notes.txt", type: "text/plain", size: 5, path },
+      ])
       const body = sent.body as { input?: { content?: string }[] } | undefined
       const content = body?.input?.[0]?.content ?? ""
       assert.match(
         content,
-        new RegExp(
-          `^A plant tracker\\n<attachment name="notes\\.txt" type="text/plain" size="5" path="${path}" />`,
-        ),
+        new RegExp(`^A plant tracker\\n<attachment name="notes\\.txt" type="text/plain" size="5" path="${path}" />`),
       )
-      assert.match(
-        content,
-        /not included in this message/,
-        "the model is told the bytes stay on the host",
-      )
+      assert.match(content, /not included in this message/, "the model is told the bytes stay on the host")
     },
     [RECORD],
     { extra: startHost(wrote, uploads, "c10") },
@@ -558,7 +550,9 @@ test("the empty home's start box pastes and picks files before creating the canv
       const chatId = String(sent.chat_id ?? "")
       assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
       assert.deepEqual(
-        uploads.map((one) => new URLSearchParams(one.split("?")[1]).get("name")).sort(),
+        uploads
+          .map((one) => new URLSearchParams(one.split("?")[1]).get("name"))
+          .sort(),
         ["notes.txt", "photo.jpg"],
       )
       assert.deepEqual(sent.files, [
@@ -607,7 +601,10 @@ test("Canvas starts a widget from the bottom box with the widget prompt", async 
     ["canvas", "canvas_widgets", "canvas_builds"],
     async () => {
       await click(startRadios()[1])
-      await typeInto(find('textarea[aria-label="Start a widget"]'), "This month’s total")
+      await typeInto(
+        find('textarea[aria-label="Start a widget"]'),
+        "This month’s total",
+      )
       await click(find('form button[type="submit"]'))
       await settle()
       assert.equal(wrote.at(-1)?.path, "/canvases")
@@ -682,6 +679,7 @@ test("a Gallery canvas the store has moved past offers its newer version", async
     },
   )
 })
+
 
 const heading = () => {
   const h = find("main h1")

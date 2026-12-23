@@ -135,3 +135,53 @@ export const Unchanged: Story = {
     </Screen>
   ),
 }
+
+export const Hold: Story = {
+  name: "Hold to dictate",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold" />
+    </Screen>
+  ),
+}
+
+export const HoldAllow: Story = {
+  name: "Hold to dictate, not allowed yet",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-allow" />
+    </Screen>
+  ),
+}
+
+export const HoldKey: Story = {
+  name: "Hold key",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-key" />
+    </Screen>
+  ),
+}
+
+export const HoldDune: Story = {
+  name: "Holding, Dune",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-dune" />
+    </Screen>
+  ),
+}
+
+export const HoldCompact: Story = {
+  name: "Holding, compact",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-compact" />
+    </Screen>
+  ),
+}

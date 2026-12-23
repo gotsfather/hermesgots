@@ -142,7 +142,12 @@ export interface StartBoxProps {
   targetAlways?: boolean
   /** The words in the box. */
   text: string
-  onText?: (value: string) => void
+  /** The words as typed, with the caret the edit left. */
+  onText?: (value: string, caret?: number) => void
+  /** The caret or selection moved without an edit. */
+  onCaret?: (start: number, end: number) => void
+  /** A key in the words field before the box acts on it: the menu's arrows, Tab, Enter and Escape. */
+  onFieldKey?: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void
   onSend?: () => void
   onEscape?: (typed: boolean) => void
   /** The visible placeholder. */
@@ -192,6 +197,8 @@ function StartBoxBase({
   targetAlways,
   text,
   onText,
+  onCaret,
+  onFieldKey,
   onSend,
   onEscape,
   placeholder,
@@ -353,6 +360,8 @@ function StartBoxBase({
             className={cn(
               "flex [scrollbar-width:none] items-center overflow-x-auto px-0.5 [&::-webkit-scrollbar]:hidden",
               choicesOff && "opacity-50",
+              // The row fades itself out where it goes on, since the page shows through behind it.
+              more && "[mask-image:linear-gradient(to_left,transparent,black_40px)]",
             )}
           >
             {!targetOnly &&
@@ -422,12 +431,6 @@ function StartBoxBase({
               </span>
             )}
           </div>
-          {more && (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-background to-transparent"
-            />
-          )}
         </div>
       )}
       {note && <p className="px-1 text-[13px] leading-snug text-muted-foreground">{note}</p>}
@@ -472,6 +475,8 @@ function StartBoxBase({
               fieldRef={fieldRef}
               value={text}
               onChange={onText}
+              onCaret={onCaret}
+              onFieldKey={onFieldKey}
               onSend={onSend}
               onEscape={onEscape}
               onFieldFocus={onActivate ? activate : undefined}

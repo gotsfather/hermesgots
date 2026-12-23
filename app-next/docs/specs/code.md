@@ -60,8 +60,10 @@ unlike its line here fails the tests.
 - **Start from the home** · `started` · New in the app · desktop
   Pick a project on the pill, say what to build, and a new tile rises into Working. The same shared composer also lives on the sidebar’s New code session page.
 
-- **Finish** · `finish` · Works today · desktop
-  Resolve keeps the branch and pull request. Discard closes the pull request, deletes the branch and removes the copies, and keeps a copy with unpushed work. Both work today.
+- **Session options** · `session-menu` · New in the app · desktop
+  The session's three-dot menu offers Resolve and Archive directly. Resolve moves the session to Done and keeps its branches and pull requests.
+- **Archive a session** · `archive` · New in the app · desktop
+  Archive uses the normal menu colour and a short, standard confirmation before closing open pull requests, deleting pushed branches and removing project copies. Copies with uncommitted or unpushed work are kept, along with the conversation.
 
 ### Empty, and later
 
@@ -87,7 +89,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### A session, top to bottom
 
-- Header: back to Code, the bot’s coin wearing the session’s progress ring, the title, then the thread’s menu, which holds Finish session. On a phone the second line says what is happening and the pill opens the work sheet; on a tablet or desktop it keeps the project and branch and is not a button.
+- Header: back to Code, the bot’s coin wearing the session’s progress ring, the title, then the thread’s menu, which holds Resolve and Archive directly. On a phone the second line says what is happening and the pill opens the work sheet; on a tablet or desktop it keeps the project and branch and is not a button.
 - The chat: what you asked, what the bot says, and each tool call with its lines added and removed.
 - The box: + with the session's mode badge for Plan and Accept edits, a plain + on Auto, and Send, which turns into Stop while it works; no work pill sits on top of the box on a desktop, since the work panel holds it. The + menu puts Photos, Camera and Files first, then the Mode switch (Plan | Accept edits | Auto) and the line saying what the picked mode does, centred under the switch with room above and below it; the line keeps two lines of height so switching modes never moves the menu, and the words sit in the top row above + and Send, growing to eight lines before scrolling.
 - In the box’s place, when it waits: the plan, the command to allow, or the question.
@@ -100,7 +102,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Plan, Accept edits and Auto. The plan card, the approval card and the question card.
 - The bot’s to-do list with its progress, sub-agents that can be stopped, and Stop for the whole turn.
 - Lines added and removed per tool call. The pull request pill with its checks. Outputs it made.
-- Discard closes the pull request, deletes the branch and keeps unpushed work. A session closes when its pull request merges.
+- Code Archive closes open pull requests, deletes pushed branches and keeps copies with uncommitted or unpushed work, and retains the conversation. The confirmation distinguishes it from chat Archive, which only puts the chat away. A host without either close route must be updated before it can archive a code session. Resolve does not close work; it moves the session to Done. A session resolves when its pull request merges.
 
 ### What changes
 
@@ -127,7 +129,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### What this needs, honestly
 
-- Works today: modes, the plan, approval and question cards, stop, sub-agents, the pull request pill, Resolve and Discard.
+- Works today: modes, the plan, approval and question cards, stop, sub-agents, the pull request pill, Resolve and the host’s workspace close.
 - New in the app: the bands, answering from the list, the step on each tile, the work panel, starting from the home.
 - Needs plugin work: the whole diff of a branch against main.
 - Future: a super agent that shows every bot’s sessions together.

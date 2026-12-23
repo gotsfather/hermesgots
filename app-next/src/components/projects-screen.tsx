@@ -487,7 +487,7 @@ function ProjectsHome({
   )
   const title = (
     <PageTitle
-      title={superAgent ? "Everyone’s projects" : "Projects"}
+      title="Projects"
       sub={
         <>
           <LeadParts

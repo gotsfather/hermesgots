@@ -15,8 +15,8 @@ FIELD = re.compile(r"[A-Za-z0-9_]{1,64}\Z")
 
 
 def _text(value: Any, label: str, limit: int = 80) -> str:
-    if not isinstance(value, str) or not value.strip() or len(value) > limit:
-        raise ValueError(f"Widget layout {label} must be nonempty text (at most {limit} characters).")
+    if not isinstance(value, str) or not value.strip() or len(value.encode("utf-16-le", "surrogatepass")) // 2 > limit:
+        raise ValueError(f"Widget layout {label} must be nonempty text (at most {limit} UTF-16 code units).")
     return value
 
 

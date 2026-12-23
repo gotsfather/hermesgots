@@ -84,3 +84,28 @@ test("all widget sizes place the priority cells within the same exact viewport",
     for (const c of cells) assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= w && c.y + c.h <= h)
   }
 })
+
+test("widget text boundaries count UTF-16 code units, including emoji", () => {
+  const layout = {
+    version: 1,
+    title: "😀".repeat(32),
+    accent: "teal",
+    blocks: [
+      { type: "metric", label: "😀".repeat(24), suffix: "😀".repeat(6), value: "😀".repeat(80) },
+      { type: "list", label: "Names", collection: "😀".repeat(64), field: "name", limit: 2 },
+    ],
+  }
+  assert.ok(widgetLayoutOf(layout))
+  for (const [block, key] of [
+    [null, "title"],
+    [0, "label"],
+    [0, "suffix"],
+    [0, "value"],
+    [1, "collection"],
+  ]) {
+    const bad = structuredClone(layout)
+    const target = block === null ? bad : bad.blocks[block]
+    target[key] += "😀"
+    assert.equal(widgetLayoutOf(bad), undefined, key)
+  }
+})

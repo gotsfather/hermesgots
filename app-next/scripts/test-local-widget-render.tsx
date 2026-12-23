@@ -53,6 +53,8 @@ test("layout widgets persist a credential-scoped snapshot and paint saved data w
     online = true
   globalThis.fetch = (async (input) => {
     const path = String(input)
+    if (path.endsWith("/info"))
+      return new Response(JSON.stringify({ features: ["canvas_widget_local"] }))
     if (path.includes("/widget/render")) {
       png++
       return new Response(null, { status: 503 })
@@ -114,9 +116,18 @@ test("the bounded local legacy data adapter refuses partial counts and handles c
 
 test("a traditional host without a source endpoint is still supported by the PNG renderer", async () => {
   const real = globalThis.fetch
-  let raster = 0
+  let raster = 0,
+    reads = 0,
+    infoReads = 0
   globalThis.fetch = (async (input) => {
-    if (String(input).includes("/widget/source")) return new Response(null, { status: 404 })
+    if (String(input).endsWith("/info")) {
+      infoReads++
+      return new Response(JSON.stringify({ features: ["canvas_widgets"] }))
+    }
+    if (String(input).includes("/widget/source")) {
+      reads++
+      return new Response(null, { status: 404 })
+    }
     if (String(input).includes("/widget/render")) {
       raster++
       return new Response(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), {
@@ -134,6 +145,8 @@ test("a traditional host without a source endpoint is still supported by the PNG
       async () => {
         await until(() => Boolean(find('img[alt="Habits"]')), "fallback image")
         assert.equal(raster, 1)
+        assert.equal(reads, 0)
+        assert.equal(infoReads, 1)
       },
     )
   } finally {

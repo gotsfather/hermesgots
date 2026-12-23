@@ -67,12 +67,12 @@ hermes gots link --url https://your-host.example \
   --origin https://your-site.example
 ```
 
-It asks for the address your phone reaches this host at when `--url` is not given, and saves it. It writes whichever of these the profile's `.env` is missing — adding the app's own origins (`https://app.hermesgots.dev` and `https://localhost`) plus each repeatable `--origin` value — and turns Gots on as a delivery platform:
+It asks for the address your phone reaches this host at when `--url` is not given, and saves it. It writes whichever of these the profile's `.env` is missing — adding the app's own origins (`https://app.hermesgots.dev`, `https://localhost` and the Mac app's `tauri://localhost`) plus each repeatable `--origin` value — and turns Gots on as a delivery platform:
 
 ```bash
 API_SERVER_ENABLED=true
 API_SERVER_KEY=<64 characters>
-API_SERVER_CORS_ORIGINS=https://app.hermesgots.dev,https://localhost,https://your-site.example
+API_SERVER_CORS_ORIGINS=https://app.hermesgots.dev,https://localhost,tauri://localhost,https://your-site.example
 ```
 
 If you would rather write them by hand, `API_SERVER_KEY` is any 64-character string — `openssl rand -hex 32` makes one — and the app sends it as its bearer token. Keep the origin list exact: scheme and host, no trailing slash. `--yes` accepts the defaults.
@@ -183,6 +183,8 @@ looks like a code bug — a candidate deploy with no `SHARE_CANDIDATE_URL` refus
 | `FIREBASE_TESTER_GROUPS` | variable | `android.yml` | the group a merge's build reaches; defaults to `testers`. |
 | `FIREBASE_RELEASE_TESTER_GROUPS` | variable | `android-release.yml` | the group a release tag's APK reaches. Unset, a release reaches no testers — the step still runs and says so. |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | secrets | both Android workflows | the keystore a release is signed with. Unset, the APK comes out unsigned. |
+| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | secrets | `macos-release.yml`, `macos.yml` on main | the updater's private key (`tauri signer generate`), which signs a Mac update bundle. Unset, no Mac release is built and no merge reaches the Latest channel. |
+| `TAURI_UPDATER_PUBKEY` | variable | `macos.yml`, `macos-release.yml` | its public half, built into the Mac app. Unset, a Mac build doesn't update itself. |
 
 `GITHUB_TOKEN` in a workflow is the run's own token, not a secret to add; the one the community
 function wants is a Netlify environment variable (§1). `BENCHLM_DATA_KEY` (`benchlm-match.yml`)

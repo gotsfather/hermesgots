@@ -1,11 +1,11 @@
 /** The shared first-message composer for Threads, Code and New code session. */
 import { useLiveQuery } from "dexie-react-hooks"
 import { CodeXmlIcon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import type { Connection } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
-import { Draft, useDraftWords } from "@/lib/draft"
+import { Draft, useDraftWith, useDraftWords } from "@/lib/draft"
 import { db, updateProfile, type ModelChoice } from "@/lib/db"
 import type { Mention } from "@/lib/mention-marker"
 import { storedPick, withRecent } from "@/lib/model-pick"
@@ -15,14 +15,18 @@ import { useModelMenu } from "@/lib/use-model-menu"
 import { useThinking } from "@/lib/use-thinking"
 import { usePicks } from "@/screens/use-picks"
 import { useVoiceTake } from "@/screens/use-voice-take"
-import { EdgeNote } from "./composer"
+import { cn } from "@/lib/utils"
+import type { Bot } from "./bots"
+import { COMPOSER_CONTROLS_PAD, EdgeNote } from "./composer"
 import { ModelChooser, ModelPill } from "./model-picker"
 import { ModeBadge } from "./mode-badge"
 import { PickMenu } from "./pick-menu"
+import { usePickKeys } from "./use-pick-keys"
 import { Presence } from "./presence"
 import { BottomSheet, PlusSheet, ProjectSheet } from "./sheets"
 import { StartBox, StartSend } from "./start-box"
 import { ThinkingPicker } from "./thinking-chip"
+import { useSendFace, type FaceChoice, type FanFor } from "./use-send-face"
 
 export interface ThreadsSend {
   files?: File[]
@@ -44,14 +48,20 @@ export interface StartCode {
   onProjects?: () => void
   /** Why a code session cannot start right now, said when Send is pressed. */
   blocked?: string
-  onStart: (text: string, extra?: ThreadsSend) => void
+  /** `to` is the bot the send button pointed at, where the box offers a choice of bot. */
+  onStart: (text: string, extra?: ThreadsSend, to?: Bot) => void
 }
 
 interface ThreadStartOptions {
   botName: string
   botId?: string
   connection?: Connection
-  onNew: (text: string, extra?: ThreadsSend) => void
+  /**
+   * Lineup's box: the send button is the picked bot, and holding it offers these. `botName`, `botId`
+   * and `connection` are then the picked bot's, or left out before the first pick.
+   */
+  faces?: FaceChoice
+  onNew: (text: string, extra?: ThreadsSend, to?: Bot) => void
   onStartWith?: (how: "talk", text: string) => void
   code?: StartCode
   shown?: boolean
@@ -71,6 +81,7 @@ export function useThreadStart({
   botName,
   botId,
   connection,
+  faces,
   onNew,
   onStartWith,
   code,
@@ -130,6 +141,7 @@ export function useThreadStart({
   )
   const text = useDraftWords(draft)
   const setText = draft.set
+  const at = useDraftWith(draft, (_, caret) => caret)
   const [seenScope, setSeenScope] = useState(scope)
   if (seenScope !== scope) {
     setSeenScope(scope)
@@ -143,10 +155,24 @@ export function useThreadStart({
     setModelOpen(false)
     setModelPick(undefined)
   }
-  const send = (words: string) => {
+  const sendFace = useSendFace(faces)
+  // The model belongs to the bot it was picked on, so another bot starts on its own.
+  const [seenBot, setSeenBot] = useState(botId)
+  if (seenBot !== botId) {
+    setSeenBot(botId)
+    setModelPick(undefined)
+    setModelOpen(false)
+  }
+  const send = (words: string, to = faces?.bot) => {
     const said = words.trim()
     const files = staged.map((one) => one.file)
     if (!said && !files.length) return
+    if (faces && (!to || to.presence === "offline")) {
+      // Words with nowhere to go stay in the box: a take's join what was typed.
+      setText(words)
+      if (!to) sendFace.openFan("send")
+      return
+    }
     const named = mentions.filter((one) => said.includes(`@${one.name}`))
     const extra: ThreadsSend = {
       ...(files.length ? { files } : {}),
@@ -163,17 +189,17 @@ export function useThreadStart({
         tell(code.blocked)
         return
       }
-      code.onStart(said, { ...extra, projectName: code.project.name, mode })
+      code.onStart(said, { ...extra, projectName: code.project.name, mode }, to)
       setChoice("thread")
       setMode(DEFAULT_MODE)
-    } else onNew(said, extra)
+    } else onNew(said, extra, to)
     setText("")
     setStaged([])
     setMentions([])
     setModelPick(undefined)
     setModelOpen(false)
   }
-  const token = pickToken(text)
+  const token = at === null ? null : pickToken(text, at)
   const { picks, skillNames } = usePicks(botId ?? "hermes", connection, token)
   const take = useVoiceTake({
     botId: botId ?? "hermes",
@@ -184,12 +210,46 @@ export function useThreadStart({
     scope: scope ?? botId ?? "hermes",
     draft,
     onSend: send,
+    ...(faces
+      ? {
+          end: <span className="size-11 shrink-0" />,
+          onCancelFirst: () => {
+            if (!sendFace.fan) return false
+            sendFace.openFan(undefined)
+            return true
+          },
+          onNoHost: () => sendFace.openFan("talk"),
+        }
+      : {}),
   })
+  /** The mic was pressed for a bot just picked: it starts once this box is on that bot's host. */
+  const [talkTo, setTalkTo] = useState<{ id: string }>()
+  const talked = useRef<{ id: string }>(undefined)
+  const startTalking = useEffectEvent(() => {
+    if (!connection || !talkTo || talkTo.id !== botId || talked.current === talkTo) return
+    talked.current = talkTo
+    take.onTalk()
+  })
+  const host = connection?.server
+  useEffect(() => startTalking(), [botId, host, talkTo])
   const fieldMarks = pickMarks(
     text,
     skillNames,
     mentions.map((one) => one.name),
   )
+  const onFace = (to: Bot, why: FanFor) => {
+    if (why === "talk") {
+      setTalkTo({ id: to.id })
+      return
+    }
+    if (take.listening) return take.onSendTake()
+    // A model or a skill picked for the last bot may not be this one's, so a second tap sends it.
+    if (botId && to.id !== botId && (modelPick?.used || fieldMarks.length > 0)) {
+      tell(`Now ${to.name}. Check the model and skills, then send.`)
+      return
+    }
+    send(text, to)
+  }
   const addFiles = (picked: File[]) => {
     setPlus(false)
     const next = stage(staged, picked)
@@ -235,27 +295,77 @@ export function useThreadStart({
     if (!modelPick?.used) return undefined
     return { modelChoice: storedPick(modelPick.pick) }
   }
+  const pick = (item: NonNullable<typeof picks>["items"][number]) => {
+    if (!token) return
+    const next = withPick(text, token, item.name)
+    draft.place(next.words, next.caret, fieldRef.current)
+    const mention = item.mention
+    if (mention) setMentions((was) => [...was.filter((one) => one.id !== mention.id), mention])
+  }
+  const pickKeys = usePickKeys({
+    items: picks?.items ?? [],
+    open: Boolean(picks && token),
+    onPick: pick,
+    draft,
+    skills: skillNames,
+  })
   const pickMenu =
     picks && token ? (
       <PickMenu
         label={picks.label}
         items={picks.items}
         note={picks.note}
-        onPick={(item) => {
-          setText(withPick(text, token, item.name))
-          const mention = item.mention
-          if (mention)
-            setMentions((was) => [...was.filter((one) => one.id !== mention.id), mention])
-        }}
+        active={pickKeys.active}
+        field={fieldRef}
+        onPick={pick}
       />
     ) : null
-  const dock = (
+  const sendTyped = (typed: boolean) =>
+    faces ? (
+      sendFace.face(typed, onFace)
+    ) : (
+      <StartSend typed={typed && !(codeOn && !code?.project)} />
+    )
+  const placeholder = codeOn
+    ? "What should it do?"
+    : botId || !faces
+      ? `Start a new thread with ${botName}`
+      : "Start a new thread"
+  const voice =
+    talkInPlace && take.voice && faces ? (
+      // The face stands over the bar rather than in it: the local bar clips its own edges, and the
+      // fan reaches far past them.
+      <form
+        className="relative"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (take.listening) take.onSendTake()
+        }}
+      >
+        {take.voice}
+        {take.listening && (
+          <div
+            className={cn(
+              "pointer-events-none absolute inset-0 z-10 flex items-end justify-end",
+              COMPOSER_CONTROLS_PAD,
+            )}
+          >
+            <span className="pointer-events-auto inline-flex">{sendFace.face(true, onFace)}</span>
+          </div>
+        )}
+      </form>
+    ) : talkInPlace ? (
+      take.voice
+    ) : undefined
+  const box = (
     <StartBox
       choices={fixedCode ? [] : threadChoices}
       value={codeOn ? "code" : "thread"}
       onChoice={setChoice}
       text={text}
-      onText={setText}
+      onText={draft.edit}
+      onCaret={draft.moved}
+      onFieldKey={pickKeys.onKey}
       files={
         staged.length
           ? staged.map(({ id, file }) => ({
@@ -266,7 +376,7 @@ export function useThreadStart({
       }
       ready={staged.length > 0}
       marks={fieldMarks}
-      menu={pickMenu}
+      menu={sendFace.menu(onFace) ?? pickMenu}
       onPasteFiles={addFiles}
       onActivate={
         onActivate
@@ -285,8 +395,8 @@ export function useThreadStart({
       onSend={() => send(text)}
       note={codeOn && !code?.project ? "Choose a project first" : undefined}
       fieldRef={fieldRef}
-      placeholder={codeOn ? "What should it do?" : `Start a new thread with ${botName}`}
-      label={codeOn ? "Start a code session" : `Start a new thread with ${botName}`}
+      placeholder={placeholder}
+      label={codeOn ? "Start a code session" : placeholder}
       target={
         code ? (
           <StartBox.Target
@@ -357,13 +467,15 @@ export function useThreadStart({
               }
             : undefined
       }
-      onTalkPress={talkInPlace ? take.onTalkPress : undefined}
+      // With no bot picked the press opens the fan, which a finger still down would put away.
+      onTalkPress={talkInPlace && (!faces || connection) ? take.onTalkPress : undefined}
       micOff={talkInPlace ? take.micOff : undefined}
-      voice={talkInPlace ? take.voice : undefined}
-      edge={talkInPlace && take.note ? <EdgeNote>{take.note}</EdgeNote> : undefined}
-      after={(typed) => <StartSend typed={typed && !(codeOn && !code?.project)} />}
+      voice={voice}
+      edge={talkInPlace && take.note ? <EdgeNote>{take.note}</EdgeNote> : sendFace.edge}
+      after={sendTyped}
     />
   )
+  const dock = faces ? sendFace.wrap(box) : box
   const over = (
     <>
       <Presence>

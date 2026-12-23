@@ -10,6 +10,7 @@ import type { Bot } from "@/components/bots"
 import { hostLabel, useHostAnswers } from "@/lib/bots"
 import { db, type Profile } from "@/lib/db"
 import { faceOf } from "@/lib/face"
+import { hostOriginUrl } from "@/lib/host-url"
 import { readLocal, writeLocal } from "@/lib/local"
 import { afterVisit, openingBot as pickOpening } from "@/lib/opening"
 
@@ -34,6 +35,7 @@ export function hubBot(profile: Profile, answers?: boolean): Bot {
     id: profile.id,
     name: profile.name,
     host: hostLabel(profile.baseUrl),
+    origin: hostOriginUrl(profile.baseUrl),
     presence: answers === false ? "offline" : "idle",
     // The hub knows only whether the host answers, never when it was last seen.
     ...(answers === false ? { status: "Offline" } : {}),

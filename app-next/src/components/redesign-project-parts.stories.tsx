@@ -5,7 +5,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
 
-import { BOTS } from "./bots"
+import { BOTS, type Bot } from "./bots"
 import {
   LaneCard,
   LaneColumn,
@@ -25,29 +25,99 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** The gallery, including shared projects, long latest text, and a larger roster. */
+function CardsStory() {
+  const [opened, setOpened] = useState("")
+  const roster = (bots: readonly Bot[]) => ({
+    agents: bots.map((bot) => bot.name),
+  })
+  const pair = BOTS.slice(0, 2)
+  const trio = BOTS.slice(0, 3)
+  const team = [BOTS[0], BOTS[1], BOTS[2], BOTS[3], BOTS[4]]
+  return (
+    <div className="mx-auto w-full max-w-[960px]">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <ProjectCard
+          project={{
+            ...PROJECTS_ON_HOST.gots,
+            ...roster(pair),
+            last: "Latest: Improve project navigation and #212 checks passed",
+          }}
+          agentBots={pair}
+          pinned
+          onOpen={() => setOpened("Gots app")}
+        />
+        <ProjectCard
+          project={{
+            ...PROJECTS_ON_HOST.homelab,
+            ...roster(trio),
+            id: "shared-home",
+            name: "Shared home",
+            goal: "",
+          }}
+          agentBots={trio}
+          onOpen={() => setOpened("Shared home")}
+        />
+        <ProjectCard
+          project={{ ...PROJECTS_ON_HOST.recipes, ...roster(team) }}
+          agentBots={team}
+          onOpen={() => setOpened("Family recipes")}
+        />
+        <ProjectCard project={PROJECTS_ON_HOST.homelab} onOpen={() => setOpened("Homelab")} />
+        <ProjectCard
+          project={{
+            ...PROJECTS_ON_HOST.website,
+            id: "solo-owner",
+            name: "Solo build",
+            ...roster(pair.slice(1)),
+          }}
+          agentBots={pair.slice(1)}
+          onOpen={() => setOpened("Solo build")}
+        />
+        <ProjectCard
+          project={{
+            ...PROJECTS_ON_HOST.recipes,
+            id: "empty",
+            name: "New notes",
+            goal: "",
+            last: "",
+            lastTime: undefined,
+          }}
+          onOpen={() => setOpened("New notes")}
+        />
+        <ProjectCard
+          project={{
+            ...PROJECTS_ON_HOST.recipes,
+            ...roster(pair),
+            id: "garden",
+            name: "Smart garden",
+            repos: [],
+            last: "Made",
+            lastTime: { short: "now", full: "just now" },
+          }}
+          agentBots={pair}
+          cloning={{ part: 25, words: "Cloning 1 of 2 repositories" }}
+          onOpen={() => setOpened("Smart garden")}
+          onCancel={() => setOpened("Cancel Smart garden")}
+        />
+        <ProjectCard project={PROJECTS_ON_HOST.parcels} face onOpen={() => setOpened("Parcels")} />
+        <ProjectCard
+          project={{ ...PROJECTS_ON_HOST.oldblog, agents: ["Hermes", "Unpaired agent"] }}
+          agentBots={pair.slice(0, 1)}
+          onOpen={() => setOpened("Old blog")}
+        />
+        <NewProjectCard onClick={() => setOpened("New project")} />
+      </div>
+      <output aria-live="polite" className="sr-only">
+        {opened}
+      </output>
+    </div>
+  )
+}
+
 export const Cards: Story = {
   name: "Project cards",
-  render: () => (
-    <div className="grid w-[960px] grid-cols-3 gap-3">
-      <ProjectCard project={PROJECTS_ON_HOST.gots} pinned />
-      <ProjectCard
-        project={{
-          ...PROJECTS_ON_HOST.gots,
-          id: "shared-home",
-          name: "Shared home",
-          agents: ["Hermes", "Scout"],
-        }}
-      />
-      <ProjectCard project={PROJECTS_ON_HOST.homelab} />
-      <ProjectCard project={PROJECTS_ON_HOST.recipes} />
-      <ProjectCard
-        project={{ ...PROJECTS_ON_HOST.recipes, id: "garden", name: "Smart garden", repos: [], last: "" }}
-        cloning={{ part: 25, words: "Cloning 1 of 2 repositories" }}
-      />
-      <ProjectCard project={PROJECTS_ON_HOST.parcels} face />
-      <NewProjectCard />
-    </div>
-  ),
+  render: () => <CardsStory />,
 }
 
 /** One card per kind: waits on you, at work, from a meeting, from an issue, blocked, done. */

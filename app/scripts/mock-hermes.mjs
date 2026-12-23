@@ -4051,7 +4051,9 @@ function dictationAnswer() {
     }
   if (!hearsTakes())
     return { ready: false, reason: "Speech-to-text is turned off on the host.", ...heard }
-  return { ready: true, ...heard, language: "en", provider: heardBy() }
+  const provider = heardBy()
+  const live = process.env.MOCK_DICTATION_LIVE === "1" && ["openai", "xai", "elevenlabs"].includes(provider.name)
+  return { ready: true, ...heard, language: "en", provider, ...(live ? { live: { provider: provider.name, rate: 16000 } } : {}) }
 }
 let dictationConfirmMs = confirmDelay(process.env.MOCK_DICTATION_CONFIRM_MS ?? 400, 400)
 // How many takes have their first Confirm refused for a missing Piece, so the re-send is exercised.
@@ -7825,6 +7827,38 @@ http
         object: "gots.dictation_warm",
         warmed: DICTATION !== "off",
         ms: 0,
+      })
+    }
+    const dictationLive = /^\/api\/plugins\/gots\/dictation\/([^/]+)\/live\/(start|frame|finish)$/.exec(url.pathname)
+    if (PLUGIN && !profile && req.method === "POST" && dictationLive) {
+      const take = decodeURIComponent(dictationLive[1])
+      const action = dictationLive[2]
+      if (action === "start") {
+        const { provider } = await readBody(req)
+        if (dictationAnswer().live?.provider !== provider || dictationTakes.size)
+          return json(res, 409, { error: { message: "Live transcription is unavailable." } })
+        Object.assign(dictationTake(take), { live: true, provider, frames: 0, bytes: 0 })
+        return json(res, 200, { provider })
+      }
+      const held = dictationTakes.get(take)
+      if (!held?.live) return json(res, 409, { error: { message: "This live take has ended." } })
+      if (action === "frame") {
+        const data = await readRaw(req)
+        if (Number(url.searchParams.get("index")) !== held.frames || !data.length)
+          return json(res, 409, { error: { message: "Frame missing." } })
+        held.bytes += data.length
+        held.at = Date.now()
+        const index = held.frames++
+        const text = DICTATION_HEARD.split(" ").slice(0, held.frames).join(" ")
+        return json(res, 200, { index, text })
+      }
+      const body = await readBody(req)
+      if (body.frames !== held.frames) return json(res, 409, { error: { message: "Frame missing." } })
+      dictationTakes.delete(take)
+      const heard = held.frames ? DICTATION_HEARD : ""
+      return json(res, 200, {
+        text: heard, heard, ms: held.bytes / 32, level: speech.level, cleaned: false,
+        provider: held.provider, model: held.provider === "openai" ? "gpt-live-transcribe" : held.provider === "elevenlabs" ? "scribe_v2_realtime" : providerModel("xai"),
       })
     }
     const dictationPiece = /^\/api\/plugins\/gots\/dictation\/([^/]+)\/piece$/.exec(url.pathname)

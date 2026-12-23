@@ -12,6 +12,24 @@ export function Mark() {
   )
 }
 
+/** The app's name at the top of Lineup's rail, where a bot's face stands in Spotlight. */
+// oxlint-disable-next-line react/only-export-components
+export const RAIL_NAME = <span className="text-lg font-bold tracking-tight">Gots</span>
+
+/** The app's name, where Lineup has no bot to head the sidebar. A press goes to Bots. */
+export function GotsHead({ onHome }: { onHome?: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="Gots, go to Bots"
+      onClick={onHome}
+      className="flex h-14 w-full shrink-0 items-center rounded-2xl px-3 text-left text-[28px] leading-none font-bold tracking-tight hover:bg-accent"
+    >
+      Gots
+    </button>
+  )
+}
+
 /**
  * A redirect that keeps the mark up until it lands. A bare `Navigate` draws nothing for a frame or
  * two, which the intro (`lib/boot.ts`) would take for the first screen.

@@ -1,16 +1,14 @@
 /**
  * A coding session, as its thread shows it: the header names its project and branch, and its ring
- * carries the session's progress; its menu holds Finish; the work beside the thread on a wide screen,
+ * carries the session's progress; its menu holds Resolve and Archive; the work beside the thread on a wide screen,
  * behind the header pill on a phone (its steps, the files its edits changed, its sub-agents, its pull
  * request and what it made); its mode on the box; and a plan waiting for a go in the box's place. A session is any of the bot's threads in a project, so this adds to the thread
  * rather than replacing it.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
-  CheckIcon,
   MapIcon,
-  Trash2Icon,
 } from "lucide-react"
 
 import type { Bot } from "@/components/bots"
@@ -18,9 +16,9 @@ import { SlotCard, WorkAside, WorkList } from "@/components/code-parts"
 import { PageSheet } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
-import { ReadOnlyCard } from "@/components/threads-screen"
+import { ReadOnlyCard, type CodeThreadActions } from "@/components/threads-screen"
+import { CodeArchiveConfirm } from "@/components/code-archive-confirm"
 import type { ThreadProgress } from "@/components/thread-bar"
-import { GREEN_SOFT, GREEN_TEXT } from "@/components/work-marks"
 import { ChangeSheet } from "@/components/change-sheet"
 import type { ChatPlace } from "@/screens/chat-place"
 import { db } from "@/lib/db"
@@ -53,8 +51,7 @@ import {
 } from "@/lib/session-work"
 import { tell } from "@/lib/tell"
 import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
-import { titleOf } from "@/lib/threads"
-import { cn } from "@/lib/utils"
+import { isArchived, titleOf } from "@/lib/threads"
 import { oneLine } from "@/lib/words"
 import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
@@ -72,8 +69,8 @@ export interface CodeSessionOptions {
 export interface CodeSessionPlace {
   /** Whether this thread is a coding session at all: one in a project. */
   on: boolean
-  /** What its header says, and Finish for its menu while the session is open. */
-  header: { title: string; line: string; finish?: () => void } | null
+  /** What its header says, and the session’s lifecycle actions for the thread menu. */
+  header: { title: string; line: string; actions: CodeThreadActions } | null
   /** The header pill's ring, line and dot; null when resolved or with nothing to show. */
   progress: ThreadProgress | null
   /** The work beside the thread on a tablet or desktop. */
@@ -145,7 +142,9 @@ export function useCodeSession(
     )
     return () => controller.abort()
   }, [host, workspaceSession, chatRow, idle, turns])
-  const [sheet, setSheet] = useState<"" | "work" | "finish">("")
+  const [sheet, setSheet] = useState<"" | "work">("")
+  const [archiveFor, setArchiveFor] = useState<string>()
+  const closing = useRef(false)
   const [file, setFile] = useState("")
   /** The sub-agent whose transcript sheet is open, by the child session's id. */
   const [helperId, setHelperId] = useState<string>()
@@ -266,6 +265,8 @@ export function useCodeSession(
   const prs = prRead.held[session] ?? prsIn(row.prs)
   const pr = sessionPr(prs)
   const resolved = typeof row.resolvedAt === "number"
+  const archived = isArchived(row)
+  const canClose = has("closes") || has("close")
 
   const madeFolders = library.value ?? []
   const made = madeFolders.flatMap((folder) => folder.files).sort((a, b) => b.at - a.at)
@@ -308,8 +309,17 @@ export function useCodeSession(
     }
   }
 
+  /** A racing menu action must not look like it did something when another action still owns the session. */
+  const actionBusy = () => {
+    if (!busy && !closing.current) return false
+    tell("Please wait for the current session action to finish.")
+    return true
+  }
+
   const resolve = async () => {
-    setSheet("")
+    if (actionBusy()) return
+    const current = await db.conversations.get(row.id)
+    if (!current || isArchived(current) || current.resolvedAt) return
     await resolveThreads([row.id])
     onBack()
   }
@@ -317,23 +327,27 @@ export function useCodeSession(
   /** What a finished close kept, in the toast's words. */
   const closeWords = (close: SessionClose) =>
     close.state === "failed"
-      ? `Couldn’t finish discarding “${title}”: ${close.error ?? "try again"}`
+      ? `Couldn’t finish archiving “${title}”: ${close.error ?? "try again"}`
       : close.kept
-        ? `Discarded “${title}”. ${close.kept === 1 ? "A copy" : `${close.kept} copies`} with unpushed work ${close.kept === 1 ? "was" : "were"} kept.`
-        : `Discarded “${title}”`
+        ? `Archived “${title}”. ${close.kept === 1 ? "A copy" : `${close.kept} copies`} with uncommitted or unpushed work ${close.kept === 1 ? "was" : "were"} kept.`
+        : `Archived “${title}”`
 
-  const discard = async () => {
-    if (!host || !profile || busy) return
+  const archive = async () => {
+    if (actionBusy() || !host || !profile || !canClose) return
+    closing.current = true
     setBusy(true)
+    setArchiveFor(undefined)
     try {
-      // A plugin with `closes` takes the close and finishes it on its own; an older one closes in the
-      // request.
+      const current = await db.conversations.get(row.id)
+      if (!current || isArchived(current)) return
+      // A plugin with `closes` takes the close and finishes it on its own; an older one closes in the request.
       const close = has("closes") ? await startClose(host, session) : await closeNow(host, session)
-      if (close.state === "failed") return void tell.error(closeWords(close))
-      await archiveThreads(profile, [row.id], true)
-      setSheet("")
+      if (close.state !== "closing" && close.state !== "done")
+        return void tell.error(close.state === "failed" ? closeWords(close) : "The host didn’t accept the archive. Try again.")
+      const warning = await archiveThreads(profile, [row.id], true)
+      if (warning) tell.error(warning)
       onBack()
-      if (close.state !== "closing") {
+      if (close.state === "done") {
         if (close.kept) tell(closeWords(close))
         return
       }
@@ -345,6 +359,7 @@ export function useCodeSession(
     } catch (error) {
       failure(error)
     } finally {
+      closing.current = false
       setBusy(false)
     }
   }
@@ -352,7 +367,17 @@ export function useCodeSession(
   const header = {
     title,
     line: where,
-    finish: resolved ? undefined : () => setSheet("finish"),
+    actions: {
+      resolve: !resolved && !archived ? () => void resolve() : undefined,
+      archive: () => {
+        if (actionBusy() || archived) return
+        if (!canClose) {
+          tell("This host can’t archive code sessions. Update its Gots plugin first.")
+          return
+        }
+        setArchiveFor(row.id)
+      },
+    },
   }
 
   const prLook = pr && prLine(pr)
@@ -388,7 +413,7 @@ export function useCodeSession(
   )
 
   // The mode sits on the + button as its badge and moves in the + menu.
-  const modeForBox: ModeControl | undefined = !resolved
+  const modeForBox: ModeControl | undefined = !resolved && !archived
     ? {
         value: mode,
         saving: savingMode,
@@ -397,7 +422,7 @@ export function useCodeSession(
     : undefined
   const planFile = typeof row.planFile === "string" ? row.planFile : ""
   const planWaits =
-    !resolved && row.planPending === true && !snap?.busy && keptPlanning !== (planFile || "plan")
+    !resolved && !archived && row.planPending === true && !snap?.busy && keptPlanning !== (planFile || "plan")
   const start = (next: SessionMode) =>
     void changeMode(next).then((took) => {
       if (!took) return
@@ -410,7 +435,7 @@ export function useCodeSession(
   // The header pill's ring, line and dot, from the same reads the work panel draws.
   const waiting = Boolean(planWaits || blocked || snap?.thread.waiting)
   const head = sessionProgress({
-    resolved,
+    resolved: resolved || archived,
     busy: Boolean(snap?.busy),
     items,
     waiting,
@@ -443,7 +468,9 @@ export function useCodeSession(
     open: () => setSheet("work"),
   }
 
-  const slot = blocked ? (
+  const slot = archived ? (
+    <ReadOnlyCard reason="It is archived. Unarchive the conversation from its options to use it again." />
+  ) : blocked ? (
     <ReadOnlyCard reason={blocked} />
   ) : (
     planWaits && (
@@ -505,36 +532,12 @@ export function useCodeSession(
           </PageSheet>
         )}
       </Presence>
-      <Presence>
-        {sheet === "finish" && (
-          <PageSheet
-            key="finish"
-            title="Finish this session"
-            sub={title}
-            onClose={() => setSheet("")}
-          >
-            <FinishChoice
-              tone="green"
-              title="Resolve"
-              sub={
-                pr
-                  ? `It moves to Done. Its branch and #${pr.number} stay as they are.`
-                  : "It moves to Done. Its branch stays as it is."
-              }
-              onClick={() => void resolve()}
-            />
-            {(has("closes") || has("close")) && (
-              <FinishChoice
-                tone="danger"
-                title="Discard"
-                sub={`${pr && (pr.state === "open" || pr.state === "draft") ? `${bot.name} closes #${pr.number}, deletes its branch on GitHub` : `${bot.name} deletes its branch`} and removes its copies of the project. A copy with unpushed work is kept.`}
-                disabled={busy}
-                onClick={() => void discard()}
-              />
-            )}
-          </PageSheet>
-        )}
-      </Presence>
+      {archiveFor === row.id && !archived && (
+        <CodeArchiveConfirm
+          onArchive={() => void archive()}
+          onCancel={() => setArchiveFor(undefined)}
+        />
+      )}
       {/* A file the work pane opens is drawn after the sheets, so it rises over the one that opened
           it rather than swapping places with it. */}
       {phone && preview.node}
@@ -543,45 +546,4 @@ export function useCodeSession(
   )
 
   return { on: true, header, progress, aside, mode: modeForBox, slot, over, openAgent }
-}
-
-// oxlint-disable-next-line react/only-export-components
-function FinishChoice({
-  tone,
-  title,
-  sub,
-  disabled,
-  onClick,
-}: {
-  tone: "green" | "danger"
-  title: string
-  sub: string
-  disabled?: boolean
-  onClick?: () => void
-}) {
-  const Icon = tone === "green" ? CheckIcon : Trash2Icon
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="flex items-start gap-3 rounded-2xl bg-muted p-3.5 text-left hover:bg-accent disabled:opacity-60"
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "inline-flex size-10 shrink-0 items-center justify-center rounded-xl",
-          tone === "green" ? cn(GREEN_SOFT, GREEN_TEXT) : "bg-destructive/12 text-destructive-ink",
-        )}
-      >
-        <Icon className="size-[18px]" />
-      </span>
-      <span>
-        <span className={cn("block font-semibold", tone === "danger" && "text-destructive-ink")}>
-          {title}
-        </span>
-        <span className="block text-sm text-muted-foreground">{sub}</span>
-      </span>
-    </button>
-  )
 }

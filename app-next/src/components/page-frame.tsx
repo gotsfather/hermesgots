@@ -10,18 +10,20 @@ import {
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { BOTS, THREE, type Bot } from "./bots"
-import { CoinFace } from "./coin-face"
+import { BOTS, type Bot } from "./bots"
 import { ComposerBox, PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { FloatButton } from "./float-button"
+import { FloatingFoot, useHeight } from "./floating-foot"
 import { HubScope } from "./hub-scope"
 import { PLACE_LINES, type PlaceLine } from "./menu-data"
 import type { HubPlaceId } from "./places"
 import { usePlacesChrome } from "./use-places-chrome"
+import { GotsHead, RAIL_NAME } from "./mark"
 import { PlacesPushFrame } from "./places-push-frame"
 import { SheetFrame } from "./sheets"
 import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
+import { CountBadge } from "./status-marks"
 import { toneText, type Tone } from "./work-marks"
 
 interface FrameProps {
@@ -31,8 +33,9 @@ interface FrameProps {
   place?: HubPlaceId
   /** A place's own live line over the sidebar's usual ones. */
   placeLines?: Partial<Record<HubPlaceId, PlaceLine>>
-  /** The bot whose screen this is. A super agent draws every bot's work in one. */
+  /** The bot whose screen this is. */
   bot?: Bot
+  /** Every bot's work in one, with no bot to switch: the sidebar and rail start at the places. */
   superAgent?: boolean
   /** This screen's own live status lines. */
   lines?: Partial<Record<HubPlaceId, PlaceLine>>
@@ -55,15 +58,22 @@ export function PageFrame({
   children,
 }: FrameProps) {
   const device = useDevice()
+  const shown = { ...PLACE_LINES, ...placeLines, ...lines }
   const chrome = usePlacesChrome({
     current: current ?? place ?? null,
-    lines: { ...PLACE_LINES, ...placeLines, ...lines },
+    lines: superAgent ? { ...shown, chat: { ...shown.chat, name: "Bots" } } : shown,
     scope: bot.id,
   })
+  const [footRef, footHeight] = useHeight()
   const column = (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
-      {foot}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        style={foot ? { paddingBottom: footHeight, scrollPaddingBottom: footHeight } : undefined}
+      >
+        {children}
+      </div>
+      {foot && <FloatingFoot ref={footRef}>{foot}</FloatingFoot>}
     </div>
   )
   return (
@@ -71,20 +81,22 @@ export function PageFrame({
       <HubScope bot={bot} className="relative flex size-full bg-background text-foreground">
         {device === "desktop" && (
           <SidebarFrame>
-            <BotCard bot={bot} superAgent={superAgent} />
-            <SearchAnywhere bot={bot} />
-            <PlaceList {...chrome.list} />
+            <PlaceList
+              {...chrome.list}
+              head={
+                <>
+                  {superAgent ? <GotsHead /> : <BotCard bot={bot} />}
+                  <SearchAnywhere bot={bot} />
+                </>
+              }
+            />
           </SidebarFrame>
         )}
         {device === "tablet" && (
           <Rail
             bot={bot}
             {...chrome.list}
-            face={
-              superAgent ? (
-                <CoinFace coin={bot} members={THREE} size={44} label="Everyone" />
-              ) : undefined
-            }
+            face={superAgent ? RAIL_NAME : undefined}
           />
         )}
         {column}
@@ -95,14 +107,33 @@ export function PageFrame({
 }
 
 /** A phone's top row on these screens: the menu on the left, search on the right, any title between. */
-export function PhoneTop({ search, children }: { search: string; children?: ReactNode }) {
+export function PhoneTop({
+  search,
+  onSearch,
+  onMenu,
+  count = 0,
+  children,
+}: {
+  search: string
+  onSearch?: () => void
+  /** What waits or is unread, on the menu button's corner. */
+  count?: number
+  onMenu?: () => void
+  children?: ReactNode
+}) {
   return (
     <div className="flex min-h-14 items-center gap-2 pt-2 pb-2">
-      <FloatButton aria-label="Open the menu">
-        <MenuIcon />
-      </FloatButton>
+      <span className="relative inline-flex">
+        <FloatButton
+          aria-label={count ? `Open the menu. ${count} new` : "Open the menu"}
+          onClick={onMenu}
+        >
+          <MenuIcon />
+        </FloatButton>
+        <CountBadge count={count} className="pointer-events-none absolute -top-1 -right-1" />
+      </span>
       <div className="min-w-0 flex-1">{children}</div>
-      <FloatButton aria-label={search}>
+      <FloatButton aria-label={search} onClick={onSearch}>
         <SearchIcon />
       </FloatButton>
     </div>
@@ -270,8 +301,8 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
 export function FootSlot({ className, children }: { className?: string; children: ReactNode }) {
   const device = useDevice()
   return (
-    <div className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}>
-      <div className="mx-auto max-w-[720px]">{children}</div>
+    <div data-foot-slot className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}>
+      <div className="pointer-events-auto mx-auto max-w-[720px]">{children}</div>
     </div>
   )
 }

@@ -34,7 +34,7 @@ named profile with `Only the default profile links to Gots.` (exit 2), leaving i
   `$HERMES_HOME/plugin-data/gots/link.json` (0600).
 - Through `plugin/host_env.py` it writes the missing `.env` lines: `API_SERVER_ENABLED=true`, a
   64-character `API_SERVER_KEY` (`openssl rand -hex 32`) when none is held, and
-  `API_SERVER_CORS_ORIGINS` with `https://app.hermesgots.dev` and `https://localhost` plus every
+  `API_SERVER_CORS_ORIGINS` with `https://app.hermesgots.dev`, `https://localhost` and `tauri://localhost` (the Mac app) plus every
   repeatable `--origin` value; `--yes` accepts the defaults. It turns `platforms.gots.enabled` on
   in the profile's `config.yaml`, then prints the gateway restart hint and warns about a plain
   `http://` address outside loopback.

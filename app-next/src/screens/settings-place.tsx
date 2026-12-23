@@ -40,21 +40,25 @@ import { CommunitySettings } from "@/components/community-settings"
 import { DictationSection } from "@/components/bubble-settings"
 import { DeveloperSettings as DeveloperPanel } from "@/components/developer-settings"
 import { FloatButton } from "@/components/float-button"
+import { LayoutPicker } from "@/components/layout-picker"
 import { LinkHostForm } from "@/components/link-host-form"
 import { BackButton } from "@/components/page-frame"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
+import { UpdateChannelRow } from "@/components/update-channel-row"
 import { HostDetailPlace } from "@/screens/host-detail-place"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { hostLabel } from "@/lib/bots"
 import { bubbleAvailable } from "@/lib/bubble"
+import { isDesktop } from "@/lib/desktop"
 import { botHostGroups } from "@/lib/bot-host-groups"
 import { db, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { tapUnlock } from "@/lib/developer-settings"
 import { useAccountSession } from "@/lib/account-session"
 import { LEADERBOARD_URL } from "@/lib/community"
+import { setLayout, useLayout } from "@/lib/layout-choice"
 import { useSyncServer } from "@/lib/link-host-runtime"
 import { linkedHostSummaries, type LinkedHostSummary } from "@/lib/linked-hosts"
 import { openNotificationSettings } from "@/lib/native"
@@ -79,6 +83,13 @@ import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
 import { useDeveloperShown } from "@/lib/use-developer-settings"
 import { normalizeWebAddress } from "@/lib/host-url"
 import { momentWords } from "@/lib/format"
+
+/** Appearance's Layout, once there is more than one bot to line up. */
+function LayoutSettings() {
+  const layout = useLayout()
+  const bots = useLiveQuery(() => db.profiles.filter((p) => !p.disabled).count(), [])
+  return (bots ?? 0) > 1 ? <LayoutPicker mode={layout} onPick={setLayout} /> : null
+}
 
 const TITLES: Record<SettingsSectionId, string> = {
   account: "Account",
@@ -110,10 +121,10 @@ function hostsLine(hosts: LinkedHostSummary[] | undefined): string {
 /** The rows of Settings, each opening its page: a card on a page. */
 export function SettingsList({
   onOpen,
-  bubble = bubbleAvailable(),
+  bubble = bubbleAvailable() || isDesktop(),
 }: {
   onOpen: (id: SettingsSectionId) => void
-  /** Whether the Dictation row shows: Android only, where the Bubble can float over apps. */
+  /** Whether the Dictation row shows: Android's Bubble, or the Mac app's hold to dictate. */
   bubble?: boolean
 }) {
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
@@ -188,7 +199,10 @@ export function SettingsList({
   return (
     <div className="flex flex-col gap-6">
       <section aria-label="Settings" className="flex flex-col gap-6">
-        <SettingsSection title="This device">{deviceRows.map(row)}</SettingsSection>
+        <SettingsSection title="This device">
+          {deviceRows.map(row)}
+          <UpdateChannelRow />
+        </SettingsSection>
         {accountRows.length > 0 && (
           <SettingsSection title="Account">{accountRows.map(row)}</SettingsSection>
         )}
@@ -250,9 +264,7 @@ export function SettingsPage({
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const selectedHost =
-    section === "hosts" && hostUrl
-      ? hosts?.find((h) => h.url === hostUrl)
-      : undefined
+    section === "hosts" && hostUrl ? hosts?.find((h) => h.url === hostUrl) : undefined
 
   // A visit to Developer while the switch is off, or before the settings row has answered, is
   // the Settings list; nothing behind it is drawn or asked for.
@@ -281,9 +293,7 @@ export function SettingsPage({
             <ArrowLeftIcon />
           </FloatButton>
         )}
-        <h1
-          className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight"
-        >
+        <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
           {current ? TITLES[current] : "Settings"}
         </h1>
         {current === "community" && account.status === "signed-in" && (
@@ -311,7 +321,10 @@ export function SettingsPage({
       ) : current === "hosts" ? (
         <HostsSettings onSelectHost={onOpenHost} />
       ) : current === "appearance" ? (
-        <AppearanceSettings />
+        <>
+          <AppearanceSettings />
+          <LayoutSettings />
+        </>
       ) : current === "developer" ? (
         <DeveloperPage />
       ) : (

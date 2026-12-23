@@ -9,20 +9,20 @@ import {
   ArchiveIcon,
   ArrowLeftIcon,
   BellOffIcon,
+  CheckCheckIcon,
   EllipsisIcon,
   PencilIcon,
   PinIcon,
   Trash2Icon,
   XIcon,
-  type LucideIcon,
 } from "lucide-react"
-import { useRef, useState, type Ref } from "react"
+import { useRef, useState, type ReactNode, type Ref } from "react"
 
 import type { Connection } from "@/chat-next/api"
 import { swapTabsAcross } from "@/lib/motion"
 import { PIN_FULL, PIN_LIMIT } from "@/lib/threads"
 import { cn } from "@/lib/utils"
-import { BOTS } from "./bots"
+import { BOTS, type Bot } from "./bots"
 import { AskedCard } from "./asked-card"
 import { askedReceipt } from "./chat-seed"
 import { QuestionCard } from "./docked-cards"
@@ -34,6 +34,7 @@ import { INPUT, PageTitle, PageTopBar, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
+import type { FaceChoice } from "./use-send-face"
 import { useThreadStart, type ThreadsSend } from "./thread-start"
 import { ThreadRow } from "./thread-row"
 import { PILLS, THREADS, dateGroup, pillFilter, type Pill, type Thread } from "./threads-data"
@@ -71,6 +72,14 @@ export interface ThreadsListProps {
   botId?: string
   /** The host connection the composer's skill list is read from. */
   connection?: Connection
+  /** Lineup's list: every bot's threads, and a box that sends to the bot on its button. */
+  faces?: FaceChoice
+  /** The title's second line, in place of what the page is for. */
+  sub?: ReactNode
+  /** Draws the title in a bar of the caller's own, in place of the list's. */
+  top?: (title: ReactNode) => ReactNode
+  /** Puts the cursor in the box as the page opens, as New thread does in Lineup. */
+  autoFocus?: boolean
   rows: Thread[]
   marks: ThreadMarks
   onOpen: (t: Thread) => void
@@ -83,7 +92,7 @@ export interface ThreadsListProps {
   /** The list is the page row's own hub page, so the hub's header is above it; no Back bar. */
   homeRow?: boolean
   /** The box under the list: its first message starts a thread. */
-  onNew: (text: string, extra?: ThreadsSend) => void
+  onNew: (text: string, extra?: ThreadsSend, to?: Bot) => void
   /** The box's mic: a new thread opens with the mic on. */
   onStartWith?: (how: "talk", text: string) => void
   /** Opens the blank new thread page when the reader clicks or focuses the box. */
@@ -101,6 +110,10 @@ export function useThreadsList({
   botName,
   botId,
   connection,
+  faces,
+  sub = "History & archive",
+  top,
+  autoFocus,
   rows,
   marks,
   onOpen,
@@ -126,8 +139,8 @@ export function useThreadsList({
   const chats = rows.filter((r) => r.kind === "chat")
   const [picked, setPicked] = useState<string[]>(start === "select" ? ["dent", "school"] : [])
   const [menu, setMenu] = useState(start === "menu" ? "car" : start === "pinfull" ? "budget" : "")
-  /** Rows the menu shows above its own, for the screen that opened it: a session's Finish. */
-  const [menuExtra, setMenuExtra] = useState<MenuExtra[]>()
+  /** A coding thread closes its workspace rather than just hiding its chat. */
+  const [menuCode, setMenuCode] = useState<CodeThreadActions>()
   /** The … or Options button the menu opened from, which a desktop's menu hangs from. */
   const menuFrom = useRef<HTMLElement | null>(null)
   const optionsButton = useRef<HTMLButtonElement>(null)
@@ -139,7 +152,18 @@ export function useThreadsList({
     else setToast(said)
   }
   const starter = useThreadStart({
-    botName, botId, connection, onNew, onStartWith, onActivate: onNewScreen, start, tell,
+    botName,
+    botId,
+    connection,
+    faces,
+    onNew,
+    onStartWith,
+    onActivate: onNewScreen,
+    autoFocus,
+    start,
+    tell,
+    // One box for every bot: the words stay as the bot under them changes, and the mic is heard here.
+    ...(faces ? { scope: "lineup", talkInPlace: true } : {}),
   })
   // Rows another device removed leave the selection too.
   const live = picked.filter((id) => rows.some((r) => r.id === id))
@@ -175,7 +199,7 @@ export function useThreadsList({
           haspopup
           onClick={() => {
             menuFrom.current = optionsButton.current
-            setMenuExtra(undefined)
+            setMenuCode(undefined)
             setMenu(menu ? "" : live[0])
           }}
         />
@@ -212,57 +236,38 @@ export function useThreadsList({
           anchor={menuFrom}
           onClose={() => setMenu("")}
         >
-          {menuExtra?.map((extra) => (
-            <SheetRow
-              key={extra.title}
-              icon={extra.icon}
-              title={extra.title}
-              onClick={() => {
+          <ThreadMenuRows
+            row={menuRow}
+            code={menuCode && {
+              resolve: menuCode.resolve && (() => {
                 setMenu("")
-                extra.onClick()
-              }}
-            />
-          ))}
-          <SheetRow
-            icon={PinIcon}
-            title={menuRow.pinned ? "Unpin" : "Pin"}
-            onClick={async () => {
+                menuCode.resolve?.()
+              }),
+              archive: () => {
+                setMenu("")
+                menuCode.archive()
+              },
+            }}
+            onPin={async () => {
               setMenu("")
               done()
               tell(await marks.pin(menuRow))
             }}
-          />
-          <SheetRow
-            icon={PencilIcon}
-            title="Rename"
-            onClick={() => {
+            onRename={() => {
               setMenu("")
               setRenaming(menuRow.id)
             }}
-          />
-          <SheetRow
-            icon={BellOffIcon}
-            title={menuRow.muted ? "Unmute notifications" : "Mute notifications"}
-            onClick={async () => {
+            onMute={async () => {
               setMenu("")
               done()
               await marks.mute(menuRow)
             }}
-          />
-          <SheetRow
-            icon={ArchiveIcon}
-            title={menuRow.archived ? "Unarchive" : "Archive"}
-            onClick={async () => {
+            onArchive={async () => {
               setMenu("")
               done()
               tell(await marks.archive([menuRow.id], !menuRow.archived))
             }}
-          />
-          <SheetRow
-            icon={Trash2Icon}
-            title="Delete"
-            danger
-            onClick={() => {
+            onDelete={() => {
               setMenu("")
               setAsking(menuRow.id)
             }}
@@ -314,20 +319,26 @@ export function useThreadsList({
       {toast && <Toast>{toast}</Toast>}
     </>
   )
+  const title = <PageTitle title="Threads" sub={sub} />
   const body = (
     <div className="mx-auto flex max-w-[672px] flex-col gap-3">
-      {homeRow ? (
-        <PageTitle title="Threads" sub="History & archive" />
+      {top ? (
+        top(title)
+      ) : homeRow ? (
+        title
       ) : (
         <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
-          <PageTitle title="Threads" sub="History & archive" />
+          {title}
         </PageTopBar>
       )}
       <div className="flex flex-col gap-3">
         {chats.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
         <div ref={tabBody} className="flex flex-col gap-3">
           {chats.length === 0 ? (
-            <p className="py-16 text-center text-muted-foreground">No threads with {botName} yet</p>
+            // With every bot away, what this device keeps is all it knows, so none is not "no threads".
+            faces && faces.bots.every((b) => b.presence === "offline") ? null : (
+              <p className="py-16 text-center text-muted-foreground">{faces ? "No threads yet" : `No threads with ${botName} yet`}</p>
+            )
           ) : (
             <AllView rows={chats} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
           )}
@@ -340,20 +351,59 @@ export function useThreadsList({
     dock,
     over,
     waiting: rows.filter((r) => r.state === "waiting" && !r.archived).length,
-    /** Opens a thread's menu from its own screen, with any rows of that screen's above the list's. */
-    openMenu: (id: string, extra?: MenuExtra[], from?: HTMLElement) => {
+    /** Opens a thread's menu, with a code session's lifecycle actions where applicable. */
+    openMenu: (id: string, code?: CodeThreadActions, from?: HTMLElement) => {
       menuFrom.current = from ?? null
-      setMenuExtra(extra)
+      setMenuCode(code)
       setMenu((m) => (m === id ? "" : id))
     },
   }
 }
 
-/** A row a screen adds to a thread's menu. */
-export interface MenuExtra {
-  icon: LucideIcon
-  title: string
-  onClick: () => void
+/** A code session's Archive closes its workspace; Resolve keeps it. */
+export interface CodeThreadActions {
+  resolve?: () => void
+  archive: () => void
+}
+
+/** The same thread option rows in the live hub and the screen stories. */
+export function ThreadMenuRows({
+  row,
+  code,
+  onPin,
+  onRename,
+  onMute,
+  onArchive,
+  onDelete,
+}: {
+  row: Pick<Thread, "pinned" | "muted" | "archived">
+  code?: CodeThreadActions
+  onPin: () => void
+  onRename: () => void
+  onMute: () => void
+  onArchive: () => void
+  onDelete: () => void
+}) {
+  return (
+    <>
+      {!row.archived && code?.resolve && (
+        <SheetRow icon={CheckCheckIcon} title="Resolve" onClick={code.resolve} />
+      )}
+      <SheetRow icon={PinIcon} title={row.pinned ? "Unpin" : "Pin"} onClick={onPin} />
+      <SheetRow icon={PencilIcon} title="Rename" onClick={onRename} />
+      <SheetRow
+        icon={BellOffIcon}
+        title={row.muted ? "Unmute notifications" : "Mute notifications"}
+        onClick={onMute}
+      />
+      <SheetRow
+        icon={ArchiveIcon}
+        title={row.archived ? "Unarchive" : "Archive"}
+        onClick={!row.archived && code ? code.archive : onArchive}
+      />
+      <SheetRow icon={Trash2Icon} title="Delete" danger onClick={onDelete} />
+    </>
+  )
 }
 
 /** The live prototype: Hermes's threads on the canvas's day, every mark kept in the page. */

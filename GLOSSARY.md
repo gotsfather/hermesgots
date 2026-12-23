@@ -77,7 +77,7 @@ What a project session is doing — idle, working, waiting on the user, or close
 _Avoid_: status, state machine
 
 **Session close**:
-The host's work of shutting a session down after the user ends it: its worktrees removed except those whose work is uncommitted or unpushed, its open pull requests closed and their pushed branches deleted on GitHub. Delete and Discard ask for it, and it runs on the host beside the row rather than behind the button.
+The host's work of shutting a session down after the user ends it: its worktrees removed except those whose work is uncommitted or unpushed, its open pull requests closed and their pushed branches deleted on GitHub. Delete and code session Archive ask for it, and it runs on the host beside the row rather than behind the button.
 _Avoid_: cleanup, teardown, close job, close task, discard run
 
 **Close report**:
@@ -388,7 +388,7 @@ A row's own pin and archive together, as the reader left them, and the clock the
 _Avoid_: flags, state, settings
 
 **Archived**:
-A row the reader has put away: it keeps its record and its words, and it is kept by no pill but **Archived**, which stands straight after Unread in a bot's list. It leaves the search with the other pills, Home's tree and the Chat row's unread dot. A conversation that has not happened cannot be put away — a chat nothing has been said in is offered no Archive — and a row that is archived is never judged unstarted, so one that somehow carries both marks is still a row under the pill, which is the only way back to what it kept. Nothing else changes about it: it is not deleted, nothing is swept early, and a chat that answers while archived says nothing anywhere. Archiving clears a pin in the same write, since a pin behind the pill could not be turned off from any list. A chat's and a routine's run's archive is **Hermes's own** — the `sessions.archived` flag the plugin writes through the chat's live session and reads back into every list answer — so the same conversation leaves `hermes sessions list`, `/resume` and the Dashboard, and one archived there is out of this list until it is unarchived (ADR 0159); a room has no session, so a room's archive is the reader's own mark on its record (ADR 0157). It is not a compaction's **Archived row**, which is a message the live transcript dropped and only a reach back draws: this mark is the reader's, and that row is the chat's.
+A row the reader has put away: it keeps its record and its words, and it is kept by no pill but **Archived**, which stands straight after Unread in a bot's list. It leaves the search with the other pills, Home's tree and the Chat row's unread dot. A conversation that has not happened cannot be put away — a chat nothing has been said in is offered no Archive — and a row that is archived is never judged unstarted, so one that somehow carries both marks is still a row under the pill, which is the only way back to what it kept. A chat is not deleted, nothing is swept early, and a chat that answers while archived says nothing anywhere. A code session’s Archive also asks the host for a **Session close**, confirmed first: open pull requests and pushed branches go, project copies without uncommitted or unpushed work are removed, and the conversation is kept. Archiving clears a pin in the same write, since a pin behind the pill could not be turned off from any list. A chat's and a routine's run's archive is **Hermes's own** — the `sessions.archived` flag the plugin writes through the chat's live session and reads back into every list answer — so the same conversation leaves `hermes sessions list`, `/resume` and the Dashboard, and one archived there is out of this list until it is unarchived (ADR 0159); a room has no session, so a room's archive is the reader's own mark on its record (ADR 0157). It is not a compaction's **Archived row**, which is a message the live transcript dropped and only a reach back draws: this mark is the reader's, and that row is the chat's.
 _Avoid_: hidden, deleted, muted, put away, snoozed
 
 **Model change**:
@@ -856,6 +856,18 @@ _Avoid_: redacted key, partial key, preview
 The address a provider dials instead of its own, as the LLM Providers page sets it: the variable Hermes's catalog names for that provider (`OPENAI_BASE_URL`), drawn as a field on the provider's own screen beside its key and labelled with that variable. It is not a secret, so it is drawn whole rather than masked, and it is filled with the address the bot holds; clearing it writes the variable out again and the provider dials its own address. A provider whose catalog names no such variable has one address, and its screen draws no field (ADR 0253).
 _Avoid_: endpoint URL, custom URL, proxy address
 
+**Layout**:
+How the app shows several bots, picked in Appearance and kept on the device: **Spotlight** or **Lineup** (ADR 0309).
+_Avoid_: mode, view mode
+
+**Spotlight**:
+The layout that shows one bot at a time, with a switcher to change it.
+_Avoid_: single-bot mode, classic
+
+**Lineup**:
+The default layout: every bot's work in the same places, with no switcher. Its first place is **Bots**, each bot's main chat as a row.
+_Avoid_: Everyone, all bots, combined view
+
 ## Routines
 
 **Routine**:
@@ -969,7 +981,7 @@ A page of plain HTML a bot writes for you, keeps on its host and draws in a sand
 _Avoid_: app, space, studio, gadget, mini-app, artifact (a **Widget** is a canvas's optional home-screen view, never the canvas itself)
 
 **Widget**:
-An optional, glanceable home-screen view (`2x2`, `4x2` or `4x4`) that belongs to a canvas and is versioned beside its main page. Rendered on the bot's host inside the same sandboxed canvas harness as a PNG and cached per size and color mode; never an Interface in a reply and never a Canvas on its own.
+An optional, glanceable home-screen view (`2x2`, `4x2` or `4x4`) that belongs to a canvas and is versioned beside its main page. A declarative layout is drawn on the device from the canvas's saved data, including an Android bitmap for background refresh. HTML-only widgets run in a read-only sandbox in the app where possible, retaining the gateway PNG renderer for compatibility and Android background refresh; never an Interface in a reply and never a Canvas on its own.
 _Avoid_: mini-canvas, tile, card, gadget
 
 **Canvas session**:

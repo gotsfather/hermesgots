@@ -4,6 +4,7 @@ import test from "node:test"
 import { act, useState } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
+import { setLayout } from "@/lib/layout-choice"
 import { db, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { DEFAULT_PLACE_ORDER, type HubPlaceId } from "@/lib/place-order"
@@ -14,6 +15,9 @@ import { DesktopPlaceRow } from "@/components/places-navigation"
 import { usePlacesEditor } from "@/components/use-places-editor"
 import { usePlaceOrder } from "@/lib/use-place-order"
 import { click, find, mount, until } from "./component-kit"
+
+// One bot at a time is what these screens show; Lineup, the default, has tests of its own.
+setLayout("spotlight")
 
 const namesIn = (selector: string) =>
   [...(find(selector)?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label"))

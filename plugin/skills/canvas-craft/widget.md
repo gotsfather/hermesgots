@@ -36,6 +36,8 @@ blocks in priority order (2×2 shows the first, 4×2 the first two, 4×4 up to f
 }
 ```
 
+Text limits count UTF-16 code units consistently across the host, web and Android.
+
 - `metric`: `label`, `value` (literal text/number/boolean or binding), optional `suffix`.
 - `progress`: `label`, numeric `value` and `total` (literal or binding); ratio capped at 100%.
 - `text`: `label`, `value` (literal or binding).

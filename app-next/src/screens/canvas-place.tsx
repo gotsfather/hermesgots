@@ -11,11 +11,12 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import { FrameIcon, LayoutGridIcon, PlusIcon, RotateCcwIcon } from "lucide-react"
 import { useTheme } from "next-themes"
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { useHostList, type ListCache } from "@/screens/host-list"
 
 import type { Bot } from "@/components/bots"
+import type { Part } from "@/components/lineup-gather"
 import {
   STARTERS,
   hasSettings,
@@ -25,6 +26,7 @@ import {
   type WidgetSize,
   leadParts,
   shownCanvases,
+  type CanvasView,
   type CanvasSheet,
   type ListFilter,
 } from "@/components/canvas-data"
@@ -43,6 +45,7 @@ import {
 import { BoardPicture, HostPicture } from "@/components/canvas-picture"
 import {
   CanvasHome,
+  CanvasCachedBoard,
   EmptySlot,
   CanvasStartSheet,
   GallerySheet,
@@ -190,13 +193,46 @@ export interface CanvasPlaceOptions {
   homeRow?: boolean
   /** A canvas opened from its home-screen shortcut: the page alone, and back arms the exit. */
   standalone?: boolean
+  /** Lineup shows this bot's canvases among every bot's, so each card wears its bot's face. */
+  lineup?: boolean
+}
+
+/** This bot's canvases for Lineup's page, which draws every bot's together. */
+export interface CanvasBoard {
+  able: boolean
+  settled: boolean
+  views: CanvasView[]
+  cards: (Part & { canvas: CanvasView })[]
+  /** Your widgets, the same board whichever bot hands it on. */
+  board: ReactNode
+  onGallery?: () => void
+  make: (words: string, kind: string, files: Staged[], taken: () => void) => void
+  over: ReactNode
 }
 
 type Sheet = CanvasSheet
 
+/** What the box makes. */
+// oxlint-disable-next-line react/only-export-components
+export const CANVAS_CHOICES = [
+  { id: "page", label: "Page", icon: FrameIcon },
+  { id: "widget", label: "Widget", icon: LayoutGridIcon },
+]
+
 export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
-  const { onScreen, open, onOpen, onOther, bots, backTo, onBack, onSearch, homeRow, standalone } =
-    options
+  const {
+    onScreen,
+    open,
+    onOpen,
+    onOther,
+    bots,
+    backTo,
+    onBack,
+    onSearch,
+    homeRow,
+    standalone,
+    lineup,
+  } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -254,11 +290,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const [startFiles, setStartFiles] = useState<Staged[]>([])
   const [startPlus, setStartPlus] = useState(false)
   const startFileInput = useRef<HTMLInputElement>(null)
-  const startChoices = [
-    { id: "page", label: "Page", icon: FrameIcon },
-    { id: "widget", label: "Widget", icon: LayoutGridIcon },
-  ]
-  const [startChoice, setStartChoice] = useStartChoice(bot.id, "canvas", startChoices)
+  const [startChoice, setStartChoice] = useStartChoice(bot.id, "canvas", CANVAS_CHOICES)
   const [change, setChange] = useState("")
   const [changeFiles, setChangeFiles] = useState<Staged[]>([])
   const changeFileInput = useRef<HTMLInputElement>(null)
@@ -410,18 +442,24 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     for (const refusal of next.refusals) tell(refusal)
   }
 
-  const makeIt = (words: string) => {
+  const makeIt = (
+    words: string,
+    files = startFiles,
+    taken = () => {
+      setAsk("")
+      setStartFiles([])
+    },
+  ) => {
     const prompt = words.trim()
     if (!host || !prompt) return
     void write(async () => {
       const made = await makeCanvas(host, bot.id, prompt, {
         builds: has(F.builds),
-        files: startFiles,
+        files,
       })
       read.put(made)
-      setAsk("")
+      taken()
       setSheet("")
-      setStartFiles([])
       setHurryUntil(Date.now() + HURRY_MS)
       onOpen(made.id)
     })
@@ -661,7 +699,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         editing={editing}
         onEdit={() => setEditing((e) => !e)}
         onAdd={
-          widgetsOffered && read.list && !read.failed ? () => setSheet("newwidget") : undefined
+          widgetsOffered && read.list && !read.failed && !lineup
+            ? () => setSheet("newwidget")
+            : undefined
         }
       />
       {board.length ? (
@@ -676,7 +716,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                   title={title}
                   size={t.size}
                   sizes={t.sizes?.length ? t.sizes : [t.size]}
-                  coin={other ? bots.find((b) => b.id === t.bot) : undefined}
+                  coin={other || lineup ? bots.find((b) => b.id === t.bot) : undefined}
                   editing={editing}
                   onOpen={() => (other ? onOther(t.bot, t.id) : onOpen(t.id))}
                   onRemove={() => setBoard((all) => all.filter((x) => !sameTile(x, t)))}
@@ -719,20 +759,34 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     ) : (
       homeTitle
     )
-  // The board is a device-owned surface; a failed/slow canvas-list read must not hide
-  // the local snapshots, including widgets belonging to other bots.
+  const canvasCard = (c: CanvasView) => {
+    const h = list.find((x) => x.id === c.id)
+    return (
+      <CanvasCard
+        key={c.id}
+        canvas={c}
+        face={lineup}
+        coin={bot}
+        art={
+          h?.image ? (
+            <img alt="" src={h.image} className="absolute inset-0 size-full object-cover" />
+          ) : (
+            <CanvasMark mark={c.mark} hue={c.hue} size={48} className="opacity-80" />
+          )
+        }
+        onOpen={() => onOpen(c.id)}
+      />
+    )
+  }
+  // The device-owned board remains available even when the canvas list is not.
   const home =
     missing || (loading && board.length > 0) ? (
-      <div
-        className={cn(
-          "flex flex-col gap-6",
-          phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
-        )}
-      >
-        {heading}
-        {board.length > 0 && boardView}
-        {missing ?? <p className="text-[15px] text-muted-foreground">Reading canvases…</p>}
-      </div>
+      <CanvasCachedBoard
+        heading={heading}
+        board={board.length > 0 ? boardView : undefined}
+        note={missing ?? "Reading canvases…"}
+        inHub
+      />
     ) : (
       <CanvasHome
         inHub
@@ -751,23 +805,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           building: mine.filter((c) => c.build && !c.archived).length,
           archived: mine.filter((c) => c.archived).length,
         }}
-        cards={shown.map((c) => {
-          const h = list.find((x) => x.id === c.id)
-          return (
-            <CanvasCard
-              key={c.id}
-              canvas={c}
-              art={
-                h?.image ? (
-                  <img alt="" src={h.image} className="absolute inset-0 size-full object-cover" />
-                ) : (
-                  <CanvasMark mark={c.mark} hue={c.hue} size={48} className="opacity-80" />
-                )
-              }
-              onOpen={() => onOpen(c.id)}
-            />
-          )
-        })}
+        cards={shown.map(canvasCard)}
         empty={!mine.length}
         onGallery={has(F.gallery) ? openGallery : undefined}
       />
@@ -1291,12 +1329,27 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     </>
   )
 
+  const startAs = (words: string, kind: string) =>
+    kind === "widget" ? `${words}. ${WIDGET_CREATE_PROMPT}` : words
   const startFromBox = () => {
     const words = ask.trim()
-    if (!words) return
-    if (startChoice === "widget") makeIt(`${words}. ${WIDGET_CREATE_PROMPT}`)
-    else makeIt(words)
+    if (words) makeIt(startAs(words, startChoice))
   }
+  const handOn = (): CanvasBoard => ({
+    able: Boolean(host) && (offered || info === null),
+    settled: Boolean(read.list) || missing !== undefined,
+    views,
+    cards: views.map((c) => ({
+      key: c.id,
+      at: list.find((x) => x.id === c.id)?.at ?? 0,
+      node: canvasCard(c),
+      canvas: c,
+    })),
+    board: boardView,
+    onGallery: has(F.gallery) ? openGallery : undefined,
+    make: (words, kind, files, taken) => makeIt(startAs(words, kind), files, taken),
+    over,
+  })
 
   const loadingCanvas = host && offered && !read.list && !read.failed
   const dock =
@@ -1306,7 +1359,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         className={loadingCanvas ? "pointer-events-none opacity-55" : undefined}
       >
         <StartBox
-          choices={startChoices}
+          choices={CANVAS_CHOICES}
           value={startChoice}
           onChoice={setStartChoice}
           text={ask}
@@ -1339,6 +1392,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     ) : undefined
 
   return {
+    handOn,
     body,
     over,
     dock,

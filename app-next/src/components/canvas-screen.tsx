@@ -14,7 +14,9 @@ import { moveEarlier } from "@/lib/canvas-board"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { Toast } from "./hub"
-import { PageFrame } from "./page-frame"
+import { LocalWidgetLayout } from "./local-widget-layout"
+import { widgetLayoutOf } from "@/lib/widget-layout"
+import { PageTitle, PageFrame } from "./page-frame"
 import { useDevice } from "./responsive"
 import { StartBox, StartSend, useStartChoice } from "./start-box"
 import {
@@ -51,6 +53,7 @@ import {
 } from "./canvas-parts"
 import {
   CanvasHome,
+  CanvasCachedBoard,
   EmptySlot,
   CanvasStartSheet,
   GallerySheet,
@@ -68,6 +71,10 @@ export type CanvasStart =
   | "page"
   | "standalone"
   | "widget"
+  | "widgetlegacy"
+  | "widgetmissing"
+  | "cachedloading"
+  | "cachedaway"
   | "homescreen"
   | "empty"
   | "plan"
@@ -92,6 +99,8 @@ const OPEN: Partial<Record<CanvasStart, string>> = {
   page: "energy",
   standalone: "energy",
   widget: "energy",
+  widgetlegacy: "energy",
+  widgetmissing: "energy",
   plan: "trip",
   point: "energy",
   options: "energy",
@@ -104,6 +113,8 @@ const OPEN: Partial<Record<CanvasStart, string>> = {
 
 const SHEET: Partial<Record<CanvasStart, Sheet>> = {
   widget: "widget",
+  widgetlegacy: "widget",
+  widgetmissing: "widget",
   options: "options",
   settings: "settings",
   newwidget: "newwidget",
@@ -161,13 +172,76 @@ function planFor(b: BuildView) {
     : `I’ll ${b.ask?.toLowerCase().replace(/\.$/, "") ?? "make the change"}, keeping the rest of the page as it is.`
 }
 
-export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
+function SeededLocalWidget({
+  canvas,
+  size,
+  mode,
+  saved = false,
+}: {
+  canvas: Seeded
+  size: WidgetSize
+  mode: CanvasMode
+  saved?: boolean
+}) {
+  const layout = widgetLayoutOf({
+    version: 1,
+    title: canvas.title,
+    accent: "teal",
+    blocks: [
+      {
+        type: "metric",
+        label: (canvas.drawn.sub ?? "Latest").slice(0, 48),
+        value: canvas.drawn.value ?? "—",
+      },
+      {
+        type: "sparkline",
+        label: "Recent activity",
+        collection: "readings",
+        field: "value",
+        limit: 7,
+      },
+    ],
+  })!
+  const documents = (canvas.drawn.spark ?? []).map((value, i) => ({
+    collection: "readings",
+    id: String(i),
+    at: i,
+    doc: { value },
+  }))
+  return (
+    <span className="relative block size-full" data-local-widget>
+      <LocalWidgetLayout
+        layout={layout}
+        documents={documents}
+        partial={false}
+        size={size}
+        mode={mode}
+      />
+      {saved && (
+        <span className="pointer-events-none absolute bottom-1 left-2 rounded-full bg-background/95 px-2 py-0.5 text-[10px] text-muted-foreground ring-1 ring-border">
+          Saved data
+        </span>
+      )}
+    </span>
+  )
+}
+export function CanvasScreen({
+  start = "home",
+  appearanceMode = "light",
+}: {
+  start?: CanvasStart
+  appearanceMode?: CanvasMode
+}) {
   const device = useDevice()
   const phone = device === "phone"
   const everyone = start === "everyone"
   const bot = BOTS[0]
   const [canvases, setCanvases] = useState<Seeded[]>(() => seedFor(start))
-  const [board, setBoard] = useState<SeedTile[]>(SEED_BOARD)
+  const cached = start === "cachedloading" || start === "cachedaway"
+  const loadingBoard = start === "cachedloading" || start === "loading"
+  const [board, setBoard] = useState<SeedTile[]>(() =>
+    cached ? SEED_BOARD.slice(0, 2) : start === "loading" ? [] : SEED_BOARD,
+  )
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
   const [sheet, setSheet] = useState<Sheet>(SHEET[start] ?? "")
   const [changes, setChanges] = useState(
@@ -189,7 +263,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
   const [widgetAsk, setWidgetAsk] = useState("")
   const [newOn, setNewOn] = useState("new")
   const [size, setSize] = useState<WidgetSize | null>(null)
-  const [mode, setMode] = useState<CanvasMode>("light")
+  const [mode, setMode] = useState<CanvasMode>(appearanceMode)
   const [withData, setWithData] = useState(true)
   const [vault, setVault] = useState<Record<string, boolean>>({})
   const [installed, setInstalled] = useState<Record<string, "busy" | "done">>({})
@@ -354,7 +428,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
         count={tiles.length}
         editing={editing}
         onEdit={() => setEditing((e) => !e)}
-        onAdd={() => setSheet("newwidget")}
+        onAdd={cached || loadingBoard ? undefined : () => setSheet("newwidget")}
       />
       {tiles.length ? (
         <div className={cn(phone && "-mx-4 -mt-3 overflow-x-auto px-4 pt-3 pb-1")}>
@@ -374,13 +448,17 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
                   i ? () => setBoard((all) => moveEarlier(all, (x) => x.id === t.id)) : undefined
                 }
               >
-                <DrawnWidget
-                  title={c.title}
-                  mark={c.mark}
-                  hue={c.hue}
-                  size={t.size}
-                  drawn={c.drawn}
-                />
+                {cached ? (
+                  <SeededLocalWidget canvas={c} size={t.size} mode={appearanceMode} saved />
+                ) : (
+                  <DrawnWidget
+                    title={c.title}
+                    mark={c.mark}
+                    hue={c.hue}
+                    size={t.size}
+                    drawn={c.drawn}
+                  />
+                )}
               </WidgetTile>
             ))}
           </BoardGrid>
@@ -390,9 +468,15 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
       )}
     </section>
   )
-  const home = (
+  const home = cached ? (
+    <CanvasCachedBoard
+      heading={<PageTitle title="Canvas" />}
+      board={boardView}
+      note={start === "cachedaway" ? "Couldn’t reach Hermes’s host" : "Reading canvases…"}
+    />
+  ) : (
     <CanvasHome
-      title={everyone ? "Every bot’s canvases" : "Canvas"}
+      title="Canvas"
       loading={start === "loading"}
       lead={lead}
       board={boardView}
@@ -533,16 +617,20 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
         <WidgetSheet
           canvas={sheetC}
           preview={
-            sheetC.widget ? (
+            sheetC.widget && start !== "widgetmissing" ? (
               <div className={cn(mode === "dark" && "dark")}>
                 <WidgetFace size={widgetSize}>
-                  <DrawnWidget
-                    title={sheetC.title}
-                    mark={sheetC.mark}
-                    hue={sheetC.hue}
-                    size={widgetSize}
-                    drawn={sheetC.drawn}
-                  />
+                  {start === "widget" ? (
+                    <SeededLocalWidget canvas={sheetC} size={widgetSize} mode={mode} />
+                  ) : (
+                    <DrawnWidget
+                      title={sheetC.title}
+                      mark={sheetC.mark}
+                      hue={sheetC.hue}
+                      size={widgetSize}
+                      drawn={sheetC.drawn}
+                    />
+                  )}
                 </WidgetFace>
               </div>
             ) : undefined
@@ -558,7 +646,20 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
           }}
           onBoard={onBoard(sheetC.id)}
           onToggleBoard={(on) => toggleBoard(sheetC, on)}
-          native={false}
+          native={start === "widget" || start === "widgetlegacy" || start === "widgetmissing"}
+          onHome={
+            start === "widget" || start === "widgetlegacy"
+              ? () => say("Added to home screen")
+              : undefined
+          }
+          onUpgrade={
+            start === "widgetlegacy" || start === "widgetmissing"
+              ? () => {
+                  askChange(sheetC.id, "Enable local background refresh", true)
+                  say("Hermes is planning local background refresh")
+                }
+              : undefined
+          }
           onRefreshNow={() => say("Drawing it again")}
           onRemove={() => {
             askChange(sheetC.id, "Remove the widget")
@@ -739,42 +840,48 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
             },
       }}
       foot={
-        !current ? (
-          <StartBox
-            choices={startChoices}
-            value={startChoice}
-            onChoice={setStartChoice}
-            text={ask}
-            onText={setAsk}
-            onSend={() => {
-              const words = ask.trim()
-              if (!words) return
-              makeCanvas(words)
-              setAsk("")
-              setStartFiles([])
-            }}
-            placeholder={
-              startChoice === "widget" ? "What should the widget show?" : "Make something…"
-            }
-            label={startChoice === "widget" ? "Start a widget" : "Make something…"}
-            files={startFiles.map((name, i) => ({
-              name,
-              onRemove: () => setStartFiles((all) => all.filter((_, j) => j !== i)),
-            }))}
-            before={
-              <button
-                type="button"
-                aria-label="Add files"
-                aria-haspopup="dialog"
-                aria-expanded={startPlus || undefined}
-                onClick={() => setStartPlus(true)}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-              >
-                <PlusIcon className="size-5" />
-              </button>
-            }
-            after={(typed) => <StartSend typed={typed} />}
-          />
+        !current && start !== "cachedaway" ? (
+          <div
+            aria-disabled={loadingBoard || undefined}
+            inert={loadingBoard || undefined}
+            className={loadingBoard ? "pointer-events-none opacity-55" : undefined}
+          >
+            <StartBox
+              choices={startChoices}
+              value={startChoice}
+              onChoice={setStartChoice}
+              text={ask}
+              onText={setAsk}
+              onSend={() => {
+                const words = ask.trim()
+                if (!words) return
+                makeCanvas(words)
+                setAsk("")
+                setStartFiles([])
+              }}
+              placeholder={
+                startChoice === "widget" ? "What should the widget show?" : "Make something…"
+              }
+              label={startChoice === "widget" ? "Start a widget" : "Make something…"}
+              files={startFiles.map((name, i) => ({
+                name,
+                onRemove: () => setStartFiles((all) => all.filter((_, j) => j !== i)),
+              }))}
+              before={
+                <button
+                  type="button"
+                  aria-label="Add files"
+                  aria-haspopup="dialog"
+                  aria-expanded={startPlus || undefined}
+                  onClick={() => setStartPlus(true)}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                >
+                  <PlusIcon className="size-5" />
+                </button>
+              }
+              after={(typed) => <StartSend typed={typed} />}
+            />
+          </div>
         ) : undefined
       }
       over={over}

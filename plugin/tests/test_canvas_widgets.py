@@ -119,6 +119,22 @@ def _http_json(
         return exc.code, parsed, raw, dict(exc.headers)
 
 
+class WidgetLayoutTextTest(unittest.TestCase):
+    def test_text_limits_match_utf16_renderers(self) -> None:
+        from plugin.widget_layout import validate
+        import copy
+        layout = {"version":1,"title":"😀"*32,"accent":"teal","blocks":[
+            {"type":"metric","label":"😀"*24,"suffix":"😀"*6,"value":"😀"*80},
+            {"type":"list","label":"Names","collection":"😀"*64,"field":"name","limit":2}]}
+        self.assertEqual(validate(layout),layout)
+        for block,field in ((None,"title"),(0,"label"),(0,"suffix"),(0,"value"),(1,"collection")):
+            bad = copy.deepcopy(layout)
+            target = bad if block is None else bad["blocks"][block]
+            target[field] += "😀"
+            with self.assertRaises(ValueError):
+                validate(bad)
+
+
 class SchemaV94Test(unittest.TestCase):
     def test_fresh_store_creates_v94_widget_columns_and_render_table(self) -> None:
         path, _home = _store(self)
