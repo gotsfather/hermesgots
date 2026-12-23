@@ -90,8 +90,8 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
   {
     item: "rooms",
     kind: "place",
-    contract: "local",
-    note: "The Rooms placeholder explains that the destination is not in this build; it needs no host.",
+    contract: "cached",
+    note: "The room list is the chat list's own room records, and a visited room's page of the Host's log is kept on the device (ADR 0116), so both open offline; sending, answering and making a room need the host.",
   },
 
   // The screens the hub pushes rather than lists as places.
@@ -288,6 +288,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     kind: "host-read",
     contract: "cached",
     note: "A mission's last answer keeps on the device; starting one or answering its brief is a write and is refused (step 5).",
+  },
+  {
+    item: "src/lib/room-host.ts",
+    kind: "host-read",
+    contract: "cached",
+    note: "A room's log is read by sequence and kept on the device; a send, an answer, a stop, a file and a create are writes the host must answer, and are refused with it away.",
   },
   {
     item: "src/lib/research-share.ts",

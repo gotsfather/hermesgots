@@ -82,6 +82,11 @@ interface FrameProps {
   wide?: "scroll" | "fill"
   /** Beside the column on a tablet or desktop, such as a coding session's work. */
   aside?: ReactNode
+  /**
+   * A list kept between the sidebar and the column on a desktop, so the item open in the column
+   * stays beside the list it came from: the Rooms lane beside an open room.
+   */
+  lane?: ReactNode
   children: ReactNode
   className?: string
 }
@@ -279,6 +284,7 @@ function WideHub({
   onSettings,
   wide,
   aside,
+  lane,
   children,
   className,
   rail,
@@ -322,6 +328,7 @@ function WideHub({
             ))}
         </SidebarFrame>
       )}
+      {lane}
       <WideColumn
         dock={dock}
         head={head}

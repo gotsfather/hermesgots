@@ -68,6 +68,7 @@ import { useMeetingsPlace } from "./meetings-place"
 import { standsAlone } from "@/lib/canvas-shortcut"
 import { useCanvasPlace } from "./canvas-place"
 import { useResearchPlace } from "./research-place"
+import { useRoomsPlace } from "./rooms-place"
 import { useShelfPlace } from "./shelf-place"
 import { useCodeSession } from "./code-session"
 import { browserTabAt, subpageAt, subpageSegment, subpageTitle } from "@/lib/profile-subpages"
@@ -185,11 +186,13 @@ function BotHub() {
   // one of its tabs (`profile/upcoming`). Code also has the blank start at `code/new`.
   const under =
     sub === undefined ||
-    (page === "threads" || (page === "code" && sub === "new") ||
+    (page === "threads" ||
+    (page === "code" && sub === "new") ||
     ((page === "projects" ||
       page === "routines" ||
       page === "meetings" ||
       page === "research" ||
+      page === "rooms" ||
       page === "canvas" ||
       page === "shelf") &&
       Boolean(sub))
@@ -369,34 +372,35 @@ function BotHubFor({
     }
     if (how === "coin") {
       // The first send of a new code session: the start's coin flies into the header it creates.
-      const run = () => morphCoin(() => navigate(to, replace ? { state, replace: true } : { state }))
+      const run = () =>
+        morphCoin(() => navigate(to, replace ? { state, replace: true } : { state }))
       const leaving = leaveOverlays()
       if (leaving) void leaving.then(run)
       else run()
       return
     }
-    turnPage(
-      () => navigate(to, replace ? { state, replace: true } : { state }),
-      "forward",
-      1,
-    )
+    turnPage(() => navigate(to, replace ? { state, replace: true } : { state }), "forward", 1)
   }
   // A room opens in Rooms; anything else in place. Every list of threads opens a row this way.
-  const openRow = (t: Thread) => (t.kind === "room" ? go("rooms") : openThread(t.id))
+  const roomsPath = botPath(bot.id, "rooms")
+  const openRoom = (id: string, replace = false) => {
+    setDrawer(false)
+    turnPage(
+      () =>
+        navigate(`${roomsPath}/${encodeURIComponent(id)}`, replace ? { replace: true } : undefined),
+      "forward",
+    )
+  }
+  const openRow = (t: Thread) => (t.kind === "room" ? openRoom(t.id) : openThread(t.id))
   /** A side thread's card in Main: pushed over it, and its Back comes back here. */
   const openSideThread = (id: string) => {
     setDrawer(false)
     void markRead(id)
-    turnPage(
-      () => navigate(threadPath(bot.id, id)),
-      "forward",
-      1,
-    )
+    turnPage(() => navigate(threadPath(bot.id, id)), "forward", 1)
   }
   const threads = useThreadsPlace(bot, bots, {
     // Places can surface unread and failing activity from any of its destination homes.
-    onScreen:
-      pageHome || page === "profile" || device !== "phone" || drawer,
+    onScreen: pageHome || page === "profile" || device !== "phone" || drawer,
     homeRow: threadsHome,
     onBack: () => backPage("top"),
     onSearch: () => go("search"),
@@ -434,6 +438,7 @@ function BotHubFor({
   })
   const openChat = opens ? threadsRow(threads.rows, opens) : undefined
   const leaveThread = () => backPage()
+  const leaveRoom = () => backPage()
   const codeSession = useCodeSession(bot, chat, {
     chatId: opens ?? undefined,
     onScreen: opens !== undefined,
@@ -565,6 +570,25 @@ function BotHubFor({
       go("research")
     },
   })
+  const roomsPage = useRoomsPlace(bot, bots, profiles, {
+    onScreen: page === "rooms",
+    open: page === "rooms" ? thread : undefined,
+    homeRow: pageHome && page === "rooms" && !thread,
+    backTo,
+    onBack: () => backPage("top"),
+    onSearch: () => go("search"),
+    onOpen: (id, replace) => {
+      // On a desktop the list stays beside the room, so a room picked from it takes the room's place.
+      if (thread && thread !== "new" && device === "desktop")
+        turnPage(
+          () => navigate(`${roomsPath}/${encodeURIComponent(id)}`, { replace: true }),
+          "fade",
+        )
+      else openRoom(id, replace)
+    },
+    onNew: () => openRoom("new"),
+    onLeave: leaveRoom,
+  })
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
   const profilePage = useProfilePlace(bot, bots, {
     onScreen: page === "profile",
@@ -669,7 +693,10 @@ function BotHubFor({
     // A chat from the sidebar's own list fades in over the page, which the header and box share.
     enter(threadPath(bot.id, id), undefined, id === "new" ? "top" : "fade")
   }
-  const sidebarRow = (t: Thread) => t.kind === "room" ? goRoot("rooms") : sidebarThread(t.id)
+  const sidebarRow = (t: Thread) =>
+    t.kind === "room"
+      ? enter(`${roomsPath}/${encodeURIComponent(t.id)}`, undefined, "fade")
+      : sidebarThread(t.id)
   const sidebarLater = (r: LaterRow) => enter(`${routinesPath}/${encodeURIComponent(r.id)}`)
 
   const openById = useEffectEvent((id: string) => {
@@ -740,14 +767,10 @@ function BotHubFor({
     return () => window.removeEventListener("keydown", key)
   }, [])
 
-
-
-
   const others = needYou(bots, bot.id).length
   const openId = opens ?? undefined
   const unreadRows = threads.rows.filter((r) => r.unread && !r.archived)
   const unreadChats = unreadRows.filter((r) => r.kind === "chat").length
-  const unreadRooms = unreadRows.filter((r) => r.kind === "room").length
   const unreadCode = unreadRows.filter((r) => r.kind === "session").length
   /** A waiting row already counts on the menu button; an unread end adds the rest. */
   const unreadShare = unreadRows.filter((r) => r.state !== "waiting").length
@@ -760,6 +783,7 @@ function BotHubFor({
     (page === "routines" && Boolean(runId)) ||
     (Boolean(thread) &&
       (page === "meetings" ||
+        page === "rooms" ||
         page === "research" ||
         page === "canvas" ||
         page === "shelf" ||
@@ -770,9 +794,13 @@ function BotHubFor({
     ...NO_LINES,
     routines: routinesLine(threads.jobs),
     // Known once Shelf has been open: it reads the host only while it shows.
-    ...(shelfPage.unread > 0 && { shelf: { line: `${shelfPage.unread} unread`, tone: "info", dot: true } }),
+    ...(shelfPage.unread > 0 && {
+      shelf: { line: `${shelfPage.unread} unread`, tone: "info", dot: true },
+    }),
     ...(unreadChats > 0 && { threads: { line: `${unreadChats} unread`, tone: "info", dot: true } }),
-    ...(unreadRooms > 0 && { rooms: { line: `${unreadRooms} unread`, tone: "info", dot: true } }),
+    ...(roomsPage.needing > 0 && {
+      rooms: { line: `${roomsPage.needing} need you`, tone: "info", dot: true },
+    }),
     ...(unreadCode > 0 && { code: { line: `${unreadCode} unread`, tone: "info", dot: true } }),
   }
 
@@ -870,6 +898,8 @@ function BotHubFor({
       />
     ) : page === "routines" ? (
       routinesPage.head
+    ) : page === "rooms" && roomsPage.head ? (
+      roomsPage.head
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
         <div className="flex flex-col items-center">
@@ -946,6 +976,7 @@ function BotHubFor({
                       ? shelfPage.wide
                       : undefined
       }
+      lane={page === "rooms" ? roomsPage.lane : undefined}
       aside={
         page === "chat"
           ? chat.aside
@@ -986,6 +1017,8 @@ function BotHubFor({
           meetingsPage.dock
         ) : page === "research" ? (
           researchPage.dock
+        ) : page === "rooms" ? (
+          roomsPage.dock
         ) : page === "canvas" ? (
           canvasPage.dock
         ) : page === "shelf" ? (
@@ -1067,6 +1100,7 @@ function BotHubFor({
           {page === "routines" && routinesPage.over}
           {page === "meetings" && meetingsPage.over}
           {page === "research" && researchPage.over}
+          {page === "rooms" && roomsPage.over}
           {page === "canvas" && canvasPage.over}
           {page === "shelf" && shelfPage.over}
           {opens !== undefined && codeSession.over}
@@ -1114,6 +1148,8 @@ function BotHubFor({
         meetingsPage.body
       ) : page === "research" ? (
         researchPage.body
+      ) : page === "rooms" ? (
+        roomsPage.body
       ) : page === "canvas" ? (
         canvasPage.body
       ) : page === "shelf" ? (

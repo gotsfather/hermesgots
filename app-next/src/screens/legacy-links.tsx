@@ -26,9 +26,13 @@ const PAGES: Record<string, string> = {
   canvas: "canvas",
 }
 
-/** Where a chat opens: its bot's Chat where it is the Main, else the thread itself. */
-function chatPath(chat: { id: string; profileId: string; main?: unknown }) {
+/**
+ * Where a chat opens: its bot's Chat where it is the Main, a room in Rooms (a room's push and its old
+ * `/c/<id>` name the Host's room id), else the thread itself.
+ */
+function chatPath(chat: { id: string; profileId: string; main?: unknown; room?: unknown }) {
   const bot = `/bot/${encodeURIComponent(chat.profileId)}`
+  if (chat.room) return `${bot}/rooms/${encodeURIComponent(chat.id)}`
   return chat.main ? `${bot}/chat` : `${bot}/threads/${encodeURIComponent(chat.id)}`
 }
 
@@ -146,5 +150,7 @@ export function LegacyLink() {
   const bot = openingBot(bots, recent)
   if (!bot) return <Navigate to="/" replace />
   const page = PAGES[head] ?? "chat"
-  return <Navigate to={`/bot/${encodeURIComponent(bot.id)}/${page}`} replace />
+  // `/rooms/<id>` and `/rooms/new` keep their room on the bot this device was in last.
+  const room = head === "rooms" && second ? `/${encodeURIComponent(decoded(second) ?? second)}` : ""
+  return <Navigate to={`/bot/${encodeURIComponent(bot.id)}/${page}${room}`} replace />
 }

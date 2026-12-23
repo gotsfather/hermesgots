@@ -251,7 +251,7 @@ test("the phone keeps every destination in Places, not the thread drawer", async
         })
         await leave()
         await openMorePlace("rooms")
-        assert.match(find("main")?.textContent ?? "", /RoomsNot in this build yet\./)
+        assert.match(find("main")?.textContent ?? "", /^Rooms/)
         assert.ok(find('nav[aria-label="Places"]'), "a More destination keeps the dock")
       },
     )

@@ -152,7 +152,7 @@ async function applyChats(profileId: string, pull: [string, Entry<Value>][]) {
   if (!writes.put.length && !writes.drop.length) return
   await db.transaction(
     "rw",
-    [db.conversations, db.tombstones, db.sessionRows, db.sessionStates],
+    [db.conversations, db.tombstones, db.sessionRows, db.sessionStates, db.roomLog],
     async () => {
       // Read again inside the transaction, so this device's own fields (a read mark, a kept line)
       // written while the host answered are kept beside the synced ones.
@@ -162,6 +162,7 @@ async function applyChats(profileId: string, pull: [string, Entry<Value>][]) {
         writes.put.map((row, at) => ({ ...now[at], ...row }) as Conversation),
       )
       await db.conversations.bulkDelete(writes.drop)
+      await db.roomLog.where("roomId").anyOf(writes.drop).delete()
       await forgetSessions(
         dropping.flatMap((chat) =>
           typeof chat?.hermesSessionId === "string" ? [chat.hermesSessionId] : [],
@@ -218,6 +219,24 @@ function roomWrite(
     hermesSessionId: (existing?.hermesSessionId as string | undefined) ?? id,
     changedAt: entry.at,
   } as Conversation)
+}
+
+/**
+ * A room's record as one of its writes answered it (a create, a rename): written the way a merge
+ * writes it, so the row a write lands and the row the next merge lands cannot drift (ADR 0123).
+ */
+export async function writeRoomRecord(id: string, entry: Entry<Value>, profileId: string) {
+  const writes: Writes = { put: [], drop: [] }
+  roomWrite(id, entry, await db.conversations.get(id), profileId, writes)
+  if (!writes.put.length && !writes.drop.length) return
+  await db.transaction("rw", [db.conversations, db.roomLog], async () => {
+    const now = await db.conversations.bulkGet(writes.put.map((row) => row.id))
+    await db.conversations.bulkPut(
+      writes.put.map((row, at) => ({ ...now[at], ...row }) as Conversation),
+    )
+    await db.conversations.bulkDelete(writes.drop)
+    await db.roomLog.where("roomId").anyOf(writes.drop).delete()
+  })
 }
 
 /** Merges one bot's list with its plugin's; false when its host didn't answer. */
@@ -333,14 +352,18 @@ export async function dropChats(ids: string[]) {
   const bots = new Set<string>()
   await db.transaction(
     "rw",
-    [db.conversations, db.tombstones, db.sessionRows, db.sessionStates],
+    [db.conversations, db.tombstones, db.sessionRows, db.sessionStates, db.roomLog],
     async () => {
       const dropped: string[] = []
       for (const chat of await db.conversations.bulkGet(ids)) {
         if (!chat) continue
         if (typeof chat.hermesSessionId === "string") dropped.push(chat.hermesSessionId)
         await db.conversations.delete(chat.id)
-        if (chat.room) continue
+        // A room's page of the log is this device's copy of the Host's, and goes with the room.
+        if (chat.room) {
+          await db.roomLog.where("roomId").equals(chat.id).delete()
+          continue
+        }
         await db.tombstones.put({ id: `chat:${chat.id}`, profileId: chat.profileId, deletedAt: at })
         bots.add(chat.profileId)
       }
