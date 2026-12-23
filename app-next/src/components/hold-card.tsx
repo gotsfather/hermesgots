@@ -1,30 +1,32 @@
 /**
  * Settings › Dictation's Hold to dictate card, the Mac app's counterpart of the phone's Bubble card:
  * a key held in any app records a take that the Mac's own model hears, an overlay shows it at the
- * bottom of the screen, and the words are pasted where the person was typing. Off, the card lists
- * what macOS has to allow; on, the Key, Overlay, Model and Cleanup rows. Presentational: the screen
- * wires the shell and this draws what it says.
+ * bottom of the screen, and the words are pasted where the person was typing. On, the Model, Cleanup
+ * and Key rows, the two overlay looks as pictures, and what macOS still has to allow; the line on
+ * when it works sits under the card. Presentational: the screen wires the shell and this draws what
+ * it says.
  */
-import {
-  AudioWaveformIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  ClipboardPasteIcon,
-  KeyboardIcon,
-} from "lucide-react"
+import { AudioWaveformIcon, ChevronRightIcon, ClipboardPasteIcon, KeyboardIcon } from "lucide-react"
+import { useEffect, useState } from "react"
 
 import { BottomSheet } from "@/components/sheets"
+import { PickerCard } from "@/components/appearance-settings"
+import { CardNote } from "@/components/bubble-card"
 import {
-  HOLD_KEYS,
   HOLD_LOOKS,
-  holdKeyName,
-  holdLookName,
-  type HoldKey,
   type HoldLook,
   type HoldPermission,
   type HoldPermissions,
   type HoldSettings,
 } from "@/lib/desktop-dictation"
+import {
+  RECORDING,
+  keyName,
+  orderKeys,
+  record,
+  shortcutName,
+  shortcutProblem,
+} from "@/lib/hold-shortcut"
 import { cn } from "@/lib/utils"
 
 const PERMISSIONS: { id: HoldPermission; title: string; icon: typeof KeyboardIcon }[] = [
@@ -45,7 +47,7 @@ export interface HoldCardProps {
   onToggle: (on: boolean) => void
   onAllow: (which: HoldPermission) => void
   onPickKey: () => void
-  onPickLook: () => void
+  onLook: (look: HoldLook) => void
   onPickModel: () => void
   onPickCleanup: () => void
 }
@@ -96,178 +98,251 @@ export function HoldCard({
   onToggle,
   onAllow,
   onPickKey,
-  onPickLook,
+  onLook,
   onPickModel,
   onPickCleanup,
 }: HoldCardProps) {
   const on = settings.enabled && !problem
   const missing = PERMISSIONS.filter((one) => permissions && !permissions[one.id])
   return (
-    <div className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border">
-      <div className="flex items-center gap-3.5">
-        <span
-          aria-hidden
-          className="inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-black/80"
-        >
-          <AudioWaveformIcon className="size-6 text-white" />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-lg font-semibold">Hold to dictate</span>
-          <span className="text-sm leading-[1.4] text-muted-foreground">
-            {problem ?? "Hold a key and talk into any app."}
-          </span>
-        </span>
-        {!problem && (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={on}
-            aria-label="Hold to dictate"
-            disabled={busy}
-            onClick={() => onToggle(!on)}
-            className={cn(
-              "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-60",
-              on ? "bg-success-ink" : "bg-border",
-            )}
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border">
+        <div className="flex items-center gap-3.5">
+          <span
+            aria-hidden
+            className="inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-black/80"
           >
-            <span
-              aria-hidden
-              className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
-              style={{ left: on ? 24 : 4 }}
-            />
-          </button>
-        )}
-      </div>
-
-      {!problem && (
-        <div className="flex flex-col border-t border-border">
-          <Row
-            first
-            title="Model"
-            sub="Local model for transcription"
-            value={modelName}
-            label={`Model, ${modelName}. Change model`}
-            onClick={onPickModel}
-          />
-          {smartCleanup && (
-            <Row
-              title="Cleanup"
-              sub="How your recordings are cleaned up"
-              value={cleanupName}
-              label={`Cleanup, ${cleanupName}. Change cleanup`}
-              onClick={onPickCleanup}
-            />
+            <AudioWaveformIcon className="size-6 text-white" />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-lg font-semibold">Hold to dictate</span>
+            <span className="text-sm leading-[1.4] text-muted-foreground">
+              {problem ?? "Hold a key and talk into any app."}
+            </span>
+          </span>
+          {!problem && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={on}
+              aria-label="Hold to dictate"
+              disabled={busy}
+              onClick={() => onToggle(!on)}
+              className={cn(
+                "relative h-8 w-[52px] shrink-0 rounded-full border-0 p-0 transition-colors disabled:opacity-60",
+                on ? "bg-success-ink" : "bg-border",
+              )}
+            >
+              <span
+                aria-hidden
+                className="absolute top-1 size-6 rounded-full bg-white shadow-sm transition-[left] duration-150 motion-reduce:transition-none"
+                style={{ left: on ? 24 : 4 }}
+              />
+            </button>
           )}
-          {on && (
-            <>
+        </div>
+
+        {!problem && (
+          <div className="flex flex-col border-t border-border">
+            <Row
+              first
+              title="Model"
+              sub="Local model for transcription"
+              value={modelName}
+              label={`Model, ${modelName}. Change model`}
+              onClick={onPickModel}
+            />
+            {smartCleanup && (
+              <Row
+                title="Cleanup"
+                sub="How your recordings are cleaned up"
+                value={cleanupName}
+                label={`Cleanup, ${cleanupName}. Change cleanup`}
+                onClick={onPickCleanup}
+              />
+            )}
+            {on && (
               <Row
                 title="Key"
                 sub="Hold it to talk"
-                value={holdKeyName(settings.key)}
-                label={`Key, ${holdKeyName(settings.key)}. Change key`}
+                value={shortcutName(settings.key)}
+                label={`Key, ${shortcutName(settings.key)}. Change key`}
                 onClick={onPickKey}
               />
-              <Row
-                title="Overlay"
-                sub="What shows while you talk"
-                value={holdLookName(settings.look)}
-                label={`Overlay, ${holdLookName(settings.look)}. Change overlay`}
-                onClick={onPickLook}
-              />
-            </>
-          )}
-          {on &&
-            missing.map((one) => {
-              const Icon = one.icon
-              return (
-                <div
-                  key={one.id}
-                  className="flex min-h-[60px] items-center gap-3 border-t border-border"
-                >
-                  <span
-                    aria-hidden
-                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-muted text-muted-foreground"
-                  >
-                    <Icon className="size-[18px]" />
-                  </span>
-                  <span className="flex-1 text-[15px]">{one.title}</span>
-                  <button
-                    type="button"
-                    onClick={() => onAllow(one.id)}
-                    className="h-9 rounded-full bg-success-ink px-4 text-sm font-semibold whitespace-nowrap text-background"
-                  >
-                    Allow
-                  </button>
+            )}
+            {on && (
+              <div
+                role="group"
+                aria-label="Overlay"
+                className="flex flex-col gap-2 border-t border-border pt-3 pb-1"
+              >
+                <span className="text-[15px]">Overlay</span>
+                <div className="grid grid-cols-2 gap-3">
+                  {HOLD_LOOKS.map((look) => (
+                    <PickerCard
+                      key={look.id}
+                      label={look.title}
+                      pressed={settings.look === look.id}
+                      onPress={() => onLook(look.id)}
+                    >
+                      <LookPreview look={look.id} />
+                    </PickerCard>
+                  ))}
                 </div>
-              )
-            })}
-          {on && (
-            <span className="border-t border-border pt-2.5 text-[13px] leading-[1.45] text-muted-foreground">
-              Works while Gots is open, even with its window closed.
-            </span>
-          )}
-        </div>
-      )}
+              </div>
+            )}
+            {on &&
+              missing.map((one) => {
+                const Icon = one.icon
+                return (
+                  <div
+                    key={one.id}
+                    className="flex min-h-[60px] items-center gap-3 border-t border-border"
+                  >
+                    <span
+                      aria-hidden
+                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-muted text-muted-foreground"
+                    >
+                      <Icon className="size-[18px]" />
+                    </span>
+                    <span className="flex-1 text-[15px]">{one.title}</span>
+                    <button
+                      type="button"
+                      onClick={() => onAllow(one.id)}
+                      className="h-9 rounded-full bg-success-ink px-4 text-sm font-semibold whitespace-nowrap text-background"
+                    >
+                      Allow
+                    </button>
+                  </div>
+                )
+              })}
+          </div>
+        )}
+      </div>
+      {on && <CardNote>Works while Gots is open, even with its window closed.</CardNote>}
     </div>
   )
 }
 
-/** One pick of a short list: its title, an optional line under it, and a tick on the chosen one. */
-function PickSheet<T extends string>({
-  label,
-  options,
-  chosen,
-  onPick,
-  onClose,
-}: {
-  label: string
-  options: { id: T; title: string; detail?: string }[]
-  chosen: T
-  onPick: (id: T) => void
-  onClose: () => void
-}) {
+/** Each look in miniature, drawn the way the overlay draws it at the foot of a screen. */
+function LookPreview({ look }: { look: HoldLook }) {
   return (
-    <BottomSheet label={label} onClose={onClose}>
-      <p className="px-1 pb-2 text-lg font-semibold">{label}</p>
-      {options.map((option) => {
-        const picked = option.id === chosen
-        return (
-          <button
-            key={option.id}
-            type="button"
-            aria-pressed={picked}
-            onClick={() => onPick(option.id)}
-            className={cn(
-              "flex min-h-[60px] items-center gap-3 rounded-[14px] px-2.5 text-left",
-              picked ? "bg-success/10" : "hover:bg-accent",
-            )}
-          >
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-[15px] font-medium">{option.title}</span>
-              {option.detail && (
-                <span className="text-[13px] text-muted-foreground">{option.detail}</span>
-              )}
-            </span>
-            {picked && <CheckIcon aria-label="Chosen" className="size-5 text-success-ink" />}
-          </button>
-        )
-      })}
-    </BottomSheet>
+    <span aria-hidden className="flex h-full w-full items-end justify-center bg-muted p-2">
+      {look === "dune" ? (
+        <span className="flex h-[70%] w-[88%] flex-col justify-between rounded-[10px] bg-card p-2 ring-1 ring-border">
+          <span className="flex flex-col gap-1">
+            <span className="h-1.5 w-4/5 rounded-full bg-foreground/70" />
+            <span className="h-1.5 w-1/2 rounded-full bg-foreground/70" />
+          </span>
+          <span className="flex items-end justify-center gap-[2px]">
+            {[2, 4, 6, 9, 11, 12, 11, 9, 6, 4, 2].map((height, index) => (
+              <span
+                key={index}
+                className="w-[3px] rounded-full bg-muted-foreground/60"
+                style={{ height }}
+              />
+            ))}
+          </span>
+        </span>
+      ) : (
+        <span className="flex h-[30%] w-[64%] items-center justify-center gap-[2px] rounded-full bg-card px-2 ring-1 ring-border">
+          {[3, 6, 9, 5, 8, 4, 7, 3].map((height, index) => (
+            <span key={index} className="w-[2px] rounded-full bg-foreground" style={{ height }} />
+          ))}
+        </span>
+      )}
+    </span>
   )
 }
 
-export function HoldKeySheet(props: {
-  chosen: HoldKey
-  onPick: (key: HoldKey) => void
+/**
+ * The Key sheet: no list, a box that listens. Every key pressed while any is held joins the
+ * shortcut; letting go of the last one saves it, or says why it can't be held. `onRecording` pauses
+ * the saved shortcut meanwhile, so pressing it to replace it doesn't open the overlay.
+ */
+export function HoldKeyRecorder({
+  chosen,
+  onPick,
+  onClose,
+  onRecording,
+  start,
+}: {
+  chosen: string[]
+  onPick: (keys: string[]) => void
   onClose: () => void
+  onRecording?: (on: boolean) => void
+  /** The keys a story starts the box holding. */
+  start?: string[]
 }) {
-  return <PickSheet label="Key" options={HOLD_KEYS} {...props} />
-}
+  const [state, setState] = useState(() => (start ? { held: start, keys: start } : RECORDING))
+  const problem = state.done ? shortcutProblem(state.done) : undefined
 
-export function HoldLookSheet(props: {
-  chosen: HoldLook
-  onPick: (look: HoldLook) => void
-  onClose: () => void
-}) {
-  return <PickSheet label="Overlay" options={HOLD_LOOKS} {...props} />
+  useEffect(() => {
+    onRecording?.(true)
+    return () => onRecording?.(false)
+  }, [onRecording])
+
+  useEffect(() => {
+    if (state.done && !problem) onPick(state.done)
+  }, [state.done, problem, onPick])
+
+  useEffect(() => {
+    const on = (kind: "down" | "up") => (event: KeyboardEvent) => {
+      if (event.repeat) return void event.preventDefault()
+      // Escape alone closes, as a sheet's Escape does; with a modifier it is a key like any other.
+      if (
+        kind === "down" &&
+        event.code === "Escape" &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey
+      )
+        return
+      event.preventDefault()
+      event.stopPropagation()
+      setState((now) => record(now, kind, event.code))
+    }
+    const down = on("down")
+    const up = on("up")
+    // A key let go while the window is away never sends its up; start again rather than wait.
+    const reset = () => setState(RECORDING)
+    window.addEventListener("keydown", down, true)
+    window.addEventListener("keyup", up, true)
+    window.addEventListener("blur", reset)
+    return () => {
+      window.removeEventListener("keydown", down, true)
+      window.removeEventListener("keyup", up, true)
+      window.removeEventListener("blur", reset)
+    }
+  }, [])
+
+  const showing = state.held.length ? state.keys : (state.done ?? chosen)
+  return (
+    <BottomSheet label="Key" onClose={onClose}>
+      <p className="px-1 pb-2 text-lg font-semibold">Key</p>
+      <div
+        data-slot="hold-key-recorder"
+        aria-live="polite"
+        className={cn(
+          "flex min-h-[120px] flex-col items-center justify-center gap-3 rounded-[20px] border-2 border-dashed px-4 py-5",
+          state.held.length ? "border-foreground" : "border-border",
+        )}
+      >
+        <span className="flex flex-wrap items-center justify-center gap-1.5">
+          {orderKeys(showing).map((code) => (
+            <kbd
+              key={code}
+              className="inline-flex h-10 min-w-10 items-center justify-center rounded-[10px] bg-muted px-3 font-sans text-[17px] font-medium shadow-[inset_0_-2px_0_var(--border)]"
+            >
+              {keyName(code)}
+            </kbd>
+          ))}
+        </span>
+        <span className="text-center text-sm text-muted-foreground">
+          {problem ?? "Press the keys you want to hold"}
+        </span>
+      </div>
+    </BottomSheet>
+  )
 }

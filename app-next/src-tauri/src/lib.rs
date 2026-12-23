@@ -50,6 +50,7 @@ pub fn run() {
             dictation::dictation_clean,
             dictation::hold_settings,
             dictation::hold_set_settings,
+            dictation::hold_recording,
             dictation::hold_permissions,
             dictation::hold_request_permission,
             dictation::hold_overlay,

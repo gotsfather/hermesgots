@@ -122,7 +122,7 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     {
         let handle = app.clone();
         crate::mac::listen(move |action| on_action(&handle, action));
-        crate::mac::set_key(settings.enabled.then_some(settings.key));
+        crate::mac::set_key(listened(&settings));
     }
     #[cfg(not(target_os = "macos"))]
     let _ = settings;
@@ -307,13 +307,37 @@ pub fn hold_set_settings(
     state: tauri::State<'_, State>,
     settings: HoldSettings,
 ) -> Result<(), String> {
+    settings.key.combo()?;
     state.settings.write(&settings)?;
     #[cfg(target_os = "macos")]
-    crate::mac::set_key(settings.enabled.then_some(settings.key));
+    crate::mac::set_key(listened(&settings));
     if !settings.enabled {
         state.dictation.release();
     }
     Ok(())
+}
+
+/// What the tap listens for: the saved shortcut while hold to dictate is on.
+#[cfg(target_os = "macos")]
+fn listened(settings: &HoldSettings) -> Option<gots_dictation::hold::Combo> {
+    settings
+        .enabled
+        .then(|| settings.key.combo().ok())
+        .flatten()
+}
+
+/// While Settings records a new shortcut, the old one starts nothing, so pressing it to replace it
+/// doesn't open the overlay.
+#[tauri::command]
+pub fn hold_recording(state: tauri::State<'_, State>, recording: bool) {
+    #[cfg(target_os = "macos")]
+    crate::mac::set_key(if recording {
+        None
+    } else {
+        listened(&state.settings.read())
+    });
+    #[cfg(not(target_os = "macos"))]
+    let _ = (state, recording);
 }
 
 #[tauri::command]

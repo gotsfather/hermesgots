@@ -15,7 +15,7 @@ use core_foundation::base::TCFType;
 use core_foundation::boolean::CFBoolean;
 use core_foundation::dictionary::CFDictionary;
 use core_foundation::string::CFString;
-use gots_dictation::hold::{Action, Event, Hold, Key};
+use gots_dictation::hold::{Action, Combo, Event, Hold, KeyEvent, Matcher};
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString, NSWindow, NSWindowCollectionBehavior};
 use objc2_foundation::NSString;
 
@@ -31,7 +31,10 @@ type TapCallback = extern "C" fn(CGEventTapProxy, u32, CGEventRef, *mut c_void) 
 const SESSION_TAP: u32 = 1;
 const HEAD_INSERT: u32 = 0;
 const LISTEN_ONLY: u32 = 1;
+const ACTIVE: u32 = 0;
 const KEY_DOWN: u32 = 10;
+const KEY_UP: u32 = 11;
+const AUTOREPEAT_FIELD: u32 = 8;
 const FLAGS_CHANGED: u32 = 12;
 const TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
 const TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
@@ -126,14 +129,16 @@ fn open_settings(anchor: &str) {
     let _ = std::process::Command::new("open").arg(url).spawn();
 }
 
-/// The key being listened for, and the hold it is part of, shared with the tap's callback.
+/// The shortcut being listened for, and the hold it is part of, shared with the tap's callback.
 struct Listening {
-    key: Option<Key>,
+    combo: Option<Combo>,
+    matcher: Matcher,
     hold: Hold,
 }
 
 static LISTENING: Mutex<Listening> = Mutex::new(Listening {
-    key: None,
+    combo: None,
+    matcher: Matcher::new(),
     hold: Hold::new(),
 });
 static TAP: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
@@ -161,30 +166,36 @@ extern "C" fn on_event(
         }
         return event;
     }
-    let action = {
+    let (action, swallow) = {
         let mut listening = LISTENING.lock().unwrap();
-        let Some(key) = listening.key else {
+        let Listening {
+            combo,
+            matcher,
+            hold,
+        } = &mut *listening;
+        let Some(combo) = combo.as_ref() else {
             return event;
         };
-        let now = Instant::now();
-        match kind {
-            FLAGS_CHANGED => {
-                let code = unsafe { CGEventGetIntegerValueField(event, KEYCODE_FIELD) };
-                if code == key.keycode() {
-                    let down = unsafe { CGEventGetFlags(event) } & key.flag() != 0;
-                    listening.hold.on(Event::Key { down }, now)
-                } else if listening.hold.held() {
-                    // Another modifier joined in: a shortcut, not a take.
-                    listening.hold.on(Event::Other, now)
-                } else {
-                    None
-                }
-            }
-            KEY_DOWN => listening.hold.on(Event::Other, now),
-            _ => None,
-        }
+        let keycode = unsafe { CGEventGetIntegerValueField(event, KEYCODE_FIELD) };
+        let flags = unsafe { CGEventGetFlags(event) };
+        let key_event = match kind {
+            FLAGS_CHANGED => KeyEvent::Flags { keycode, flags },
+            KEY_DOWN => KeyEvent::Down {
+                keycode,
+                repeat: unsafe { CGEventGetIntegerValueField(event, AUTOREPEAT_FIELD) } != 0,
+            },
+            KEY_UP => KeyEvent::Up { keycode },
+            _ => return event,
+        };
+        let heard = matcher.on(combo, key_event, flags);
+        let action = heard.event.and_then(|heard| hold.on(heard, Instant::now()));
+        (action, heard.swallow)
     };
     act(action);
+    // An active tap keeps the shortcut's own key from the app in front; a listen-only one can't.
+    if swallow {
+        return std::ptr::null_mut();
+    }
     event
 }
 
@@ -197,15 +208,27 @@ pub fn listen(on_action: impl Fn(Action) + Send + 'static) {
         .name("gots-hold-key".into())
         .spawn(|| {
             let tap = loop {
-                let tap = unsafe {
+                // An active tap, which can keep a shortcut's key from typing, needs Accessibility;
+                // without it the tap only listens, which Input Monitoring allows.
+                let make = |option| unsafe {
                     CGEventTapCreate(
                         SESSION_TAP,
                         HEAD_INSERT,
-                        LISTEN_ONLY,
-                        (1 << KEY_DOWN) | (1 << FLAGS_CHANGED),
+                        option,
+                        (1 << KEY_DOWN) | (1 << KEY_UP) | (1 << FLAGS_CHANGED),
                         on_event,
                         std::ptr::null_mut(),
                     )
+                };
+                let tap = if unsafe { AXIsProcessTrusted() } {
+                    make(ACTIVE)
+                } else {
+                    std::ptr::null_mut()
+                };
+                let tap = if tap.is_null() {
+                    make(LISTEN_ONLY)
+                } else {
+                    tap
                 };
                 if !tap.is_null() {
                     break tap;
@@ -238,11 +261,13 @@ pub fn listen(on_action: impl Fn(Action) + Send + 'static) {
         .expect("the hold key's clock");
 }
 
-/// Which key starts a take, or `None` while hold to dictate is off. A take in progress is cancelled.
-pub fn set_key(key: Option<Key>) {
+/// Which shortcut starts a take, or `None` while hold to dictate is off or a new one is being
+/// recorded. A take in progress is cancelled.
+pub fn set_key(combo: Option<Combo>) {
     let mut listening = LISTENING.lock().unwrap();
     let was = listening.hold.held();
-    listening.key = key;
+    listening.combo = combo;
+    listening.matcher = Matcher::new();
     listening.hold = Hold::new();
     drop(listening);
     if was {

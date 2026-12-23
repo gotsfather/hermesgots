@@ -11,38 +11,263 @@ use serde::{Deserialize, Serialize};
 
 pub const START_AFTER: Duration = Duration::from_millis(150);
 
-/// The keys a person can hold. Each is a modifier on its own, so holding it types nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub enum Key {
-    #[default]
-    RightOption,
-    RightCommand,
-    RightControl,
-    Fn,
+/// The keys a person holds, as the page recorded them: `KeyboardEvent.code` names, such as
+/// `AltRight`, or `ControlLeft` and `Space`. Some modifiers and at most one other key; a key on its
+/// own is a modifier or a function key, so holding it types nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Shortcut(pub Vec<String>);
+
+impl Default for Shortcut {
+    fn default() -> Self {
+        Shortcut(vec!["AltRight".into()])
+    }
 }
 
-impl Key {
-    /// The macOS virtual key code a flags-changed event carries for it.
-    pub fn keycode(self) -> i64 {
-        match self {
-            Key::RightOption => 61,
-            Key::RightCommand => 54,
-            Key::RightControl => 62,
-            Key::Fn => 63,
+/// A modifier as macOS reports it: its virtual key code, and the device-dependent flag bit that is
+/// set while it is down, so the left key held doesn't read as the right one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Modifier {
+    pub keycode: i64,
+    pub flag: u64,
+}
+
+/// Each modifier's `KeyboardEvent.code`, key code and device-dependent flag (IOKit's `NX_DEVICE*`).
+const MODIFIERS: [(&str, i64, u64); 9] = [
+    ("ControlLeft", 59, 0x0000_0001),
+    ("ShiftLeft", 56, 0x0000_0002),
+    ("ShiftRight", 60, 0x0000_0004),
+    ("MetaLeft", 55, 0x0000_0008),
+    ("MetaRight", 54, 0x0000_0010),
+    ("AltLeft", 58, 0x0000_0020),
+    ("AltRight", 61, 0x0000_0040),
+    ("ControlRight", 62, 0x0000_2000),
+    ("Fn", 63, 0x0080_0000),
+];
+
+/// Every other key a shortcut can end in: its `KeyboardEvent.code` and its macOS virtual key code
+/// (`kVK_*` in Carbon's Events.h, which an ANSI layout names).
+const KEYS: [(&str, i64); 82] = [
+    ("KeyA", 0),
+    ("KeyS", 1),
+    ("KeyD", 2),
+    ("KeyF", 3),
+    ("KeyH", 4),
+    ("KeyG", 5),
+    ("KeyZ", 6),
+    ("KeyX", 7),
+    ("KeyC", 8),
+    ("KeyV", 9),
+    ("KeyB", 11),
+    ("KeyQ", 12),
+    ("KeyW", 13),
+    ("KeyE", 14),
+    ("KeyR", 15),
+    ("KeyY", 16),
+    ("KeyT", 17),
+    ("Digit1", 18),
+    ("Digit2", 19),
+    ("Digit3", 20),
+    ("Digit4", 21),
+    ("Digit6", 22),
+    ("Digit5", 23),
+    ("Equal", 24),
+    ("Digit9", 25),
+    ("Digit7", 26),
+    ("Minus", 27),
+    ("Digit8", 28),
+    ("Digit0", 29),
+    ("BracketRight", 30),
+    ("KeyO", 31),
+    ("KeyU", 32),
+    ("BracketLeft", 33),
+    ("KeyI", 34),
+    ("KeyP", 35),
+    ("Enter", 36),
+    ("KeyL", 37),
+    ("KeyJ", 38),
+    ("Quote", 39),
+    ("KeyK", 40),
+    ("Semicolon", 41),
+    ("Backslash", 42),
+    ("Comma", 43),
+    ("Slash", 44),
+    ("KeyN", 45),
+    ("KeyM", 46),
+    ("Period", 47),
+    ("Tab", 48),
+    ("Space", 49),
+    ("Backquote", 50),
+    ("Backspace", 51),
+    ("Escape", 53),
+    ("F17", 64),
+    ("F18", 79),
+    ("F19", 80),
+    ("F20", 90),
+    ("F5", 96),
+    ("F6", 97),
+    ("F7", 98),
+    ("F3", 99),
+    ("F8", 100),
+    ("F9", 101),
+    ("F11", 103),
+    ("F13", 105),
+    ("F16", 106),
+    ("F14", 107),
+    ("F10", 109),
+    ("F12", 111),
+    ("F15", 113),
+    ("Home", 115),
+    ("PageUp", 116),
+    ("Delete", 117),
+    ("F4", 118),
+    ("End", 119),
+    ("F2", 120),
+    ("PageDown", 121),
+    ("F1", 122),
+    ("ArrowLeft", 123),
+    ("ArrowRight", 124),
+    ("ArrowDown", 125),
+    ("ArrowUp", 126),
+    ("IntlBackslash", 10),
+];
+
+/// A shortcut macOS can hear: the modifiers held, and the one other key, if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Combo {
+    pub modifiers: Vec<Modifier>,
+    pub key: Option<i64>,
+}
+
+impl Shortcut {
+    /// What the tap listens for, or why this shortcut can't be held.
+    pub fn combo(&self) -> Result<Combo, String> {
+        let mut modifiers = Vec::new();
+        let mut key = None;
+        let mut function = false;
+        for code in &self.0 {
+            if let Some(&(_, keycode, flag)) = MODIFIERS.iter().find(|(name, ..)| name == code) {
+                if !modifiers.iter().any(|m: &Modifier| m.keycode == keycode) {
+                    modifiers.push(Modifier { keycode, flag });
+                }
+            } else if let Some(&(name, keycode)) = KEYS.iter().find(|(name, _)| name == code) {
+                if key.is_some_and(|k| k != keycode) {
+                    return Err("Use one key besides the modifiers.".into());
+                }
+                key = Some(keycode);
+                function = name.starts_with('F') && name[1..].parse::<u8>().is_ok();
+            } else {
+                return Err(format!("{code} can't be part of a shortcut."));
+            }
+        }
+        if modifiers.is_empty() && key.is_none() {
+            return Err("Press at least one key.".into());
+        }
+        if modifiers.is_empty() && !function {
+            return Err("Add a modifier, like ⌥ or ⌃.".into());
+        }
+        Ok(Combo { modifiers, key })
+    }
+}
+
+/// What a keyboard event means for the shortcut: whether it is now held, whether another key joined
+/// in, and whether the event is the shortcut's own key, which an active tap keeps from the app.
+#[derive(Debug, Default)]
+pub struct Matcher {
+    key_down: bool,
+    /// The key's down was kept from the app, so its up is kept too.
+    swallowed: bool,
+    held: bool,
+}
+
+/// A keyboard event as the tap reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyEvent {
+    /// A modifier changed; `flags` is every modifier bit now set.
+    Flags {
+        keycode: i64,
+        flags: u64,
+    },
+    Down {
+        keycode: i64,
+        repeat: bool,
+    },
+    Up {
+        keycode: i64,
+    },
+}
+
+/// What the matcher makes of one event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Heard {
+    /// For the hold: the shortcut went down or up, or another key joined in.
+    pub event: Option<Event>,
+    /// The event is the shortcut's own key while its modifiers are held: the app in front never
+    /// sees it, so holding ⌃Space types no space.
+    pub swallow: bool,
+}
+
+impl Matcher {
+    pub const fn new() -> Self {
+        Self {
+            key_down: false,
+            swallowed: false,
+            held: false,
         }
     }
 
-    /// The flag bit that is set while it is down: the device-dependent bit for a right-hand key, so
-    /// the left one held at the same time doesn't read as this one.
-    pub fn flag(self) -> u64 {
-        match self {
-            Key::RightOption => 0x0000_0040,
-            Key::RightCommand => 0x0000_0010,
-            Key::RightControl => 0x0000_2000,
-            Key::Fn => 0x0080_0000,
+    pub fn on(&mut self, combo: &Combo, event: KeyEvent, flags: u64) -> Heard {
+        let modifiers_held = combo.modifiers.iter().all(|m| flags & m.flag != 0);
+        let mut heard = Heard::default();
+        match event {
+            KeyEvent::Flags { keycode, .. } => {
+                let ours = combo.modifiers.iter().any(|m| m.keycode == keycode);
+                if !ours && self.held && flags_gained(keycode, flags) {
+                    // Another modifier joined in: a shortcut of the app's, not a take.
+                    heard.event = Some(Event::Other);
+                    return heard;
+                }
+            }
+            KeyEvent::Down { keycode, repeat } => {
+                if Some(keycode) == combo.key {
+                    heard.swallow = modifiers_held || self.swallowed;
+                    if repeat {
+                        return heard;
+                    }
+                    self.key_down = true;
+                    self.swallowed = heard.swallow;
+                } else {
+                    if self.held {
+                        heard.event = Some(Event::Other);
+                    }
+                    return heard;
+                }
+            }
+            KeyEvent::Up { keycode } => {
+                if Some(keycode) == combo.key {
+                    heard.swallow = self.swallowed;
+                    self.key_down = false;
+                    self.swallowed = false;
+                } else {
+                    return heard;
+                }
+            }
         }
+        let held = modifiers_held && (combo.key.is_none() || self.key_down);
+        if held != self.held {
+            self.held = held;
+            heard.event = Some(Event::Key { down: held });
+        }
+        heard
     }
+}
+
+/// Whether the modifier with this key code is down now, by its own flag bit.
+fn flags_gained(keycode: i64, flags: u64) -> bool {
+    MODIFIERS
+        .iter()
+        .find(|(_, code, _)| *code == keycode)
+        .is_some_and(|(_, _, flag)| flags & flag != 0)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -174,10 +399,219 @@ mod tests {
         assert_eq!(hold.on(Event::Tick, at(150, base)), Some(Action::Start));
     }
 
+    fn shortcut(keys: &[&str]) -> Shortcut {
+        Shortcut(keys.iter().map(|key| key.to_string()).collect())
+    }
+
     #[test]
-    fn keys_read_as_settings_spell_them() {
-        let key: Key = serde_json::from_str("\"rightOption\"").unwrap();
-        assert_eq!(key, Key::RightOption);
-        assert_eq!(serde_json::to_string(&Key::Fn).unwrap(), "\"fn\"");
+    fn a_shortcut_reads_as_the_page_recorded_it() {
+        let read: Shortcut = serde_json::from_str(r#"["ControlLeft","Space"]"#).unwrap();
+        assert_eq!(read, shortcut(&["ControlLeft", "Space"]));
+        assert_eq!(
+            serde_json::to_string(&Shortcut::default()).unwrap(),
+            r#"["AltRight"]"#
+        );
+        let combo = read.combo().unwrap();
+        assert_eq!(combo.key, Some(49));
+        assert_eq!(
+            combo.modifiers,
+            vec![Modifier {
+                keycode: 59,
+                flag: 1
+            }]
+        );
+    }
+
+    #[test]
+    fn a_shortcut_that_would_type_is_refused() {
+        assert!(shortcut(&["KeyD"]).combo().is_err(), "a letter alone types");
+        assert!(shortcut(&["Space"]).combo().is_err());
+        assert!(shortcut(&[]).combo().is_err());
+        assert!(
+            shortcut(&["AltLeft", "KeyD", "KeyF"]).combo().is_err(),
+            "two keys"
+        );
+        assert!(
+            shortcut(&["AltLeft", "MediaPlay"]).combo().is_err(),
+            "a code with no key code"
+        );
+        assert!(
+            shortcut(&["F13"]).combo().is_ok(),
+            "a function key alone types nothing"
+        );
+        assert!(shortcut(&["Fn"]).combo().is_ok());
+        assert!(shortcut(&["MetaRight", "AltRight"]).combo().is_ok());
+    }
+
+    #[test]
+    fn every_key_has_one_code() {
+        for (i, (name, code)) in KEYS.iter().enumerate() {
+            assert!(
+                !KEYS[i + 1..].iter().any(|(n, c)| n == name || c == code),
+                "{name} twice"
+            );
+        }
+    }
+
+    const RIGHT_OPTION: u64 = 0x40;
+    const LEFT_OPTION: u64 = 0x20;
+    const LEFT_CONTROL: u64 = 0x01;
+
+    #[test]
+    fn a_modifier_alone_is_held_by_its_own_side() {
+        let combo = shortcut(&["AltRight"]).combo().unwrap();
+        let mut m = Matcher::default();
+        let left = KeyEvent::Flags {
+            keycode: 58,
+            flags: LEFT_OPTION,
+        };
+        assert_eq!(
+            m.on(&combo, left, LEFT_OPTION).event,
+            None,
+            "the left key is not it"
+        );
+        let right = KeyEvent::Flags {
+            keycode: 61,
+            flags: RIGHT_OPTION,
+        };
+        assert_eq!(
+            m.on(&combo, right, RIGHT_OPTION).event,
+            Some(Event::Key { down: true })
+        );
+        let typed = KeyEvent::Down {
+            keycode: 2,
+            repeat: false,
+        };
+        assert_eq!(m.on(&combo, typed, RIGHT_OPTION).event, Some(Event::Other));
+        assert!(
+            !m.on(&combo, typed, RIGHT_OPTION).swallow,
+            "an app's key is the app's"
+        );
+        let up = KeyEvent::Flags {
+            keycode: 61,
+            flags: 0,
+        };
+        assert_eq!(m.on(&combo, up, 0).event, Some(Event::Key { down: false }));
+    }
+
+    #[test]
+    fn a_modifier_and_a_key_hold_together_and_the_key_never_types() {
+        let combo = shortcut(&["ControlLeft", "Space"]).combo().unwrap();
+        let mut m = Matcher::default();
+        let control = KeyEvent::Flags {
+            keycode: 59,
+            flags: LEFT_CONTROL,
+        };
+        assert_eq!(
+            m.on(&combo, control, LEFT_CONTROL).event,
+            None,
+            "half of it"
+        );
+        let space = KeyEvent::Down {
+            keycode: 49,
+            repeat: false,
+        };
+        let heard = m.on(&combo, space, LEFT_CONTROL);
+        assert_eq!(heard.event, Some(Event::Key { down: true }));
+        assert!(heard.swallow);
+        let again = m.on(
+            &combo,
+            KeyEvent::Down {
+                keycode: 49,
+                repeat: true,
+            },
+            LEFT_CONTROL,
+        );
+        assert_eq!(
+            again,
+            Heard {
+                event: None,
+                swallow: true
+            },
+            "a repeat is still ours"
+        );
+        let released = m.on(&combo, KeyEvent::Up { keycode: 49 }, LEFT_CONTROL);
+        assert_eq!(
+            released,
+            Heard {
+                event: Some(Event::Key { down: false }),
+                swallow: true
+            }
+        );
+        // Space without Control is the app's.
+        let off = KeyEvent::Flags {
+            keycode: 59,
+            flags: 0,
+        };
+        m.on(&combo, off, 0);
+        let plain = m.on(
+            &combo,
+            KeyEvent::Down {
+                keycode: 49,
+                repeat: false,
+            },
+            0,
+        );
+        assert_eq!(plain, Heard::default());
+    }
+
+    #[test]
+    fn letting_go_of_the_modifier_first_ends_the_hold_and_still_keeps_the_key_up() {
+        let combo = shortcut(&["ControlLeft", "Space"]).combo().unwrap();
+        let mut m = Matcher::default();
+        m.on(
+            &combo,
+            KeyEvent::Flags {
+                keycode: 59,
+                flags: LEFT_CONTROL,
+            },
+            LEFT_CONTROL,
+        );
+        m.on(
+            &combo,
+            KeyEvent::Down {
+                keycode: 49,
+                repeat: false,
+            },
+            LEFT_CONTROL,
+        );
+        let off = m.on(
+            &combo,
+            KeyEvent::Flags {
+                keycode: 59,
+                flags: 0,
+            },
+            0,
+        );
+        assert_eq!(off.event, Some(Event::Key { down: false }));
+        let up = m.on(&combo, KeyEvent::Up { keycode: 49 }, 0);
+        assert!(
+            up.swallow,
+            "its down was kept from the app, so its up is too"
+        );
+    }
+
+    #[test]
+    fn another_modifier_joining_is_a_chord() {
+        let combo = shortcut(&["AltRight"]).combo().unwrap();
+        let mut m = Matcher::default();
+        m.on(
+            &combo,
+            KeyEvent::Flags {
+                keycode: 61,
+                flags: RIGHT_OPTION,
+            },
+            RIGHT_OPTION,
+        );
+        let both = RIGHT_OPTION | 0x10;
+        let command = m.on(
+            &combo,
+            KeyEvent::Flags {
+                keycode: 54,
+                flags: both,
+            },
+            both,
+        );
+        assert_eq!(command.event, Some(Event::Other));
     }
 }

@@ -27,11 +27,11 @@ unlike its line here fails the tests.
 - **Turning it on** · `setup` · New in the app
   One grant at a time: the dots, “Step 4 of 4”, what the battery exemption is for, and Allow beside Not now.
 - **On** · `on` · Works today
-  The ready coin, the Local Transcription switch, the Bot row (“Hears your recordings”) and the line that it works with Gots closed.
+  The ready coin, the Local Transcription switch, the Bot row (“Hears your recordings”) and, under the card, the line that it works with Gots closed.
 - **Bot for the Bubble** · `pick` · Works today
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
 - **Local Transcription** · `local` · New in the app
-  Local Transcription switched on with the Model row (Fluid Speech Pro and its chevron) and the Cleanup row (Smart and its chevron) above the line that works with Gots closed; the Bot row is removed.
+  Local Transcription switched on with the Model row (Fluid Speech Pro and its chevron) and the Cleanup row (Smart and its chevron) over the line, under the card, that it works with Gots closed; the Bot row is removed.
 - **Not selected** · `empty` · New in the app
   Local Transcription on before any model is downloaded: the Model row reads “Not selected”, the Cleanup row reads Normal, the sheet is closed, and the Bot row stays removed.
 - **Model, nothing downloaded** · `missing` · New in the app
@@ -47,11 +47,11 @@ unlike its line here fails the tests.
 - **Cleaned up, nothing to change** · `unchanged` · New in the app
   A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
 - **Hold to dictate** · `hold` · New in the app · desktop
-  The Mac app's card on: the waveform disc, “Hold a key and talk into any app.”, the switch, then Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right Option ⌥) and Overlay (Dune), and the line that it works with the window closed.
+  The Mac app's card on: the waveform disc, “Hold a key and talk into any app.”, the switch, then Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen; under the card, centred, the line that it works with the window closed, then History.
 - **Hold to dictate, not allowed yet** · `hold-allow` · New in the app · desktop
-  The card on before macOS allows it: “Hear the key in other apps” and “Paste where you type”, each with Allow, under the Key and Overlay rows.
+  The card on before macOS allows it: “Hear the key in other apps” and “Paste where you type”, each with Allow, under the Key row and the Overlay pictures.
 - **Hold key** · `hold-key` · New in the app · desktop
-  The Key sheet: Right Option, Right Command, Right Control and Fn, each with its symbol, Right Option ticked.
+  The Key sheet recording: a dashed box holding the keys pressed so far as keycaps (⌃ Space) over “Press the keys you want to hold”.
 - **Holding, Dune** · `hold-dune` · New in the app · desktop
   The key held over another app: a 560 px card at the bottom centre of the screen with the Dune mound, the words as they are heard, and at its bottom left, where the composer keeps its +, the app the words will be pasted into (its icon, here its initial).
 - **Holding, compact** · `hold-compact` · New in the app · desktop
@@ -69,10 +69,11 @@ unlike its line here fails the tests.
 - The Local Transcription switch sits under the Bubble header only once every permission is
   Allowed, above the Bot row once the Bubble is on: Title “Local Transcription”, Subtext “Transcribe your recordings locally.”
   When Local Transcription is on, the Bot row is removed entirely. The Bot row carries no coin (the
-  coin is in the card's header), and changing the bot shows no toast. The line below the rows
-  reads: “Works with Gots closed. To turn it off, drag it to the bottom or use the notification.”
+  coin is in the card's header), and changing the bot shows no toast. While the Bubble is on, a line
+  under the card, centred and outside it, reads: “Works with Gots closed. To turn it off, drag it to
+  the bottom or use the notification.”
 - When the Bubble is on and Local Transcription is on, a Model section replaces the Bot row above
-  the footer line: Title “Model”, Subtext “Local model for transcription”, the chosen model's name
+  the end of the card: Title “Model”, Subtext “Local model for transcription”, the chosen model's name
   and a chevron on the right; below it, while Developer settings' Smart Cleanup switch is on, a
   Cleanup row: Title “Cleanup”, Subtext “How your recordings are cleaned up”, the choice (“Normal”
   or “Smart”) and a chevron; off, no Cleanup row is drawn and the stored choice stays. Tapping
@@ -141,13 +142,22 @@ over the same History (ADR 0310).
 - The card is the Bubble card's shape: the 56 px dark disc with a neutral waveform, “Hold to
   dictate” over “Hold a key and talk into any app.”, and the switch. Below it are the Model and
   Cleanup rows, which open the phone's Model sheet with the same models, sizes and Smart cleanup;
-  then, while it is on, Key (“Hold it to talk”) and Overlay (“What shows while you talk”), each
-  opening a sheet of its own. Turning it on with no model chosen opens the Model sheet.
-- Key is one of Right Option (the default), Right Command, Right Control and Fn. The key counts once
-  it has been held alone for 150 ms; a press with any other key or modifier is a shortcut and starts
-  nothing, or cancels the take it started. Release stops the take.
-- Overlay is Dune (“Your words as they are heard”, the default) or Compact (“A small bar with the
-  level and the time”). Either shows at the bottom centre of the screen the pointer is on, 12 pt
+  then, while it is on, Key (“Hold it to talk”), which opens the Key sheet, and Overlay, the two
+  looks as picture cards side by side like Appearance's, the chosen one ringed. Turning it on with
+  no model chosen opens the Model sheet. “Works while Gots is open, even with its window closed.”
+  sits under the card, centred, not in it, and History follows, as on the phone.
+- Key is a shortcut the person records: the Key sheet is a dashed box that says “Press the keys you
+  want to hold”, and every key pressed while any is held joins it as a keycap; letting go of the
+  last one saves it and closes the sheet. A shortcut is modifiers (either side's ⌃ ⌥ ⇧ ⌘, told
+  apart, so Right ⌥ is not Left ⌥) and at most one other key; a key on its own must be a modifier or
+  F1–F20, so holding it types nothing. A shortcut that breaks that stays in the box with the reason
+  in place of the line. Escape alone closes the sheet. While the sheet is open the saved shortcut
+  starts nothing. Right ⌥ is the default.
+- The shortcut counts once it has been held for 150 ms; any other key or modifier pressed while it
+  is held makes the press an app's shortcut, which starts nothing, or cancels the take it started.
+  Letting go of any of its keys stops the take. Where Accessibility is allowed, the shortcut's own
+  key (Space in ⌃ Space) is kept from the app in front, so holding it types nothing.
+- Overlay is Dune (the default) or Compact. Either shows at the bottom centre of the screen the pointer is on, 12 pt
   above the Dock, in a window that never takes focus or a click, over full-screen apps too. While the
   model hears the last piece or Smart tidies the take, the Dune view says Writing or Tidying and the
   compact pill a spinner with the same word. Both show where the words are going: the icon of the app

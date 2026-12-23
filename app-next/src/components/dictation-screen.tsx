@@ -10,7 +10,7 @@ import { useState } from "react"
 
 import { BotBubbleSheet, BubbleCard, type BubblePickHost } from "./bubble-card"
 import { DictationEntrySheet, type DictationSheetItem } from "./dictation-history"
-import { HoldCard, HoldKeySheet, HoldLookSheet } from "./hold-card"
+import { HoldCard, HoldKeyRecorder } from "./hold-card"
 import { HoldOverlayView } from "./hold-overlay-view"
 import { LocalModelSheet } from "./local-model-sheet"
 import { Presence } from "./presence"
@@ -395,6 +395,38 @@ export function DictationScreen({ start }: { start: DictationStart }) {
   return isHold(start) ? <HoldBoard start={start} /> : <BubbleBoard start={start} />
 }
 
+/** History under the card, every bot's takes by day, as the page draws it on a phone and a Mac. */
+function BoardHistory({ onOpen }: { onOpen: (item: DictationSheetItem) => void }) {
+  const groups = byDay(
+    HISTORY.map((item) => ({ item, at: item.row.at, seenAt: item.row.seenAt })),
+    NOW,
+  )
+  return (
+    <div className="mt-5 flex flex-col gap-5">
+      {groups.map((group) => (
+        <section key={group.key} className="flex flex-col gap-1.5">
+          <h3 className="px-5 text-[13px] font-semibold text-muted-foreground">{group.label}</h3>
+          <div className="flex flex-col divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
+            {group.rows.map(({ item }) => (
+              <button
+                key={item.row.id}
+                type="button"
+                onClick={() => onOpen(item)}
+                className="flex min-h-[60px] flex-col items-start gap-1 bg-transparent px-4 py-3 text-left hover:bg-accent"
+              >
+                <span className="line-clamp-2 text-base">{item.row.text}</span>
+                <span className="text-[13px] text-muted-foreground">
+                  {item.bot.name} · {item.row.words} words
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
 /** The page's bar, the same on the phone's page and the Mac's. */
 function DictationBar() {
   return (
@@ -421,14 +453,15 @@ const HELD_LEVELS = [0.2, 0.5, 0.8, 0.4, 0.65, 0.3, 0.9, 0.55, 0.35, 0.7, 0.45, 
 function HoldBoard({ start }: { start: HoldStart }) {
   const [settings, setSettings] = useState<HoldSettings>({
     enabled: true,
-    key: "rightOption",
+    key: ["AltRight"],
     look: start === "hold-compact" ? "compact" : "dune",
   })
   const [permissions, setPermissions] = useState<HoldPermissions>({
     accessibility: start !== "hold-allow",
     inputMonitoring: start !== "hold-allow",
   })
-  const [picking, setPicking] = useState<"key" | "look" | null>(start === "hold-key" ? "key" : null)
+  const [recordingKey, setRecordingKey] = useState(start === "hold-key")
+  const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
   const [modelPick, setModelPick] = useState(false)
   const [models, setModels] = useState(LITE)
   const held = start === "hold-dune" || start === "hold-compact"
@@ -445,11 +478,12 @@ function HoldBoard({ start }: { start: HoldStart }) {
             smartCleanup
             onToggle={(enabled) => setSettings((now) => ({ ...now, enabled }))}
             onAllow={(which) => setPermissions((now) => ({ ...now, [which]: true }))}
-            onPickKey={() => setPicking("key")}
-            onPickLook={() => setPicking("look")}
+            onPickKey={() => setRecordingKey(true)}
+            onLook={(look) => setSettings((now) => ({ ...now, look }))}
             onPickModel={() => setModelPick(true)}
             onPickCleanup={() => setModelPick(true)}
           />
+          <BoardHistory onOpen={setOpenEntry} />
         </div>
       </div>
       {held && (
@@ -463,26 +497,24 @@ function HoldBoard({ start }: { start: HoldStart }) {
         />
       )}
       <Presence>
-        {picking === "key" && (
-          <HoldKeySheet
+        {recordingKey && (
+          <HoldKeyRecorder
             chosen={settings.key}
+            start={start === "hold-key" ? ["ControlLeft", "Space"] : undefined}
             onPick={(key) => {
               setSettings((now) => ({ ...now, key }))
-              setPicking(null)
+              setRecordingKey(false)
             }}
-            onClose={() => setPicking(null)}
+            onClose={() => setRecordingKey(false)}
           />
         )}
       </Presence>
       <Presence>
-        {picking === "look" && (
-          <HoldLookSheet
-            chosen={settings.look}
-            onPick={(look) => {
-              setSettings((now) => ({ ...now, look }))
-              setPicking(null)
-            }}
-            onClose={() => setPicking(null)}
+        {openEntry && (
+          <DictationEntrySheet
+            item={openEntry}
+            onClose={() => setOpenEntry(null)}
+            onDelete={async () => setOpenEntry(null)}
           />
         )}
       </Presence>
@@ -531,10 +563,6 @@ function BubbleBoard({ start }: { start: BubbleStart }) {
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(
     HISTORY.find((item) => item.row.id === opened) ?? null,
   )
-  const groups = byDay(
-    HISTORY.map((item) => ({ item, at: item.row.at, seenAt: item.row.seenAt })),
-    NOW,
-  )
   return (
     <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
       <DictationBar />
@@ -564,30 +592,7 @@ function BubbleBoard({ start }: { start: BubbleStart }) {
             onNotNow={() => setAsking(null)}
             onPickBot={() => setPicking(true)}
           />
-          <div className="mt-5 flex flex-col gap-5">
-            {groups.map((group) => (
-              <section key={group.key} className="flex flex-col gap-1.5">
-                <h3 className="px-5 text-[13px] font-semibold text-muted-foreground">
-                  {group.label}
-                </h3>
-                <div className="flex flex-col divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
-                  {group.rows.map(({ item }) => (
-                    <button
-                      key={item.row.id}
-                      type="button"
-                      onClick={() => setOpenEntry(item)}
-                      className="flex min-h-[60px] flex-col items-start gap-1 bg-transparent px-4 py-3 text-left hover:bg-accent"
-                    >
-                      <span className="line-clamp-2 text-base">{item.row.text}</span>
-                      <span className="text-[13px] text-muted-foreground">
-                        {item.bot.name} · {item.row.words} words
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
+          <BoardHistory onOpen={setOpenEntry} />
         </div>
       </div>
       <Presence>

@@ -5,41 +5,29 @@
  * was typing. These are the shell's commands as the page calls them.
  */
 import { desktopInvoke, isDesktop } from "@/lib/desktop"
+import { DEFAULT_SHORTCUT } from "@/lib/hold-shortcut"
 import type { CleanupMode, LocalModelId, LocalModelsState } from "@/lib/local-model"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
-
-/** A key held on its own to dictate: each is a modifier, so holding it types nothing. */
-export type HoldKey = "rightOption" | "rightCommand" | "rightControl" | "fn"
 
 /** What the overlay draws while the key is held. */
 export type HoldLook = "dune" | "compact"
 
 export interface HoldSettings {
   enabled: boolean
-  key: HoldKey
+  /** The keys held to talk, as `KeyboardEvent.code` names (`lib/hold-shortcut.ts`). */
+  key: string[]
   look: HoldLook
 }
 
-export const HOLD_KEYS: { id: HoldKey; title: string }[] = [
-  { id: "rightOption", title: "Right Option ⌥" },
-  { id: "rightCommand", title: "Right Command ⌘" },
-  { id: "rightControl", title: "Right Control ⌃" },
-  { id: "fn", title: "Fn 🌐" },
+export const HOLD_LOOKS: { id: HoldLook; title: string }[] = [
+  { id: "dune", title: "Dune" },
+  { id: "compact", title: "Compact" },
 ]
 
-export const HOLD_LOOKS: { id: HoldLook; title: string; detail: string }[] = [
-  { id: "dune", title: "Dune", detail: "Your words as they are heard" },
-  { id: "compact", title: "Compact", detail: "A small bar with the level and the time" },
-]
-
-export const DEFAULT_HOLD: HoldSettings = { enabled: false, key: "rightOption", look: "dune" }
-
-export function holdKeyName(key: HoldKey): string {
-  return HOLD_KEYS.find((one) => one.id === key)?.title ?? key
-}
-
-export function holdLookName(look: HoldLook): string {
-  return HOLD_LOOKS.find((one) => one.id === look)?.title ?? look
+export const DEFAULT_HOLD: HoldSettings = {
+  enabled: false,
+  key: [...DEFAULT_SHORTCUT],
+  look: "dune",
 }
 
 /** What macOS has allowed: Accessibility pastes, Input Monitoring hears the key in other apps. */
@@ -63,6 +51,8 @@ export interface HoldBridge {
   setSettings: (settings: HoldSettings) => Promise<void>
   permissions: () => Promise<HoldPermissions>
   request: (which: HoldPermission) => Promise<void>
+  /** While a new shortcut is recorded, the saved one starts nothing. */
+  recording: (on: boolean) => Promise<void>
 }
 
 export const liveHoldBridge: HoldBridge = {
@@ -75,6 +65,7 @@ export const liveHoldBridge: HoldBridge = {
   setSettings: (settings) => desktopInvoke("hold_set_settings", { settings }),
   permissions: () => desktopInvoke("hold_permissions"),
   request: (which) => desktopInvoke("hold_request_permission", { which }),
+  recording: (on) => desktopInvoke("hold_recording", { recording: on }),
 }
 
 /** The Mac's models, behind the same bridge the phone's plugin answers. */

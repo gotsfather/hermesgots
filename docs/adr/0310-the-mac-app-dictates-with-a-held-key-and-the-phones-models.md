@@ -33,13 +33,20 @@ each piece is heard while the person still talks; the composer's mic in the Mac 
 bridge once a model is chosen. The page lives in the shell's window, so this needs the app open —
 the window can be closed, and closing it hides it while Hold to dictate is on.
 
-## The key is a listen-only event tap
+## The key is a recorded shortcut, heard by an event tap
 
-A `CGEventTap` that only listens, on flag changes and key downs, reads the device-specific modifier
-bits, so Right Option is told from Left Option. A key counts after 150 ms held alone; any other key
-or modifier while it is down makes the press a shortcut, which starts nothing or cancels the take.
-That is what keeps ⌥-letter typing and ⌘⌥ shortcuts working with Right Option as the default. The
-tap needs Input Monitoring, asked from the card.
+The person records the shortcut in Settings by pressing it, rather than picking from a list. It is
+kept as `KeyboardEvent.code` names, which the page records and the shell maps to macOS key codes
+(`hold.rs`, `lib/hold-shortcut.ts`, and a test holding their tables to one another). Modifiers are
+read by their device-dependent flag bits, so Right ⌥ is told from Left ⌥. A shortcut is modifiers
+and at most one other key, and a key on its own must be a modifier or a function key, so holding
+it types nothing. The shortcut counts after 150 ms held; any other key or modifier while it is
+down makes the press an app's shortcut, which starts nothing or cancels the take.
+
+The tap is active where Accessibility is allowed, so it can keep the shortcut's own key (Space in
+⌃ Space) from the app in front, and listen-only where only Input Monitoring is, which hears the keys
+but can't keep one from typing. The tap is made once, so allowing Accessibility later takes a
+relaunch to stop that key typing.
 
 ## Paste only where it can land
 

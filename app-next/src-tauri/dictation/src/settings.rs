@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::hold::Key;
+use crate::hold::Shortcut;
 
 /// What shows at the bottom of the screen while the key is held.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -19,11 +19,12 @@ pub enum Look {
     Compact,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HoldSettings {
     pub enabled: bool,
-    pub key: Key,
+    /// The keys held to talk, as `KeyboardEvent.code` names.
+    pub key: Shortcut,
     pub look: Look,
 }
 
@@ -70,7 +71,7 @@ mod tests {
             file.read(),
             HoldSettings {
                 enabled: false,
-                key: Key::RightOption,
+                key: Shortcut::default(),
                 look: Look::Dune
             }
         );
@@ -82,13 +83,13 @@ mod tests {
         let file = SettingsFile::new(path.clone());
         let chosen = HoldSettings {
             enabled: true,
-            key: Key::Fn,
+            key: Shortcut(vec!["ControlLeft".into(), "Space".into()]),
             look: Look::Compact,
         };
         file.write(&chosen).unwrap();
         assert_eq!(file.read(), chosen);
         let partial: HoldSettings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
-        assert_eq!(partial.key, Key::RightOption);
+        assert_eq!(partial.key, Shortcut::default());
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 }

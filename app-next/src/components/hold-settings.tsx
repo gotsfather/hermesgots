@@ -1,12 +1,12 @@
 /**
  * Settings › Dictation in the Mac app: the Hold to dictate card wired to the shell, the model sheet
- * the phone uses, and the two picks of its own (key and overlay). macOS's permissions are read again
+ * the phone uses, and the Key sheet that records a shortcut. macOS's permissions are read again
  * whenever the window comes back to the front, which is when one can have been given in System
  * Settings.
  */
 import { useCallback, useEffect, useState } from "react"
 
-import { HoldCard, HoldKeySheet, HoldLookSheet } from "@/components/hold-card"
+import { HoldCard, HoldKeyRecorder } from "@/components/hold-card"
 import { LocalModelSheet } from "@/components/local-model-sheet"
 import { Presence } from "@/components/presence"
 import {
@@ -33,7 +33,14 @@ export function HoldSettingsCard({
   const [settings, setSettings] = useState<HoldSettings>()
   const [permissions, setPermissions] = useState<HoldPermissions>()
   const [availability, setAvailability] = useState<DesktopAvailability>()
-  const [picking, setPicking] = useState<"key" | "look" | null>(null)
+  const [recordingKey, setRecordingKey] = useState(false)
+  const recording = useCallback(
+    (on: boolean) =>
+      void bridge
+        .recording(on)
+        .catch((error: unknown) => console.debug("[gots] pausing the hold key", error)),
+    [bridge],
+  )
   const [busy, setBusy] = useState(false)
   const models = useLocalModels(modelBridge)
   const smartOn = useSmartCleanupShown() === true
@@ -115,32 +122,21 @@ export function HoldSettingsCard({
         busy={busy}
         onToggle={(on) => void toggle(on)}
         onAllow={(which) => void bridge.request(which).then(refresh)}
-        onPickKey={() => setPicking("key")}
-        onPickLook={() => setPicking("look")}
+        onPickKey={() => setRecordingKey(true)}
+        onLook={(look) => void save({ ...settings, look })}
         onPickModel={() => models.setPicking(true)}
         onPickCleanup={() => models.setPicking(true)}
       />
       <Presence>
-        {picking === "key" && (
-          <HoldKeySheet
+        {recordingKey && (
+          <HoldKeyRecorder
             chosen={settings.key}
+            onRecording={recording}
             onPick={(key) => {
-              setPicking(null)
+              setRecordingKey(false)
               void save({ ...settings, key })
             }}
-            onClose={() => setPicking(null)}
-          />
-        )}
-      </Presence>
-      <Presence>
-        {picking === "look" && (
-          <HoldLookSheet
-            chosen={settings.look}
-            onPick={(look) => {
-              setPicking(null)
-              void save({ ...settings, look })
-            }}
-            onClose={() => setPicking(null)}
+            onClose={() => setRecordingKey(false)}
           />
         )}
       </Presence>
