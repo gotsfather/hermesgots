@@ -928,6 +928,9 @@ test("delivered Literature review is an interactive host-backed workspace, not a
         assert.match(main(), /Search and eligibility/)
         assert.match(main(), /OpenAlex/)
         assert.match(main(), /Human participants/)
+        assert.match(main(), /2 duplicates removed before screening/)
+        assert.match(main(), /1 paper included despite uncertain eligibility/)
+        assert.match(main(), /2 fields omitted when its quotation could not be checked/)
         assert.match(main(), /Copy references/)
         assert.match(main(), /First version/)
         const previousClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
@@ -946,13 +949,45 @@ test("delivered Literature review is an interactive host-backed workspace, not a
             copied,
             REVIEW_EXAMPLE.outputs.review.references.map((r) => r.text).join("\n\n"),
           )
-          assert.match(main(), /References copied/)
+          assert.ok(button("Copied"))
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 1550))
+          })
+          assert.ok(button("Copy references"))
+          assert.equal(button("Copied"), null)
         } finally {
           if (previousClipboard) Object.defineProperty(navigator, "clipboard", previousClipboard)
           else Reflect.deleteProperty(navigator, "clipboard")
         }
         await toggleReferences(true)
         assert.equal(wrote.length, 0)
+      })
+    },
+    { detail },
+  )
+})
+
+test("Review method omits zero-count exception notes but preserves screening metrics", async () => {
+  const { REVIEW_EXAMPLE } = await import("@/components/research-review-example")
+  const detail = structuredClone({ ...REVIEW_EXAMPLE, id: "r1" })
+  detail.funnel.duplicates = 0
+  detail.funnel.unsure = 0
+  detail.outputs.review.funnel.duplicates = 0
+  detail.outputs.review.funnel.unsure = 0
+  detail.outputs.review.dropped = 0
+  await withHost(
+    "review-zero-exceptions",
+    ["research", "research_literature"],
+    async () => {
+      await on("/bot/p1/research/r1", async () => {
+        await settled()
+        await click(button("Method"))
+        assert.match(main(), /Unique papers found/)
+        assert.match(main(), /Screened/)
+        assert.doesNotMatch(
+          main(),
+          /duplicates removed before screening|papers included despite uncertain eligibility|fields omitted when its quotation/,
+        )
       })
     },
     { detail },

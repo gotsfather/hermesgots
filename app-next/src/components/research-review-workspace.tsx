@@ -1,5 +1,5 @@
 /** Explore the delivered narrative review; no new search, screening, synthesis or quality score. */
-import { ChevronRightIcon, CopyIcon, SearchIcon, XIcon } from "lucide-react"
+import { CheckIcon, ChevronRightIcon, CopyIcon, SearchIcon, XIcon } from "lucide-react"
 import { useRef, useState } from "react"
 import type {
   Content,
@@ -9,6 +9,7 @@ import type {
   ReviewDetails,
   Seg,
 } from "@/lib/research-plan"
+import { copyText, useCopied } from "@/lib/copied"
 import { cn } from "@/lib/utils"
 import { PillButton } from "./page-frame"
 import { ResearchSegments, SideCard } from "./research-parts"
@@ -394,15 +395,7 @@ function ReviewMethodView({
   const f = review.funnel
   const m = review.method
   const phone = useDevice() === "phone"
-  const [copy, setCopy] = useState("")
-  const copyReferences = async () => {
-    try {
-      await navigator.clipboard.writeText(review.references.map((r) => r.text).join("\n\n"))
-      setCopy("References copied")
-    } catch {
-      setCopy("Couldn’t copy references")
-    }
-  }
+  const { copied, noteCopied } = useCopied()
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <SideCard>
@@ -413,12 +406,12 @@ function ReviewMethodView({
           <Stat label="Included" value={f?.included} onClick={() => browse("Included")} />
           <Stat label="Not screened" value={f?.unscreened} onClick={() => browse("Not screened")} />
         </div>
-        {f?.duplicates !== undefined && (
+        {f?.duplicates !== undefined && f.duplicates > 0 && (
           <p className="text-sm text-muted-foreground">
             {plural(f.duplicates, "duplicate")} removed before screening.
           </p>
         )}
-        {f?.unsure !== undefined && (
+        {f?.unsure !== undefined && f.unsure > 0 && (
           <p className="text-sm text-muted-foreground">
             {plural(f.unsure, "paper")} included despite uncertain eligibility.
           </p>
@@ -525,7 +518,7 @@ function ReviewMethodView({
             Search method was not recorded in this delivery.
           </p>
         )}
-        {review.dropped !== undefined && (
+        {review.dropped !== undefined && review.dropped > 0 && (
           <p className="text-xs text-muted-foreground">
             {plural(review.dropped, "field")} omitted when its quotation could not be checked.
           </p>
@@ -539,16 +532,21 @@ function ReviewMethodView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">References</h2>
           {!!review.references.length && (
-            <PillButton size={44} onClick={() => void copyReferences()}>
-              <CopyIcon className="size-4" aria-hidden /> Copy references
+            <PillButton
+              size={44}
+              onClick={() =>
+                void copyText(review.references.map((r) => r.text).join("\n\n"), noteCopied)
+              }
+            >
+              {copied ? (
+                <CheckIcon className="size-4" aria-hidden />
+              ) : (
+                <CopyIcon className="size-4" aria-hidden />
+              )}
+              {copied ? "Copied" : "Copy references"}
             </PillButton>
           )}
         </div>
-        {copy && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {copy}
-          </p>
-        )}
         {review.references.length ? (
           review.references.map((r, i) => (
             <p
@@ -608,9 +606,7 @@ export function ReviewWorkspace({
   )
   const excerpts = review.themes
     .slice(0, 2)
-    .flatMap((t) =>
-      t.paragraphs[0]?.length ? [{ title: t.title, paragraph: t.paragraphs[0] }] : [],
-    )
+    .flatMap((t) => (t.paragraphs[0]?.length ? [t.paragraphs[0]] : []))
   const needle = query.trim().toLocaleLowerCase()
   const shown = review.papers.filter(
     (p) =>
@@ -668,9 +664,9 @@ export function ReviewWorkspace({
                   <Tag>Narrative review</Tag>
                 </div>
                 {excerpts.length ? (
-                  excerpts.map((e, i) => (
+                  excerpts.map((paragraph, i) => (
                     <p key={i} className="leading-relaxed wrap-anywhere">
-                      {run(e.paragraph)}
+                      {run(paragraph)}
                     </p>
                   ))
                 ) : (
