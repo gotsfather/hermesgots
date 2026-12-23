@@ -52,14 +52,14 @@ export default function VisitMap({
     )
     tiles.addTo(map)
     const bounds = L.latLngBounds(markers.map((p) => [p.lat, p.lng]))
-    map.fitBounds(bounds, { padding: [28, 28], maxZoom: 14 })
+    map.fitBounds(bounds, { padding: [32, 32], maxZoom: 14 })
     for (const [i, p] of markers.entries()) {
       const pin = L.marker([p.lat, p.lng], {
         icon: L.divIcon({
           className: "visit-marker",
           html: `<span>${i + 1}</span>`,
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
+          iconSize: [44, 44],
+          iconAnchor: [22, 22],
         }),
         alt: p.label,
         keyboard: true,
@@ -68,7 +68,7 @@ export default function VisitMap({
       pin.getElement()?.setAttribute("aria-label", p.label)
       const label = document.createElement("span")
       label.textContent = p.label
-      pin.bindTooltip(label, { direction: "top", offset: [0, -14] })
+      pin.bindTooltip(label, { direction: "top", offset: [0, -22] })
       pin.on("click", () => select(p.id))
     }
     const observer =
@@ -87,7 +87,7 @@ export default function VisitMap({
         ref={box}
         aria-label="Map of recorded places"
         role="region"
-        className="relative isolate h-64 min-w-0 overflow-hidden rounded-2xl !bg-muted text-foreground sm:h-80 [&_.leaflet-container]:font-sans [&_.visit-marker>span]:flex [&_.visit-marker>span]:size-8 [&_.visit-marker>span]:items-center [&_.visit-marker>span]:justify-center [&_.visit-marker>span]:rounded-full [&_.visit-marker>span]:border-2 [&_.visit-marker>span]:border-background [&_.visit-marker>span]:bg-primary [&_.visit-marker>span]:text-xs [&_.visit-marker>span]:font-bold [&_.visit-marker>span]:text-primary-foreground [&_.visit-marker>span]:shadow-md"
+        className="relative isolate h-64 min-w-0 overflow-hidden rounded-2xl !bg-muted text-foreground sm:h-80 [&_.leaflet-container]:font-sans [&_.visit-marker>span]:flex [&_.visit-marker>span]:size-11 [&_.visit-marker>span]:items-center [&_.visit-marker>span]:justify-center [&_.visit-marker>span]:rounded-full [&_.visit-marker>span]:border-2 [&_.visit-marker>span]:border-background [&_.visit-marker>span]:bg-primary [&_.visit-marker>span]:text-xs [&_.visit-marker>span]:font-bold [&_.visit-marker>span]:text-primary-foreground [&_.visit-marker>span]:shadow-md"
       />
       <p className="mt-1 text-[10px] leading-snug wrap-anywhere text-muted-foreground">
         {theme === "dark"

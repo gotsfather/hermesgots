@@ -4,8 +4,7 @@ import { useRef, useState } from "react"
 import type { Content, Verdict, Verification, VerifyPart } from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
 import { dateWords } from "@/lib/format"
-import { PillButton } from "./page-frame"
-import { ResearchSegments, SideCard } from "./research-parts"
+import { ResearchSegments, ResearchSources, ResearchVersions, SideCard } from "./research-parts"
 import { GREEN_SOFT, GREEN_TEXT } from "./work-marks"
 import { useDevice } from "./responsive"
 
@@ -141,64 +140,6 @@ function EvidenceRow({
       </span>
       <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
     </button>
-  )
-}
-
-function VerifySources({
-  content,
-  onClaim,
-  onSource,
-}: {
-  content: Content
-  onClaim: (id: string) => void
-  onSource?: (id: string) => void
-}) {
-  return (
-    <SideCard>
-      <section aria-label="Verification sources" className="flex min-w-0 flex-col gap-2">
-        <h2 className="font-semibold">Sources</h2>
-        {Object.entries(content.src).map(([id, source]) => {
-          const claims = Object.entries(content.cl).filter(([, claim]) => claim[1] === id)
-          return (
-            <details className="group min-w-0 border-t border-border" key={id}>
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium wrap-anywhere">{source.t}</span>
-                  <span className="block text-xs wrap-anywhere text-muted-foreground">
-                    {source.site} · {plural(claims.length, "finding")}
-                  </span>
-                </span>
-                <ChevronRightIcon className="size-4 shrink-0 group-open:rotate-90" aria-hidden />
-              </summary>
-              {source.url && onSource && (
-                <PillButton size={44} onClick={() => onSource(id)}>
-                  Open source
-                </PillButton>
-              )}
-              {claims.map(([cid, claim]) => (
-                <button
-                  type="button"
-                  key={cid}
-                  onClick={() => onClaim(cid)}
-                  className="flex min-h-11 w-full items-center gap-2 border-t border-border py-2 text-left text-sm"
-                >
-                  <span className="min-w-0 flex-1 wrap-anywhere">
-                    {claim[0]}
-                    {claim[3] && (
-                      <span className="block text-xs text-warning-ink">Not checked</span>
-                    )}
-                  </span>
-                  <ChevronRightIcon className="size-4 shrink-0" aria-hidden />
-                </button>
-              ))}
-            </details>
-          )
-        })}
-        {!Object.keys(content.src).length && (
-          <p className="text-sm text-muted-foreground">No sources were returned.</p>
-        )}
-      </section>
-    </SideCard>
   )
 }
 
@@ -351,29 +292,14 @@ export function VerifyWorkspace({
   )
   const sources = (
     <div className="flex min-w-0 flex-col gap-5">
-      <VerifySources content={content} onClaim={onClaim} onSource={onSource} />
-      {content.revs.length > 0 && (
-        <SideCard>
-          <section aria-label="Versions" className="flex min-w-0 flex-col gap-2">
-            <h2 className="font-semibold">Versions</h2>
-            {content.revs.map(([title, when], i) => (
-              <span key={i} className="flex items-center gap-2.5">
-                <span
-                  aria-hidden
-                  className={cn(
-                    "size-2 shrink-0 rounded-full",
-                    i === content.revs.length - 1
-                      ? "bg-primary dark:bg-success"
-                      : "bg-muted-foreground/40",
-                  )}
-                />
-                <span className="flex-1 text-sm">{title}</span>
-                <span className="text-xs text-muted-foreground">{when}</span>
-              </span>
-            ))}
-          </section>
-        </SideCard>
-      )}
+      <ResearchSources
+        label="Verification sources"
+        noun="finding"
+        content={content}
+        onClaim={onClaim}
+        onSource={onSource}
+      />
+      <ResearchVersions versions={content.revs} />
     </div>
   )
   const openEvidence = (id: string) => {

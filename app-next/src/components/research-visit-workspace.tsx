@@ -14,7 +14,6 @@ import {
 import { lazy, Suspense, useState, useRef, type ReactNode } from "react"
 import type {
   Content,
-  Diet,
   Seg,
   VisitCard,
   VisitGuide,
@@ -22,12 +21,12 @@ import type {
   VisitPart,
   VisitFactKind,
 } from "@/lib/research-plan"
-import { MONTHS } from "@/lib/research-plan"
+import { DIET_NAMES, MONTHS } from "@/lib/research-plan"
 import { dateWords } from "@/lib/format"
 import { openLink } from "@/lib/open-link"
 import { cn } from "@/lib/utils"
 import { PageSheet, PillButton } from "./page-frame"
-import { ResearchSegments, SideCard } from "./research-parts"
+import { ResearchSegments, ResearchSources, ResearchVersions, SideCard } from "./research-parts"
 import { useDevice } from "./responsive"
 import { GREEN_SOFT, GREEN_TEXT } from "./work-marks"
 
@@ -36,14 +35,6 @@ export type VisitMode = "Overview" | "See" | "Eat" | "Stay" | "Sources"
 const partModes = { See: "places", Eat: "food", Stay: "stay" } as const
 const categories = { See: ["place"], Eat: ["dish", "venue"], Stay: ["area", "stay"] } as const
 const icons = { See: MountainIcon, Eat: UtensilsIcon, Stay: BedDoubleIcon }
-const dietNames: Record<Diet, string> = {
-  vegan: "Vegan",
-  vegetarian: "Vegetarian",
-  pescatarian: "Pescatarian",
-  halal: "Halal",
-  kosher: "Kosher",
-  gluten_free: "Gluten-free",
-}
 const facts: Record<VisitFactKind, string> = {
   hours: "Hours",
   entry: "Entry",
@@ -153,7 +144,7 @@ function Photo({
               {link && image.page ? (
                 <button
                   type="button"
-                  className="max-w-full rounded-xl bg-black/70 px-2.5 py-1.5 text-left text-[11px] leading-tight wrap-anywhere text-white"
+                  className="min-h-11 max-w-full min-w-11 rounded-xl bg-black/70 px-2.5 py-1.5 text-left text-[11px] leading-tight wrap-anywhere text-white"
                   onClick={() => openLink(image.page!)}
                 >
                   {join([image.credit, image.license])}{" "}
@@ -220,7 +211,7 @@ function TripFacts({ guide }: { guide: VisitGuide }) {
       {!!b?.diets.length && (
         <span className="flex items-center gap-1.5">
           <UtensilsIcon className="size-4 shrink-0" aria-hidden />
-          {b.diets.map((d) => dietNames[d]).join(", ")}
+          {b.diets.map((d) => DIET_NAMES[d]).join(", ")}
         </span>
       )}
       {b?.covers.includes("stay") && b.budget !== "any" && (
@@ -246,76 +237,6 @@ function TripFacts({ guide }: { guide: VisitGuide }) {
     </div>
   )
 }
-function Sources({
-  content,
-  onClaim,
-  onSource,
-}: {
-  content: Content
-  onClaim: (id: string) => void
-  onSource: (id: string) => void
-}) {
-  return (
-    <SideCard>
-      <section aria-label="Visit sources" className="flex min-w-0 flex-col gap-2">
-        <h2 className="font-semibold">Sources</h2>
-        {Object.entries(content.src).map(([id, s]) => {
-          const claims = Object.entries(content.cl).filter(([, c]) => c[1] === id)
-          return (
-            <details key={id} className="group min-w-0 border-t border-border">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium wrap-anywhere">{s.t}</span>
-                  <span className="block text-xs wrap-anywhere text-muted-foreground">
-                    {s.site} · {plural(claims.length, "claim")}
-                  </span>
-                </span>
-                <ChevronRightIcon className="size-4 shrink-0 group-open:rotate-90" aria-hidden />
-              </summary>
-              {s.url && (
-                <PillButton size={44} onClick={() => onSource(id)}>
-                  Open source
-                </PillButton>
-              )}
-              {claims.map(([cid, c]) => (
-                <button
-                  key={cid}
-                  type="button"
-                  className="flex min-h-11 w-full items-center gap-2 border-t border-border py-2 text-left text-sm"
-                  onClick={() => onClaim(cid)}
-                >
-                  <span className="min-w-0 flex-1 wrap-anywhere">
-                    {c[0]}
-                    {c[3] && <span className="block text-xs text-warning-ink">Not checked</span>}
-                  </span>
-                  <ChevronRightIcon className="size-4 shrink-0" aria-hidden />
-                </button>
-              ))}
-            </details>
-          )
-        })}
-        {!Object.keys(content.src).length && (
-          <p className="text-sm text-muted-foreground">No sources were returned.</p>
-        )}
-      </section>
-    </SideCard>
-  )
-}
-function Versions({ content }: { content: Content }) {
-  return (
-    content.revs.length > 0 && (
-      <SideCard>
-        <h2 className="font-semibold">Versions</h2>
-        {content.revs.map(([what, when], i) => (
-          <div key={i} className="flex flex-wrap justify-between gap-2 text-sm">
-            <span>{what}</span>
-            <span className="text-muted-foreground">{when}</span>
-          </div>
-        ))}
-      </SideCard>
-    )
-  )
-}
 function missingDiets(card: VisitCard, guide: VisitGuide) {
   return card.category === "venue"
     ? (guide.brief?.diets ?? []).filter((d) => !card.diets.some((c) => c.diet === d))
@@ -329,7 +250,7 @@ function CardTags({ card, guide }: { card: VisitCard; guide: VisitGuide }) {
       ))}
       {card.diets.map((d, i) => (
         <Tag key={i} tone={d.level === "reported" || !d.level ? "warning" : "green"}>
-          {dietNames[d.diet]}
+          {DIET_NAMES[d.diet]}
           {d.level ? ` · ${dietLevels[d.level].toLowerCase()}` : " · level not recorded"}
         </Tag>
       ))}
@@ -447,7 +368,7 @@ function ThingDetail({
         <p className="text-sm text-warning-ink">
           No retained evidence for{" "}
           {missingDiets(card, guide)
-            .map((d) => dietNames[d])
+            .map((d) => DIET_NAMES[d])
             .join(", ")}
           . Confirm with the venue.
         </p>
@@ -482,7 +403,7 @@ function ThingDetail({
               onClick={() => onClaim(d.claim)}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="font-medium">{dietNames[d.diet]}</span>
+                <span className="font-medium">{DIET_NAMES[d.diet]}</span>
                 <span
                   className={cn(
                     "text-xs",
@@ -834,7 +755,7 @@ export function VisitWorkspace({
                   placeholder="Search by name, area or tag"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
+                  className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none"
                 />
               </div>
               {active === "See" && allMapCards.some((c) => c.group === "reach") && (
@@ -991,15 +912,25 @@ export function VisitWorkspace({
           )}
           {mode === "Sources" && (
             <>
-              <Sources content={content} onClaim={onClaim} onSource={onSource} />
-              <Versions content={content} />
+              <ResearchSources
+                label="Visit sources"
+                content={content}
+                onClaim={onClaim}
+                onSource={onSource}
+              />
+              <ResearchVersions versions={content.revs} />
             </>
           )}
         </div>
         {!phone && (
           <aside className="flex min-w-0 flex-col gap-3">
-            <Sources content={content} onClaim={onClaim} onSource={onSource} />
-            <Versions content={content} />
+            <ResearchSources
+              label="Visit sources"
+              content={content}
+              onClaim={onClaim}
+              onSource={onSource}
+            />
+            <ResearchVersions versions={content.revs} />
           </aside>
         )}
       </div>

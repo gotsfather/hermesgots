@@ -60,6 +60,7 @@ import {
 } from "./research-data"
 import { LearnProposal, type LearnProposalStart } from "./research-learn-proposal"
 import { CompareProposal, type CompareProposalStart } from "./research-compare-proposal"
+import { ReviewPreview, type ReviewStart } from "./research-review-preview"
 import { VerifyPreview, type VerifyStart } from "./research-verify-preview"
 import { VisitPreview, type VisitStart } from "./research-visit-preview"
 import { FilterChips, LeadParts } from "./work-marks"
@@ -106,6 +107,7 @@ const hostOf = (m: Mission): HostMission =>
 export type ResearchStart =
   | LearnProposalStart
   | CompareProposalStart
+  | ReviewStart
   | VerifyStart
   | VisitStart
   | "home"
@@ -115,7 +117,6 @@ export type ResearchStart =
   | "guide"
   | "quiz"
   | "compare"
-  | "review"
   | "claim"
   | "share"
   | "missed"
@@ -189,6 +190,8 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       start === "compare-sources")
   )
     return <CompareProposal start={start} onBack={() => setBack(true)} />
+  if (!back && (start === "review" || start === "review-papers" || start === "review-method"))
+    return <ReviewPreview start={start} onBack={() => setBack(true)} />
   if (
     !back &&
     (start === "verify" ||
