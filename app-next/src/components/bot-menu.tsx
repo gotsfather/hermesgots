@@ -11,6 +11,7 @@ export function BotMenu({
   label = "Start with",
   only,
   bare,
+  offOf,
 }: {
   /** Inside a sheet, which is its card already. */
   bare?: boolean
@@ -19,6 +20,8 @@ export function BotMenu({
   label?: string
   /** Narrows the list, as a project with two bots does. */
   only?: Bot[]
+  /** Why a bot can't be picked here, said in place of its host. */
+  offOf?: (bot: Bot) => string | undefined
 }) {
   const hosts = only
     ? [{ host: "", bots: only }]
@@ -26,25 +29,30 @@ export function BotMenu({
         host,
         bots: BOTS.filter((b) => b.host === host && !RECENT.includes(b)),
       }))
-  const row = (b: Bot) => (
-    <button
-      key={b.id}
-      type="button"
-      role="option"
-      aria-selected={b.id === current?.id}
-      onClick={() => onPick?.(b)}
-      className={cn(
-        "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
-        b.id === current?.id && "bg-accent",
-      )}
-    >
-      <CoinFace coin={b} size={32} cue={false} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">{b.name}</span>
-        <span className="block truncate text-xs text-muted-foreground">{b.host}</span>
-      </span>
-    </button>
-  )
+  const row = (b: Bot) => {
+    const off = offOf?.(b)
+    return (
+      <button
+        key={b.id}
+        type="button"
+        role="option"
+        aria-selected={b.id === current?.id}
+        aria-disabled={off ? true : undefined}
+        onClick={() => !off && onPick?.(b)}
+        className={cn(
+          "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
+          b.id === current?.id && "bg-accent",
+          off && "opacity-50",
+        )}
+      >
+        <CoinFace coin={b} size={32} cue={false} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{b.name}</span>
+          <span className="block truncate text-xs text-muted-foreground">{off ?? b.host}</span>
+        </span>
+      </button>
+    )
+  }
   return (
     <div
       role="listbox"

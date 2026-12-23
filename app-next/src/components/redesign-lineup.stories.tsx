@@ -14,6 +14,9 @@ import {
   LineupThreads,
 } from "./lineup-board"
 import { AppearanceSettings } from "./appearance-settings"
+import { MeetingsScreen } from "./meetings-screen"
+import { ResearchScreen } from "./research-screen"
+import { RoutinesScreen } from "./routines-screen"
 import { LayoutPicker, type Layout } from "./layout-picker"
 import { SCREEN_PARAMETERS, Screen } from "./screen-story"
 
@@ -293,6 +296,60 @@ export const CanvasHeld: Story = {
   render: () => (
     <Screen>
       <LineupCanvas start={{ typed: "A packing list for Porto", fan: "send" }} />
+    </Screen>
+  ),
+}
+
+export const Routines: Story = {
+  name: "Routines · Send to a face",
+  render: () => (
+    <Screen>
+      <RoutinesScreen start="super" />
+    </Screen>
+  ),
+}
+
+export const RoutinesHeld: Story = {
+  name: "Routines · Held",
+  render: () => (
+    <Screen>
+      <RoutinesScreen start="super-fan" />
+    </Screen>
+  ),
+}
+
+export const Research: Story = {
+  name: "Research · Send to a face",
+  render: () => (
+    <Screen>
+      <ResearchScreen start="super" />
+    </Screen>
+  ),
+}
+
+export const ResearchHeld: Story = {
+  name: "Research · Held",
+  render: () => (
+    <Screen>
+      <ResearchScreen start="super-fan" />
+    </Screen>
+  ),
+}
+
+export const Meetings: Story = {
+  name: "Meetings · Recording asks for no bot",
+  render: () => (
+    <Screen>
+      <MeetingsScreen start="super" />
+    </Screen>
+  ),
+}
+
+export const MeetingsWho: Story = {
+  name: "Meetings · Stopped: who writes it up",
+  render: () => (
+    <Screen>
+      <MeetingsScreen start="super-who" />
     </Screen>
   ),
 }

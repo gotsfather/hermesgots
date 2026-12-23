@@ -34,7 +34,7 @@ export function Plus() {
 
 export interface FaceStartBoxProps extends Pick<
   StartBoxProps,
-  "choices" | "value" | "onChoice" | "target" | "menu"
+  "choices" | "value" | "onChoice" | "target" | "menu" | "className"
 > {
   /** Every bot this box can send to, most recent first. */
   bots: Bot[]
@@ -48,6 +48,11 @@ export interface FaceStartBoxProps extends Pick<
   placeholder: (bot: Bot | undefined) => string
   /** The controls after +, for the bot picked. */
   tools?: (bot: Bot | undefined) => ReactNode
+  /** Takes words alone, with no + and no mic, as Routines and Research do. */
+  wordsOnly?: boolean
+  /** What sits before Send, such as a routine's Form. */
+  tail?: ReactNode
+  onSent?: (words: string, bot: Bot) => void
   /** What a story opens on. */
   start?: { typed?: string; fan?: "send" | "talk" | "whole"; over?: string; talking?: boolean }
 }
@@ -60,6 +65,9 @@ export function FaceStartBox({
   local,
   placeholder,
   tools,
+  wordsOnly,
+  tail,
+  onSent,
   menu,
   start = {},
   ...box
@@ -90,6 +98,7 @@ export function FaceStartBox({
   }
   const send = () => {
     if (!bot || offline) return
+    onSent?.(text.trim(), bot)
     stopTalking("")
   }
   const pick = (b: Bot) => {
@@ -99,7 +108,10 @@ export function FaceStartBox({
     const sends = fan !== "talk" && (talking || Boolean(text.trim()))
     setSaid(sends ? `Sent to ${b.name}` : `${b.name} picked`)
     if (fan === "talk") setTalkingSince(Date.now())
-    else if (sends) stopTalking("")
+    else if (sends) {
+      onSent?.(text.trim(), b)
+      stopTalking("")
+    }
   }
   const face = (typed: boolean) => (
     <SendFace
@@ -129,7 +141,7 @@ export function FaceStartBox({
       {fan && (
         <div
           aria-hidden
-          className="m-fade pointer-events-none absolute inset-x-0 -top-64 bottom-0 z-10 bg-linear-to-t from-background/80 via-background/60 to-transparent"
+          className="m-fade pointer-events-none absolute inset-x-0 -top-64 bottom-0 z-10 bg-linear-to-t from-background/80 via-background/60 to-transparent sm:[mask-image:radial-gradient(ellipse_at_bottom_right,black_30%,transparent_70%)]"
         />
       )}
       <StartBox
@@ -153,12 +165,14 @@ export function FaceStartBox({
           )
         }
         before={
-          <>
-            <Plus />
-            {tools?.(bot)}
-          </>
+          wordsOnly ? undefined : (
+            <>
+              <Plus />
+              {tools?.(bot)}
+            </>
+          )
         }
-        onTalk={talk}
+        onTalk={wordsOnly ? undefined : talk}
         micOff={!local && (offline || away === true)}
         voice={
           talking ? (
@@ -191,7 +205,12 @@ export function FaceStartBox({
             </form>
           ) : undefined
         }
-        after={face}
+        after={(typed) => (
+          <>
+            {tail}
+            {face(typed)}
+          </>
+        )}
       />
       <p role="status" className="sr-only">
         {said}
