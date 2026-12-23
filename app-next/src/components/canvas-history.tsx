@@ -310,10 +310,15 @@ export function HistoryHead({ onClose }: { onClose: () => void }) {
 /** Ends a build that is working: nothing is published, and the page stays the version it was. */
 export function StopBuild({ onStop, busy }: { onStop: () => void; busy?: boolean }) {
   return (
-    <PillButton size={44} onClick={onStop} disabled={busy}>
-      <SquareIcon aria-hidden className="size-3 fill-current" />
-      Stop
-    </PillButton>
+    <button
+      type="button"
+      aria-label="Stop the build"
+      onClick={onStop}
+      disabled={busy}
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent disabled:opacity-50"
+    >
+      <SquareIcon aria-hidden className="size-4 fill-current" />
+    </button>
   )
 }
 

@@ -478,10 +478,13 @@ function HistoryList({ built }: { built: Built[] }) {
 /** Ends a build still at work: nothing is published and the page stays as it was. */
 function StopPill() {
   return (
-    <PillButton size={44}>
-      <SquareIcon aria-hidden className="size-3 fill-current" />
-      Stop
-    </PillButton>
+    <button
+      type="button"
+      aria-label="Stop the build"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
+    >
+      <SquareIcon aria-hidden className="size-4 fill-current" />
+    </button>
   )
 }
 
