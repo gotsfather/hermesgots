@@ -12,7 +12,7 @@ adb logcat -c
 said=$(adb shell am instrument -w -e class "$app.LocalWidgetWebTest" "$app.test/androidx.test.runner.AndroidJUnitRunner")
 echo "$said"
 adb pull "/sdcard/Android/data/$app/files/widget-test" widget-pictures || true
-adb logcat -d -b main,crash | grep -E "AndroidRuntime|chromium|cr_|DEBUG  |WebView|TestRunner|libc " | tail -200
+adb logcat -d -b main,crash | grep -E "AndroidRuntime|chromium|cr_|DEBUG  |WebView|TestRunner|libc |ActivityManager: (Kill|Process|Force)|lowmemory|lmkd" | tail -200
 for picture in widget-pictures/*.png widget-pictures/*/*.png; do
   if [ -f "$picture" ]; then echo "PICTURE $picture $(base64 -w0 "$picture")"; fi
 done
