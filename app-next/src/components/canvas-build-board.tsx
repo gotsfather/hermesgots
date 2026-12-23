@@ -11,7 +11,6 @@
 import {
   CrosshairIcon,
   FrameIcon,
-  HistoryIcon,
   LayoutGridIcon,
   OctagonXIcon,
   PlusIcon,
@@ -29,23 +28,13 @@ import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { SEED, type Drawn } from "./canvas-data"
 import { EmptySlot } from "./canvas-pages"
-import { BoardHead, CanvasCard, CanvasMark, DrawnPage, PageBars } from "./canvas-parts"
+import { BoardHead, CanvasCard, CanvasHead, DrawnPage, PageBars } from "./canvas-parts"
 import { BotText, MyBubble } from "./chat-parts"
 import { WorkAside } from "./code-parts"
 import { ComposerBox, PromptForm } from "./composer"
 import { FloatButton } from "./float-button"
 import { Toast } from "./hub"
-import { MoreButton } from "./options-menu"
-import {
-  BackButton,
-  HeadAction,
-  PageFrame,
-  PageSheet,
-  PageTitle,
-  PhoneTop,
-  PillButton,
-  SendButton,
-} from "./page-frame"
+import { PageFrame, PageSheet, PageTitle, PhoneTop, PillButton, SendButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { StartBox, StartSend } from "./start-box"
 import { WorkRow } from "./work-row"
@@ -246,24 +235,15 @@ function BuildHeader({
   mark?: string
   historyOpen?: boolean
 }) {
-  const phone = useDevice() === "phone"
   return (
-    <header
-      className={cn("flex shrink-0 items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
-    >
-      <BackButton to="Canvas" />
-      <CanvasMark mark={mark} hue={hue} size={phone ? 32 : 40} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-lg font-semibold">{title}</span>
-        <span className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
-          {line}
-        </span>
-      </span>
-      <HeadAction icon={HistoryIcon} dark={historyOpen}>
-        History
-      </HeadAction>
-      <MoreButton label="Canvas options" onOpen={() => undefined} />
-    </header>
+    <CanvasHead
+      title={title}
+      line={line}
+      hue={hue}
+      mark={mark}
+      historyOpen={historyOpen}
+      onMore={() => undefined}
+    />
   )
 }
 

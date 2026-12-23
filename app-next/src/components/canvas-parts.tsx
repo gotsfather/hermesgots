@@ -7,6 +7,7 @@
 import {
   ArrowLeftIcon,
   CrosshairIcon,
+  EllipsisIcon,
   FileIcon,
   FrameIcon,
   HistoryIcon,
@@ -37,6 +38,7 @@ import {
 } from "./canvas-data"
 import { CANVAS_HUE_CLASS, canvasHueStyle } from "./canvas-hue"
 import { CoinFace } from "./coin-face"
+import { FloatButton } from "./float-button"
 import { MoreButton } from "./options-menu"
 import { BackButton, HeadAction, PillButton, SendButton } from "./page-frame"
 import { ComposerBox, PromptForm } from "./composer"
@@ -399,53 +401,70 @@ export function CanvasCard({
 }
 
 /**
- * A canvas's header over its page: back, its mark and title, where it is (its version, a change
- * at work, No page yet), then Widget, History and its … menu. Below a desktop Widget and History
- * are their icons alone, and a phone leaves Widget to the menu.
+ * A canvas's header. On a phone it is the floating pieces a thread and a room have: 48px back, the
+ * mark with the title in a pill, History and the menu. Wider, it is the row a meeting's page has.
  */
-export function PageHeader({
-  canvas,
-  historyOpen,
+export function CanvasHead({
+  title,
+  line,
+  mark,
+  hue,
   backLabel,
   onBack,
   onWidget,
+  historyOpen,
   onHistory,
   onMore,
 }: {
-  canvas: CanvasView
-  historyOpen: boolean
+  title: string
+  line: ReactNode
+  mark?: string
+  hue: number
   backLabel?: string
-  onBack: () => void
-  /** Left out where the host draws no widgets. */
+  onBack?: () => void
+  /** Left out where the host draws no widgets; a phone keeps Widget in the menu. */
   onWidget?: () => void
-  onHistory: () => void
+  historyOpen?: boolean
+  onHistory?: () => void
   onMore: (button: HTMLElement) => void
 }) {
-  const phone = useDevice() === "phone"
+  const back = backLabel ?? "Canvas"
+  if (useDevice() === "phone")
+    return (
+      <header className="grid shrink-0 grid-cols-[48px_minmax(0,1fr)_48px_48px] items-center gap-2 px-3 py-2">
+        <FloatButton aria-label={`Back to ${back}`} onClick={onBack}>
+          <ArrowLeftIcon aria-hidden />
+        </FloatButton>
+        <div className="flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-2 shadow-sm ring-1 ring-border backdrop-blur-md">
+          <CanvasMark mark={mark} hue={hue} size={32} />
+          <div className="min-w-0">
+            <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
+            <p className="flex items-center gap-1 text-xs leading-tight text-muted-foreground">
+              {line}
+            </p>
+          </div>
+        </div>
+        <FloatButton aria-label="History" onClick={onHistory}>
+          <HistoryIcon aria-hidden />
+        </FloatButton>
+        <FloatButton
+          aria-label="Canvas options"
+          aria-haspopup="menu"
+          onClick={(e) => onMore(e.currentTarget)}
+        >
+          <EllipsisIcon aria-hidden />
+        </FloatButton>
+      </header>
+    )
   return (
-    // The detail header every place's page has (a meeting's, a routine's): no rule under it, and the
-    // same room, mark and title sizes.
-    <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
-      <BackButton to={backLabel ?? "Canvas"} onClick={onBack} />
-      <CanvasMark mark={canvas.mark} hue={canvas.hue} size={phone ? 32 : 40} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-lg font-semibold">{canvas.title}</span>
-        <span className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
-          {canvas.build && <WorkSpinner className="size-3.5" />}
-          {canvas.build
-            ? canvas.version
-              ? canvas.build.phase === "waiting"
-                ? `v${canvas.version} · waiting for your OK`
-                : `v${canvas.version} · changing`
-              : canvas.build.phase === "waiting"
-                ? "Waiting for your OK"
-                : "Building the first version"
-            : canvas.version
-              ? `v${canvas.version}`
-              : "No page yet"}
-        </span>
-      </span>
-      {!phone && onWidget && (
+    <header className="flex shrink-0 items-center gap-3 px-7 pt-5 pb-2">
+      <BackButton to={back} onClick={onBack} />
+      <CanvasMark mark={mark} hue={hue} size={40} />
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-lg font-semibold">{title}</h2>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">{line}</p>
+      </div>
+      {onWidget && (
         <HeadAction icon={FrameIcon} onClick={onWidget}>
           Widget
         </HeadAction>
@@ -455,6 +474,45 @@ export function PageHeader({
       </HeadAction>
       <MoreButton label="Canvas options" onOpen={onMore} />
     </header>
+  )
+}
+
+/** A live canvas's header: its version, or what its build is doing, under its title. */
+export function PageHeader({
+  canvas: c,
+  ...rest
+}: {
+  canvas: CanvasView
+  historyOpen: boolean
+  backLabel?: string
+  onBack: () => void
+  onWidget?: () => void
+  onHistory: () => void
+  onMore: (button: HTMLElement) => void
+}) {
+  const waits = c.build?.phase === "waiting"
+  const words = c.build
+    ? c.version
+      ? `v${c.version} · ${waits ? "waiting for your OK" : "changing"}`
+      : waits
+        ? "Waiting for your OK"
+        : "Building the first version"
+    : c.version
+      ? `v${c.version}`
+      : "No page yet"
+  return (
+    <CanvasHead
+      title={c.title}
+      mark={c.mark}
+      hue={c.hue}
+      line={
+        <>
+          {c.build && <WorkSpinner className="size-3 shrink-0" />}
+          <span className="truncate">{words}</span>
+        </>
+      }
+      {...rest}
+    />
   )
 }
 
