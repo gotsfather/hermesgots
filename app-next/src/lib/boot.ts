@@ -2,24 +2,18 @@
  * The intro: `#boot` in `index.html` holds the Face mark over the page from the first paint, where
  * the Android splash left it, until the app has drawn its first real screen, then lifts away while
  * the app fades in under it. A screen with nothing to show yet draws `Mark`, which holds the intro
- * (`useBootHold`); a chat still reading its device copy holds it too (`useHoldPage`). Nothing here
- * delays a screen that has drawn: the intro only covers the stand-ins.
+ * (`useBootHold`). It never waits on a screen that has drawn, a chat's skeleton included: the
+ * intro only covers the stand-ins, so it costs nothing but its own crossfade.
  */
 import { useLayoutEffect } from "react"
 
-import { pageDrawn, reducedMotion } from "./motion.ts"
-
-/** How long the intro waits on a chat drawing its device copy once the stand-ins are gone. */
-const DRAW_CAP_MS = 800
+import { reducedMotion } from "./motion.ts"
 
 /** How long the mark sits still before it starts breathing, so a slow start never looks frozen. */
 const WAIT_MS = 700
 
 /** `boot-out` in `index.html`, with a beat to spare. */
-const LEAVE_MS = 400
-
-/** How long no stand-in must be up before the intro lifts, so a hand-over between two is no gap. */
-const SETTLE_MS = 60
+const LEAVE_MS = 300
 
 /** On the web the mark scales in at the first paint (`boot-in`); the intro lets it land first. */
 const ENTER_MS = 300
@@ -67,24 +61,17 @@ export function startBoot() {
     window.setTimeout(() => boot.remove(), LEAVE_MS)
   }
 
-  // A stand-in's release and the screen it gives way to land in one commit, and that screen's own
-  // hold (a chat reading its copy) registers in the same commit's layout effects: the next frame
-  // sees both.
+  // A stand-in's release and the screen it gives way to land in one commit, so the next frame has the
+  // screen. A redirect draws `Mark` beside its `Navigate`, since a bare one draws nothing until it
+  // lands. On the web the mark finishes scaling in first.
   check = () =>
     requestAnimationFrame(() => {
       if (holds > 0 || leaving) return
-      void pageDrawn(DRAW_CAP_MS).then(() => {
-        if (holds > 0) return
-        const entering = document.documentElement.hasAttribute("data-boot-native")
-          ? 0
-          : ENTER_MS - (performance.now() - t0)
-        // The screen has drawn; one more frame puts it on the glass before the intro lifts. A
-        // stand-in that came up meanwhile keeps it, and lifts it when it goes.
-        window.setTimeout(
-          () => requestAnimationFrame(() => holds === 0 && leave()),
-          Math.max(SETTLE_MS, entering),
-        )
-      })
+      const entering = document.documentElement.hasAttribute("data-boot-native")
+        ? 0
+        : ENTER_MS - (performance.now() - t0)
+      if (entering <= 0) leave()
+      else window.setTimeout(() => holds === 0 && leave(), entering)
     })
   check()
 }

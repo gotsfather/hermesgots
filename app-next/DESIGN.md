@@ -742,11 +742,11 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   (an inline script in `index.html`), so a dark device never opens on white. Over it the intro
   (`#boot`) holds the Face mark at 168px on white or black, where the Android splash draws it, so
   the system splash hands over without a seam; the web scales the mark in on `--dur-medium2` with
-  `--ease-emphasized-decelerate`. While any screen is still a stand-in (`Mark`) or a chat is still
-  reading its copy, the intro stays, and after 700ms the mark breathes. Then the mark dips and lifts
-  away as the intro fades on `--dur-medium2` with `--ease-emphasized-accelerate`, while the app fades
-  and settles in from 97% scale under it on the same token decelerating (`src/lib/boot.ts`). Under
-  reduced motion the intro only fades on `--dur-short3`.
+  `--ease-emphasized-decelerate`. The intro covers only the stand-ins (`Mark`) and never waits on a
+  screen that has drawn, so it adds nothing but its own crossfade; after 700ms of stand-ins the mark
+  breathes. Then the mark lifts away as the intro fades on `--dur-short4` with an accelerate curve,
+  while the app fades and settles in from 97% scale on the same token decelerating
+  (`src/lib/boot.ts`). Under reduced motion the intro only fades.
 - **What a chat's opening read finds is not news.** A work row that the host's first read shows
   over takes its place without folding (`still` on `WorkRow`, a beat after `ChatSnapshot.read`);
   only a change after the chat has settled folds on screen.

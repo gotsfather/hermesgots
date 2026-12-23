@@ -67,9 +67,9 @@
       @media (prefers-reduced-motion: no-preference) {
         html:not([data-boot-native]) #boot img { animation: boot-in 300ms cubic-bezier(0.05, 0.7, 0.1, 1) both; }
         html #boot[data-waiting] img { animation: boot-wait 1.6s ease-in-out infinite; }
-        #boot[data-leaving] { animation: boot-out 300ms cubic-bezier(0.3, 0, 1, 1) 50ms both; }
-        html #boot[data-leaving] img { animation: boot-mark-out 300ms cubic-bezier(0.2, 0, 0, 1) both; }
-        #root[data-arriving] { animation: boot-arrive 300ms cubic-bezier(0.05, 0.7, 0.1, 1) both; }
+        #boot[data-leaving] { animation: boot-out 200ms cubic-bezier(0.3, 0, 1, 1) both; }
+        html #boot[data-leaving] img { animation: boot-mark-out 200ms cubic-bezier(0.2, 0, 0, 1) both; }
+        #root[data-arriving] { animation: boot-arrive 200ms cubic-bezier(0.05, 0.7, 0.1, 1) both; }
       }
       @media (prefers-reduced-motion: reduce) {
         #boot[data-leaving] { animation: boot-out 150ms linear both; }

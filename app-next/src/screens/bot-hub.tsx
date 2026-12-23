@@ -174,7 +174,12 @@ function BotHub() {
       bots,
       recent.filter((id) => id !== botId),
     )
-    return next ? <Navigate to={botPath(next.id)} replace /> : <Mark />
+    return (
+      <>
+        {next && <Navigate to={botPath(next.id)} replace />}
+        <Mark />
+      </>
+    )
   }
   const route = rest ?? ""
   const [head, sub, more, extra] = route.split("/")
@@ -212,7 +217,12 @@ function BotHub() {
     (extra !== undefined && !hostKey) ||
     !under
   )
-    return <Navigate to={botPath(bot.id)} replace />
+    return (
+      <>
+        <Navigate to={botPath(bot.id)} replace />
+        <Mark />
+      </>
+    )
   return (
     <BotHubFor
       bot={bot}
