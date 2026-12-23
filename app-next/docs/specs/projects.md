@@ -19,7 +19,7 @@ unlike its line here fails the tests.
 ### On a phone
 
 - **Projects** · `home` · New in the app · phone
-  One card per project, with what needs you and what’s running; a shared project names its agents under Latest. Cards that need you get a blue edge. Pinned comes first, as today. The issues ready for the bot show on the board, not the card: the gallery reads no tasks per project.
+  One card per project, with what needs you and what’s running; a shared project wears its bot coins at the bottom right. Cards that need you get a blue edge. Pinned comes first, as today. The issues ready for the bot show on the board, not the card: the gallery reads no tasks per project.
 - **One project** · `project` · New in the app · phone
   Name, goal and repositories on top, the repositories in one row that scrolls sideways, with a shared project’s agents above them. Then what it made lately, then the four lanes side by side, one to a screen with the next one peeking in: swipe to move between them. Tap the name to edit it.
 - **New project** · `new` · Works today · phone
@@ -73,26 +73,16 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - Gallery: 1 column on a phone, 2 on a tablet, 3 on a desktop, 12 px apart.
-- Project card: equal 176 px slot height (including New project), 24 px corners and a 52 px letter Coin. Reserve the name/description row, two rows for up to three wrapping status pills or clone progress, and the latest/agents footer (a single latest line sits centered in that footer). Missing text and activity do not resize a card.
+- Project card: equal 176 px slot height (including New project), 24 px corners and a 52 px letter Coin. Reserve the name/description row, two rows for up to three wrapping status pills or clone progress, and the centered single-line activity footer. Latest/Last worked message ellipsizes before its separate compact age (`6m ago`, `2h ago`, `3d ago`); the age never truncates. The accessible description and hover title keep the full message and age/date. Missing text and activity do not resize a card.
 - Board: four 20 px-cornered lanes on a tablet or desktop. On a phone they sit in a row that scrolls sideways, one lane to a screen, the next one peeking in by 40 px. No lane chips: the lanes are the filter.
 - Cards in a lane: 18 px corners. Buttons are 34 px pills. Ticks are 32 px.
 - A lane card reads top to bottom row by row: `#issue` on the left beside the bot's coin on the right (a session with no GitHub issue says `Session` there instead); the title close under it with no status mark before it (the lane names the state; a meeting item keeps its tick control in the title row); one wrapping row of label pills first, each led by a dot of its GitHub label colour or a simple grey dot when it has none, at most three then one `+X labels` pill, with the task pill last carrying a progress ring and `X/Y` where X is done tasks and Y is total tasks; and `Updated Nov 2024` (month-year) on the foot's left. When the card has pull requests, a small ghost PR icon (no button fill) sits at the foot's right and opens a `Pull Requests` bottom sheet on phone or tablet (a dropdown on desktop) grouped in the order Checks Failing, Ready, Draft, Done; each row opens the pull request on GitHub. A card with no timestamp draws no foot line, no labels or tasks draws no facts row, and no PRs draws no PR icon. Cards still carry the lane's blue edge for needs you, and fade when resting, done or ticked.
 - The box at the bottom: 56 px high, at most 720 px wide.
 
-### Gallery coin placement (design proposals)
-
-The two alternatives in **Redesign/Molecules/Project parts** use the same 176 px gallery card
-and the actual bot faces for the attached agents. Bottom right puts the roster beside Latest;
-top right beside the project name, leaving the description and latest line the full width.
-A clone keeps Cancel in the top-right corner and draws its roster at the foot in both options.
-Two or three coins show every face; larger rosters show two and a count, with all names in the
-card's accessible name and the roster's hover title. These are comparison stories, not a change to
-the current gallery, which still shows the agents' names below Latest.
-
 ### The board, top to bottom
 
 - The project: name, goal, the agents sharing it when more than one is attached, and repositories. Tap it to edit.
-- A shared project's agents sit on one line: on a gallery card below Latest, on the board above its repositories. On the board the line opens the bots sheet.
+- A shared project's attached bot coins sit at the gallery card's bottom right, beside the last-worked/latest line. Two or three known bots show every face; larger rosters show two plus a count. An unpaired profile counts toward that badge, never receives a fake face. All names remain in the card's accessible name and roster hover title. On the board the named roster stays above the repositories and opens the bots sheet.
 - The bots sheet lists the local bots on the host with a switch each, leaving at least one attached; agents attached on the host but not paired on this device are shown read-only.
 - Made lately: the last three files the bot filed, then All files.
 - Needs you: a plan to read, failed checks, a pull request whose checks passed. There is no Merge in the app.

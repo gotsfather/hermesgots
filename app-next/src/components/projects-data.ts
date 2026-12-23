@@ -5,7 +5,7 @@
  * for the bot) except the live words on a working card, which need plugin work.
  */
 import { GREEN_FILL, type Flow, type Tone } from "./work-marks"
-import type { PullRequest } from "@/lib/project-board"
+import type { ProjectActivityTime, PullRequest } from "@/lib/project-board"
 
 export interface Project {
   id: string
@@ -24,6 +24,8 @@ export interface Project {
   /** How many of its sessions and items are in each state, in the order its pills show them. */
   flow?: [Flow, number][]
   last: string
+  /** Compact age stays visible independently of the message; the full age is read out. */
+  lastTime?: ProjectActivityTime
 }
 
 const FLOW_WORDS: Record<Flow, (n: number) => string> = {
@@ -62,7 +64,8 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
       ["working", 2],
       ["todo", 6],
     ],
-    last: "Latest: #212 checks passed · 6 min ago",
+    last: "Latest: #212 checks passed",
+    lastTime: { short: "6m ago", full: "6 minutes ago" },
   },
   website: {
     id: "website",
@@ -75,7 +78,8 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
     who: "scout",
     needs: true,
     flow: [["needs", 1]],
-    last: "Latest: #18 checks passed · yesterday",
+    last: "Latest: #18 checks passed",
+    lastTime: { short: "1d ago", full: "1 day ago" },
   },
   homelab: {
     id: "homelab",
@@ -91,6 +95,7 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
       ["todo", 1],
     ],
     last: "Latest: Hermes is changing the DNS settings",
+    lastTime: { short: "12m ago", full: "12 minutes ago" },
   },
   recipes: {
     id: "recipes",
@@ -101,7 +106,8 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
     phase: 0.1,
     repos: [],
     who: "hermes",
-    last: "Last worked on Monday",
+    last: "Last worked",
+    lastTime: { short: "2d ago", full: "2 days ago" },
   },
   hass: {
     id: "hass",
@@ -113,7 +119,8 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
     repos: [["gotsfather/hass-config", "main"]],
     who: "atlas",
     flow: [["rest", 1]],
-    last: "Last worked on 2 December",
+    last: "Last worked",
+    lastTime: { short: "21d ago", full: "21 days ago" },
   },
   oldblog: {
     id: "oldblog",
@@ -148,7 +155,8 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
     phase: 0.5,
     repos: [],
     who: "ledger",
-    last: "Last worked on Friday",
+    last: "Last worked",
+    lastTime: { short: "5d ago", full: "5 days ago" },
   },
   parcels: {
     id: "parcels",
@@ -161,6 +169,7 @@ export const PROJECTS_ON_HOST: Record<string, Project> = {
     who: "courier",
     flow: [["working", 1]],
     last: "Latest: writing the tracking page",
+    lastTime: { short: "now", full: "just now" },
   },
 }
 

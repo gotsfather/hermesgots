@@ -16,6 +16,7 @@ import { Fragment, useId, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import { Switch } from "@/components/ui/switch"
+import { momentWords } from "@/lib/format"
 import { openLink } from "@/lib/open-link"
 import { prLine } from "@/lib/session-work"
 import { groupPrs, type PullRequest } from "@/lib/project-board"
@@ -29,8 +30,8 @@ import { SheetRow } from "./sheets"
 import { FlowPill, GREEN_FILL, LetterCoin, StepRing, type Tone } from "./work-marks"
 
 // Every gallery slot uses the same footprint, including the New project tile. The reserved rows
-// keep descriptions, up to three wrapping flow pills (or clone progress), and the latest/agents
-// lines in place when host data arrives or work starts and stops.
+// keep descriptions, up to three wrapping flow pills (or clone progress), and the footer
+// in place when host data arrives or work starts and stops.
 const PROJECT_CARD_SIZE = "h-[176px] min-w-0 w-full rounded-3xl"
 
 /** One project on the home: its Coin, name and goal, what it is doing, and its latest news. */
@@ -41,7 +42,7 @@ export function ProjectCard({
   cloning,
   onOpen,
   onCancel,
-  agentCoinPreview,
+  agentBots,
 }: {
   project: Project
   pinned?: boolean
@@ -54,21 +55,18 @@ export function ProjectCard({
   cloning?: { part: number; words: string; last?: string }
   onOpen?: () => void
   onCancel?: () => void
-  /** Optional Storybook design alternatives; the live gallery still uses the named roster. */
-  agentCoinPreview?: { placement: "top" | "bottom"; bots: readonly Bot[] }
+  /** Attached bots whose real faces this device knows, in host roster order. */
+  agentBots?: readonly Bot[]
 }) {
   const p = project
   const detailsId = useId()
   const agents = p.agents && p.agents.length > 1 ? p.agents : undefined
-  // Only draw actual matching faces. A missing face leaves the named roster intact.
-  const agentCoins =
-    agents &&
-    agentCoinPreview?.bots.length === agents.length &&
-    agentCoinPreview.bots.every((bot, index) => bot.name === agents[index])
-      ? agentCoinPreview.bots
-      : undefined
-  // Cancel occupies the top-right corner on a cloning card.
-  const coinsOnTop = agentCoins && agentCoinPreview?.placement === "top" && !cloning
+  const last = cloning
+    ? (cloning.last ?? (p.lastTime ? "Made on Home server" : "Made just now on Home server"))
+    : p.last
+  const stamp = last && p.lastTime
+  const fullLast = stamp ? `${last} · ${stamp.full}` : last
+  const exactTime = stamp && stamp.at ? momentWords(stamp.at) : ""
   return (
     <div className="relative min-w-0">
       <button
@@ -99,7 +97,6 @@ export function ProjectCard({
               {pinned && (
                 <PinIcon aria-label="Pinned" className="size-4 shrink-0 text-muted-foreground" />
               )}
-              {coinsOnTop && <ProjectAgentCoins bots={agentCoins} className="ml-auto" />}
             </span>
             <span
               className="block h-5 truncate text-sm text-muted-foreground"
@@ -139,32 +136,30 @@ export function ProjectCard({
             )
           )}
         </span>
-        <span
-          data-project-footer
-          className={cn(
-            "flex min-w-0 justify-center",
-            agentCoins && !coinsOnTop ? "flex-row items-center gap-2" : "flex-col",
-          )}
-        >
+        <span data-project-footer className="flex min-w-0 items-center justify-center gap-2">
           <span
-            id={detailsId}
-            className={cn(
-              "h-5 truncate text-sm text-muted-foreground",
-              agentCoins && !coinsOnTop && "min-w-0 flex-1",
-            )}
-            title={cloning ? (cloning.last ?? "Made just now on Home server") : p.last}
+            data-project-last
+            className="flex min-w-0 flex-1 items-baseline gap-1 text-sm text-muted-foreground"
+            title={exactTime ? `${fullLast} (${exactTime})` : fullLast || undefined}
           >
-            {cloning ? (cloning.last ?? "Made just now on Home server") : p.last}
-          </span>
-          {agentCoins && !coinsOnTop && <ProjectAgentCoins bots={agentCoins} />}
-          {agents && !agentCoins && (
-            <span className="flex h-4 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-              <UsersIcon aria-hidden className="size-3.5 shrink-0" />
-              <span className="truncate" title={agents.join(", ")}>
-                {agents.join(", ")}
-              </span>
+            <span className="sr-only whitespace-nowrap" id={detailsId}>
+              {exactTime ? `${fullLast} (${exactTime})` : fullLast}
             </span>
-          )}
+            <span aria-hidden data-project-latest className="min-w-0 truncate">
+              {last}
+            </span>
+            {stamp && (
+              <time
+                data-project-age
+                aria-hidden
+                dateTime={stamp.at ? new Date(stamp.at).toISOString() : undefined}
+                className="shrink-0 whitespace-nowrap"
+              >
+                · {stamp.short}
+              </time>
+            )}
+          </span>
+          {agents && <ProjectAgentCoins bots={agentBots ?? []} agents={agents} />}
         </span>
       </button>
       {cloning && (
@@ -182,15 +177,16 @@ export function ProjectCard({
 }
 
 /** Shared project faces are decorative inside the card: its accessible name already lists everyone. */
-function ProjectAgentCoins({ bots, className }: { bots: readonly Bot[]; className?: string }) {
-  const visible = bots.slice(0, bots.length > 3 ? 2 : 3)
-  const hidden = bots.length - visible.length
+function ProjectAgentCoins({ bots, agents }: { bots: readonly Bot[]; agents: string[] }) {
+  // A device can know only some of the host's profiles. Count unknown faces, never invent one.
+  const visible = bots.slice(0, agents.length > 3 || bots.length < agents.length ? 2 : 3)
+  const hidden = agents.length - visible.length
   return (
     <span
       aria-hidden
-      title={bots.map((bot) => bot.name).join(", ")}
+      title={agents.join(", ")}
       data-project-agent-coins
-      className={cn("inline-flex shrink-0 items-center -space-x-1", className)}
+      className="inline-flex shrink-0 items-center -space-x-1"
     >
       {visible.map((bot) => (
         <CoinFace
@@ -202,8 +198,9 @@ function ProjectAgentCoins({ bots, className }: { bots: readonly Bot[]; classNam
         />
       ))}
       {hidden > 0 && (
-        <span className="inline-flex h-[26px] min-w-[26px] items-center justify-center rounded-full bg-muted px-1 text-[10px] font-semibold text-muted-foreground ring-2 ring-card">
-          {hidden > 99 ? "99+" : `+${hidden}`}
+        <span className="inline-flex h-[26px] min-w-[26px] items-center justify-center gap-0.5 rounded-full bg-muted px-1 text-[10px] font-semibold text-muted-foreground ring-2 ring-card">
+          {visible.length === 0 && <UsersIcon className="size-3" />}
+          {hidden > 99 ? "99+" : visible.length === 0 ? hidden : `+${hidden}`}
         </span>
       )}
     </span>

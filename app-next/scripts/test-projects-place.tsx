@@ -321,7 +321,8 @@ test("a project's board draws no Merge even where the host offers session_merge"
       assert.match(needs, /Roster on tablet1\/3Updated Dec 2026/)
       assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act anywhere on the board")
       assert.equal(
-        [...document.querySelectorAll("button")].filter((b) => b.textContent?.includes("Merge")).length,
+        [...document.querySelectorAll("button")].filter((b) => b.textContent?.includes("Merge"))
+          .length,
         0,
       )
       assert.equal(wrote.filter((w) => w.url.endsWith("/merge")).length, 0)
@@ -373,7 +374,14 @@ test("project cards name the agents attached when the host shares projects", asy
     async () => {
       const shared = find('button[aria-label="Gots: needs you, agents: Hermes, Scout"]')
       assert.ok(shared, "the shared project's card names both agents")
-      assert.match(shared?.textContent ?? "", /Hermes, Scout/)
+      const coins = shared?.querySelector("[data-project-agent-coins]")
+      assert.equal(coins?.getAttribute("title"), "Hermes, Scout")
+      assert.ok(coins?.closest("[data-project-footer]"), "bot faces sit at the right of the footer")
+      assert.equal(coins?.children.length, 2, "draw the actual two attached profiles")
+      assert.match(
+        shared?.querySelector("[data-project-age]")?.textContent?.trim() ?? "",
+        /^· (?:now|[0-9]+m ago)$/,
+      )
       const descriptionId = shared?.getAttribute("aria-describedby")
       assert.ok(descriptionId, "latest news is the accessible description")
       const description = document.getElementById(descriptionId)
@@ -383,10 +391,11 @@ test("project cards name the agents attached when the host shares projects", asy
         /Hermes, Scout/,
         "the agents already named by the accessible label are not announced twice",
       )
-      const cardWords = shared?.textContent ?? ""
-      assert.ok(
-        cardWords.indexOf("Latest:") < cardWords.indexOf("Hermes, Scout"),
-        "the roster sits below Latest",
+      assert.match(description?.textContent ?? "", /(?:just now|[0-9]+ minutes? ago)/)
+      assert.doesNotMatch(
+        shared?.textContent ?? "",
+        /Hermes, Scout/,
+        "the roster names are not a second line",
       )
       const solo = find('button[aria-label="Smart garden: cloning"]')
       assert.ok(solo, "a solo project keeps its plain label")

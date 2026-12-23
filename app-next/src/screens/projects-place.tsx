@@ -297,7 +297,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       needs: board.needs.length > 0,
       archived: p.archived,
       flow: flowOfBoard(board),
-      last: lastLineOf(p, board, when),
+      ...lastLineOf(p, board, now),
     }
   }
 
@@ -427,10 +427,12 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
                 <ProjectCard
                   key={p.id}
                   project={cardOf(p, boardFor(p))}
+                  agentBots={p.agents?.flatMap((agent) => {
+                    const attached = hostBots.find((one) => one.agent === agent)?.bot
+                    return attached ? [attached] : []
+                  })}
                   pinned={Boolean(p.pinnedAt)}
-                  cloning={
-                    cloning && { ...cloning, last: `Made ${when(p.createdAt).on} on ${bot.host}` }
-                  }
+                  cloning={cloning && { ...cloning, last: `Made on ${bot.host}` }}
                   onOpen={() => openCard(p)}
                   onCancel={() =>
                     void write(() => deleteProject(host!, p.id))
