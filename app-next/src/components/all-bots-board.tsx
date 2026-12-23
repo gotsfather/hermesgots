@@ -70,7 +70,7 @@ const ROWS = THREADS.filter((t) => t.kind === "chat" && WHO[t.id] && !t.archived
 }))
 
 /** The last three bots a thread was started with here: the box's default is the first. */
-const RECENT = [hermes, botById("scout"), botById("courier")]
+export const RECENT = [hermes, botById("scout"), botById("courier")]
 
 /** Each bot's default model: picking a bot puts its own back in the pill. */
 const MODEL: Record<string, { model: string; provider: string; providerName: string }> = {
@@ -78,7 +78,7 @@ const MODEL: Record<string, { model: string; provider: string; providerName: str
   scout: { model: "gemini-3-pro", provider: "google", providerName: "Google" },
   courier: { model: "deepseek-v3.2", provider: "deepseek", providerName: "DeepSeek" },
 }
-const modelOf = (b: Bot) => MODEL[b.id] ?? MODEL.courier
+export const modelOf = (b: Bot) => MODEL[b.id] ?? MODEL.courier
 
 /** A bot's projects, by the bot: a project with two bots is listed under each. */
 const PROJECTS: { id: string; name: string; bots: string[] }[] = [
@@ -252,7 +252,7 @@ function DateHead({ children }: { children: ReactNode }) {
 }
 
 /** The screen's frame in Everyone: the joined coin on the card, the title, and the box at its foot. */
-function EveryoneFrame({
+export function EveryoneFrame({
   current,
   title,
   sub,
@@ -284,7 +284,7 @@ function EveryoneFrame({
   )
 }
 
-const threadsSub = (
+export const threadsSub = (
   <LeadParts
     parts={[
       { t: "1 needs you", tone: "info" },
@@ -298,6 +298,34 @@ const threadsSub = (
 // ---------------------------------------------------------------------------------------------
 // Threads: how a row says whose it is, and how a new one says whose it will be
 // ---------------------------------------------------------------------------------------------
+
+/** Every bot's chats in one list, each row saying whose it is the way `mark` picks. */
+export function EveryoneList({ mark = "face" }: { mark?: BotMark }) {
+  return mark === "group" ? (
+    <div className="flex flex-col gap-4">
+      {[...new Map(ROWS.map((r) => [r.bot.id, r.bot])).values()].map((b) => {
+        const mine = ROWS.filter((r) => r.bot.id === b.id)
+        return (
+          <Group key={b.id} head={<BotHead bot={b} count={mine.length} />}>
+            {mine.map(({ thread }) => (
+              <ThreadRow key={thread.id} thread={thread} />
+            ))}
+          </Group>
+        )
+      })}
+    </div>
+  ) : (
+    <div className="flex flex-col gap-0.5">
+      {[...new Set(ROWS.map((r) => dateGroup(r.thread.day)))].map((g) => (
+        <Group key={g} head={<DateHead>{g}</DateHead>}>
+          {ROWS.filter((r) => dateGroup(r.thread.day) === g).map(({ thread, bot: b }) => (
+            <ThreadRow key={thread.id} thread={thread} bot={b} mark={mark} />
+          ))}
+        </Group>
+      ))}
+    </div>
+  )
+}
 
 export function EveryoneThreads({
   mark = "face",
@@ -319,31 +347,7 @@ export function EveryoneThreads({
   const [open, setOpen] = useState(menu)
   const [text, setText] = useState(typed ?? "")
   const [level, setLevel] = useState<Thinking>("medium")
-  const list =
-    mark === "group" ? (
-      <div className="flex flex-col gap-4">
-        {[...new Map(ROWS.map((r) => [r.bot.id, r.bot])).values()].map((b) => {
-          const mine = ROWS.filter((r) => r.bot.id === b.id)
-          return (
-            <Group key={b.id} head={<BotHead bot={b} count={mine.length} />}>
-              {mine.map(({ thread }) => (
-                <ThreadRow key={thread.id} thread={thread} />
-              ))}
-            </Group>
-          )
-        })}
-      </div>
-    ) : (
-      <div className="flex flex-col gap-0.5">
-        {[...new Set(ROWS.map((r) => dateGroup(r.thread.day)))].map((g) => (
-          <Group key={g} head={<DateHead>{g}</DateHead>}>
-            {ROWS.filter((r) => dateGroup(r.thread.day) === g).map(({ thread, bot: b }) => (
-              <ThreadRow key={thread.id} thread={thread} bot={b} mark={mark} />
-            ))}
-          </Group>
-        ))}
-      </div>
-    )
+  const list = <EveryoneList mark={mark} />
   const mention = pick === "mention"
   const mentioned = mention
     ? BOTS.find((b) => text.toLowerCase().startsWith(`@${b.name.toLowerCase()}`))

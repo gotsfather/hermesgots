@@ -12,6 +12,7 @@ import {
   EveryoneNewProject,
   EveryoneThreads,
 } from "./all-bots-board"
+import { EveryoneBox } from "./everyone-box"
 import { SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
@@ -22,6 +23,60 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+
+export const RimFace: Story = {
+  name: "4 · Face on the rim",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="rim" />
+    </Screen>
+  ),
+}
+
+export const RimFaceOpen: Story = {
+  name: "4 · Face on the rim, the fan out",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="rim" open />
+    </Screen>
+  ),
+}
+
+export const SendFace: Story = {
+  name: "5 · Send to a face",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="send" typed="Book the car in for its service" />
+    </Screen>
+  ),
+}
+
+export const SendFaceHeld: Story = {
+  name: "5 · Send to a face, held",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="send" open typed="Book the car in for its service" />
+    </Screen>
+  ),
+}
+
+export const WhoAndWhat: Story = {
+  name: "6 · Who and with what, one pill",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="pair" />
+    </Screen>
+  ),
+}
+
+export const WhoAndWhatOpen: Story = {
+  name: "6 · Who and with what, open",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="pair" open />
+    </Screen>
+  ),
+}
 
 export const MarkFace: Story = {
   name: "A · Whose: face on the row",
