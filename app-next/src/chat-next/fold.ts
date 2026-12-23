@@ -287,7 +287,8 @@ export function keptArchive(live: Row[], archive: Row[], summaries?: SummaryRows
  *
  * Hermes writes the newest messages again under new ids when it compacts, so a row the live read
  * already carries is not drawn twice: a request keeps its time, and gives its place to its copy so
- * the work under it stays under it, and a reply is matched by its words, newest first and once each.
+ * the work under it stays under it, and a reply is matched by its words, newest first and once each,
+ * unless it answers a request this device had not drawn: that one is new, whatever it says.
  * A repeated call needs nothing here, since the fold knows a call by its id.
  */
 export function standInArchive(
@@ -299,10 +300,15 @@ export function standInArchive(
   if (!boundariesIn(live, summaries).some((row) => !before.has(row.id))) return undefined
   const asked = new Map<number, Row>()
   const replies = new Map<string, number>()
+  const drawnAt = new Set(drawn.flatMap((row) => (row.role === "user" ? [row.timestamp] : [])))
+  let fresh = false
   for (const row of live) {
     if (before.has(row.id)) continue
-    if (row.role === "user" && typeof row.timestamp === "number") asked.set(row.timestamp, row)
-    if (row.role === "assistant" && !row.tool_calls?.length) {
+    if (row.role === "user" && typeof row.timestamp === "number") {
+      asked.set(row.timestamp, row)
+      if (isRequest(readRow(row))) fresh = !drawnAt.has(row.timestamp)
+    }
+    if (!fresh && row.role === "assistant" && !row.tool_calls?.length) {
       const words = rowText(row.content).trim()
       if (words) replies.set(words, (replies.get(words) ?? 0) + 1)
     }
@@ -461,9 +467,12 @@ export function foldTurns(
     const at = msOf(row)
     return at === undefined || at > pending.at
   }
+  /** The row that opened the last turn. */
+  let openedBy: number | undefined
   const openTurn = (datedBy: Row, fields: Omit<Partial<Turn>, "at"> = {}) => {
     const turn: Turn = { ...emptyTurn(msOf(datedBy)), ...fields }
     turns.push(turn)
+    openedBy = datedBy.id
     return turn
   }
   for (let row of read) {
@@ -580,7 +589,15 @@ export function foldTurns(
     }
     // A routine's message the host carried across a compaction is the copy of one already drawn, so
     // it is skipped like any reply's copy; the turn it opened goes with it, empty.
-    if (first && !asked.length && row.content && repeatsEarlier(turns, row.content)) {
+    // The same words can also be a new reply ("Done." twice). A copy repeats its own turn, or was
+    // written before the request it lands under; the answer to that request comes after it.
+    const copied = opened !== undefined || (openedBy !== undefined && row.id < openedBy)
+    if (
+      first &&
+      !asked.length &&
+      row.content &&
+      (copied ? turns : [turn]).some((one) => endsOn(one, row.content))
+    ) {
       seamed = true
       if (opened && turns.at(-1) === opened) turns.pop()
       continue
@@ -801,10 +818,8 @@ export function withoutSteer(live: Turn, send: string): Turn {
   return { ...live, parts: [...live.parts.slice(0, at), ...live.parts.slice(at + 1)] }
 }
 
-/** Whether a reply already drawn ended on these very words. */
-function repeatsEarlier(turns: Turn[], text: string): boolean {
-  return turns.some((turn) => {
-    const last = turn.parts.findLast((part) => part.kind === "text")
-    return last?.kind === "text" && last.text === text
-  })
+/** Whether the reply a turn holds ended on these very words. */
+function endsOn(turn: Turn, text: string): boolean {
+  const last = turn.parts.findLast((part) => part.kind === "text")
+  return last?.kind === "text" && last.text === text
 }

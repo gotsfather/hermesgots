@@ -61,6 +61,15 @@ test("the same words said twice are only dropped as often as the host carried th
   )
 })
 
+test("an older reply stays up when a new one after the compaction says the same words", () => {
+  const rows = [ask(1, "one"), say(2, "Done.")]
+  const live = [seam(10), ask(11, "two"), say(12, "Done.")]
+  assert.deepEqual(
+    standInArchive(rows, live)?.map((row) => row.id),
+    [1, 2],
+  )
+})
+
 test("an undo takes its messages away for good, and a later compaction does not bring them back", () => {
   const undone = read(from(long), long.slice(0, 2))
   assert.equal(undone.archived, undefined)
