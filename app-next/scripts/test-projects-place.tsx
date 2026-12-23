@@ -374,6 +374,15 @@ test("project cards name the agents attached when the host shares projects", asy
       const shared = find('button[aria-label="Gots: needs you, agents: Hermes, Scout"]')
       assert.ok(shared, "the shared project's card names both agents")
       assert.match(shared?.textContent ?? "", /Hermes, Scout/)
+      const descriptionId = shared?.getAttribute("aria-describedby")
+      assert.ok(descriptionId, "latest news is the accessible description")
+      const description = document.getElementById(descriptionId)
+      assert.match(description?.textContent ?? "", /^Latest:/)
+      assert.doesNotMatch(
+        description?.textContent ?? "",
+        /Hermes, Scout/,
+        "the agents already named by the accessible label are not announced twice",
+      )
       const cardWords = shared?.textContent ?? ""
       assert.ok(
         cardWords.indexOf("Latest:") < cardWords.indexOf("Hermes, Scout"),

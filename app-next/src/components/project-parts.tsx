@@ -126,8 +126,9 @@ export function ProjectCard({
             )
           )}
         </span>
-        <span id={detailsId} data-project-footer className="flex min-w-0 flex-col justify-center">
+        <span data-project-footer className="flex min-w-0 flex-col justify-center">
           <span
+            id={detailsId}
             className="h-5 truncate text-sm text-muted-foreground"
             title={cloning ? (cloning.last ?? "Made just now on Home server") : p.last}
           >
