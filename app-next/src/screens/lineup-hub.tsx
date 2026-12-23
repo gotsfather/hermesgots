@@ -9,6 +9,7 @@ import { useMemo, useState, type ComponentType, type ReactNode } from "react"
 import { useLocation, useParams } from "react-router"
 
 import type { Bot } from "@/components/bots"
+import { FloatButton } from "@/components/float-button"
 import { Hub } from "@/components/hub"
 import {
   LineupPage,
@@ -225,34 +226,29 @@ function LineupFor({
   const mains = (
     <LineupPage
       top={top(
-        <PageTitle
-          title="Bots"
-          sub={
-            <LineupSub
-              bots={bots}
-              parts={liveParts(
-                waits(work.mains),
-                work.mains.filter((r) => r.state === "working").length,
-              )}
-            />
-          }
-        />,
+        <div className="flex items-center justify-between gap-2">
+          <PageTitle
+            title="Bots"
+            sub={
+              <LineupSub
+                bots={bots}
+                parts={liveParts(
+                  waits(work.mains),
+                  work.mains.filter((r) => r.state === "working").length,
+                )}
+              />
+            }
+          />
+          <FloatButton aria-label="New bot" onClick={() => setNewBot(true)}>
+            <PlusIcon />
+          </FloatButton>
+        </div>,
       )}
     >
       <div className="flex flex-col gap-0.5">
         {work.mains.map((t) => (
           <ThreadRow key={t.id} thread={t} onOpen={() => openIn(t.id, "chat")} />
         ))}
-        <button
-          type="button"
-          onClick={() => setNewBot(true)}
-          className="flex min-h-14 items-center gap-3 rounded-[18px] px-2 text-left font-medium text-muted-foreground hover:bg-accent"
-        >
-          <span className="inline-flex size-11 items-center justify-center rounded-full bg-muted">
-            <PlusIcon aria-hidden className="size-5" />
-          </span>
-          New bot
-        </button>
       </div>
     </LineupPage>
   )

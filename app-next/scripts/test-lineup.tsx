@@ -255,7 +255,10 @@ test("Lineup opens on the bots, and Spotlight on the last bot", async () => {
   await mount(app("/"), async () => {
     await at("/all/chat")
     await says("Ben")
-    assert.ok(button("New bot"))
+    const add = button("New bot")
+    assert.ok(add, "New bot is a button")
+    assert.equal(add.textContent, "", "a plus, with no words")
+    assert.ok(add.parentElement?.querySelector("h1"), "beside the page's title, not in the list")
     await act(async () => setLayout("spotlight"))
     await settle()
     await until(() => Boolean(address()?.startsWith("/bot/")), "one bot's screen shows")
@@ -277,6 +280,25 @@ test("every bot's threads are one list, and Back from one returns to it", async 
     await at("/bot/ben/threads/t2")
     await act(async () => back())
     await at("/all/threads")
+  })
+})
+
+test("a bot's chat opens under its big coin, which leads to its profile", async () => {
+  await mount(app("/all/chat"), async () => {
+    await says("Ben")
+    await click(button(/Ben/))
+    await at("/bot/ben/chat")
+    await until(() => Boolean(button("Back to Bots")), "Back names the list")
+    const coin = button(/^Ben, .*Tap for its profile\.$/)
+    assert.ok(coin, "the coin offers the profile and no switch of bots")
+    assert.equal(coin.getAttribute("aria-haspopup"), null, "it opens no Roster")
+    await click(button("Back to Bots"))
+    await at("/all/chat")
+    await says("Ben")
+    await click(button(/Ben/))
+    await at("/bot/ben/chat")
+    await click(button(/^Ben, .*Tap for its profile\.$/))
+    await at("/bot/ben/profile")
   })
 })
 
