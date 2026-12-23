@@ -150,7 +150,8 @@ export function StepRing({
       className="relative inline-flex shrink-0 items-center justify-center"
       style={{ width: size, height: size }}
     >
-      <svg viewBox="0 0 52 52" className="absolute inset-0 size-full -rotate-90">
+      {/* A button that sizes the icons inside it would shrink the ring into its corner. */}
+      <svg viewBox="0 0 52 52" className="absolute inset-0 size-full! -rotate-90">
         <circle cx="26" cy="26" r={r} fill="none" strokeWidth="4" className="stroke-muted" />
         <circle
           cx="26"
