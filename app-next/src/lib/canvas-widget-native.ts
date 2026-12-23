@@ -47,6 +47,7 @@ interface CanvasWidgetBridge {
     canvasId: string
     title?: string
     refreshMinutes?: number
+    refreshNow?: boolean
   }): Promise<{ updated: number }>
   syncBotCredentials(options: {
     botId: string
@@ -60,6 +61,7 @@ interface CanvasWidgetBridge {
     botRoot: string
     apiKey: string
     canvases: CatalogItem[]
+    knownWidgetIds?: string[]
   }): Promise<{ count: number }>
 }
 
@@ -117,12 +119,14 @@ export async function pinCanvasWidget(
 /** Tells pinned widgets of a canvas its new title or refresh. */
 export async function syncCanvasWidgetConfig(
   canvasId: string,
-  changes: { title?: string; refreshMinutes?: number },
+  changes: { title?: string; refreshMinutes?: number; refreshNow?: boolean },
 ) {
   if (!canPinCanvasWidget()) return
-  if (changes.title === undefined && changes.refreshMinutes === undefined) return
+  if (changes.title === undefined && changes.refreshMinutes === undefined && !changes.refreshNow)
+    return
   await CanvasWidget.syncCanvasWidget({
     canvasId,
+    ...(changes.refreshNow ? { refreshNow: true } : {}),
     ...(changes.title !== undefined ? { title: changes.title } : {}),
     ...(changes.refreshMinutes !== undefined
       ? { refreshMinutes: clampWidgetRefresh(changes.refreshMinutes) }
@@ -131,7 +135,11 @@ export async function syncCanvasWidgetConfig(
 }
 
 /** Hands the launcher's picker a bot's canvases that have a widget, so it can list them. */
-export async function syncCanvasWidgetCatalog(bot: WidgetBot, canvases: readonly WidgetCanvas[]) {
+export async function syncCanvasWidgetCatalog(
+  bot: WidgetBot,
+  canvases: readonly WidgetCanvas[],
+  knownWidgetIds?: string[],
+) {
   if (!canPinCanvasWidget()) return
   await CanvasWidget.syncCatalog({
     botId: bot.id,
@@ -139,6 +147,7 @@ export async function syncCanvasWidgetCatalog(bot: WidgetBot, canvases: readonly
     botRoot: pluginRoot(bot.baseUrl),
     apiKey: bot.apiKey,
     canvases: canvases.filter((c) => !c.archived && c.widget).map(catalogItem),
+    ...(knownWidgetIds ? { knownWidgetIds } : {}),
   }).catch(() => undefined)
 }
 

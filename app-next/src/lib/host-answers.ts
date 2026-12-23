@@ -74,7 +74,10 @@ export async function keptAnswer<T>(
 export async function keepAnswer(host: string, kind: string, item: string, body: unknown) {
   if (body === undefined || body === null) return
   const size = answerBytes(body)
-  if (size === undefined || size > KEPT_ANSWER_BYTES) {
+  if (
+    size === undefined ||
+    size > (kind === "canvas-widget-source" ? 2 * 1024 * 1024 : KEPT_ANSWER_BYTES)
+  ) {
     await forgetAnswer(host, kind, item)
     return
   }

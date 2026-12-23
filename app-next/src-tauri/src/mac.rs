@@ -253,9 +253,14 @@ pub fn listen(on_action: impl Fn(Action) + Send + 'static) {
                     CFRunLoopRun();
                     continue;
                 }
-                // Listen-only: run in slices, and trade the tap up once Accessibility is allowed.
-                while !AXIsProcessTrusted() {
+                // Listen-only: run in slices, and trade the tap up once Accessibility is allowed. A
+                // slice runs before every check, so a Mac that trusts the app yet refuses an active
+                // tap rebuilds it once a slice rather than in a busy loop.
+                loop {
                     CFRunLoopRunInMode(kCFRunLoopDefaultMode, RETRY.as_secs_f64(), false);
+                    if AXIsProcessTrusted() {
+                        break;
+                    }
                 }
                 TAP.store(std::ptr::null_mut(), Ordering::SeqCst);
                 CGEventTapEnable(tap, false);

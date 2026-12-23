@@ -119,6 +119,22 @@ def _http_json(
         return exc.code, parsed, raw, dict(exc.headers)
 
 
+class WidgetLayoutTextTest(unittest.TestCase):
+    def test_text_limits_match_utf16_renderers(self) -> None:
+        from plugin.widget_layout import validate
+        import copy
+        layout = {"version":1,"title":"😀"*32,"accent":"teal","blocks":[
+            {"type":"metric","label":"😀"*24,"suffix":"😀"*6,"value":"😀"*80},
+            {"type":"list","label":"Names","collection":"😀"*64,"field":"name","limit":2}]}
+        self.assertEqual(validate(layout),layout)
+        for block,field in ((None,"title"),(0,"label"),(0,"suffix"),(0,"value"),(1,"collection")):
+            bad = copy.deepcopy(layout)
+            target = bad if block is None else bad["blocks"][block]
+            target[field] += "😀"
+            with self.assertRaises(ValueError):
+                validate(bad)
+
+
 class SchemaV94Test(unittest.TestCase):
     def test_fresh_store_creates_v94_widget_columns_and_render_table(self) -> None:
         path, _home = _store(self)
@@ -792,6 +808,30 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
             payload = self._call("/info")["payload"]
             self.assertNotIn(canvas_widgets.FEATURE, payload["features"])
             self.assertEqual(payload["widget_reason"], canvas_checks.NO_HARNESS)
+
+    def test_local_source_without_chromium_is_atomic_and_has_no_raster_call(self) -> None:
+        layout = {"version": 1, "title": "Focus", "accent": "teal", "blocks": [
+            {"type": "metric", "label": "Items", "value": {"op": "count", "collection": "items"}},
+        ]}
+        written = canvases.write(self.path, self.canvas_id, PAGE, widget_html=WIDGET_HTML,
+                                 widget_meta={"layout": layout, "refresh_minutes": 30})
+        with take_chromium_away(), mock.patch.object(canvas_widgets, "_draw") as draw:
+            resp = self._call("/canvases/{canvas_id}/widget/source", canvas_id=self.canvas_id)
+            source = resp["payload"]["widget"]
+            self.assertEqual(source["version"], written["version"])
+            self.assertEqual(source["widget"]["layout"], layout)
+            self.assertEqual(source["documents"][0]["id"], "i1")
+            self.assertEqual(source["documents"][0]["doc"], {})
+            self.assertFalse(source["partial"])
+            self.assertEqual(source["html"], WIDGET_HTML)
+            draw.assert_not_called()
+        for bad in ({"version": 2}, {**layout,"blocks": [{"type":"script","label":"bad"}]},
+                    {**layout,"blocks": [{"type":"metric","label":"bad","value":{"op":"tool","collection":"items"}}]}):
+            with self.assertRaises(canvases.CanvasError):
+                canvases.check_widget_meta({"layout": bad})
+        # Refresh changes do not discard the versioned layout.
+        canvases.update(self.path, self.canvas_id, {"widget_refresh_minutes": 60})
+        self.assertEqual(canvases.widget_payload(self.path,self.canvas_id)["widget"]["layout"],layout)
 
     def test_render_route_returns_png_caches_honors_if_none_match_and_runs_live_bridge(self) -> None:
         bridge_answers: list[tuple[int, dict | None]] = []

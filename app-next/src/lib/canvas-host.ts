@@ -39,6 +39,8 @@ export const CANVAS_FEATURES = {
   galleryUpdates: "canvas_gallery_updates",
   /** The host draws widgets. */
   widgets: "canvas_widgets",
+  /** Local authoring/source independent of host Chromium. */
+  localWidgets: "canvas_widget_local",
 } as const
 
 /** Where a build is (`builds.py`): working, then one of the three it never comes back from. */
