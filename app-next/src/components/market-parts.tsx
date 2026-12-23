@@ -131,7 +131,7 @@ export function MarketRow({
   onAdd: () => void
 }) {
   return (
-    <div className={cn("-mr-1 -ml-2 flex min-w-0 gap-1", covered ? "items-start" : "items-center")}>
+    <div className="-mr-1 -ml-2 flex min-w-0 items-center gap-1">
       <button
         type="button"
         onClick={onOpen}
