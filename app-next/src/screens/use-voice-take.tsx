@@ -19,14 +19,9 @@ import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { canRecord, micError, Take, type TakeResult } from "@/chat-next/take"
 import { LocalTake, localTakeSetup, type LocalTakeStage } from "@/chat-next/local-take"
 import { liveLocalModelBridge } from "@/lib/local-model-bridge"
-import { composerTake } from "@/lib/dictation-take"
-import { localTakeLogBot, takeLogPlace, takeLogProfile } from "@/lib/dictation-log"
-import { postDictation } from "@/lib/dictations-host"
-import { readSyncServer } from "@/lib/link-host"
+import { logTake } from "@/lib/log-take"
 import { HostSaid, readDictation, type Connection, type DictationReady } from "@/chat-next/api"
-import { db } from "@/lib/db"
 import { tell } from "@/lib/tell"
-import { randomId } from "@/lib/utils"
 
 /** A press on the mic held this long talks until you let go; today's app's own. */
 const MIC_HOLD_MS = 400
@@ -320,30 +315,8 @@ export function useVoiceTake({
    */
   const keepTake = (result: TakeResult, heardOnPhone: boolean) => {
     const { botId, connection } = heardBy.current
-    void (async () => {
-      const log = heardOnPhone
-        ? localTakeLogBot(await db.profiles.toArray(), readSyncServer())
-        : undefined
-      const host = connection ? { baseUrl: connection.server, apiKey: connection.key } : undefined
-      const place = takeLogPlace(heardOnPhone, log, host)
-      if (!place) return
-      const row = composerTake({
-        id: randomId(),
-        // The words were said across the take's own audio, so the row is placed at its start.
-        at: Date.now() - Math.max(0, result.ms),
-        profileId: takeLogProfile(heardOnPhone, log, { id: botId }),
-        text: result.text,
-        heard: result.heard,
-        ms: result.ms,
-        smart: result.smart,
-        level: result.level,
-        cleaned: result.cleaned,
-        provider: result.provider,
-        model: result.model,
-      })
-      if (!row) return
-      await postDictation(place, row)
-    })().catch((error: unknown) => {
+    const host = connection ? { baseUrl: connection.server, apiKey: connection.key } : undefined
+    logTake(result, heardOnPhone, { botId, host }).catch((error: unknown) => {
       console.debug("[gots] writing a take to its bot’s history", error)
     })
   }

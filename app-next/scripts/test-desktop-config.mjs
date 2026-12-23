@@ -36,7 +36,11 @@ test("the window loads the native build, whose service worker is off", () => {
   assert.equal(config.build.devUrl, "http://localhost:5173")
   // The development address is vite's own default port; a port set here would drift from it.
   const vite = readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8")
-  assert.doesNotMatch(vite, /\n\s*server:\s*\{/, "no dev-server port overrides the one the shell opens")
+  assert.doesNotMatch(
+    vite,
+    /\n\s*server:\s*\{/,
+    "no dev-server port overrides the one the shell opens",
+  )
 })
 
 test("a Mac is asked for the formats a download needs, on macOS 10.15 and later", () => {
@@ -62,13 +66,21 @@ test("a host answered over plain HTTP is reachable from the webview", () => {
   // narrower one is present (Apple's NSAllowsArbitraryLoads: "the value … is ignored—and the default
   // value of NO used instead"), and the local-networking one covers only unqualified, `.local` and IP
   // addresses, so a `host.tailnet.ts.net` host would stay blocked.
-  assert.doesNotMatch(plist, /<key>NSAllowsArbitraryLoads<\/key>/, "not the key macOS 10.12+ ignores")
+  assert.doesNotMatch(
+    plist,
+    /<key>NSAllowsArbitraryLoads<\/key>/,
+    "not the key macOS 10.12+ ignores",
+  )
   assert.doesNotMatch(plist, /<key>NSAllowsLocalNetworking<\/key>/, "not the LAN-only narrow key")
 })
 
 test("the crate is the app's own, and it carries the opener", () => {
   assert.match(cargo, /^name = "gots"$/m)
-  assert.match(cargo, /^tauri = \{ version = "2\./m, "Tauri 2 is the shell this config is written for")
+  assert.match(
+    cargo,
+    /^tauri = \{ version = "2\./m,
+    "Tauri 2 is the shell this config is written for",
+  )
   assert.match(cargo, /^tauri-plugin-opener = "2"$/m, "links leave through the opener plugin")
   assert.match(cargo, /^tauri-build = \{ version = "2\./m)
   // `main.rs` calls the library by the name the manifest gives it.
@@ -92,6 +104,47 @@ test("the window may open a link: the capability grants the plugin its default s
 
 test("the repository can build it without a Mac", () => {
   assert.ok(pkg.devDependencies["@tauri-apps/cli"], "the CLI the scripts call")
-  assert.equal(pkg.scripts["desktop:build"], "tauri build")
-  assert.equal(pkg.scripts["desktop:dev"], "tauri dev")
+  // Dictation's runtime is fetched, not committed, so both start by fetching it.
+  assert.equal(pkg.scripts["desktop:build"], "pnpm desktop:litert && tauri build")
+  assert.equal(pkg.scripts["desktop:dev"], "pnpm desktop:litert && tauri dev")
+  assert.equal(pkg.scripts["desktop:litert"], "node scripts/fetch-litert.mjs")
+})
+
+test("hold to dictate: its overlay page, window, permissions and runtime are wired", async () => {
+  // The overlay is a page of its own, so the build has to emit it and the window has to be allowed
+  // the events that start and stop a take — and nothing more: it opens no links.
+  const vite = readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8")
+  assert.match(vite, /hold: path\.resolve\(import\.meta\.dirname, "hold\.html"\)/)
+  // Tauri's CLI sets this for the `beforeBuildCommand` it runs; the site's build leaves the page out.
+  assert.match(vite, /input: process\.env\.TAURI_ENV_PLATFORM\b/)
+  assert.ok(existsSync(new URL("../hold.html", import.meta.url)))
+  assert.match(
+    read("src/dictation.rs"),
+    /"hold\.html"/,
+    "the window loads the page the build emits",
+  )
+  const hold = JSON.parse(read("capabilities/hold.json"))
+  assert.deepEqual(hold.windows, ["hold"])
+  assert.deepEqual(hold.permissions, ["core:default"])
+  // Without a usage string macOS kills the app the moment the overlay asks for the mic.
+  assert.match(
+    read("Info.plist"),
+    /<key>NSMicrophoneUsageDescription<\/key>\s*<string>[^<]+<\/string>/,
+  )
+  // A click-through window that floats over other apps' full-screen spaces needs the private API.
+  assert.equal(config.app.macOSPrivateApi, true)
+  assert.match(cargo, /"macos-private-api"/)
+  // The bundle carries each file the fetch script pins, under the name the runtime loads.
+  const { LITERT_FILES, LITERT_VERSION } = await import("./fetch-litert.mjs")
+  assert.deepEqual(
+    config.bundle.macOS.frameworks,
+    Object.keys(LITERT_FILES).map((name) => `lib/${name}`),
+  )
+  const gradle = readFileSync(new URL("../android/app/build.gradle", import.meta.url), "utf8")
+  assert.match(
+    gradle,
+    new RegExp(`litert:litert:${LITERT_VERSION.replaceAll(".", "\\.")}"`),
+    "the phone's version",
+  )
+  assert.match(read("dictation/src/litert.rs"), /libLiteRt\.dylib/)
 })
