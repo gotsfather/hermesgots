@@ -10,7 +10,7 @@
  *   then that bot's model and thinking.
  */
 import { ArrowUpIcon, CheckIcon, ChevronDownIcon, PlusIcon, UsersIcon } from "lucide-react"
-import { useState, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 
 import type { Thinking } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
@@ -187,69 +187,150 @@ const FAN_ORDER = [
   "sentry",
 ]
 
+/** How far a face rises toward you when the finger is on it, and its neighbours with it. */
+const LIFT = 14
+/** A face within this many pixels of the finger is the one it is on. */
+const REACH = 34
+
+/** Each face's lift for a finger on `on`: the face itself fully, its ring neighbours a little. */
+function liftOf(i: number, on: number | null) {
+  if (on === null) return 0
+  if (i === on) return 1
+  const a = fanAt(i)
+  const b = fanAt(on)
+  const d = Math.hypot(a.x - b.x, a.y - b.y)
+  return d < 70 ? 0.3 : 0
+}
+
 function SendFace({
   bot,
   typed,
-  holding,
-  over,
+  holding: heldFromStart,
+  over: overFromStart,
   fan,
   first,
   more,
   onPick,
+  onHolding,
 }: {
-  /** The fan ends on Every bot, which opens the whole list. */
-  more?: number
+  /** Told when the fan opens and closes, so the page behind it can dim. */
+  onHolding?: (held: boolean) => void
   /** The bot a tap sends to; none before the reader has ever picked one. */
   bot?: Bot
   typed: boolean
+  /** The fan is out as the story opens. */
   holding?: boolean
-  /** The bot under the finger while held. */
+  /** The bot under the finger as the story opens. */
   over?: Bot
   /** The bots the fan offers, nearest first. */
   fan: Bot[]
   /** Opened by a tap on a plain Send, so the fan says what it is for. */
   first?: boolean
+  /** The fan ends on Every bot, which opens the whole list. */
+  more?: number
   onPick: (bot: Bot) => void
 }) {
+  const [holding, setHolding] = useState(Boolean(heldFromStart))
+  // The faces start on the button and spring out a frame after the fan opens.
+  const [out, setOut] = useState(false)
+  const [on, setOn] = useState<number | null>(
+    overFromStart && fan.includes(overFromStart) ? fan.indexOf(overFromStart) : null,
+  )
+  const centre = useRef<HTMLSpanElement>(null)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => onHolding?.(holding), [holding, onHolding])
+  useEffect(() => {
+    if (!holding) return
+    const id = requestAnimationFrame(() => setOut(true))
+    return () => cancelAnimationFrame(id)
+  }, [holding])
+  const close = () => {
+    setHolding(false)
+    setOut(false)
+    setOn(null)
+  }
+  /** The face nearest the finger, if any is within reach. */
+  const nearest = (x: number, y: number) => {
+    const box = centre.current?.getBoundingClientRect()
+    if (!box) return null
+    const dx = x - (box.left + box.width / 2)
+    const dy = y - (box.top + box.height / 2)
+    let best: number | null = null
+    let bestD = REACH
+    fan.forEach((_, i) => {
+      const p = fanAt(i)
+      const d = Math.hypot(dx - p.x, dy - p.y)
+      if (d < bestD) {
+        bestD = d
+        best = i
+      }
+    })
+    return best
+  }
+  // While the fan is out, the finger (or a mouse, held or not) is followed anywhere on the page.
+  useEffect(() => {
+    if (!holding) return
+    const move = (e: PointerEvent) => setOn(nearest(e.clientX, e.clientY))
+    const up = (e: PointerEvent) => {
+      const at = nearest(e.clientX, e.clientY)
+      if (at === null) return
+      onPick(fan[at])
+      close()
+    }
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", up)
+    return () => {
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", up)
+    }
+  })
+  const press = () => {
+    window.clearTimeout(timer.current)
+    if (!bot) return
+    timer.current = window.setTimeout(() => setHolding(true), 400)
+  }
+  const lift = () => window.clearTimeout(timer.current)
+  const lit = on === null ? undefined : fan[on]
   return (
-    <span className="relative inline-flex size-11 shrink-0">
-      {holding && first && (
+    <span ref={centre} className="relative inline-flex size-11 shrink-0 touch-none select-none">
+      {holding && first && on === null && (
         // Above the fan's outer ring, clear of every face.
         <span
           style={{ bottom: `${outerRadius(fan.length + (more ? 1 : 0)) + 52}px` }}
-          className="absolute right-0 z-40 rounded-full bg-foreground px-3 py-1 text-xs font-semibold whitespace-nowrap text-background"
+          className="m-fade absolute right-0 z-40 rounded-full bg-foreground px-3 py-1 text-xs font-semibold whitespace-nowrap text-background"
         >
           Send to…
         </span>
       )}
-      {holding && over && fan.includes(over) && (
-        // The name over every face, so no coin drawn later covers it.
-        <span
-          style={{
-            transform: `translate(calc(${fanAt(fan.indexOf(over)).x}px - 50% + 22px), ${fanAt(fan.indexOf(over)).y - 38}px)`,
-          }}
-          className="pointer-events-none absolute top-0 left-0 z-40 rounded-full bg-foreground px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-background"
-        >
-          {over.name}
-        </span>
-      )}
       {holding &&
         fan.map((b, i) => {
-          const { x, y } = fanAt(i)
-          const lit = over?.id === b.id
+          const p = fanAt(i)
+          const up = liftOf(i, on)
+          // A lifted face rises toward the reader: up the screen, a touch larger, on top.
+          const x = out ? p.x : 0
+          const y = out ? p.y - up * LIFT : 0
+          const scale = out ? 1 + up * 0.3 : 0.4
           return (
             <button
               key={b.id}
               type="button"
               aria-label={`Send to ${b.name}`}
-              onClick={() => onPick(b)}
-              style={{ transform: `translate(${x}px, ${y}px)` }}
-              className="absolute inset-0 z-20 inline-flex items-center justify-center"
+              onClick={() => {
+                onPick(b)
+                close()
+              }}
+              style={{
+                transform: `translate(${x}px, ${y}px) scale(${scale})`,
+                opacity: out ? 1 : 0,
+                zIndex: i === on ? 30 : 20,
+                transitionDelay: out && up === 0 && on === null ? `${i * 18}ms` : "0ms",
+              }}
+              className="absolute inset-0 inline-flex items-center justify-center transition-[transform,opacity] duration-(--dur-medium1) ease-(--ease-emphasized-decelerate) motion-reduce:transition-none"
             >
               <span
                 className={cn(
-                  "inline-flex rounded-full bg-background shadow-md ring-2 transition-transform",
-                  lit ? "scale-125 ring-foreground" : "ring-background",
+                  "inline-flex rounded-full bg-background ring-2 ring-background transition-shadow duration-(--dur-short4)",
+                  i === on ? "shadow-xl" : "shadow-md",
                 )}
               >
                 <CoinFace coin={b} size={40} cue={false} />
@@ -257,14 +338,29 @@ function SendFace({
             </button>
           )
         })}
+      {holding && lit && on !== null && (
+        // The name rides over the lifted face, above every other face in the fan.
+        <span
+          key={lit.id}
+          style={{
+            transform: `translate(calc(${fanAt(on).x}px - 50% + 22px), ${fanAt(on).y - LIFT - 44}px)`,
+          }}
+          className="m-fade pointer-events-none absolute top-0 left-0 z-40 rounded-full bg-foreground px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-background"
+        >
+          {lit.name}
+        </span>
+      )}
       {holding && more !== undefined && (
         <button
           type="button"
           aria-label={`Every bot, ${more} more`}
           style={{
-            transform: `translate(${fanAt(fan.length).x}px, ${fanAt(fan.length).y}px)`,
+            transform: out
+              ? `translate(${fanAt(fan.length).x}px, ${fanAt(fan.length).y}px)`
+              : "translate(0, 0) scale(0.4)",
+            opacity: out ? 1 : 0,
           }}
-          className="absolute inset-0 z-20 inline-flex items-center justify-center"
+          className="absolute inset-0 z-20 inline-flex items-center justify-center transition-[transform,opacity] duration-(--dur-medium1) ease-(--ease-emphasized-decelerate) motion-reduce:transition-none"
         >
           <span className="inline-flex size-10 items-center justify-center rounded-full bg-background text-xs font-semibold shadow-md ring-2 ring-background">
             +{more}
@@ -275,9 +371,17 @@ function SendFace({
         <button
           type="submit"
           aria-label={`Send to ${bot.name}. Hold for another bot`}
+          onPointerDown={press}
+          onPointerUp={lift}
+          onPointerCancel={lift}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            setHolding(true)
+          }}
           className={cn(
-            "relative inline-flex size-11 items-center justify-center rounded-full transition-opacity",
+            "relative inline-flex size-11 items-center justify-center rounded-full transition-[opacity,transform] duration-(--dur-short4)",
             !typed && !holding && "opacity-60 grayscale",
+            holding && "scale-90",
           )}
         >
           <CoinFace coin={bot} size={44} cue={false} />
@@ -292,6 +396,7 @@ function SendFace({
           type="button"
           aria-label="Send to…"
           aria-expanded={holding}
+          onClick={() => (holding ? close() : setHolding(true))}
           className={cn(
             "inline-flex size-11 items-center justify-center rounded-full",
             typed ? "bg-foreground text-background" : "bg-muted-foreground/25 text-background",
@@ -324,12 +429,13 @@ function SendBox({
   const [text, setText] = useState(typed ?? "")
   const fan = FAN_ORDER.slice(0, capped ? Math.min(capped, count) : count).map(botById)
   const scope = bot ?? RECENT[0]
+  const [held, setHeld] = useState(Boolean(holding))
   return (
     <HubScope bot={scope} className="relative">
-      {holding && (
+      {held && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 -top-64 bottom-0 z-10 bg-linear-to-t from-background/80 via-background/60 to-transparent"
+          className="m-fade pointer-events-none absolute inset-x-0 -top-64 bottom-0 z-10 bg-linear-to-t from-background/80 via-background/60 to-transparent"
         />
       )}
       <StartBox
@@ -353,6 +459,7 @@ function SendBox({
             more={capped && count > capped ? count - capped : undefined}
             over={holding && !first ? fan[Math.min(3, fan.length - 1)] : undefined}
             onPick={setBot}
+            onHolding={setHeld}
           />
         )}
       />
