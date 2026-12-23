@@ -1,6 +1,6 @@
 /**
- * What the Canvas board draws: pages a bot made, each with at most one widget, and the board of
- * widgets you keep at the top of Canvas. A canvas is the host's record (`plugin/canvases.py`): a
+ * What the Canvas board draws: pages a bot made, each with at most one widget, which can stand in
+ * Canvas's list in place of the canvas's card when you choose. A canvas is the host's record (`plugin/canvases.py`): a
  * title, a mark, the version it's at, whether it's pinned, archived or came from the Gallery, and the
  * build working on it, if one is. A widget is the host's picture of the canvas, drawn at 2×2, 4×2 or
  * 4×4 and refreshed every 15 minutes to a day, or by hand.
@@ -64,7 +64,7 @@ export function refreshWords(minutes: number) {
 export interface WidgetView {
   /** The sizes the bot wrote it for. */
   sizes: WidgetSize[]
-  /** The size it is on your board. */
+  /** The size it is drawn at as the canvas's face, or its default. */
   size: WidgetSize
   /** Minutes between drawings; 0 is by hand. */
   refresh: number
@@ -465,8 +465,8 @@ export const SEED: (CanvasView & { drawn: Drawn })[] = [
   },
 ]
 
-/** The board a seed starts with: which canvases' widgets, at which size, in order. */
-export const SEED_BOARD: SeedTile[] = [
+/** The canvases a seed shows as their widget, and at which size. */
+export const SEED_FACES: SeedTile[] = [
   { id: "energy", size: "4x2" },
   { id: "plants", size: "2x2" },
   { id: "run", size: "2x2" },
@@ -474,23 +474,15 @@ export const SEED_BOARD: SeedTile[] = [
   { id: "bins", size: "2x2" },
 ]
 
-/** A tile on the story board; the app's own board is `lib/canvas-board.ts`. */
+/** A canvas a story shows as its widget; the app's own choice is `lib/canvas-board.ts`. */
 export interface SeedTile {
-  /** The canvas whose widget this is. */
+  /** The canvas whose widget is its face. */
   id: string
   size: WidgetSize
 }
 
 /** What a new canvas can start from. */
 export const STARTERS = ["A habit tracker", "Split a bill", "A packing list", "My week at a glance"]
-
-/** What a new widget can show. */
-export const WIDGET_IDEAS = [
-  "Code sessions waiting on me",
-  "Today’s routines",
-  "Tokens used this week",
-  "Days since I called mum",
-]
 
 /** What a widget on a canvas without one can show. */
 export const CANVAS_WIDGET_IDEAS = ["The main number, large", "This month’s total", "What’s next"]
@@ -591,8 +583,8 @@ export function shownCanvases<T extends CanvasView>(all: T[], filter: ListFilter
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
 }
 
-/** The home's lead line: what needs you, what's building, and how many widgets are on your board. */
-export function leadParts(all: CanvasView[], widgets: number) {
+/** The home's lead line: what needs you, what's building, and how many canvases there are. */
+export function leadParts(all: CanvasView[]) {
   const waiting = all.filter((c) => c.build?.phase === "waiting").length
   const building = all.filter((c) => c.build && c.build.phase !== "waiting").length
   return [
@@ -600,6 +592,6 @@ export function leadParts(all: CanvasView[], widgets: number) {
       ? [{ t: `${waiting} ${waiting === 1 ? "needs" : "need"} you. `, tone: "info" as const }]
       : []),
     ...(building ? [{ t: `${building} building. `, tone: "green" as const }] : []),
-    { t: `${widgets} ${widgets === 1 ? "widget" : "widgets"} on your board.` },
+    { t: `${all.length} ${all.length === 1 ? "canvas" : "canvases"}.` },
   ]
 }

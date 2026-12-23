@@ -563,8 +563,6 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: () => go("search"),
-    onOther: (other, id) => void navigate(`${botPath(other, "canvas")}/${encodeURIComponent(id)}`),
-    bots,
   })
   const shelfPath = botPath(bot.id, "shelf")
   const shelfPage = useShelfPlace(bot, {

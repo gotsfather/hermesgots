@@ -216,7 +216,7 @@ const SAYS = new Map<string, Record<string, string>>([
       plan: "Waiting for your OK",
       point: "Tap a part of the page",
       makewidget: "No widget yet. Say what it should show.",
-      newwidget: "Say what it shows",
+      cards: "Canvases",
       picker: "Choose a widget",
       foreign: "Runs locked down until you trust it.",
       everyone: "Bots",
@@ -449,16 +449,26 @@ test("Canvas widget moments distinguish local rendering from legacy upgrade path
   })
 })
 
-test("Canvas keeps a saved board while loading or away", async () => {
+test("Canvas shows a canvas as its widget where chosen, and its card elsewhere", async () => {
+  await mount(at("phone", <CanvasScreen start="home" />), async () => {
+    assert.equal(document.querySelector('section[aria-label="Your board"]'), null)
+    const list = document.querySelector('section[aria-label="Canvases"]')
+    assert.ok(list?.querySelector('[data-face="4x2"] button[aria-label="Open Energy use"]'))
+    assert.ok(list?.querySelector('[data-face="2x2"]'))
+    assert.ok(list?.textContent?.includes("Spending"), "a canvas not chosen keeps its card")
+  })
+  await mount(at("phone", <CanvasScreen start="cards" />), async () => {
+    assert.equal(document.querySelector("[data-face]"), null)
+  })
+})
+
+test("Canvas keeps its saved faces while loading or away", async () => {
   for (const start of ["cachedloading", "cachedaway"] as const) {
     await mount(at("phone", <CanvasScreen start={start} />), async () => {
-      const board = document.querySelector('section[aria-label="Your board"]')
-      assert.ok(board)
-      assert.equal(board.querySelectorAll("[data-local-widget] svg").length, 2)
-      assert.ok(board.textContent?.includes("Saved data"))
-      assert.ok(
-        ![...board.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Widget"),
-      )
+      const faces = document.querySelector('[aria-label="Saved widgets"]')
+      assert.ok(faces)
+      assert.equal(faces.querySelectorAll("[data-local-widget] svg").length, 2)
+      assert.ok(faces.textContent?.includes("Saved data"))
       assert.ok(says(start === "cachedaway" ? "Couldn’t reach Hermes’s host" : "Reading canvases…"))
       if (start === "cachedaway") assert.equal(document.querySelector("textarea"), null)
     })

@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { SEED, type Drawn } from "./canvas-data"
 import { EmptySlot } from "./canvas-pages"
-import { BoardHead, CanvasCard, CanvasMark, DrawnPage, PageBars } from "./canvas-parts"
+import { CanvasCard, CanvasMark, DrawnPage, PageBars } from "./canvas-parts"
 import { BotText, MyBubble } from "./chat-parts"
 import { WorkAside } from "./code-parts"
 import { ComposerBox, PromptForm } from "./composer"
@@ -547,8 +547,8 @@ function GhostPage({ phase }: { phase: Phase }) {
 }
 
 /**
- * Canvas's home with nothing made yet: the same title, board and Canvases sections a full home
- * draws, each holding one line in place of its tiles or cards.
+ * Canvas's home with nothing made yet: the same title and Canvases section a full home draws,
+ * holding one line in place of its cards.
  */
 function EmptyHome() {
   const device = useDevice()
@@ -562,10 +562,6 @@ function EmptyHome() {
     >
       {phone && <PhoneTop search="Search canvases" />}
       <PageTitle title="Canvas" sub="Nothing made yet" />
-      <section aria-label="Your board" className="flex flex-col gap-3">
-        <BoardHead count={0} editing={false} onEdit={() => undefined} onAdd={() => undefined} />
-        <EmptySlot>No widgets on your board yet.</EmptySlot>
-      </section>
       <section aria-label="Canvases" className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>

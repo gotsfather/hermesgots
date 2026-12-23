@@ -1,6 +1,6 @@
 /**
- * Canvas, as the board draws it. The home opens on your board of widgets from every bot, then every
- * canvas, with Make something at the foot. A canvas opens full size, its changes beside it on a wide
+ * Canvas, as the board draws it. The home lists every canvas, each as its card or, where you chose,
+ * its widget at the widget's size, with Make something at the foot. A canvas opens full size, its changes beside it on a wide
  * screen and over it on a phone: the plan waiting for your OK, the build's steps, the versions to go
  * back to and the box. A widget's sheet sets its size and refresh, and puts it on the home screen,
  * where the stories draw the Android home screen and its picker.
@@ -10,7 +10,6 @@ import { FrameIcon, LayoutGridIcon, PlusIcon } from "lucide-react"
 
 import { WIDGET_DEFAULT_REFRESH_MINUTES, WIDGET_DEFAULT_SIZE } from "@/lib/canvas-widget"
 import type { CanvasMode } from "@/lib/canvas-document"
-import { moveEarlier } from "@/lib/canvas-board"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { Toast } from "./hub"
@@ -22,7 +21,7 @@ import { StartBox, StartSend, useStartChoice } from "./start-box"
 import {
   GALLERY,
   SEED,
-  SEED_BOARD,
+  SEED_FACES,
   STARTERS,
   WIDGET_SIZES,
   type SeedTile,
@@ -36,9 +35,8 @@ import {
   type ListFilter,
 } from "./canvas-data"
 import {
-  BoardGrid,
-  BoardHead,
   CanvasCard,
+  CanvasGrid,
   ChangeBox,
   ChangesPanel,
   DrawnPage,
@@ -47,18 +45,16 @@ import {
   NoPage,
   PageBars,
   PageHeader,
+  FaceTile,
   PointBand,
   WidgetFace,
-  WidgetTile,
 } from "./canvas-parts"
 import {
   CanvasHome,
   CanvasCachedBoard,
-  EmptySlot,
   CanvasStartSheet,
   GallerySheet,
   HomeScreenMock,
-  NewWidgetSheet,
   CanvasMenu,
   DeleteSheet,
   SettingsSheet,
@@ -81,9 +77,8 @@ export type CanvasStart =
   | "point"
   | "options"
   | "settings"
-  | "newwidget"
   | "makewidget"
-  | "edit"
+  | "cards"
   | "picker"
   | "changes"
   | "building"
@@ -117,7 +112,6 @@ const SHEET: Partial<Record<CanvasStart, Sheet>> = {
   widgetmissing: "widget",
   options: "options",
   settings: "settings",
-  newwidget: "newwidget",
   makewidget: "widget",
 }
 
@@ -239,15 +233,14 @@ export function CanvasScreen({
   const [canvases, setCanvases] = useState<Seeded[]>(() => seedFor(start))
   const cached = start === "cachedloading" || start === "cachedaway"
   const loadingBoard = start === "cachedloading" || start === "loading"
-  const [board, setBoard] = useState<SeedTile[]>(() =>
-    cached ? SEED_BOARD.slice(0, 2) : start === "loading" ? [] : SEED_BOARD,
+  const [faces, setFaces] = useState<SeedTile[]>(() =>
+    cached ? SEED_FACES.slice(0, 2) : start === "cards" ? [] : SEED_FACES,
   )
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
   const [sheet, setSheet] = useState<Sheet>(SHEET[start] ?? "")
   const [changes, setChanges] = useState(
     start === "plan" || start === "changes" || start === "building",
   )
-  const [editing, setEditing] = useState(start === "edit")
   const [pointing, setPointing] = useState(start === "point")
   const [pointAt, setPointAt] = useState("")
   const [filter, setFilter] = useState<ListFilter>("all")
@@ -261,7 +254,6 @@ export function CanvasScreen({
   const [startChoice, setStartChoice] = useStartChoice("hermes", "canvas", startChoices)
   const [change, setChange] = useState("")
   const [widgetAsk, setWidgetAsk] = useState("")
-  const [newOn, setNewOn] = useState("new")
   const [size, setSize] = useState<WidgetSize | null>(null)
   const [mode, setMode] = useState<CanvasMode>(appearanceMode)
   const [withData, setWithData] = useState(true)
@@ -385,30 +377,21 @@ export function CanvasScreen({
     setChanges(true)
     later(() => advance(id), 1200)
   }
-  const makeWidget = () => {
-    const words = widgetAsk.trim()
-    if (!words) return
-    setWidgetAsk("")
-    if (newOn === "new") {
-      makeCanvas(words)
-      return
-    }
-    askChange(newOn, words, true)
-    setSheet("")
-    say(`${botName(byId(newOn) ?? SEED[0])} is planning the widget`)
-  }
-  const onBoard = (id: string) => board.some((t) => t.id === id)
-  const toggleBoard = (c: Seeded, on: boolean) => {
-    if (!c.widget) return
+  const faceOf = (id: string) => faces.find((t) => t.id === id)
+  const toggleFace = (c: Seeded, on: boolean) => {
     const w = c.widget
-    setBoard((all) =>
-      on ? [...all, { id: c.id, size: w.size }] : all.filter((t) => t.id !== c.id),
+    if (!w) return
+    setFaces((all) =>
+      on
+        ? [...all.filter((t) => t.id !== c.id), { id: c.id, size: size ?? w.size }]
+        : all.filter((t) => t.id !== c.id),
     )
   }
-  const cycle = (t: SeedTile) => {
-    const sizes = byId(t.id)?.widget?.sizes ?? [t.size]
-    const next = sizes[(sizes.indexOf(t.size) + 1) % sizes.length] ?? t.size
-    setBoard((all) => all.map((x) => (x.id === t.id ? { ...x, size: next } : x)))
+  const sizeFace = (s: WidgetSize) => {
+    setSize(s)
+    const c = sheet === "widget" ? (current ?? byId("energy")) : undefined
+    if (c && faceOf(c.id))
+      setFaces((all) => all.map((t) => (t.id === c.id ? { ...t, size: s } : t)))
   }
 
   // the home
@@ -417,61 +400,52 @@ export function CanvasScreen({
   const waiting = mine.filter((c) => c.build?.phase === "waiting")
   const archived = mine.filter((c) => c.archived)
   const shown = shownCanvases(mine, filter)
-  const tiles = board.flatMap((t) => {
-    const c = byId(t.id)
-    return c?.widget ? [{ t, c }] : []
-  })
-  const lead = leadParts(mine, tiles.length)
-  const boardView = (
-    <section aria-label="Your board" className="flex flex-col gap-3">
-      <BoardHead
-        count={tiles.length}
-        editing={editing}
-        onEdit={() => setEditing((e) => !e)}
-        onAdd={cached || loadingBoard ? undefined : () => setSheet("newwidget")}
+  const lead = leadParts(mine)
+  const face = (c: Seeded, size: WidgetSize, saved?: boolean) =>
+    saved ? (
+      <SeededLocalWidget canvas={c} size={size} mode={appearanceMode} saved />
+    ) : (
+      <DrawnWidget title={c.title} mark={c.mark} hue={c.hue} size={size} drawn={c.drawn} />
+    )
+  const tileOf = (c: Seeded, saved?: boolean) => {
+    const t = faceOf(c.id)
+    return t && c.widget ? (
+      <FaceTile
+        key={c.id}
+        canvas={c}
+        size={t.size}
+        coin={everyone ? botById(c.bot) : undefined}
+        onOpen={() => go(c.id)}
+      >
+        {face(c, t.size, saved)}
+      </FaceTile>
+    ) : (
+      <CanvasCard
+        key={c.id}
+        canvas={c}
+        face={everyone}
+        art={
+          <PageBars
+            bars={c.drawn.bars.length ? c.drawn.bars : [2, 3, 2, 4, 3]}
+            hue={c.hue}
+            className="h-14"
+          />
+        }
+        onOpen={() => go(c.id)}
       />
-      {tiles.length ? (
-        <div className={cn(phone && "-mx-4 -mt-3 overflow-x-auto px-4 pt-3 pb-1")}>
-          <BoardGrid>
-            {tiles.map(({ t, c }, i) => (
-              <WidgetTile
-                key={t.id}
-                title={c.title}
-                size={t.size}
-                sizes={c.widget?.sizes ?? [t.size]}
-                bot={c.bot !== bot.id ? c.bot : undefined}
-                editing={editing}
-                onOpen={() => go(c.id)}
-                onRemove={() => setBoard((all) => all.filter((x) => x.id !== t.id))}
-                onCycle={() => cycle(t)}
-                onEarlier={
-                  i ? () => setBoard((all) => moveEarlier(all, (x) => x.id === t.id)) : undefined
-                }
-              >
-                {cached ? (
-                  <SeededLocalWidget canvas={c} size={t.size} mode={appearanceMode} saved />
-                ) : (
-                  <DrawnWidget
-                    title={c.title}
-                    mark={c.mark}
-                    hue={c.hue}
-                    size={t.size}
-                    drawn={c.drawn}
-                  />
-                )}
-              </WidgetTile>
-            ))}
-          </BoardGrid>
-        </div>
-      ) : (
-        <EmptySlot>No widgets on your board yet.</EmptySlot>
-      )}
-    </section>
-  )
+    )
+  }
   const home = cached ? (
     <CanvasCachedBoard
       heading={<PageTitle title="Canvas" />}
-      board={boardView}
+      faces={
+        <CanvasGrid label="Saved widgets">
+          {faces.flatMap((t) => {
+            const c = byId(t.id)
+            return c ? [tileOf(c, true)] : []
+          })}
+        </CanvasGrid>
+      }
       note={start === "cachedaway" ? "Couldn’t reach Hermes’s host" : "Reading canvases…"}
     />
   ) : (
@@ -479,28 +453,13 @@ export function CanvasScreen({
       title="Canvas"
       loading={start === "loading"}
       lead={lead}
-      board={boardView}
       filter={filter}
       onFilter={setFilter}
       counts={{
         building: mine.filter((c) => c.build && !c.archived).length,
         archived: archived.length,
       }}
-      cards={shown.map((c) => (
-        <CanvasCard
-          key={c.id}
-          canvas={c}
-          face={everyone}
-          art={
-            <PageBars
-              bars={c.drawn.bars.length ? c.drawn.bars : [2, 3, 2, 4, 3]}
-              hue={c.hue}
-              className="h-14"
-            />
-          }
-          onOpen={() => go(c.id)}
-        />
-      ))}
+      cards={shown.map((c) => tileOf(c))}
       empty={!mine.length}
       onGallery={() => setSheet("gallery")}
     />
@@ -596,7 +555,8 @@ export function CanvasScreen({
 
   // the sheets
   const sheetC = current ?? (sheet === "widget" ? byId("energy") : undefined)
-  const widgetSize = size ?? sheetC?.widget?.size ?? WIDGET_DEFAULT_SIZE
+  const widgetSize =
+    size ?? (sheetC && faceOf(sheetC.id)?.size) ?? sheetC?.widget?.size ?? WIDGET_DEFAULT_SIZE
   const over = (
     <>
       {startPlus && (
@@ -636,7 +596,7 @@ export function CanvasScreen({
             ) : undefined
           }
           size={widgetSize}
-          onSize={setSize}
+          onSize={sizeFace}
           mode={mode}
           onMode={setMode}
           refresh={sheetC.widget?.refresh ?? WIDGET_DEFAULT_REFRESH_MINUTES}
@@ -644,8 +604,8 @@ export function CanvasScreen({
             const w = sheetC.widget
             if (w) patch(sheetC.id, { widget: { ...w, refresh: minutes } })
           }}
-          onBoard={onBoard(sheetC.id)}
-          onToggleBoard={(on) => toggleBoard(sheetC, on)}
+          onBoard={Boolean(faceOf(sheetC.id))}
+          onToggleBoard={(on) => toggleFace(sheetC, on)}
           native={start === "widget" || start === "widgetlegacy" || start === "widgetmissing"}
           onHome={
             start === "widget" || start === "widgetlegacy"
@@ -681,25 +641,18 @@ export function CanvasScreen({
           }}
         />
       )}
-      {sheet === "newwidget" && (
-        <NewWidgetSheet
-          value={widgetAsk}
-          onChange={setWidgetAsk}
-          on={newOn}
-          onOn={setNewOn}
-          without={canvases.filter(
-            (c) => c.bot === bot.id && !c.widget && !c.archived && c.version > 0,
-          )}
-          onMake={makeWidget}
-          onClose={() => setSheet("")}
-        />
-      )}
       {sheet === "options" && current && (
         <CanvasMenu
           canvas={current}
           anchor={menuFrom}
           settings
           onWidget={() => setSheet("widget")}
+          face={Boolean(faceOf(current.id))}
+          onFace={(on) => {
+            setSheet("")
+            toggleFace(current, on)
+            say(on ? "Shows as its widget" : "Shows as its card")
+          }}
           onPin={() => {
             setSheet("")
             patch(current.id, { pinned: !current.pinned })
@@ -741,7 +694,7 @@ export function CanvasScreen({
           canvas={current}
           onDelete={() => {
             setCanvases((all) => all.filter((c) => c.id !== current.id))
-            setBoard((all) => all.filter((t) => t.id !== current.id))
+            setFaces((all) => all.filter((t) => t.id !== current.id))
             setOpen(null)
             setSheet("")
             say(`${current.title} deleted`)

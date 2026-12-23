@@ -1,5 +1,5 @@
 /**
- * Canvas with a real bot: the host's records read into cards, its builds into versions, the board
+ * Canvas with a real bot: the host's records read into cards, its builds into versions, the faces
  * kept in step with what the host still has, and the place drawing its home (or saying the host
  * lacks Canvas).
  */
@@ -142,7 +142,7 @@ test("ages read the way a card says them", () => {
   assert.equal(ageWords(T - 3 * 86_400_000, T), "3 days ago")
 })
 
-test("the board follows the host: a lost widget leaves, a size it no longer allows moves", () => {
+test("faces follow the host: a lost widget leaves, a size it no longer allows moves", () => {
   setBoard(() => [
     { bot: "p1", id: "c1", size: "4x4" },
     { bot: "p1", id: "gone", size: "2x2" },
@@ -173,6 +173,41 @@ test("the board follows the host: a lost widget leaves, a size it no longer allo
       refresh: 60,
     },
     { bot: "p2", id: "c1", size: "2x2" },
+  ])
+  setBoard(() => [])
+})
+
+test("a canvas asked for as a widget waits for it, then shows it at the widget's own size", () => {
+  const read = () => {
+    let board: ReturnType<typeof useBoard> = []
+    setBoard((was) => {
+      board = was
+      return was
+    })
+    return board
+  }
+  const asked = { bot: "p1", id: "c1", size: "2x2" as const, pending: true }
+  setBoard(() => [asked, { bot: "p1", id: "gone", size: "2x2", pending: true }])
+  const record = { id: "c1", title: "Plant log", archived: false, version: 0, widget: null }
+  syncBoard("p1", [record])
+  assert.deepEqual(read(), [asked], "kept while its widget is on its way, dropped with its canvas")
+  syncBoard("p1", [
+    {
+      ...record,
+      version: 1,
+      widget: { sizes: ["2x2", "4x2"], refreshMinutes: 30, defaultSize: "4x2" },
+    },
+  ])
+  assert.deepEqual(read(), [
+    {
+      bot: "p1",
+      id: "c1",
+      size: "4x2",
+      title: "Plant log",
+      sizes: ["2x2", "4x2"],
+      version: 1,
+      refresh: 30,
+    },
   ])
   setBoard(() => [])
 })
@@ -251,11 +286,8 @@ test("Canvas draws the host's canvases, the one waiting on a plan included", asy
     "canvas",
     ["canvas", "canvas_builds", "canvas_widgets", "canvas_gallery"],
     async () => {
-      const add = [...(find('section[aria-label="Your board"]')?.querySelectorAll("button") ?? [])]
-      assert.ok(
-        add.some((b) => b.textContent?.trim() === "Widget"),
-        "the board offers a widget",
-      )
+      assert.equal(find('section[aria-label="Your board"]'), null, "no board of its own")
+      assert.equal(find("[data-face]"), null, "every canvas is its card until one is chosen")
       assert.ok(find('section[aria-label="Canvases"]')?.textContent?.includes("Gallery"))
       const list = find('section[aria-label="Canvases"]')?.textContent ?? ""
       assert.match(list, /Plant log/)
@@ -277,24 +309,18 @@ test("what the host doesn't offer isn't shown: no Gallery, no widget button", as
     const list = find('section[aria-label="Canvases"]')?.textContent ?? ""
     assert.match(list, /Plant log/)
     assert.doesNotMatch(list, /Gallery/)
-    const buttons = [
-      ...(find('section[aria-label="Your board"]')?.querySelectorAll("button") ?? []),
-    ]
-    assert.equal(
-      buttons.some((b) => b.textContent?.trim() === "Widget"),
-      false,
-    )
   })
 })
 
-test("a bot with no canvases still shows the board's tiles from other bots", async () => {
+test("a bot's Canvas shows only its own canvases' widgets, not another bot's", async () => {
   setBoard(() => [{ bot: "p2", id: "c9", size: "2x2", title: "Rain gauge" }])
   try {
     await onCanvas(
       "none",
       ["canvas", "canvas_widgets"],
       async () => {
-        assert.ok(find('section[aria-label="Your board"]'))
+        assert.equal(find("[data-face]"), null)
+        assert.doesNotMatch(main(), /Rain gauge/)
         assert.match(main(), /No canvases yet\./)
         assert.equal(
           [...document.querySelectorAll("button")].some(
@@ -712,10 +738,9 @@ test("Canvas's heading is the shared home title while loading, loaded and missin
       async () => {
         for (let i = 0; i < 4; i++) await settle()
         seen.loading = heading()
-        assert.ok(find('section[aria-label="Your board"]'), "loading Canvas keeps your board")
         assert.match(
           find("main h1")?.parentElement?.textContent ?? "",
-          /0 widgets on your board\./,
+          /0 canvases\./,
           "the stats line sits in Canvas's header while loading",
         )
       },
@@ -729,7 +754,7 @@ test("Canvas's heading is the shared home title while loading, loaded and missin
     assert.deepEqual(seen[state], HOME_HEADING, `${state} Canvas draws the shared heading`)
 })
 
-test("a host without Chromium offers local widgets and the real board renders data, not a server PNG", async () => {
+test("a canvas shown as its widget draws local data in the list, not a server PNG", async () => {
   let requested = 0,
     raster = 0
   setBoard(() => [{ bot: "p1", id: "c1", size: "4x2", title: "Plant log" }])
@@ -740,16 +765,14 @@ test("a host without Chromium offers local widgets and the real board renders da
       async () => {
         await until(
           () => Boolean(find("[data-local-widget] svg")),
-          "local widget drew on the board",
+          "local widget drew as the canvas's face",
         )
         assert.match(find("[data-local-widget]")?.textContent ?? "", /Batches.*2/)
         assert.equal(raster, 0)
         assert.ok(requested > 0)
-        assert.ok(
-          [...document.querySelectorAll('section[aria-label="Your board"] button')].some(
-            (b) => b.textContent?.trim() === "Widget",
-          ),
-        )
+        const face = find('section[aria-label="Canvases"] [data-face="4x2"]')
+        assert.ok(face?.querySelector("[data-local-widget]"), "in place of the canvas's card")
+        assert.ok(face?.querySelector('button[aria-label="Open Plant log"]'))
       },
       [RECORD],
       {
@@ -800,7 +823,7 @@ test("a host without Chromium offers local widgets and the real board renders da
   }
 })
 
-test("the device board remains available on a cold Canvas list failure", async () => {
+test("saved faces stay on screen on a cold Canvas list failure", async () => {
   const owner = profile("canvas-list-unreachable")
   const saved = widgetSourceOf(
     {
@@ -834,15 +857,11 @@ test("the device board remains available on a cold Canvas list failure", async (
       async () => {
         await until(
           () => Boolean(find("[data-local-widget]")?.textContent?.includes("Saved data")),
-          "the board draws the saved widget with the host away",
+          "the saved widget draws with the host away",
         )
         assert.match(find("[data-local-widget]")?.textContent ?? "", /Batches1/)
         assert.match(main(), /Couldn’t reach/)
-        assert.ok(
-          ![...document.querySelectorAll('section[aria-label="Your board"] button')].some(
-            (b) => b.textContent?.trim() === "Widget",
-          ),
-        )
+        assert.ok(find('[aria-label="Saved widgets"] [data-face="4x2"]'))
       },
       [RECORD],
       {

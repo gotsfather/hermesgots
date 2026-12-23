@@ -1,8 +1,8 @@
 /**
- * Canvas's parts, as the board draws them and the live place reuses them: a canvas's mark, a widget
- * tile on the board (its face is the host's picture in the app, or the seed's drawing in a story),
- * the board itself, a canvas's card in the list, and the changes beside a page: the plan waiting
- * for your OK, the build's steps, the versions and the box.
+ * Canvas's parts, as the board draws them and the live place reuses them: a canvas's mark, its card
+ * in the list or its widget as its face (the host's picture in the app, or the seed's drawing in a
+ * story), the grid they share, and the changes beside a page: the plan waiting for your OK, the
+ * build's steps, the versions and the box.
  */
 import {
   ArrowLeftIcon,
@@ -10,7 +10,6 @@ import {
   FileIcon,
   FrameIcon,
   HistoryIcon,
-  LayoutGridIcon,
   LockIcon,
   PinIcon,
   PlusIcon,
@@ -27,7 +26,6 @@ import {
   cardLine,
   isEmoji,
   markIcon,
-  sizeWords,
   stepsOf,
   type BuildView,
   type CanvasView,
@@ -162,151 +160,85 @@ export function WidgetFace({ size, children }: { size: WidgetSize; children: Rea
   )
 }
 
+/** Where a tile sits in the canvas grid: a card takes 4×2, a face its widget's size. */
+const span = (size: WidgetSize) => ({
+  gridColumn: `span ${size === "2x2" ? 1 : 2}`,
+  gridRow: `span ${size === "4x4" ? 2 : 1}`,
+})
+
 /**
- * One widget on the board, at its size. Tapping it opens its canvas; while you arrange the board it
- * wiggles, with an X to take it off, an arrow to move it one place earlier and a chip that steps
- * through the sizes the widget allows. The
- * face shows whose canvas it is when the board holds more than one bot's.
+ * A canvas that shows its widget in place of its card, at the widget's size. Tapping it opens the
+ * canvas, as the card does; a waiting plan rings it, a build shows its spinner, and every bot's
+ * list puts the bot's face on it. A pin shows only in the order, since the widget's own head holds
+ * the corner a pin would take.
  */
-export function WidgetTile({
-  title,
+export function FaceTile({
+  canvas,
   size,
-  sizes,
-  bot,
   coin,
-  editing,
   onOpen,
-  onRemove,
-  onCycle,
-  onEarlier,
   children,
 }: {
-  title: string
+  canvas: CanvasView
   size: WidgetSize
-  sizes: WidgetSize[]
-  /** Whose canvas, where the board holds more than one bot's. */
-  bot?: string
-  /** A real bot's face, in place of the seed's. */
+  /** Whose canvas, where the list holds more than one bot's. */
   coin?: Coin
-  editing?: boolean
-  onOpen?: () => void
-  onRemove?: () => void
-  onCycle?: () => void
-  /** Moves it one place earlier on the board; absent on the first tile. */
-  onEarlier?: () => void
+  onOpen: () => void
   children: ReactNode
 }) {
-  const [w, h] = TILE_PX[size]
+  const working = canvas.build && canvas.build.phase !== "waiting"
   return (
-    <div
-      className={cn("relative", editing && "animate-[wiggle_0.3s_ease-in-out_infinite_alternate]")}
-      style={{
-        width: w,
-        height: h,
-        gridColumn: `span ${size === "2x2" ? 1 : 2}`,
-        gridRow: `span ${size === "4x4" ? 2 : 1}`,
-      }}
-    >
+    <div className="relative min-w-0" style={span(size)} data-face={size}>
       <button
         type="button"
-        aria-label={editing ? `${title}, ${sizeWords(size)}` : `Open ${title}`}
-        onClick={editing ? undefined : onOpen}
-        className="size-full overflow-hidden rounded-[26px] bg-card ring-1 ring-border"
+        aria-label={`Open ${canvas.title}`}
+        onClick={onOpen}
+        className={cn(
+          "size-full overflow-hidden rounded-[26px] bg-card text-card-foreground ring-1",
+          canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
+          canvas.archived && "opacity-60",
+        )}
       >
         {children}
       </button>
-      {(coin ?? bot) && !editing && (
+      {working && (
+        <span className="pointer-events-none absolute top-2.5 right-2.5 inline-flex size-6 items-center justify-center rounded-full bg-background/90 ring-1 ring-border">
+          <WorkSpinner className="size-3.5" />
+        </span>
+      )}
+      {coin && (
         <CoinFace
-          coin={coin ?? botById(bot ?? "")}
+          coin={coin}
           size={22}
-          className="absolute right-2.5 bottom-2.5"
+          className="pointer-events-none absolute right-2.5 bottom-2.5"
         />
       )}
-      {editing && (
-        <>
-          <button
-            type="button"
-            aria-label={`Take ${title} off the board`}
-            onClick={onRemove}
-            className="absolute -top-2 -left-2 inline-flex size-8 items-center justify-center rounded-full bg-foreground text-background shadow after:absolute after:-inset-1.5"
-          >
-            <XIcon aria-hidden className="size-4" />
-          </button>
-          {onEarlier && (
-            <button
-              type="button"
-              aria-label={`Move ${title} earlier`}
-              onClick={onEarlier}
-              className="absolute -top-2 -right-2 inline-flex size-8 items-center justify-center rounded-full bg-foreground text-background shadow after:absolute after:-inset-1.5"
-            >
-              <ArrowLeftIcon aria-hidden className="size-4" />
-            </button>
-          )}
-          {sizes.length > 1 && (
-            <button
-              type="button"
-              aria-label={`Make ${title} another size`}
-              onClick={onCycle}
-              className="absolute right-2.5 bottom-2.5 inline-flex h-8 items-center rounded-full bg-foreground px-3 text-xs font-semibold whitespace-nowrap text-background shadow after:absolute after:-inset-1.5"
-            >
-              {sizeWords(size)}
-            </button>
-          )}
-        </>
-      )}
     </div>
   )
 }
 
-/** The board: tiles in a grid of 170 px steps, two across on a phone, four on a tablet, five wider. */
-export function BoardGrid({ children }: { children: ReactNode }) {
+/**
+ * Every canvas in one grid of square cells, about the 170 px a widget step is drawn at: two across
+ * on a phone, four on a tablet, six wider. A card takes 4×2, a face its widget's size, and the grid
+ * packs the small faces into the gaps.
+ */
+export function CanvasGrid({ children, label }: { children: ReactNode; label?: string }) {
   const device = useDevice()
-  const cols = device === "phone" ? 2 : device === "tablet" ? 4 : 5
+  const cols = device === "phone" ? 2 : device === "tablet" ? 4 : 6
+  const gap = device === "phone" ? 12 : 16
   return (
-    <div
-      className="grid gap-4"
-      style={{
-        gridTemplateColumns: `repeat(${cols}, 170px)`,
-        gridAutoRows: "170px",
-        gridAutoFlow: "dense",
-      }}
-    >
-      {children}
-    </div>
-  )
-}
-
-/** The board's head: its name and count, Edit or Done, and the button that adds a widget. */
-export function BoardHead({
-  count,
-  editing,
-  onEdit,
-  onAdd,
-}: {
-  count: number
-  editing: boolean
-  onEdit: () => void
-  /** Left out where the host draws no widgets. */
-  onAdd?: () => void
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <h2 className="flex flex-1 items-center gap-2 text-[15px] font-semibold">
-        <LayoutGridIcon aria-hidden className="size-4" />
-        Your board
-        <span className="font-medium text-muted-foreground tabular-nums">{count}</span>
-      </h2>
-      {count > 0 && (
-        <PillButton size={44} dark={editing} onClick={onEdit}>
-          {editing ? "Done" : "Edit"}
-        </PillButton>
-      )}
-      {onAdd && (
-        <PillButton size={44} onClick={onAdd}>
-          <PlusIcon aria-hidden className="size-4" />
-          Widget
-        </PillButton>
-      )}
+    <div className="@container" aria-label={label}>
+      <div
+        className="grid"
+        style={{
+          gap,
+          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+          gridAutoRows: `calc((100cqw - ${(cols - 1) * gap}px) / ${cols})`,
+          gridAutoFlow: "row dense",
+        }}
+      >
+        {children}
+      </div>
     </div>
   )
 }
@@ -348,15 +280,16 @@ export function CanvasCard({
     <button
       type="button"
       onClick={onOpen}
+      style={span("4x2")}
       className={cn(
-        "flex flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
+        "flex min-w-0 flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
         canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
         canvas.archived && "opacity-60",
       )}
     >
       <span
         className={cn(
-          "relative flex h-24 items-end overflow-hidden bg-(--cv-plate) px-4 pb-3",
+          "relative flex min-h-0 flex-1 items-end overflow-hidden bg-(--cv-plate) px-4 pb-3",
           CANVAS_HUE_CLASS,
         )}
         style={canvasHueStyle(canvas.hue)}

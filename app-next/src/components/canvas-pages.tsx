@@ -1,7 +1,7 @@
 /**
  * Canvas's home and sheets, as the board draws them and the live place reuses them: the home with
- * its board and every canvas, the sheets that make a widget, a widget's own sheet, a canvas's
- * options and the Gallery, and the Android home screen and picker the stories show.
+ * every canvas, each as its card or its widget, a widget's own sheet, a canvas's options and the
+ * Gallery, and the Android home screen and picker the stories show.
  */
 import {
   ArchiveIcon,
@@ -10,6 +10,8 @@ import {
   FrameIcon,
   HousePlusIcon,
   ImportIcon,
+  LayoutGridIcon,
+  PanelTopIcon,
   PaperclipIcon,
   PinIcon,
   PinOffIcon,
@@ -27,7 +29,6 @@ import type { CanvasMode } from "@/lib/canvas-document"
 import {
   MARKS,
   REFRESH,
-  WIDGET_IDEAS,
   CANVAS_WIDGET_IDEAS,
   WIDGET_SIZES,
   refreshWords,
@@ -38,7 +39,7 @@ import {
   type WidgetSize,
   type ListFilter,
 } from "./canvas-data"
-import { CanvasMark } from "./canvas-parts"
+import { CanvasGrid, CanvasMark } from "./canvas-parts"
 import { OptionsMenu } from "./options-menu"
 import { PageSheet, PageTitle, PageTopBar, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
@@ -46,17 +47,18 @@ import { BottomSheet, SheetRow } from "./sheets"
 import { FilterChips, LeadParts, type Tone } from "./work-marks"
 
 /**
- * Canvas's home: the title and what needs you, the board, then every canvas with its filter, and
- * the Gallery. With nothing made yet the same sections stand, each with one line in its place.
+ * Canvas while its list can't be read: the title, the canvases that show their widget as kept on
+ * this device, drawn from saved data, and a line saying why the rest are missing.
  */
 export function CanvasCachedBoard({
   heading,
-  board,
+  faces,
   note,
   inHub = false,
 }: {
   heading: ReactNode
-  board?: ReactNode
+  /** The saved faces, in their grid. */
+  faces?: ReactNode
   note: ReactNode
   inHub?: boolean
 }) {
@@ -69,7 +71,7 @@ export function CanvasCachedBoard({
       )}
     >
       {heading}
-      {board}
+      {faces}
       {typeof note === "string" ? (
         <p className="text-[15px] text-muted-foreground">{note}</p>
       ) : (
@@ -79,10 +81,14 @@ export function CanvasCachedBoard({
   )
 }
 
+/**
+ * Canvas's home: the title and what needs you, then every canvas with its filter, each as its card
+ * or, where you chose, its widget, and the Gallery. With nothing made yet the section stands with
+ * one line in its place.
+ */
 export function CanvasHome({
   title,
   lead,
-  board,
   filter,
   onFilter,
   counts,
@@ -102,8 +108,6 @@ export function CanvasHome({
   /** Puts the title in a bar of the page's own, as Lineup does. */
   top?: (title: ReactNode) => ReactNode
   lead: { t: string; tone?: Tone }[]
-  /** The board, its tiles from every bot, or its one line where it has none. */
-  board?: ReactNode
   filter: ListFilter
   onFilter: (f: ListFilter) => void
   counts: { building: number; archived: number }
@@ -147,10 +151,9 @@ export function CanvasHome({
         heading
       )}
       {loading ? (
-        <CanvasLoading board={board} />
+        <CanvasLoading />
       ) : (
         <>
-          {board}
           <section aria-label="Canvases" className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
               <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
@@ -183,14 +186,7 @@ export function CanvasHome({
                   ]}
                 />
                 {cards.length ? (
-                  <div
-                    className={cn(
-                      "grid gap-3",
-                      phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3",
-                    )}
-                  >
-                    {cards}
-                  </div>
+                  <CanvasGrid>{cards}</CanvasGrid>
                 ) : (
                   <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
                 )}
@@ -217,14 +213,10 @@ export function EmptySlot({ children, tall }: { children: ReactNode; tall?: bool
   )
 }
 
-export function CanvasLoading({ board }: { board?: ReactNode }) {
-  const device = useDevice()
-  const phone = device === "phone"
-  const grid = phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3"
+export function CanvasLoading() {
   return (
     <div role="status" data-skeleton="canvas" className="m-skeleton flex flex-col gap-6">
       <span className="sr-only">Reading your canvases…</span>
-      {board}
       <section aria-label="Canvases" className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
@@ -239,19 +231,25 @@ export function CanvasLoading({ board }: { board?: ReactNode }) {
           disabled
           items={[{ key: "all", name: "All" }]}
         />
-        <div aria-hidden className={cn("grid gap-3", grid)}>
-          {[0, 1, 2].map((card) => (
-            <div key={card} className="overflow-hidden rounded-3xl bg-card ring-1 ring-border/40">
-              <div className="m-skeleton-block h-24" />
-              <div className="flex items-center gap-2.5 p-3.5">
-                <span className="m-skeleton-block size-8 shrink-0 rounded-lg" />
-                <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <span className="m-skeleton-block h-4 w-2/3 rounded-full" />
-                  <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
-                </span>
+        <div aria-hidden>
+          <CanvasGrid>
+            {[0, 1, 2].map((card) => (
+              <div
+                key={card}
+                className="flex flex-col overflow-hidden rounded-3xl bg-card ring-1 ring-border/40"
+                style={{ gridColumn: "span 2" }}
+              >
+                <div className="m-skeleton-block min-h-0 flex-1" />
+                <div className="flex items-center gap-2.5 p-3.5">
+                  <span className="m-skeleton-block size-8 shrink-0 rounded-lg" />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <span className="m-skeleton-block h-4 w-2/3 rounded-full" />
+                    <span className="m-skeleton-block h-3 w-1/2 rounded-full" />
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </CanvasGrid>
         </div>
       </section>
     </div>
@@ -455,9 +453,7 @@ export function WidgetSheet({
     return (
       <PageSheet title="Widget" sub={canvas.title} onClose={onClose}>
         {building ? (
-          <p className="text-[15px]">
-            The widget is being made. You can close this. It lands on your board when it’s done.
-          </p>
+          <p className="text-[15px]">The widget is being made. You can close this.</p>
         ) : (
           <>
             <p className="text-[15px]">No widget yet. Say what it should show.</p>
@@ -513,7 +509,7 @@ export function WidgetSheet({
               ]),
         ]}
       />
-      <SwitchRow title="On your board" on={onBoard} onChange={onToggleBoard} />
+      <SwitchRow title="Show as face" on={onBoard} onChange={onToggleBoard} />
       {native ? (
         onHome ? (
           <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
@@ -546,74 +542,6 @@ export function WidgetSheet({
   )
 }
 
-/** New widget, from the board: say what it shows, then put it on a new canvas or one without one. */
-export function NewWidgetSheet({
-  value,
-  onChange,
-  on,
-  onOn,
-  without,
-  onMake,
-  onClose,
-  botName = "Hermes",
-  busy,
-}: {
-  value: string
-  onChange: (v: string) => void
-  /** "new" for a new canvas, or the id of a canvas without a widget. */
-  on: string
-  onOn: (on: string) => void
-  /** Canvases without a widget, that one could go on. */
-  without: CanvasView[]
-  onMake: () => void
-  onClose: () => void
-  botName?: string
-  busy?: boolean
-}) {
-  return (
-    <PageSheet title="New widget" sub="Say what it shows" onClose={onClose}>
-      <AskField
-        label="What should it show?"
-        value={value}
-        onChange={onChange}
-        ideas={WIDGET_IDEAS}
-        rows={2}
-      />
-      <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Put it on</span>
-        <div role="radiogroup" aria-label="Put it on" className="flex flex-col gap-1">
-          {[
-            { id: "new", title: "A new canvas", sub: `${botName} makes a small page with it` },
-            ...without.map((c) => ({ id: c.id, title: c.title, sub: "Adds it to this canvas" })),
-          ].map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              role="radio"
-              aria-checked={on === o.id}
-              onClick={() => onOn(o.id)}
-              className={cn(
-                "flex min-h-12 items-center gap-3 rounded-2xl px-3 text-left",
-                on === o.id
-                  ? "bg-foreground/[0.06] ring-2 ring-foreground"
-                  : "bg-muted hover:bg-accent",
-              )}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{o.title}</span>
-                <span className="block text-xs text-muted-foreground">{o.sub}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <PillButton size={48} dark wide disabled={!value.trim() || busy} onClick={onMake}>
-        {busy ? "Making it…" : "Make it"}
-      </PillButton>
-    </PageSheet>
-  )
-}
-
 /**
  * A canvas's … menu: its widget, pin, its settings, the home screen, archive and delete. Each row
  * shows only where the host can do it.
@@ -623,6 +551,8 @@ export function CanvasMenu({
   anchor,
   settings,
   onWidget,
+  face,
+  onFace,
   onPin,
   onSettings,
   onHome,
@@ -638,6 +568,9 @@ export function CanvasMenu({
   settings: boolean
   /** Each is left out where the host doesn't offer it, and its row goes with it. */
   onWidget?: () => void
+  /** Whether Canvas's list shows its widget in place of its card; the row needs a widget. */
+  face?: boolean
+  onFace?: (on: boolean) => void
   onPin: () => void
   onSettings: () => void
   onHome?: () => void
@@ -655,6 +588,13 @@ export function CanvasMenu({
           title="Widget"
           sub={w ? `${sizeWords(w.size)} · ${refreshWords(w.refresh)}` : "None yet"}
           onClick={onWidget}
+        />
+      )}
+      {w && onFace && (
+        <SheetRow
+          icon={face ? PanelTopIcon : LayoutGridIcon}
+          title={face ? "Show as card" : "Show as widget"}
+          onClick={() => onFace(!face)}
         />
       )}
       <SheetRow
