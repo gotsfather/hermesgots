@@ -40,7 +40,11 @@ function mount(html: string) {
   return document.body
 }
 
-test("a quick tap lights its control as it lifts and keeps it for the minimum", async () => {
+test("a quick tap lights its control as it lifts and keeps it for the minimum", async (t) => {
+  // The minimum runs from the moment the lift lights it, inside the dispatch, and a cold first style
+  // read can spend most of it on a loaded runner. A clock held still makes the whole minimum start
+  // once the dispatch returns, so the wait below always lands inside it.
+  t.mock.method(performance, "now", () => 0)
   const root = mount(`<button id="b"><span id="in">Open</span></button>`)
   const button = root.querySelector("#b")!
   pointer(root.querySelector("#in")!, "pointerdown")
