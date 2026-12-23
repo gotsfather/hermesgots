@@ -39,6 +39,7 @@ on:
       - "app-next/scripts/fetch-litert.mjs"
       - "app-next/scripts/mac-updates.mjs"
       - "app-next/scripts/mac-signing.sh"
+      - "app-next/scripts/check-mac-bundle.sh"
       - "app-next/package.json"
       - "app-next/pnpm-lock.yaml"
       - ".github/workflows/macos.yml"
@@ -131,43 +132,9 @@ jobs:
           fi
           pnpm exec tauri build --target universal-apple-darwin --config "$RUNNER_TEMP/updater.json"
 
-      # A packaged plist is the only place the merge of `Info.plist` shows: App Transport Security
-      # refusing plain-HTTP hosts is a window that opens and reaches nothing, and no test on Linux can
-      # see it. The key checked is the web view's own — `NSAllowsArbitraryLoads` is ignored from macOS
-      # 10.12 on, so asserting it would pass on a bundle that reaches nothing outside the LAN.
-      - name: Check the bundle's own plist
-        run: |
-          BUNDLE="app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app/Contents/Info.plist"
-          test -f "$BUNDLE" || { echo "no app bundle at $BUNDLE"; exit 1; }
-          IDENTIFIER=$(plutil -extract CFBundleIdentifier raw "$BUNDLE")
-          ATS=$(plutil -extract NSAppTransportSecurity.NSAllowsArbitraryLoadsInWebContent raw "$BUNDLE")
-          echo "identifier: $IDENTIFIER"
-          echo "NSAllowsArbitraryLoadsInWebContent: $ATS"
-          [ "$IDENTIFIER" = "dev.hermesgots" ] || { echo "the bundle is not the Gots app"; exit 1; }
-          [ "$ATS" = "true" ] || { echo "a host on plain HTTP would be blocked"; exit 1; }
-          MIC=$(plutil -extract NSMicrophoneUsageDescription raw "$BUNDLE")
-          [ -n "$MIC" ] || { echo "no microphone usage string: the overlay's first take would crash"; exit 1; }
-
-      # macOS keeps a grant for the identifier and certificate the bundle's designated requirement
-      # names; a bundle signed ad hoc, or only by the linker, names a hash that every build changes.
-      - name: Check the bundle's signature
-        run: |
-          APP="app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app"
-          codesign --verify --deep --strict --verbose=2 "$APP"
-          codesign -dv "$APP" 2>&1 | tee "$RUNNER_TEMP/signature.txt"
-          REQUIREMENT=$(codesign -d -r- "$APP" 2>&1)
-          echo "$REQUIREMENT"
-          grep -q '^Identifier=dev.hermesgots$' "$RUNNER_TEMP/signature.txt" || { echo "the bundle is not signed as dev.hermesgots"; exit 1; }
-          echo "$REQUIREMENT" | grep -q 'certificate leaf' || { echo "the signature names no certificate, so a Mac forgets its grants on update"; exit 1; }
-
-      # Dictation loads LiteRT from the bundle's Frameworks at run time, so a bundle without it builds
-      # and runs and only says dictation is unavailable.
-      - name: Check the bundle carries LiteRT
-        run: |
-          FRAMEWORKS="app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app/Contents/Frameworks"
-          for lib in libLiteRt.dylib libLiteRtMetalAccelerator.dylib; do
-            test -f "$FRAMEWORKS/$lib" || { echo "no $lib in $FRAMEWORKS"; ls -la "$FRAMEWORKS" || true; exit 1; }
-          done
+      # The packaged plist, the signature and LiteRT's dylibs: what no test on Linux can see.
+      - name: Check the bundle
+        run: app-next/scripts/check-mac-bundle.sh
 
       - name: Upload the dmg
         uses: actions/upload-artifact@v7

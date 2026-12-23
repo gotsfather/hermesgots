@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# What only a packaged Mac app can show, checked on every build of it (GitHub's macos.yml and
+# Codemagic's codemagic.yaml): the merged Info.plist, the signature, and LiteRT's dylibs.
+set -euo pipefail
+
+BUNDLE="$(cd "$(dirname "$0")/.." && pwd)/src-tauri/target/universal-apple-darwin/release/bundle"
+APP="$BUNDLE/macos/Gots.app"
+PLIST="$APP/Contents/Info.plist"
+
+fail() {
+  echo "error: $*" >&2
+  exit 1
+}
+
+[ -f "$PLIST" ] || fail "no app bundle at $APP"
+
+# App Transport Security refusing plain-HTTP hosts is a window that opens and reaches nothing. The key
+# is the web view's own: `NSAllowsArbitraryLoads` is ignored from macOS 10.12 on, so asserting it would
+# pass on a bundle that reaches nothing outside the LAN.
+[ "$(plutil -extract CFBundleIdentifier raw "$PLIST")" = "dev.hermesgots" ] ||
+  fail "the bundle is not the Gots app"
+[ "$(plutil -extract NSAppTransportSecurity.NSAllowsArbitraryLoadsInWebContent raw "$PLIST")" = "true" ] ||
+  fail "a host on plain HTTP would be blocked"
+[ -n "$(plutil -extract NSMicrophoneUsageDescription raw "$PLIST")" ] ||
+  fail "no microphone usage string: the overlay's first take would crash"
+
+# macOS keeps a grant for the identifier and certificate the bundle's designated requirement names; a
+# bundle signed ad hoc, or only by the linker, names a hash that every build changes.
+codesign --verify --deep --strict --verbose=2 "$APP"
+signature="$(codesign -dv "$APP" 2>&1)"
+requirement="$(codesign -d -r- "$APP" 2>&1)"
+echo "$signature"
+echo "$requirement"
+grep -q '^Identifier=dev.hermesgots$' <<<"$signature" || fail "the bundle is not signed as dev.hermesgots"
+grep -q 'certificate leaf' <<<"$requirement" ||
+  fail "the signature names no certificate, so a Mac forgets its grants on update"
+
+# Dictation loads LiteRT from the bundle's Frameworks at run time, so a bundle without it builds and
+# runs and only says dictation is unavailable.
+for lib in libLiteRt.dylib libLiteRtMetalAccelerator.dylib; do
+  [ -f "$APP/Contents/Frameworks/$lib" ] || fail "no $lib in the bundle's Frameworks"
+done
+
+ls "$BUNDLE"/dmg/*.dmg
