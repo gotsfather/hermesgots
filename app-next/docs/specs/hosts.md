@@ -22,12 +22,15 @@ line here fails the tests.
 ### One host
 
 - **A host** · `host` · New in the app
-  The host detail page: bots on this host with their coins and Show in Gots switches, its Hermes
-  peers with an in-place enable/disable toggle and tap-to-edit, and its external agents wearing
-  their vendor marks — OpenAI and Anthropic kinds hidden while the Developer switch is off.
+  The host detail page: a Gots card on top with the plugin's version, bots on this host with their
+  coins and Show in Gots switches, its Hermes peers with an in-place enable/disable toggle and
+  tap-to-edit, and its external agents wearing their vendor marks — OpenAI and Anthropic kinds hidden while the Developer switch is off.
 - **With OpenAI and Anthropic agents** · `host-api` · New in the app
   The host page with Developer's OpenAI & Anthropic agents switch on: Claude and ChatGPT return
   beside Antigravity.
+- **Plugin update available** · `plugin-update` · New in the app
+  The Gots card's Plugin version row with an up-arrow mark, reading the host's version then
+  Update available with the newer one in brackets.
 - **No peers or agents yet** · `empty` · New in the app
   Just the Add Hermes peer and Add external agent rows — no extra empty-state copy.
 
@@ -71,6 +74,15 @@ line here fails the tests.
   the host's config in place, and tapping the row opens the full-page edit screen.
 - Sections backed by plugin features (`hermes_peers`, `external_agents`, `mcp_bridge`) stay hidden
   when the host's `/info` does not advertise them.
+
+### Gots
+
+- The Gots card is the page's first. Its Plugin version row shows the version the host's `/info`
+  names and waits for that answer; a host whose answer names none draws no row.
+- The newest version is `version:` in `plugin/plugin.yaml` on `main`, read from
+  raw.githubusercontent.com once an hour, since `hermes plugins update gots` pulls that branch.
+  The value is one line: the version alone, or `<version> · Update available (<newer>)` once a
+  newer one is read.
 
 ### Edit screens and action bar
 
