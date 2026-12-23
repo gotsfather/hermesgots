@@ -300,7 +300,11 @@ export const threadsSub = (
 // ---------------------------------------------------------------------------------------------
 
 /** Every bot's chats in one list, each row saying whose it is the way `mark` picks. */
-export function EveryoneList({ mark = "face" }: { mark?: BotMark }) {
+/** A bot as its host leaves it: offline when the host is away. */
+export const asOf = (b: Bot, away?: string): Bot =>
+  away && b.host === away ? { ...b, presence: "offline" } : b
+
+export function EveryoneList({ mark = "face", away }: { mark?: BotMark; away?: string }) {
   return mark === "group" ? (
     <div className="flex flex-col gap-4">
       {[...new Map(ROWS.map((r) => [r.bot.id, r.bot])).values()].map((b) => {
@@ -319,7 +323,7 @@ export function EveryoneList({ mark = "face" }: { mark?: BotMark }) {
       {[...new Set(ROWS.map((r) => dateGroup(r.thread.day)))].map((g) => (
         <Group key={g} head={<DateHead>{g}</DateHead>}>
           {ROWS.filter((r) => dateGroup(r.thread.day) === g).map(({ thread, bot: b }) => (
-            <ThreadRow key={thread.id} thread={thread} bot={b} mark={mark} />
+            <ThreadRow key={thread.id} thread={thread} bot={asOf(b, away)} mark={mark} />
           ))}
         </Group>
       ))}

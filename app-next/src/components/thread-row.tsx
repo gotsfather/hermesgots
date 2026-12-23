@@ -89,7 +89,7 @@ export function ThreadRow({
       )}
       {bot && mark === "face" ? (
         <span aria-hidden className="relative inline-flex size-11 shrink-0">
-          <CoinFace coin={bot} size={44} />
+          <CoinFace coin={bot} size={44} state={bot.presence === "offline" ? "offline" : undefined} />
           <Cue thread={t} />
         </span>
       ) : (

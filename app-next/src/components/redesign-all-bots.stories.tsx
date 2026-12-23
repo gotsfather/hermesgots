@@ -105,6 +105,45 @@ export const SendFaceTwelveCapped: Story = {
   ),
 }
 
+export const SendFaceHostAway: Story = {
+  name: "5 · A host offline: its bots grey",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="send" away="Laptop" typed="Book the car in for its service" />
+    </Screen>
+  ),
+}
+
+export const SendFaceHostAwayHeld: Story = {
+  name: "5 · A host offline, finger on its bot",
+  render: () => (
+    <Screen>
+      <EveryoneBox
+        idea="send"
+        open
+        count={7}
+        away="Laptop"
+        overId="scout"
+        typed="Book the car in for its service"
+      />
+    </Screen>
+  ),
+}
+
+export const SendFacePickedAway: Story = {
+  name: "5 · The picked bot offline",
+  render: () => (
+    <Screen>
+      <EveryoneBox
+        idea="send"
+        away="Laptop"
+        picked="scout"
+        typed="Book the car in for its service"
+      />
+    </Screen>
+  ),
+}
+
 export const WhoAndWhat: Story = {
   name: "6 · Who and with what, one pill",
   render: () => (

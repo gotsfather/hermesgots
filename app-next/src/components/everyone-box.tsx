@@ -16,7 +16,9 @@ import type { Thinking } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
 import { BOTS, botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
-import { EveryoneFrame, EveryoneList, RECENT, modelOf, threadsSub } from "./all-bots-board"
+import { EveryoneFrame, EveryoneList, RECENT, asOf, modelOf, threadsSub } from "./all-bots-board"
+import { EdgeNote } from "./composer"
+import { LeadParts } from "./work-marks"
 import { HubScope } from "./hub-scope"
 import { ModelPill } from "./model-picker"
 import { FootSlot } from "./page-frame"
@@ -193,9 +195,11 @@ const LIFT = 14
 const REACH = 34
 
 /** Each face's lift for a finger on `on`: the face itself fully, its ring neighbours a little. */
-function liftOf(i: number, on: number | null) {
+function liftOf(i: number, on: number | null, fan: Bot[]) {
   if (on === null) return 0
-  if (i === on) return 1
+  // An offline bot can't take the thread: under the finger it sinks rather than rises.
+  if (i === on) return fan[i].presence === "offline" ? -0.5 : 1
+  if (fan[on].presence === "offline") return 0
   const a = fanAt(i)
   const b = fanAt(on)
   const d = Math.hypot(a.x - b.x, a.y - b.y)
@@ -273,7 +277,7 @@ function SendFace({
     const move = (e: PointerEvent) => setOn(nearest(e.clientX, e.clientY))
     const up = (e: PointerEvent) => {
       const at = nearest(e.clientX, e.clientY)
-      if (at === null) return
+      if (at === null || fan[at].presence === "offline") return
       onPick(fan[at])
       close()
     }
@@ -305,17 +309,19 @@ function SendFace({
       {holding &&
         fan.map((b, i) => {
           const p = fanAt(i)
-          const up = liftOf(i, on)
+          const up = liftOf(i, on, fan)
           // A lifted face rises toward the reader: up the screen, a touch larger, on top.
           const x = out ? p.x : 0
           const y = out ? p.y - up * LIFT : 0
           const scale = out ? 1 + up * 0.3 : 0.4
+          const away = b.presence === "offline"
           return (
             <button
               key={b.id}
               type="button"
               aria-label={`Send to ${b.name}`}
               onClick={() => {
+                if (b.presence === "offline") return
                 onPick(b)
                 close()
               }}
@@ -333,7 +339,7 @@ function SendFace({
                   i === on ? "shadow-xl" : "shadow-md",
                 )}
               >
-                <CoinFace coin={b} size={40} cue={false} />
+                <CoinFace coin={b} size={40} cue={false} state={away ? "offline" : undefined} />
               </span>
             </button>
           )
@@ -345,9 +351,14 @@ function SendFace({
           style={{
             transform: `translate(calc(${fanAt(on).x}px - 50% + 22px), ${fanAt(on).y - LIFT - 44}px)`,
           }}
-          className="m-fade pointer-events-none absolute top-0 left-0 z-40 rounded-full bg-foreground px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-background"
+          className={cn(
+            "m-fade pointer-events-none absolute top-0 left-0 z-40 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+            lit.presence === "offline"
+              ? "bg-muted text-muted-foreground ring-1 ring-border"
+              : "bg-foreground text-background",
+          )}
         >
-          {lit.name}
+          {lit.presence === "offline" ? `${lit.name} · offline` : lit.name}
         </span>
       )}
       {holding && more !== undefined && (
@@ -384,8 +395,13 @@ function SendFace({
             holding && "scale-90",
           )}
         >
-          <CoinFace coin={bot} size={44} cue={false} />
-          {typed && (
+          <CoinFace
+            coin={bot}
+            size={44}
+            cue={false}
+            state={bot.presence === "offline" ? "offline" : undefined}
+          />
+          {typed && bot.presence !== "offline" && (
             <span className="absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full bg-foreground text-background ring-2 ring-muted">
               <ArrowUpIcon className="size-3" />
             </span>
@@ -415,7 +431,16 @@ function SendBox({
   count = 4,
   first,
   capped,
+  away,
+  picked,
+  overId,
 }: {
+  /** The host that is offline: its bots grey, sink under the finger and can't be sent to. */
+  away?: string
+  /** The bot Send starts on. */
+  picked?: string
+  /** The bot under the finger as the story opens. */
+  overId?: string
   /** The fan holds the most recent bots only, ending on Every bot. */
   capped?: number
   holding?: boolean
@@ -425,9 +450,14 @@ function SendBox({
   /** No bot picked here yet: Send is plain, and a tap opens the fan. */
   first?: boolean
 }) {
-  const [bot, setBot] = useState<Bot | undefined>(first ? undefined : RECENT[0])
+  const [botId, setBotId] = useState<string | undefined>(
+    first ? undefined : (picked ?? RECENT[0].id),
+  )
+  const bot = botId ? asOf(botById(botId), away) : undefined
   const [text, setText] = useState(typed ?? "")
-  const fan = FAN_ORDER.slice(0, capped ? Math.min(capped, count) : count).map(botById)
+  const fan = FAN_ORDER.slice(0, capped ? Math.min(capped, count) : count).map((id) =>
+    asOf(botById(id), away),
+  )
   const scope = bot ?? RECENT[0]
   const [held, setHeld] = useState(Boolean(holding))
   return (
@@ -443,6 +473,7 @@ function SendBox({
         text={text}
         onText={setText}
         placeholder={bot ? `Start a new thread with ${bot.name}` : "Start a new thread"}
+        edge={bot?.presence === "offline" ? <EdgeNote>{bot.name} is offline</EdgeNote> : undefined}
         before={
           <>
             <Plus />
@@ -457,8 +488,12 @@ function SendBox({
             first={first}
             fan={fan}
             more={capped && count > capped ? count - capped : undefined}
-            over={holding && !first ? fan[Math.min(3, fan.length - 1)] : undefined}
-            onPick={setBot}
+            over={
+              holding && !first
+                ? (fan.find((b) => b.id === overId) ?? fan[Math.min(3, fan.length - 1)])
+                : undefined
+            }
+            onPick={(b) => setBotId(b.id)}
             onHolding={setHeld}
           />
         )}
@@ -676,7 +711,16 @@ export function EveryoneBox({
   count,
   first,
   capped,
+  away,
+  picked,
+  overId,
 }: {
+  /** The host that is offline. */
+  away?: string
+  /** The bot Send starts on. */
+  picked?: string
+  /** The bot under the finger as the story opens. */
+  overId?: string
   /** The fan holds this many recent bots and ends on Every bot. */
   capped?: number
   idea: BoxIdea
@@ -691,16 +735,40 @@ export function EveryoneBox({
   let box: ReactNode
   if (idea === "rim") box = <RimBox open={open} typed={typed} />
   else if (idea === "send")
-    box = <SendBox holding={open} typed={typed} count={count} first={first} capped={capped} />
+    box = (
+      <SendBox
+        holding={open}
+        typed={typed}
+        count={count}
+        first={first}
+        capped={capped}
+        away={away}
+        picked={picked}
+        overId={overId}
+      />
+    )
   else box = <PairBox open={open} />
   return (
     <EveryoneFrame
       current="chat"
       title="Everyone’s threads"
-      sub={threadsSub}
+      sub={
+        away ? (
+          <LeadParts
+            parts={[
+              { t: "1 needs you", tone: "info" },
+              { t: ", " },
+              { t: "2 working", tone: "green" },
+              { t: ` · ${away} is offline` },
+            ]}
+          />
+        ) : (
+          threadsSub
+        )
+      }
       foot={<FootSlot>{box}</FootSlot>}
     >
-      <EveryoneList mark="face" />
+      <EveryoneList mark="face" away={away} />
     </EveryoneFrame>
   )
 }
