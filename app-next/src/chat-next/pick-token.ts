@@ -1,28 +1,43 @@
 /**
- * The `/` or `@` word being typed at the end of a message, which opens the composer's menu: the
- * skills the bot can run, or the threads and bots it can be pointed at. Only a sign that begins a
- * word counts, so `and/or`, `https://…` and an email address never open it.
+ * The `/` or `@` word the caret is in, which opens the composer's menu: the skills the bot can run,
+ * or the threads and bots it can be pointed at. Only a sign that begins a word counts, so `and/or`,
+ * `https://…` and an email address never open it. The word is read up to the caret, so a skill
+ * picked earlier in the message opens the menu again once the caret is back in it.
  */
 export interface PickToken {
   sign: "/" | "@"
   query: string
   /** Where the sign is. */
   start: number
+  /** Where the word ends: the caret, or past it where the word goes on after the caret. */
+  end: number
 }
 
-export function pickToken(text: string): PickToken | null {
-  const match = /(^|\s)([/@])([^\s/@]*)$/.exec(text)
+/** The token at `caret` (the end of the words where none is given). */
+export function pickToken(text: string, caret = text.length): PickToken | null {
+  const at = Math.max(0, Math.min(caret, text.length))
+  const match = /(^|\s)([/@])([^\s/@]*)$/.exec(text.slice(0, at))
   if (!match) return null
+  const rest = /^[^\s/@]*/.exec(text.slice(at))?.[0] ?? ""
   return {
     sign: match[2] as "/" | "@",
     query: match[3],
     start: match.index + match[1].length,
+    end: at + rest.length,
   }
 }
 
-/** The message with the token swapped for what was picked, and a space after it to go on typing. */
-export const withPick = (text: string, token: PickToken, word: string) =>
-  `${text.slice(0, token.start)}${token.sign}${word} `
+/**
+ * The message with the token's word swapped for what was picked, and a space after it to go on
+ * typing (none added where the words after it already start with one), with where the caret goes:
+ * past that space.
+ */
+export function withPick(text: string, token: PickToken, word: string) {
+  const head = `${text.slice(0, token.start)}${token.sign}${word}`
+  const rest = text.slice(token.end)
+  const words = /^\s/.test(rest) ? `${head}${rest}` : `${head} ${rest}`
+  return { words, caret: head.length + 1 }
+}
 
 /** The items whose name or words hold the query, those that start with it first. */
 export function ranked<T extends { name: string; sub?: string }>(items: T[], query: string): T[] {

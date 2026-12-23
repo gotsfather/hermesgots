@@ -168,9 +168,12 @@ export function usePicks(
   if (!token) return { picks: null, skillNames }
   if (token.sign === "/") {
     const list = Array.isArray(active) ? active : []
-    const items = ranked(
-      list.map((skill) => ({ name: skill.name, sub: skill.description })),
-      token.query,
+    const skills = list.map((skill) => ({ name: skill.name, sub: skill.description }))
+    // A word that already names a skill — one picked before, its caret back at its end — offers
+    // every skill with that one first, so the menu is the same one it was picked from.
+    const named = skills.find((skill) => skill.name.toLowerCase() === token.query.toLowerCase())
+    const items = (
+      named ? [named, ...skills.filter((skill) => skill !== named)] : ranked(skills, token.query)
     )
       .slice(0, MOST)
       .map((skill) => ({ key: `skill:${skill.name}`, ...skill, icon: SparklesIcon }))
@@ -280,7 +283,9 @@ export function usePicks(
     picks: {
       label: "Mention a bot, agent or thread",
       items,
-      note: allEntries.length ? `Nothing matches “${token.query}”` : "No other threads or agents yet.",
+      note: allEntries.length
+        ? `Nothing matches “${token.query}”`
+        : "No other threads or agents yet.",
     },
     skillNames,
   }
