@@ -16,6 +16,7 @@ import { startPush } from "@/lib/push"
 import { watchDevice } from "@/lib/reach"
 import { startSync } from "@/lib/sync"
 import { applyStoredTheme } from "@/lib/theme"
+import { startBoot } from "@/lib/boot"
 
 markNativeScrollbars()
 applyStoredTheme()
@@ -60,4 +61,5 @@ function render() {
       </ThemeProvider>
     </StrictMode>,
   )
+  startBoot()
 }
