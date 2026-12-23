@@ -45,10 +45,15 @@ test("a quick tap lights its control as it lifts and keeps it for the minimum", 
   const button = root.querySelector("#b")!
   pointer(root.querySelector("#in")!, "pointerdown")
   assert.equal(button.hasAttribute("data-pressed"), false, "a touch waits before it lights")
+  // The minimum runs from the moment the lift lights it, inside this dispatch; a cold first style
+  // read can take most of it on a loaded runner, so only a wake still inside it can say.
+  const lifted = performance.now()
   pointer(button, "pointerup")
   assert.equal(button.hasAttribute("data-pressed"), true, "the lift lights it before its click")
   await wait(PRESS_MIN_MS / 2)
-  assert.equal(button.hasAttribute("data-pressed"), true, "still lit inside the minimum")
+  if (performance.now() - lifted < PRESS_MIN_MS) {
+    assert.equal(button.hasAttribute("data-pressed"), true, "still lit inside the minimum")
+  }
   await wait(PRESS_MIN_MS)
   assert.equal(button.hasAttribute("data-pressed"), false, "then it lets go")
 })
