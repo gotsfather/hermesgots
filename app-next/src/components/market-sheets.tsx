@@ -1,0 +1,325 @@
+/**
+ * The marketplace's short steps, each a sheet: the values a listing asks for, a server's sign-in,
+ * what Hermes's scan found, and a server of your own. Reading is never a sheet; it has a page.
+ */
+import { ExternalLinkIcon, PlusIcon, TriangleAlertIcon, ShieldXIcon } from "lucide-react"
+import { useState, type ReactNode } from "react"
+
+import { cn } from "@/lib/utils"
+import type { MarketItem } from "./market-data"
+import { ItemIcon } from "./market-parts"
+import { SheetHead } from "./sheets"
+
+function Action({
+  children,
+  quiet,
+  disabled,
+  onClick,
+}: {
+  children: ReactNode
+  quiet?: boolean
+  disabled?: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-4 font-semibold whitespace-nowrap disabled:opacity-50",
+        quiet ? "bg-muted hover:bg-accent" : "bg-(--hub) text-primary-foreground",
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** A sheet about one listing opens with its picture and one line, in the middle. */
+function Lead({
+  item,
+  title,
+  children,
+}: {
+  item: MarketItem
+  title: string
+  children?: ReactNode
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-4 pt-2 pb-3 text-center">
+      <ItemIcon item={item} size={64} />
+      <h2 className="text-xl font-semibold text-balance">{title}</h2>
+      {children}
+    </div>
+  )
+}
+
+function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+  secret,
+  mono,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  secret?: boolean
+  mono?: boolean
+}) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="px-4 text-[13px] text-muted-foreground">{label}</span>
+      <input
+        type={secret ? "password" : "text"}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        autoComplete="off"
+        className={cn(
+          "h-12 w-full rounded-full bg-muted px-4 text-base outline-none placeholder:text-muted-foreground/70 focus-visible:ring-3 focus-visible:ring-ring",
+          mono && "font-code text-[16px]",
+        )}
+      />
+    </label>
+  )
+}
+
+/** The values a listing asks for. A key is masked and never filled in. */
+export function NeedsSheet({
+  item,
+  onClose,
+  onAdd,
+}: {
+  item: MarketItem
+  onClose: () => void
+  onAdd: () => void
+}) {
+  const [typed, setTyped] = useState<Record<string, string>>({})
+  const needs = item.needs ?? []
+  const missing = needs.some((need) => !need.optional && !typed[need.name]?.trim())
+  return (
+    <>
+      <Lead item={item} title={`Add ${item.name}`} />
+      <div className="flex flex-col gap-4 pb-3">
+        {needs.map((need) => (
+          <Field
+            key={need.name}
+            label={need.optional ? `${need.label} (optional)` : need.label}
+            value={typed[need.name] ?? ""}
+            onChange={(value) => setTyped((now) => ({ ...now, [need.name]: value }))}
+            placeholder={need.placeholder}
+            secret={need.secret}
+          />
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <Action quiet onClick={onClose}>
+          Cancel
+        </Action>
+        <Action disabled={missing} onClick={onAdd}>
+          Add
+        </Action>
+      </div>
+    </>
+  )
+}
+
+/** A server that signs you in on its own site. */
+export function SignInSheet({
+  item,
+  onClose,
+  onGo,
+}: {
+  item: MarketItem
+  onClose: () => void
+  onGo: () => void
+}) {
+  return (
+    <>
+      <Lead item={item} title={`Sign in to ${item.name}`} />
+      <div className="flex gap-2">
+        <Action quiet onClick={onClose}>
+          Not now
+        </Action>
+        <Action onClick={onGo}>
+          <span className="truncate">Open {item.signIn}</span>
+          <ExternalLinkIcon className="size-4.5 shrink-0" aria-hidden />
+        </Action>
+      </div>
+    </>
+  )
+}
+
+/** What Hermes's scan found while adding: things to weigh, or one it won't pass. */
+export function ScanSheet({
+  item,
+  findings,
+  refused,
+  onClose,
+  onAnyway,
+}: {
+  item: MarketItem
+  findings: { what: string; where: string }[]
+  refused?: boolean
+  onClose: () => void
+  onAnyway: () => void
+}) {
+  const Icon = refused ? ShieldXIcon : TriangleAlertIcon
+  return (
+    <>
+      <Lead
+        item={item}
+        title={refused ? `Hermes won’t add ${item.name}` : `Check ${item.name} first`}
+      />
+      <ul className="flex flex-col gap-4 px-2 pb-4">
+        {findings.map((finding) => (
+          <li key={finding.what} className="flex items-start gap-3">
+            <Icon
+              className={cn(
+                "mt-0.5 size-5 shrink-0",
+                refused ? "text-destructive-ink" : "text-warning-ink",
+              )}
+              aria-hidden
+            />
+            <span className="min-w-0">
+              <span className="block">{finding.what}</span>
+              <span className="block truncate font-code text-[13px] text-muted-foreground">
+                {finding.where}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <Action quiet onClick={onClose}>
+          {refused ? "Close" : "Don’t add"}
+        </Action>
+        {!refused && <Action onClick={onAnyway}>Add anyway</Action>}
+      </div>
+    </>
+  )
+}
+
+const SIGN_INS = [
+  { id: "oauth", name: "Its own sign-in" },
+  { id: "key", name: "A key" },
+  { id: "none", name: "Nothing" },
+] as const
+
+/** A name for a server, from its address or its command, until the reader types one. */
+function nameFrom(where: string) {
+  try {
+    const parts = new URL(where).hostname
+      .split(".")
+      .filter((p) => !["mcp", "www", "api"].includes(p))
+    return parts[0] ?? ""
+  } catch {
+    const pack = where.split(/\s+/).find((word) => word.includes("/") || word.includes("mcp"))
+    return (
+      pack
+        ?.split("/")
+        .at(-1)
+        ?.replace(/^(mcp-)?server-|^mcp-|-mcp(-server)?$/g, "") ?? ""
+    )
+  }
+}
+
+/**
+ * A server of your own. One field takes an address or a command and the rest of the form follows
+ * from which it is: how an address signs in, or the values a command runs with.
+ */
+export function OwnServerSheet({
+  first,
+  onClose,
+  onAdd,
+}: {
+  first: string
+  onClose: () => void
+  onAdd: () => void
+}) {
+  const [where, setWhere] = useState(first)
+  const [name, setName] = useState<string>()
+  const [signIn, setSignIn] = useState<(typeof SIGN_INS)[number]["id"]>("key")
+  const [key, setKey] = useState("")
+  const [values, setValues] = useState([{ name: "API_KEY", value: "" }])
+  const typed = where.trim()
+  const address = /^https?:\/\//.test(typed)
+  return (
+    <>
+      <SheetHead title="Your own server" onClose={onClose} />
+      <div className="flex flex-col gap-4 py-2">
+        <Field
+          label="Address or command"
+          value={where}
+          onChange={setWhere}
+          placeholder="https:// or npx"
+          mono
+        />
+        {typed && <Field label="Name" value={name ?? nameFrom(typed)} onChange={setName} />}
+        {typed && address && (
+          <div className="flex flex-col gap-1.5">
+            <span className="px-4 text-[13px] text-muted-foreground">Signs in with</span>
+            <div role="radiogroup" aria-label="Signs in with" className="flex gap-1.5">
+              {SIGN_INS.map((one) => (
+                <button
+                  key={one.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={signIn === one.id}
+                  onClick={() => setSignIn(one.id)}
+                  className={cn(
+                    "h-11 rounded-full px-4 text-sm font-medium whitespace-nowrap",
+                    signIn === one.id
+                      ? "bg-(--hub-soft) text-(--hub-fg)"
+                      : "bg-muted text-muted-foreground hover:bg-accent",
+                  )}
+                >
+                  {one.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {typed && address && signIn === "key" && (
+          <Field label="Key" value={key} onChange={setKey} secret />
+        )}
+        {typed && !address && (
+          <>
+            {values.map((one, at) => (
+              <Field
+                // The rows only grow, so a row's place is its identity.
+                // oxlint-disable-next-line react/no-array-index-key
+                key={at}
+                label={one.name}
+                value={one.value}
+                onChange={(value) =>
+                  setValues((now) => now.map((v, i) => (i === at ? { ...v, value } : v)))
+                }
+                secret
+              />
+            ))}
+            <button
+              type="button"
+              onClick={() =>
+                setValues((now) => [...now, { name: `VALUE_${now.length + 1}`, value: "" }])
+              }
+              className="inline-flex h-11 items-center gap-2 self-start rounded-full px-4 text-sm font-medium whitespace-nowrap hover:bg-accent"
+            >
+              <PlusIcon className="size-4.5" aria-hidden />
+              Add a value
+            </button>
+          </>
+        )}
+      </div>
+      <div className="flex">
+        <Action disabled={!typed} onClick={onAdd}>
+          Add server
+        </Action>
+      </div>
+    </>
+  )
+}

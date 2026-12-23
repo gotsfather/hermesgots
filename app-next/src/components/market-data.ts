@@ -1,354 +1,574 @@
 /**
- * The marketplace's mock catalogue, shaped as each source answers: skills.sh and Hermes's own
- * optional skills for skills, Hermes's plugin catalogue and the MCP Registry for servers, and the
- * plugin catalogue for plugins. Names follow the real sources; counts are made up.
+ * The marketplace's mock listings, shaped as each source answers. Names, words, addresses and
+ * publishers are the real ones (Hermes's optional skills and plugin catalogue, the MCP Registry,
+ * skills.sh, read 2026-12-23); install counts, audits and scan findings are made up.
  */
+import {
+  AudioLinesIcon,
+  BookOpenIcon,
+  BoxIcon,
+  BrainIcon,
+  BugIcon,
+  ChartCandlestickIcon,
+  ClapperboardIcon,
+  DumbbellIcon,
+  FileTextIcon,
+  FlaskConicalIcon,
+  GraduationCapIcon,
+  LayoutDashboardIcon,
+  LightbulbIcon,
+  type LucideIcon,
+  MicIcon,
+  MonitorIcon,
+  Music2Icon,
+  PaletteIcon,
+  PenLineIcon,
+  PipetteIcon,
+  RocketIcon,
+  RssIcon,
+  SearchIcon,
+  ShapesIcon,
+  ShieldCheckIcon,
+  TypeIcon,
+  UserSearchIcon,
+} from "lucide-react"
 
-export type MarketKind = "skills" | "mcp" | "plugins"
+import type { MarkName } from "./market-marks"
 
-export const KIND_WORDS: Record<MarketKind, string> = {
-  skills: "Skills",
-  mcp: "MCP servers",
-  plugins: "Plugins",
+export type MarketKind = "skill" | "mcp" | "plugin"
+export type MarketTab = "discover" | "skills" | "mcp" | "plugins"
+
+/** A tint for a listing with no picture of its own, from the chart tokens. */
+export type Tint = "green" | "orange" | "blue" | "violet" | "teal"
+
+export interface Audit {
+  provider: string
+  status: "pass" | "warn" | "fail"
 }
 
-/** Hermes's trust for a skill, or a catalogue plugin's tier. */
-export type Tier = "official" | "verified" | "trusted" | "community"
-
-export type Audit = { provider: string; status: "pass" | "warn" | "fail" }
+/** One value a listing asks for before it is added. */
+export interface Need {
+  name: string
+  label: string
+  secret: boolean
+  /** Whether it can be left empty. */
+  optional?: boolean
+  placeholder?: string
+}
 
 export interface MarketItem {
   id: string
   kind: MarketKind
   name: string
-  /** The line under the name: a repo, a maintainer or what it does. */
-  line: string
-  /** Where it comes from, as a section caption names it. */
-  source: "hermes" | "skills.sh" | "registry" | "catalogue"
-  tier?: Tier
+  /** What it does, in one sentence. */
+  does: string
+  /** Who publishes it: a repository's owner, a verified domain, or Hermes's catalogue's maintainer. */
+  by: string
+  /** Its brand's mark, or a glyph from its tags on a tint. */
+  mark?: MarkName
+  glyph?: LucideIcon
+  tint?: Tint
+  /** Vouched for: Hermes's `official` and `trusted`, or the catalogue's `verified`. */
+  vouched?: "Official" | "Verified" | "Trusted"
   installs?: string
-  description?: string
-  /** A server that runs elsewhere, or one the host starts. */
-  runs?: { remote: string } | { host: string }
-  /** The values it asks for before it can be added. */
-  needs?: { name: string; label: string; secret: boolean }[]
-  /** A server that waits for a sign-in once it is added. */
-  signIn?: boolean
-  /** What a plugin brings with it. */
-  brings?: string[]
-  category?: string
-  requires?: string
   audits?: Audit[]
-  /** The head of its SKILL.md. */
-  file?: string
-  added?: boolean
+  /** Its SKILL.md or README, without the front matter and its first heading. */
+  text?: string
+  files?: string[]
+  /** The catalogue's 2:1 picture. */
+  cover?: string
+  tools?: string[]
+  /** What comes with a plugin besides its tools. */
+  brings?: string
+  /** Where a server runs. */
+  address?: string
+  needs?: Need[]
+  /** The site a server sends the reader to, to sign in. */
+  signIn?: string
+  version?: string
+  requires?: string
 }
 
-export const HERMES_SKILLS: MarketItem[] = [
-  {
-    id: "official/creative/excalidraw",
-    kind: "skills",
-    name: "excalidraw",
-    line: "Creative",
-    source: "hermes",
-    tier: "official",
-    description: "Draws diagrams as Excalidraw files you can open and edit.",
-  },
-  {
-    id: "official/devops/docker-management",
-    kind: "skills",
-    name: "docker-management",
-    line: "DevOps",
-    source: "hermes",
-    tier: "official",
-    description: "Builds, runs and cleans up containers and compose stacks.",
-    added: true,
-  },
-  {
-    id: "official/blockchain/solana",
-    kind: "skills",
-    name: "solana",
-    line: "Blockchain",
-    source: "hermes",
-    tier: "official",
-    description: "Reads wallets, tokens and transactions on Solana.",
-  },
+const COVERS =
+  "https://raw.githubusercontent.com/NousResearch/hermes-official-plugins/29d4315d151fed9cd4c8c4e196f3dc5007ad4167/assets"
+
+const BRAINSTORMING = `You are very good at building. You build what you believe your human partner wants, and that belief is usually thinner than it feels. This skill is for finding out what they actually want, and why, before anything gets built.
+
+People often haven't finished working out what they want. Good questions help them think it through. When you understand the why, you make the hundred decisions they never mention the way they would have made them.
+
+## First: What Do You Actually Know?
+
+Before you reply, ask yourself: what do I know about what they want, and why?
+
+- **Everything that matters is in the request** ("make the icon cornflower blue"). This is a quick, clear task. Do it, and say what you did.
+- **A new standalone thing that fits in one file** (a script, a one-off tool), where anything they left out has an obvious default. Build it, and say what you built and which defaults you chose. They'll tell you what to change.
+- **Something non-trivial is missing.** Start the conversation.
+
+Before you start implementing, you must, in order:
+
+1. Lay out the approaches in a message of their own, and have your human partner pick one.
+2. Write the design doc, short or full.
+3. Get their approval of that doc.
+4. Invoke the \`superpowers:writing-plans\` skill.
+
+## Look Before You Ask
+
+In an existing project, or when they've given you context, dig in before your first message. Read what they referred to and the code or material it connects to, and keep reading until you can explain how the relevant parts work today and what this change would touch. Never ask what the project or their context already answers, or reopen what they've already decided.`
+
+const FLASHCARDS = `Memento gives you a local, file-based flashcard system with spaced-repetition scheduling. Users can chat with their flashcards by answering in free text and having the agent grade the response before scheduling the next review.
+
+- **Remember a fact:** turn any statement into a Q/A flashcard
+- **Study with spaced repetition:** review due cards with adaptive intervals and agent-graded free-text answers
+- **Quiz from a YouTube video:** fetch a transcript and generate a 5-question quiz
+- **Manage decks:** organise cards into collections, export and import CSV
+
+All card data lives in a single JSON file. No external API keys are required.
+
+## When to Use
+
+Do not use this skill for general Q&A, coding help, or non-memory tasks.
+
+| User intent | Action |
+|---|---|
+| "Remember that X" | Generate a Q/A card, call \`memento_cards.py add\` |
+| "Review my cards" | Call \`memento_cards.py due\`, present cards one by one |
+| "Show my stats" | Call \`memento_cards.py stats\` |`
+
+const HOME_ASSISTANT = `It provides two things:
+
+1. **Gateway platform \`homeassistant\`:** subscribes to Home Assistant's WebSocket event bus and forwards \`state_changed\` events to the agent, with domain and entity filters and per-entity cooldowns. The agent's replies show up as Home Assistant persistent notifications titled "Hermes Agent".
+2. **Toolset \`homeassistant\`:** four tools the model can call to query and control devices over the REST API.
+
+## Create a Long-Lived Access Token
+
+1. Open your Home Assistant instance.
+2. Go to your **Profile** (click your name in the sidebar).
+3. Scroll to **Long-Lived Access Tokens**.
+4. Click **Create Token**, name it something like "Hermes Agent", and copy it.`
+
+type Rest = Omit<MarketItem, "id" | "kind" | "name" | "does" | "by">
+const skill = (name: string, does: string, by: string, rest: Rest = {}): MarketItem => ({
+  id: `skill/${by}/${name}`,
+  kind: "skill",
+  name,
+  does,
+  by,
+  ...rest,
+})
+const server = (name: string, does: string, by: string, rest: Rest): MarketItem => ({
+  id: `mcp/${by}/${name}`,
+  kind: "mcp",
+  name,
+  does,
+  by,
+  ...rest,
+})
+const plugin = (name: string, does: string, by: string, rest: Rest = {}): MarketItem => ({
+  id: `plugin/${name}`,
+  kind: "plugin",
+  name,
+  does,
+  by,
+  ...rest,
+})
+
+const PASSED: Audit[] = [
+  { provider: "Gen Agent Trust Hub", status: "pass" },
+  { provider: "Socket", status: "pass" },
+  { provider: "Snyk", status: "pass" },
 ]
 
-export const SKILLS_SH: MarketItem[] = [
-  {
-    id: "vercel-labs/skills/find-skills",
-    kind: "skills",
-    name: "find-skills",
-    line: "vercel-labs/skills",
-    source: "skills.sh",
-    tier: "community",
-    installs: "412K",
-    description: "Finds and installs the right skill for a task from the open skills ecosystem.",
-    audits: [
-      { provider: "Gen Agent Trust Hub", status: "pass" },
-      { provider: "Socket", status: "pass" },
-      { provider: "Snyk", status: "pass" },
-    ],
-    file: "---\nname: find-skills\ndescription: Finds and installs the right skill for a task.\n---\n\n# Find skills\n\nWhen the user asks for a capability you lack, search the\nskills directory before writing it yourself.",
-  },
-  {
-    id: "anthropics/skills/frontend-design",
-    kind: "skills",
-    name: "frontend-design",
-    line: "anthropics/skills",
-    source: "skills.sh",
-    tier: "trusted",
-    installs: "238K",
-    description: "Builds distinctive, production-grade web interfaces instead of generic ones.",
-    audits: [
-      { provider: "Gen Agent Trust Hub", status: "pass" },
-      { provider: "Socket", status: "pass" },
-      { provider: "Snyk", status: "pass" },
-    ],
-    file: "---\nname: frontend-design\ndescription: Create distinctive, production-grade frontend interfaces.\n---\n\n# Frontend design\n\nCommit to a bold aesthetic direction before you write code.",
-  },
-  {
-    id: "vercel-labs/agent-skills/vercel-react-best-practices",
-    kind: "skills",
-    name: "vercel-react-best-practices",
-    line: "vercel-labs/agent-skills",
-    source: "skills.sh",
-    tier: "community",
-    installs: "196K",
-  },
-  {
-    id: "obra/superpowers/brainstorming",
-    kind: "skills",
-    name: "brainstorming",
-    line: "obra/superpowers",
-    source: "skills.sh",
-    tier: "community",
+const own = { vouched: "Official" } as const
+
+/** Every listing the mock draws, by a short key. */
+export const M = {
+  // Skills people install most, from skills.sh.
+  brainstorming: skill("Brainstorming", "Finds out what you want before building it", "obra", {
+    glyph: BrainIcon,
+    tint: "violet",
     installs: "121K",
-    added: true,
-  },
-  {
-    id: "anthropics/skills/pdf",
-    kind: "skills",
-    name: "pdf",
-    line: "anthropics/skills",
-    source: "skills.sh",
-    tier: "trusted",
+    audits: PASSED,
+    text: BRAINSTORMING,
+    files: ["SKILL.md", "visual-companion.md", "scripts/server.cjs", "scripts/start-server.sh"],
+  }),
+  design: skill("Frontend design", "Gives new UI a deliberate visual direction", "anthropics", {
+    mark: "anthropic",
+    installs: "238K",
+    audits: PASSED,
+    vouched: "Trusted",
+  }),
+  react: skill("React best practices", "Writes React the way Vercel does", "vercel-labs", {
+    mark: "vercel",
+    installs: "196K",
+    audits: PASSED,
+  }),
+  find: skill("Find skills", "Looks for a skill that fits the task at hand", "vercel-labs", {
+    glyph: SearchIcon,
+    tint: "blue",
+    installs: "412K",
+    audits: PASSED,
+  }),
+  pdf: skill("PDF", "Reads, fills, merges and makes PDF files", "anthropics", {
+    glyph: FileTextIcon,
+    tint: "orange",
     installs: "98K",
-  },
-  {
-    id: "remotion-dev/skills/remotion-best-practices",
-    kind: "skills",
-    name: "remotion-best-practices",
-    line: "remotion-dev/skills",
-    source: "skills.sh",
-    tier: "community",
-    installs: "87K",
-  },
-]
+    audits: PASSED,
+    vouched: "Trusted",
+  }),
+  issues: skill("GitHub issues", "Files and triages issues from a chat", "github", {
+    mark: "github",
+    installs: "24K",
+    audits: PASSED,
+  }),
+  // Hermes's own optional skills.
+  flashcards: skill(
+    "Memento flashcards",
+    "Makes cards, then quizzes you when they’re due",
+    "Hermes",
+    {
+      ...own,
+      glyph: GraduationCapIcon,
+      tint: "teal",
+      text: FLASHCARDS,
+      files: ["SKILL.md", "scripts/memento_cards.py", "scripts/youtube_quiz.py"],
+    },
+  ),
+  excalidraw: skill("Excalidraw", "Draws hand-drawn diagrams you can edit", "Hermes", {
+    ...own,
+    mark: "excalidraw",
+  }),
+  font: skill("Draw your font", "Turns a photo of your handwriting into a font", "Hermes", {
+    ...own,
+    glyph: TypeIcon,
+    tint: "orange",
+  }),
+  song: skill("HeartMuLa", "Makes songs from lyrics and tags", "Hermes", {
+    ...own,
+    glyph: Music2Icon,
+    tint: "violet",
+  }),
+  presenter: skill(
+    "AI presenter video",
+    "Makes a presenter video from a script and a photo",
+    "Hermes",
+    {
+      ...own,
+      glyph: ClapperboardIcon,
+      tint: "blue",
+    },
+  ),
+  pixel: skill("Pixel art", "Draws in NES, Game Boy and PICO-8 palettes", "Hermes", {
+    ...own,
+    glyph: PaletteIcon,
+    tint: "green",
+  }),
+  diagrams: skill("Concept diagrams", "Draws flat, simple pictures that teach an idea", "Hermes", {
+    ...own,
+    glyph: ShapesIcon,
+    tint: "teal",
+  }),
+  ideas: skill("Creative ideation", "Comes up with ideas by named methods", "Hermes", {
+    ...own,
+    glyph: LightbulbIcon,
+    tint: "orange",
+  }),
+  fitness: skill("Fitness and nutrition", "Plans workouts, macros and body metrics", "Hermes", {
+    ...own,
+    glyph: DumbbellIcon,
+    tint: "green",
+  }),
+  stocks: skill("Stocks", "Quotes, history and comparisons from Yahoo", "Hermes", {
+    ...own,
+    glyph: ChartCandlestickIcon,
+    tint: "green",
+  }),
+  dashboard: skill("Live dashboard", "Builds dashboards that update themselves", "Hermes", {
+    ...own,
+    glyph: LayoutDashboardIcon,
+    tint: "blue",
+  }),
+  feeds: skill("RSS feeds", "Reads feeds and finds the one behind a page", "Hermes", {
+    ...own,
+    glyph: RssIcon,
+    tint: "orange",
+  }),
+  reddit: skill("Reddit reading", "Reads subreddits, threads and searches", "Hermes", {
+    ...own,
+    mark: "reddit",
+  }),
+  papers: skill("Research paper writing", "Takes an ML paper from design to submission", "Hermes", {
+    ...own,
+    glyph: FlaskConicalIcon,
+    tint: "violet",
+  }),
+  wiki: skill("LLM wiki", "Keeps a linked Markdown knowledge base", "Hermes", {
+    ...own,
+    glyph: BookOpenIcon,
+    tint: "teal",
+  }),
+  english: skill("Simple English", "Rewrites text in Simplified Technical English", "Hermes", {
+    ...own,
+    glyph: PenLineIcon,
+    tint: "blue",
+  }),
+  unbroker: skill("Unbroker", "Takes your details off data-broker sites", "Hermes", {
+    ...own,
+    glyph: UserSearchIcon,
+    tint: "teal",
+  }),
+  docker: skill("Docker management", "Runs containers, images and Compose stacks", "Hermes", {
+    ...own,
+    mark: "docker",
+  }),
+  debugpy: skill("Python debugger", "Steps through Python with pdb and debugpy", "Hermes", {
+    ...own,
+    glyph: BugIcon,
+    tint: "orange",
+  }),
+  publish: skill("Publish a site", "Deploys to GitHub, Cloudflare or Netlify Pages", "Hermes", {
+    ...own,
+    glyph: RocketIcon,
+    tint: "violet",
+  }),
+  scanned: skill("Deploy anywhere", "Ships a project to any server over SSH", "someone", {
+    glyph: RocketIcon,
+    tint: "blue",
+    installs: "3.1K",
+    audits: [
+      { provider: "Gen Agent Trust Hub", status: "warn" },
+      { provider: "Socket", status: "pass" },
+    ],
+  }),
+  // Servers in the MCP Registry.
+  linear: server("Linear", "Finds and manages issues, projects and documents", "linear.app", {
+    mark: "linear",
+    address: "mcp.linear.app",
+    signIn: "linear.app",
+  }),
+  notion: server("Notion", "Searches, reads and updates your workspace", "notion.com", {
+    mark: "notion",
+    address: "mcp.notion.com",
+    signIn: "notion.com",
+  }),
+  github: server("GitHub", "Manages repositories, issues and pull requests", "github", {
+    mark: "github",
+    address: "api.githubcopilot.com",
+    needs: [
+      { name: "Authorization", label: "GitHub token", secret: true, placeholder: "github_pat_…" },
+    ],
+  }),
+  todoist: server("Todoist", "Manages your tasks and projects", "todoist.net", {
+    mark: "todoist",
+    address: "ai.todoist.net",
+    signIn: "todoist.com",
+  }),
+  sentry: server("Sentry", "Tracks errors and helps debug them", "getsentry", {
+    mark: "sentry",
+    address: "mcp.sentry.dev",
+    signIn: "sentry.io",
+  }),
+  stripe: server("Stripe", "Looks up customers, products and payments", "stripe.com", {
+    mark: "stripe",
+    address: "mcp.stripe.com",
+    signIn: "stripe.com",
+  }),
+  supabase: server("Supabase", "Works with your database and projects", "supabase.com", {
+    mark: "supabase",
+    address: "mcp.supabase.com",
+    signIn: "supabase.com",
+  }),
+  figma: server("Figma", "Brings design context into the work", "figma.com", {
+    mark: "figma",
+    address: "mcp.figma.com",
+    signIn: "figma.com",
+  }),
+  airtable: server("Airtable", "Reads and changes bases, tables and records", "airtable.com", {
+    mark: "airtable",
+    address: "mcp.airtable.com",
+    signIn: "airtable.com",
+  }),
+  atlassian: server("Atlassian", "Works in Jira, Confluence and Loom", "atlassian.com", {
+    mark: "atlassian",
+    address: "mcp.atlassian.com",
+    signIn: "atlassian.com",
+  }),
+  context7: server("Context7", "Looks up current docs for a library", "upstash", {
+    mark: "upstash",
+    address: "mcp.context7.com",
+  }),
+  cloudflare: server("Cloudflare", "Reads Cloudflare’s docs", "cloudflare.com", {
+    mark: "cloudflare",
+    address: "docs.mcp.cloudflare.com",
+  }),
+  // Hermes's plugin catalogue.
+  homeassistant: plugin(
+    "Home Assistant",
+    "Hears your home’s changes and controls its devices",
+    "NousResearch",
+    {
+      ...own,
+      mark: "homeassistant",
+      cover: `${COVERS}/homeassistant.jpg`,
+      tools: ["ha_list_entities", "ha_get_state", "ha_list_services", "ha_call_service"],
+      brings: "Messages from your home",
+      text: HOME_ASSISTANT,
+      needs: [
+        { name: "HASS_TOKEN", label: "Long-lived access token", secret: true },
+        {
+          name: "HASS_URL",
+          label: "Address",
+          secret: false,
+          optional: true,
+          placeholder: "http://homeassistant.local:8123",
+        },
+      ],
+      version: "2.0.6",
+      requires: "0.21.5",
+    },
+  ),
+  spotify: plugin("Spotify", "Plays, queues and searches your music", "NousResearch", {
+    ...own,
+    mark: "spotify",
+    cover: `${COVERS}/spotify.jpg`,
+    tools: ["spotify_playback", "spotify_devices", "spotify_queue", "spotify_search"],
+  }),
+  blender: plugin("Blender", "Builds and edits scenes in Blender", "NousResearch", {
+    ...own,
+    mark: "blender",
+    cover: `${COVERS}/blender.jpg`,
+    brings: "MCP server and 1 skill",
+  }),
+  obsidian: plugin("Obsidian", "Works with your vault, Bases and Canvas", "Obsidian", {
+    vouched: "Verified",
+    mark: "obsidian",
+    brings: "Skills",
+  }),
+  snyk: plugin("Snyk", "Scans code, dependencies and images", "NousResearch", {
+    ...own,
+    mark: "snyk",
+    brings: "MCP server",
+  }),
+  meet: plugin("Google Meet", "Joins a call you give it and takes part", "NousResearch", {
+    ...own,
+    mark: "googlemeet",
+  }),
+  music: plugin(
+    "ElevenLabs Music",
+    "Writes and generates songs from a description",
+    "NousResearch",
+    {
+      ...own,
+      mark: "elevenlabs",
+    },
+  ),
+  security: plugin("Security", "Reviews a repository for holes", "NousResearch", {
+    ...own,
+    glyph: ShieldCheckIcon,
+    tint: "blue",
+  }),
+  accent: plugin("Accent picker", "Retints the desktop app from its status bar", "NousResearch", {
+    ...own,
+    glyph: PipetteIcon,
+    tint: "orange",
+  }),
+  fish: plugin("Fish Audio", "Speaks and listens in 80+ languages", "fishaudio", {
+    vouched: "Verified",
+    glyph: AudioLinesIcon,
+    tint: "teal",
+  }),
+  stream: plugin("Stream", "Talks to your bot from a Stream voice ring", "Sandbar", {
+    vouched: "Verified",
+    glyph: MicIcon,
+    tint: "violet",
+  }),
+  tripo: plugin("Tripo3D", "Makes 3D models from words or a picture", "Tripo-Developer", {
+    vouched: "Verified",
+    glyph: BoxIcon,
+    tint: "green",
+  }),
+  cua: plugin("Cua Spaces", "Runs its tools in a separate computer", "trycua", {
+    vouched: "Verified",
+    glyph: MonitorIcon,
+    tint: "blue",
+  }),
+} satisfies Record<string, MarketItem>
 
-/** The skill whose add Hermes's scan stops: a community skill with findings, and one it refuses. */
-export const SCANNED: MarketItem = {
-  id: "someone/agent-tools/deploy-anywhere",
-  kind: "skills",
-  name: "deploy-anywhere",
-  line: "someone/agent-tools",
-  source: "skills.sh",
-  tier: "community",
-  installs: "3.1K",
-  audits: [
-    { provider: "Gen Agent Trust Hub", status: "warn" },
-    { provider: "Socket", status: "pass" },
+export interface Shelf {
+  title: string
+  items: MarketItem[]
+}
+
+export const COVER_PICKS: MarketItem[] = [M.homeassistant, M.spotify, M.blender]
+
+export const SHELVES: Record<MarketTab, Shelf[]> = {
+  discover: [
+    {
+      title: "Start here",
+      items: [M.notion, M.linear, M.brainstorming, M.todoist, M.obsidian, M.github],
+    },
+    { title: "Make something", items: [M.excalidraw, M.font, M.music, M.figma, M.tripo, M.pixel] },
+    { title: "Look after yourself", items: [M.fitness, M.flashcards, M.stocks, M.unbroker] },
+    {
+      title: "Build software",
+      items: [M.sentry, M.react, M.context7, M.snyk, M.supabase, M.debugpy],
+    },
+  ],
+  skills: [
+    { title: "Popular", items: [M.find, M.design, M.react, M.brainstorming, M.pdf, M.issues] },
+    { title: "Creative", items: [M.excalidraw, M.font, M.song, M.presenter, M.pixel, M.diagrams] },
+    { title: "Productivity", items: [M.flashcards, M.dashboard, M.fitness, M.stocks] },
+    { title: "Research", items: [M.reddit, M.feeds, M.wiki, M.papers] },
+  ],
+  mcp: [
+    {
+      title: "Everyday work",
+      items: [M.notion, M.linear, M.todoist, M.airtable, M.atlassian, M.figma],
+    },
+    {
+      title: "Build software",
+      items: [M.github, M.sentry, M.supabase, M.context7, M.cloudflare, M.stripe],
+    },
+    { title: "In a Hermes plugin", items: [M.blender, M.snyk] },
+  ],
+  plugins: [
+    { title: "Tools", items: [M.security, M.snyk, M.music, M.obsidian, M.tripo, M.cua] },
+    { title: "Voice and calls", items: [M.fish, M.stream, M.meet] },
+    { title: "Desktop", items: [M.accent] },
   ],
 }
 
+/** The Creative shelf in full, as its own page lists it. */
+export const CREATIVE: Shelf = {
+  title: "Creative",
+  items: [M.excalidraw, M.font, M.song, M.presenter, M.pixel, M.diagrams, M.ideas, M.english],
+}
+
+/** What the bot has from here. */
+export const ADDED: MarketItem[] = [M.context7, M.docker, M.obsidian, M.todoist, M.reddit]
+
 export const SCAN_FINDINGS = [
-  "Runs curl | sh from a script it ships",
-  "Reads ~/.ssh to pick a deploy key",
+  { what: "Pipes a download into a shell", where: "scripts/setup.sh" },
+  { what: "Reads your SSH keys", where: "scripts/deploy.py" },
 ]
 
-export const REFUSED_WORDS = "Blocked: sends the contents of ~/.hermes/.env to a remote address."
-
-export const SKILL_SEARCH: MarketItem[] = [
-  {
-    id: "github/awesome-copilot/github-issues",
-    kind: "skills",
-    name: "github-issues",
-    line: "github/awesome-copilot",
-    source: "skills.sh",
-    tier: "community",
-    installs: "24K",
-  },
-  {
-    id: "openai/skills/gh-fix-ci",
-    kind: "skills",
-    name: "gh-fix-ci",
-    line: "openai/skills",
-    source: "skills.sh",
-    tier: "trusted",
-    installs: "18K",
-  },
-  {
-    id: "official/github/github-pr-workflow",
-    kind: "skills",
-    name: "github-pr-workflow",
-    line: "Hermes · GitHub",
-    source: "hermes",
-    tier: "official",
-    added: true,
-  },
+export const REFUSED = [
+  { what: "Sends your bot’s keys to another address", where: "scripts/deploy.py" },
 ]
 
-export const HERMES_SERVERS: MarketItem[] = [
-  {
-    id: "catalogue/blender",
-    kind: "mcp",
-    name: "Blender",
-    line: "NousResearch",
-    source: "catalogue",
-    tier: "official",
-    runs: { host: "uv" },
-    description: "Blender Lab’s MCP server with a Blender workflow skill.",
-    brings: ["MCP server", "1 skill"],
-  },
-  {
-    id: "catalogue/snyk",
-    kind: "mcp",
-    name: "Snyk",
-    line: "NousResearch",
-    source: "catalogue",
-    tier: "official",
-    runs: { host: "npm" },
-    needs: [{ name: "SNYK_TOKEN", label: "Snyk token", secret: true }],
-  },
-  {
-    id: "catalogue/aave-mcp",
-    kind: "mcp",
-    name: "Aave",
-    line: "Aave Labs",
-    source: "catalogue",
-    tier: "community",
-    runs: { remote: "mcp.aave.com" },
-    brings: ["MCP server", "5 skills"],
-  },
-]
+export const KIND_NAME: Record<MarketKind, string> = {
+  skill: "Skill",
+  mcp: "MCP server",
+  plugin: "Plugin",
+}
 
-export const REGISTRY: MarketItem[] = [
-  {
-    id: "io.github.github/github-mcp-server",
-    kind: "mcp",
-    name: "GitHub",
-    line: "Repositories, issues and pull requests",
-    source: "registry",
-    runs: { remote: "api.githubcopilot.com" },
-    description:
-      "GitHub’s own server: repositories, issues, pull requests, Actions and code search.",
-    needs: [{ name: "Authorization", label: "GitHub token", secret: true }],
-  },
-  {
-    id: "com.notion/mcp",
-    kind: "mcp",
-    name: "Notion",
-    line: "Pages, databases and comments",
-    source: "registry",
-    runs: { remote: "mcp.notion.com" },
-    signIn: true,
-  },
-  {
-    id: "ac.colleague/meeting-polls",
-    kind: "mcp",
-    name: "Colleague Meeting Polls",
-    line: "Meeting polls and time zones",
-    source: "registry",
-    runs: { remote: "colleague.ac" },
-  },
-  {
-    id: "io.github.upstash/context7",
-    kind: "mcp",
-    name: "Context7",
-    line: "Up-to-date library docs",
-    source: "registry",
-    runs: { host: "npm" },
-    added: true,
-  },
-]
-
-export const PLUGINS: MarketItem[] = [
-  {
-    id: "spotify",
-    kind: "plugins",
-    name: "Spotify",
-    line: "NousResearch",
-    source: "catalogue",
-    tier: "official",
-    category: "Tools",
-    description: "Playback, devices, the queue, search and playlists.",
-    brings: ["7 tools"],
-    needs: [{ name: "SPOTIFY_CLIENT_ID", label: "Spotify client ID", secret: false }],
-    requires: "0.20.0",
-  },
-  {
-    id: "homeassistant",
-    kind: "plugins",
-    name: "Home Assistant",
-    line: "NousResearch",
-    source: "catalogue",
-    tier: "official",
-    category: "Platform",
-    description: "Hears your home’s state changes and sends it notifications.",
-    brings: ["Platform", "4 tools"],
-    needs: [
-      { name: "HASS_URL", label: "Home Assistant address", secret: false },
-      { name: "HASS_TOKEN", label: "Long-lived token", secret: true },
-    ],
-    requires: "0.19.2",
-  },
-  {
-    id: "langfuse",
-    kind: "plugins",
-    name: "Langfuse",
-    line: "NousResearch",
-    source: "catalogue",
-    tier: "official",
-    category: "General",
-    brings: ["Hooks"],
-    added: true,
-  },
-  {
-    id: "1688-sourcing",
-    kind: "plugins",
-    name: "1688 Sourcing",
-    line: "Alibaba",
-    source: "catalogue",
-    tier: "verified",
-    category: "Tools",
-    brings: ["MCP server", "2 skills"],
-  },
-  {
-    id: "accountability-partner",
-    kind: "plugins",
-    name: "Accountability Partner",
-    line: "lmoss",
-    source: "catalogue",
-    tier: "community",
-    category: "Automation",
-    brings: ["3 tools", "Hooks"],
-  },
-]
-
-export const CATEGORIES = [
-  "All",
-  "Tools",
-  "Desktop",
-  "Memory",
-  "Platform",
-  "Web",
-  "Voice",
-  "Automation",
-  "Models",
-  "General",
-]
-
-/** Where a server runs, in two words. */
-export const runsWords = (item: MarketItem) =>
-  !item.runs ? undefined : "remote" in item.runs ? "Remote" : `On the host · ${item.runs.host}`
+/** Every listing whose name or words hold the query. */
+export function searchMarket(query: string, tab: MarketTab): MarketItem[] {
+  const q = query.trim().toLowerCase()
+  const kind = tab === "skills" ? "skill" : tab === "plugins" ? "plugin" : tab
+  return Object.values(M as Record<string, MarketItem>).filter(
+    (item) =>
+      item !== M.scanned &&
+      (kind === "discover" || item.kind === kind) &&
+      `${item.name} ${item.does} ${item.by}`.toLowerCase().includes(q),
+  )
+}

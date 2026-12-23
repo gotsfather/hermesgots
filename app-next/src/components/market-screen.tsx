@@ -1,356 +1,372 @@
 /**
- * The Marketplace, as its spec draws it (`docs/specs/marketplace.md`): one page under a bot's profile
- * that adds skills, MCP servers and Hermes plugins to that bot, from skills.sh, Hermes's own catalogue
- * and the MCP Registry, with a server of your own beside them.
+ * The Marketplace, as its spec draws it (`docs/specs/marketplace.md`): the place skills, MCP servers
+ * and Hermes plugins are found, read and added to the bot at the top of the page. Browsing and
+ * reading are pages; only a short step (a key, a sign-in, a server of your own) is a sheet.
  */
-import { CheckIcon } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import { botById } from "./bots"
-import { HubScope } from "./hub-scope"
-import { Toast } from "./hub"
+import { Hub, Toast } from "./hub"
 import {
-  CATEGORIES,
-  HERMES_SERVERS,
-  HERMES_SKILLS,
-  PLUGINS,
-  REFUSED_WORDS,
-  REGISTRY,
+  ADDED,
+  COVER_PICKS,
+  CREATIVE,
+  M,
+  REFUSED,
   SCAN_FINDINGS,
-  SCANNED,
-  SKILL_SEARCH,
-  SKILLS_SH,
-  KIND_WORDS,
+  SHELVES,
+  searchMarket,
   type MarketItem,
-  type MarketKind,
+  type MarketTab,
+  type Shelf,
 } from "./market-data"
-import {
-  CategoryPill,
-  FormChoice,
-  FormField,
-  ItemSheetBody,
-  KindTabs,
-  MarketBar,
-  MarketGroup,
-  MarketRow,
-  OwnServerRow,
-  ScanBody,
-  SheetButton,
-} from "./market-parts"
+import { AddAction, AddedList, ItemPage, MarketBar, OwnServer } from "./market-pages"
+import { AddedPill, CoverPicks, MarketRow, MarketTabs, RowGrid, ShelfBlock } from "./market-parts"
+import { NeedsSheet, OwnServerSheet, ScanSheet, SignInSheet } from "./market-sheets"
+import { BackButton, HomeTitle } from "./page-frame"
 import { Presence } from "./presence"
+import { useDevice } from "./responsive"
 import { SearchField } from "./search-field"
-import { BottomSheet, SheetHead } from "./sheets"
+import { BottomSheet } from "./sheets"
 import { Skeleton } from "./skeleton"
 
 export type MarketStart =
+  | "discover"
   | "skills"
-  | "skill"
-  | "search"
-  | "scan"
-  | "refused"
-  | "added"
   | "mcp"
-  | "server"
-  | "needs"
-  | "custom"
-  | "nomatch"
   | "plugins"
-  | "plugin"
-  | "shelves"
+  | "shelf"
+  | "search"
+  | "nomatch"
   | "loading"
   | "nohost"
+  | "skill"
+  | "server"
+  | "plugin"
+  | "adding"
+  | "added"
+  | "key"
+  | "signin"
+  | "scan"
+  | "refused"
+  | "custom"
+  | "command"
+  | "yours"
+  | "empty"
 
-const hermes = botById("hermes")
-
-const KIND_OF: Record<MarketStart, MarketKind> = {
-  skills: "skills",
-  skill: "skills",
-  search: "skills",
-  scan: "skills",
-  refused: "skills",
-  added: "skills",
-  loading: "skills",
-  nohost: "skills",
-  mcp: "mcp",
-  server: "mcp",
-  needs: "mcp",
-  custom: "mcp",
-  nomatch: "mcp",
-  plugins: "plugins",
-  plugin: "plugins",
-  shelves: "plugins",
-}
+type Page =
+  | { on: "home" }
+  | { on: "shelf"; shelf: Shelf }
+  | { on: "item"; item: MarketItem }
+  | { on: "yours" }
 
 type Sheet =
-  | { kind: "item"; item: MarketItem }
-  | { kind: "scan"; item: MarketItem; refused?: boolean }
-  | { kind: "needs"; item: MarketItem }
-  | { kind: "custom" }
-  | { kind: "shelves" }
+  { on: "needs" | "signin" | "scan" | "refused"; item: MarketItem } | { on: "own"; first: string }
 
-function firstSheet(start: MarketStart): Sheet | undefined {
-  if (start === "skill") return { kind: "item", item: SKILLS_SH[1] }
-  if (start === "scan") return { kind: "scan", item: SCANNED }
-  if (start === "refused") return { kind: "scan", item: SCANNED, refused: true }
-  if (start === "server") return { kind: "item", item: REGISTRY[0] }
-  if (start === "needs") return { kind: "needs", item: REGISTRY[0] }
-  if (start === "custom") return { kind: "custom" }
-  if (start === "plugin") return { kind: "item", item: PLUGINS[1] }
-  if (start === "shelves") return { kind: "shelves" }
-  return undefined
+const hermes = botById("hermes")
+const HOME: Page = { on: "home" }
+
+const FIRST_TAB: Partial<Record<MarketStart, MarketTab>> = {
+  skills: "skills",
+  mcp: "mcp",
+  plugins: "plugins",
+  nomatch: "mcp",
+  custom: "mcp",
+  command: "mcp",
 }
 
-export function MarketScreen({ start = "skills" }: { start?: MarketStart }) {
+const FIRST_PAGE: Partial<Record<MarketStart, Page>> = {
+  shelf: { on: "shelf", shelf: CREATIVE },
+  skill: { on: "item", item: M.brainstorming },
+  server: { on: "item", item: M.linear },
+  plugin: { on: "item", item: M.homeassistant },
+  adding: { on: "item", item: M.flashcards },
+  added: { on: "item", item: M.flashcards },
+  key: { on: "item", item: M.homeassistant },
+  signin: { on: "item", item: M.linear },
+  scan: { on: "item", item: M.scanned },
+  refused: { on: "item", item: M.scanned },
+  yours: { on: "yours" },
+  empty: { on: "yours" },
+}
+
+const FIRST_SHEET: Partial<Record<MarketStart, Sheet>> = {
+  key: { on: "needs", item: M.homeassistant },
+  signin: { on: "signin", item: M.linear },
+  scan: { on: "scan", item: M.scanned },
+  refused: { on: "refused", item: M.scanned },
+  custom: { on: "own", first: "https://mcp.granola.ai/mcp" },
+  command: { on: "own", first: "npx -y @modelcontextprotocol/server-memory" },
+}
+
+const SEARCH_WORDS: Record<MarketTab, string> = {
+  discover: "Search the marketplace",
+  skills: "Search skills",
+  mcp: "Search MCP servers",
+  plugins: "Search plugins",
+}
+
+/** How long the mock's host takes to add something. */
+const ADDING_MS = 1200
+
+export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
   const bot = hermes
-  const [kind, setKind] = useState<MarketKind>(KIND_OF[start])
+  const phone = useDevice() === "phone"
+  const [tab, setTab] = useState<MarketTab>(FIRST_TAB[start] ?? "discover")
   const [query, setQuery] = useState(
     start === "search" ? "github" : start === "nomatch" ? "mainframe" : "",
   )
-  const [sheet, setSheet] = useState<Sheet | undefined>(firstSheet(start))
-  const [added, setAdded] = useState<string[]>(start === "added" ? [SKILLS_SH[0].id] : [])
+  // The pages opened over the marketplace's home, so Back returns to the one before.
+  const [pages, setPages] = useState<Page[]>(FIRST_PAGE[start] ? [FIRST_PAGE[start]] : [])
+  const [sheet, setSheet] = useState<Sheet | undefined>(FIRST_SHEET[start])
+  const [has, setHas] = useState<MarketItem[]>(
+    start === "empty" ? [] : start === "added" ? [M.flashcards, ...ADDED] : ADDED,
+  )
+  const [waiting, setWaiting] = useState(start === "yours" ? M.notion : undefined)
+  const [off, setOff] = useState<string[]>([M.reddit.id])
+  const [adding, setAdding] = useState(start === "adding" ? M.flashcards.id : "")
   const [toast, setToast] = useState(start === "added" ? `Added to ${bot.name}` : "")
-  const [category, setCategory] = useState("All")
+
+  const page = pages.at(-1) ?? HOME
+  const open = (next: Page) => setPages((now) => [...now, next])
+  const back = () => setPages((now) => now.slice(0, -1))
   const close = () => setSheet(undefined)
 
-  const mark = (item: MarketItem) => (added.includes(item.id) ? { ...item, added: true } : item)
-  const add = (item: MarketItem) => {
-    if (item.needs && item.kind === "mcp") return setSheet({ kind: "needs", item })
-    setAdded((now) => [...now, item.id])
-    setToast(`Added to ${bot.name}`)
+  const stateOf = (item: MarketItem) =>
+    has.some((one) => one.id === item.id) ? "added" : adding === item.id ? "adding" : "open"
+  const finish = (item: MarketItem) => {
     close()
+    setAdding(item.id)
+    setTimeout(() => {
+      setHas((now) => [item, ...now])
+      setWaiting((now) => (now?.id === item.id ? undefined : now))
+      setAdding("")
+      setToast(`Added to ${bot.name}`)
+    }, ADDING_MS)
   }
-  const row = (item: MarketItem) => (
+  const add = (item: MarketItem) => {
+    if (item === M.scanned) return setSheet({ on: "scan", item })
+    if (item.needs) return setSheet({ on: "needs", item })
+    if (item.signIn) return setSheet({ on: "signin", item })
+    finish(item)
+  }
+  const own = (first = "") => setSheet({ on: "own", first })
+
+  const rows = (mixed: boolean) => (item: MarketItem) => (
     <MarketRow
       key={item.id}
-      item={mark(item)}
-      onOpen={() => setSheet({ kind: "item", item: mark(item) })}
+      item={item}
+      mixed={mixed}
+      state={stateOf(item)}
+      onOpen={() => open({ on: "item", item })}
       onAdd={() => add(item)}
     />
   )
 
-  const searching = query.trim().length > 0
-  const label =
-    kind === "skills" ? "Search skills" : kind === "mcp" ? "Search MCP servers" : "Search plugins"
+  const search = (
+    <SearchField
+      value={query}
+      onChange={setQuery}
+      label={SEARCH_WORDS[tab]}
+      className={
+        phone
+          ? "h-12 border-transparent bg-popover shadow-lg ring-1 ring-border dark:bg-popover"
+          : "w-[min(340px,40%)] border-transparent bg-muted dark:bg-muted"
+      }
+    />
+  )
 
-  const body = () => {
-    if (start === "nohost")
+  const browse = () => {
+    if (start === "loading") return <Skeleton count={6} label="Reading the marketplace" />
+    const words = query.trim()
+    if (words) {
+      const found = searchMarket(words, tab)
+      if (found.length) return <RowGrid>{found.map(rows(tab === "discover"))}</RowGrid>
       return (
-        <p className="py-10 text-center text-muted-foreground">
-          {bot.name}’s host can’t add from the marketplace yet.
-        </p>
-      )
-    if (start === "loading") return <Skeleton count={5} label="Reading the marketplace" />
-    if (kind === "skills") {
-      if (searching)
-        return (
-          <MarketGroup title={`Skills for “${query.trim()}”`}>{SKILL_SEARCH.map(row)}</MarketGroup>
-        )
-      return (
-        <>
-          <MarketGroup title="From Hermes" more>
-            {HERMES_SKILLS.map(row)}
-          </MarketGroup>
-          <MarketGroup title="Popular on skills.sh" more>
-            {SKILLS_SH.map(row)}
-          </MarketGroup>
-        </>
+        <div className="flex flex-col gap-4">
+          <p className="py-6 text-muted-foreground">Nothing matches “{words}”.</p>
+          {(tab === "mcp" || tab === "discover") && <OwnServer onClick={() => own()} />}
+        </div>
       )
     }
-    if (kind === "mcp") {
-      if (searching)
-        return (
-          <>
-            <p className="py-6 text-center text-muted-foreground">
-              Nothing matches “{query.trim()}”.
-            </p>
-            <MarketGroup title="">
-              <OwnServerRow onClick={() => setSheet({ kind: "custom" })} />
-            </MarketGroup>
-          </>
-        )
-      return (
-        <>
-          <MarketGroup title="From Hermes" more>
-            {HERMES_SERVERS.map(row)}
-          </MarketGroup>
-          <MarketGroup title="MCP Registry" more>
-            {REGISTRY.map(row)}
-          </MarketGroup>
-          <MarketGroup title="">
-            <OwnServerRow onClick={() => setSheet({ kind: "custom" })} />
-          </MarketGroup>
-        </>
-      )
-    }
-    const shown = PLUGINS.filter((p) => category === "All" || p.category === category)
     return (
-      <MarketGroup
-        title="Hermes plugins"
-        aside={<CategoryPill category={category} onClick={() => setSheet({ kind: "shelves" })} />}
-        more
-      >
-        {shown.map(row)}
-      </MarketGroup>
+      <>
+        {tab === "discover" && (
+          <CoverPicks
+            items={COVER_PICKS}
+            onOpen={(item) => open({ on: "item", item })}
+            row={rows(true)}
+          />
+        )}
+        {SHELVES[tab].map((shelf) => (
+          <ShelfBlock
+            key={shelf.title}
+            shelf={shelf}
+            onOpen={() => open({ on: "shelf", shelf })}
+            row={rows(tab === "discover")}
+          />
+        ))}
+        {tab === "mcp" && <OwnServer onClick={() => own()} />}
+      </>
     )
   }
 
-  return (
-    <HubScope bot={bot} className="relative flex size-full flex-col bg-background text-foreground">
-      <main className="min-h-0 flex-1 overflow-y-auto px-4">
-        <div className="mx-auto flex w-full max-w-[672px] flex-col gap-4 pb-8">
-          <MarketBar bot={bot} onBack={() => undefined} />
-          {start !== "nohost" && (
-            <>
-              <KindTabs
-                kind={kind}
-                onKind={(k) => {
-                  setKind(k)
-                  setQuery("")
-                }}
-              />
-              <SearchField value={query} onChange={setQuery} label={label} />
-            </>
-          )}
-          <div className="m-loaded flex flex-col gap-5">{body()}</div>
+  const home = () => {
+    if (start === "nohost")
+      return (
+        <>
+          <HomeTitle title="Marketplace" />
+          <p className="text-muted-foreground">
+            {bot.name}’s host can’t add from the marketplace yet.
+          </p>
+        </>
+      )
+    const added = has.length > 0 && <AddedPill items={has} onClick={() => open({ on: "yours" })} />
+    return (
+      <>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <HomeTitle title="Marketplace" />
+            {phone ? (
+              added
+            ) : (
+              <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
+                {search}
+                {added}
+              </div>
+            )}
+          </div>
+          <MarketTabs
+            tab={tab}
+            onTab={(next) => {
+              setTab(next)
+              setQuery("")
+            }}
+          />
         </div>
-      </main>
-      <Presence>
-        {sheet?.kind === "item" && (
-          <BottomSheet label={sheet.item.name} onClose={close} className="max-h-[90dvh]">
-            <ItemSheetBody
-              item={sheet.item}
-              bot={bot}
-              onClose={close}
-              onAdd={() => add(sheet.item)}
-            />
-          </BottomSheet>
-        )}
-        {sheet?.kind === "scan" && (
-          <BottomSheet label={`Adding ${sheet.item.name}`} onClose={close}>
-            <ScanBody
-              item={sheet.item}
-              findings={sheet.refused ? undefined : SCAN_FINDINGS}
-              refused={sheet.refused ? REFUSED_WORDS : undefined}
-              onClose={close}
-              onAnyway={() => add(sheet.item)}
-            />
-          </BottomSheet>
-        )}
-        {sheet?.kind === "needs" && (
-          <BottomSheet label={`Add ${sheet.item.name}`} onClose={close}>
-            <NeedsForm
-              item={sheet.item}
-              onClose={close}
-              onAdd={() => {
-                setAdded((now) => [...now, sheet.item.id])
-                setToast(`Added to ${bot.name}`)
-                close()
-              }}
-            />
-          </BottomSheet>
-        )}
-        {sheet?.kind === "custom" && (
-          <BottomSheet label="Your own server" onClose={close} className="max-h-[90dvh]">
-            <CustomForm
-              onClose={close}
-              onAdd={() => {
-                setToast(`Added to ${bot.name}`)
-                close()
-              }}
-            />
-          </BottomSheet>
-        )}
-        {sheet?.kind === "shelves" && (
-          <BottomSheet label="Shelves" onClose={close} className="max-h-[90dvh]">
-            <SheetHead title="Shelves" onClose={close} />
-            <div className="flex flex-col">
-              {CATEGORIES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => {
-                    setCategory(c)
-                    close()
-                  }}
-                  className="flex min-h-12 items-center gap-3 rounded-2xl px-3 text-left whitespace-nowrap hover:bg-accent"
-                >
-                  <span className="min-w-0 flex-1 truncate">{c === "All" ? "All shelves" : c}</span>
-                  {category === c && <CheckIcon className="size-4.5 text-(--hub-fg)" aria-hidden />}
-                </button>
-              ))}
-            </div>
-          </BottomSheet>
-        )}
-      </Presence>
-      {toast && <Toast>{toast}</Toast>}
-    </HubScope>
-  )
-}
+        <div key={tab} className="m-loaded flex flex-col gap-6">
+          {browse()}
+        </div>
+      </>
+    )
+  }
 
-/** The values a server asks for before it is added: a secret is masked and never prefilled. */
-function NeedsForm({
-  item,
-  onClose,
-  onAdd,
-}: {
-  item: MarketItem
-  onClose: () => void
-  onAdd: () => void
-}) {
-  return (
+  /** A page past the home: its Back beside its title on a wide screen, over it on a phone. */
+  const titled = (title: string, children: ReactNode) => (
     <>
-      <SheetHead title={`Add ${item.name}`} sub={KIND_WORDS[item.kind]} onClose={onClose} />
-      <div className="flex flex-col gap-4 py-2">
-        {item.needs?.map((n) => (
-          <FormField key={n.name} label={n.label} secret={n.secret} placeholder={n.name} mono />
-        ))}
+      <div className={phone ? "pt-3" : "-ml-3 flex items-center gap-1"}>
+        {!phone && <BackButton to="Marketplace" onClick={back} />}
+        <HomeTitle title={title} />
       </div>
-      <SheetButton onClick={onAdd}>Add</SheetButton>
+      {children}
     </>
   )
-}
 
-/** A server the marketplace doesn't list: an address or a command, and how it signs in. */
-function CustomForm({ onClose, onAdd }: { onClose: () => void; onAdd: () => void }) {
-  const [how, setHow] = useState<"url" | "command">("url")
-  const [auth, setAuth] = useState<"none" | "key" | "oauth">("key")
-  return (
-    <>
-      <SheetHead title="Your own server" onClose={onClose} />
-      <div className="flex flex-col gap-4 py-2">
-        <FormField label="Name" value="linear" />
-        <FormChoice
-          label="Reached by"
-          value={how}
-          onChange={setHow}
-          choices={[
-            { id: "url", words: "Address" },
-            { id: "command", words: "Command" },
-          ]}
+  const body = () => {
+    if (page.on === "item")
+      return (
+        <ItemPage
+          item={page.item}
+          bot={bot}
+          state={stateOf(page.item)}
+          onBack={back}
+          onAdd={() => add(page.item)}
         />
-        {how === "url" ? (
-          <>
-            <FormField label="Address" value="https://mcp.linear.app/mcp" mono />
-            <FormChoice
-              label="Signs in with"
-              value={auth}
-              onChange={setAuth}
-              choices={[
-                { id: "none", words: "Nothing" },
-                { id: "key", words: "A key" },
-                { id: "oauth", words: "Sign-in" },
-              ]}
+      )
+    if (page.on === "shelf")
+      return titled(page.shelf.title, <RowGrid>{page.shelf.items.map(rows(false))}</RowGrid>)
+    if (page.on === "yours")
+      return titled(
+        "Added",
+        <>
+          {has.length > 0 || waiting ? (
+            <AddedList
+              items={has}
+              waiting={waiting}
+              off={off}
+              onOpen={(item) => open({ on: "item", item })}
+              onSwitch={(item, on) =>
+                setOff((now) => (on ? now.filter((id) => id !== item.id) : [...now, item.id]))
+              }
+              onSignIn={(item) => setSheet({ on: "signin", item })}
             />
-            {auth === "key" && <FormField label="Key" secret placeholder="Bearer token" mono />}
-          </>
-        ) : (
-          <>
-            <FormField label="Command" value="npx -y @linear/mcp-server" mono />
-            <FormField label="LINEAR_API_KEY" secret placeholder="Value" mono />
-          </>
-        )}
+          ) : (
+            <p className="text-muted-foreground">What you add for {bot.name} shows here.</p>
+          )}
+          <OwnServer onClick={() => own()} />
+        </>,
+      )
+    return home()
+  }
+
+  const dock =
+    page.on === "item" ? (
+      <AddAction wide bot={bot} state={stateOf(page.item)} onAdd={() => add(page.item)} />
+    ) : page.on === "home" && start !== "nohost" ? (
+      search
+    ) : undefined
+  // A page read as a column stays one; a page of rows takes the width there is.
+  const width =
+    page.on === "yours" ? "max-w-[672px]" : page.on === "item" ? "max-w-[960px]" : "max-w-[1080px]"
+
+  return (
+    <Hub
+      bot={bot}
+      place={null}
+      noRow
+      noSearch
+      wide="scroll"
+      onMenu={() => undefined}
+      onFaceTap={() => undefined}
+      head={phone && page.on !== "home" ? <MarketBar onBack={back} /> : undefined}
+      dock={
+        phone && dock ? <div className="mx-auto max-w-[672px] px-4 pb-3">{dock}</div> : undefined
+      }
+      over={
+        <>
+          <Presence>
+            {sheet && (
+              <BottomSheet
+                label={sheet.on === "own" ? "Your own server" : `Add ${sheet.item.name}`}
+                onClose={close}
+              >
+                {sheet.on === "own" ? (
+                  <OwnServerSheet
+                    first={sheet.first}
+                    onClose={close}
+                    onAdd={() => {
+                      close()
+                      setToast(`Added to ${bot.name}`)
+                    }}
+                  />
+                ) : sheet.on === "needs" ? (
+                  <NeedsSheet item={sheet.item} onClose={close} onAdd={() => finish(sheet.item)} />
+                ) : sheet.on === "signin" ? (
+                  <SignInSheet item={sheet.item} onClose={close} onGo={() => finish(sheet.item)} />
+                ) : (
+                  <ScanSheet
+                    item={sheet.item}
+                    findings={sheet.on === "scan" ? SCAN_FINDINGS : REFUSED}
+                    refused={sheet.on === "refused"}
+                    onClose={close}
+                    onAnyway={() => finish(sheet.item)}
+                  />
+                )}
+              </BottomSheet>
+            )}
+          </Presence>
+          {toast && <Toast>{toast}</Toast>}
+        </>
+      }
+    >
+      <div className={phone ? "" : "px-8 pt-6 pb-12"}>
+        <div
+          key={pages.length}
+          className={`@container mx-auto w-full ${page.on === "item" && phone ? "max-w-[672px]" : width}`}
+        >
+          <div className="flex flex-col gap-5">{body()}</div>
+        </div>
       </div>
-      <SheetButton onClick={onAdd}>Add server</SheetButton>
-    </>
+    </Hub>
   )
 }

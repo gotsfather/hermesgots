@@ -1,522 +1,296 @@
 /**
- * The marketplace's pieces: the bar, the kind tabs, a listing's row and its tier, the sheet that
- * shows one listing, Hermes's scan verdict, and the forms that ask for a server's values or take
- * a server of your own. The screen that puts them together is `market-screen.tsx`.
+ * The marketplace's browsing pieces: a listing's picture, its row and its Add, a shelf, the
+ * catalogue's covers, the tabs, and the pill that opens what the bot already has. Rows stand on the
+ * page itself, with no card round them, and a shelf takes as many columns as its own width holds.
  */
-import {
-  ArrowLeftIcon,
-  BlocksIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  CloudIcon,
-  PlugIcon,
-  PlusIcon,
-  ServerIcon,
-  SparklesIcon,
-  type LucideIcon,
-} from "lucide-react"
+import { BadgeCheckIcon, CheckIcon, ChevronRightIcon, PlusIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import type { Bot } from "./bots"
-import { CoinFace } from "./coin-face"
-import { FloatButton } from "./float-button"
-import { KIND_WORDS, runsWords, type MarketItem, type MarketKind, type Tier } from "./market-data"
-import { BackButton } from "./page-frame"
-import { useDevice } from "./responsive"
-import { SheetHead } from "./sheets"
-import { Input } from "./ui/input"
+import { KIND_NAME, type MarketItem, type MarketTab, type Shelf, type Tint } from "./market-data"
+import { MARKET_MARKS, type MarketMark } from "./market-marks"
+import { Spinner } from "./ui/spinner"
 
-const KIND_ICON: Record<MarketKind, LucideIcon> = {
-  skills: SparklesIcon,
-  mcp: PlugIcon,
-  plugins: BlocksIcon,
+const TINTS: Record<Tint, string> = {
+  green: "bg-(--chart-1)/16 text-(--chart-1)",
+  orange: "bg-(--chart-2)/16 text-(--chart-2)",
+  blue: "bg-(--chart-3)/16 text-(--chart-3)",
+  violet: "bg-(--chart-4)/16 text-(--chart-4)",
+  teal: "bg-(--chart-5)/16 text-(--chart-5)",
 }
 
-/** Back, the page's title, and the bot what is added lands on. */
-export function MarketBar({ bot, onBack }: { bot: Bot; onBack: () => void }) {
-  const wide = useDevice() !== "phone"
+/** Whether a brand's colour is light enough that its mark is drawn dark on it. */
+function isLight(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16))
+  return (r * 299 + g * 587 + b * 114) / 1000 > 165
+}
+
+/** A listing's picture: its brand's mark on the brand's colour, else a glyph on a tint. */
+export function ItemIcon({
+  item,
+  size = 48,
+  className,
+}: {
+  item: MarketItem
+  size?: number
+  className?: string
+}) {
+  const mark: MarketMark | undefined = item.mark && MARKET_MARKS[item.mark]
+  const Glyph = item.glyph ?? PlusIcon
   return (
-    <div className="flex min-h-14 items-center gap-2">
-      {wide ? (
-        <BackButton to="Profile" onClick={onBack} />
-      ) : (
-        <FloatButton aria-label="Back" onClick={onBack}>
-          <ArrowLeftIcon />
-        </FloatButton>
+    <span
+      aria-hidden
+      className={cn(
+        "relative inline-flex shrink-0 items-center justify-center overflow-hidden",
+        "after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-foreground/10 after:ring-inset",
+        !mark && TINTS[item.tint ?? "blue"],
+        className,
       )}
-      <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
-        Marketplace
-      </h1>
-      <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-(--hub-soft) pr-3 pl-1 text-sm font-medium whitespace-nowrap text-(--hub-fg)">
-        <CoinFace coin={bot} size={28} label="" cue={false} />
-        {bot.name}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.27,
+        ...(mark && { backgroundColor: mark.hex, color: isLight(mark.hex) ? "#000" : "#fff" }),
+      }}
+    >
+      {mark ? (
+        <svg viewBox="0 0 24 24" fill="currentColor" style={{ width: size * 0.54 }}>
+          <path d={mark.path} />
+        </svg>
+      ) : (
+        <Glyph style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={1.75} />
+      )}
+    </span>
+  )
+}
+
+/** The tick beside a name that Hermes or its catalogue vouches for. */
+export function Vouched({ item, className }: { item: MarketItem; className?: string }) {
+  if (!item.vouched) return null
+  return (
+    <BadgeCheckIcon
+      role="img"
+      aria-label={item.vouched}
+      className={cn("size-4 shrink-0 text-info-ink", className)}
+    />
+  )
+}
+
+export type AddState = "open" | "adding" | "added"
+
+/** A row's Add: a plus, a spinner while the host adds it, then a tick. */
+export function AddButton({
+  item,
+  state,
+  onAdd,
+}: {
+  item: MarketItem
+  state: AddState
+  onAdd: () => void
+}) {
+  if (state === "added")
+    return (
+      <span className="inline-flex size-11 shrink-0 items-center justify-center text-muted-foreground">
+        <CheckIcon role="img" aria-label="Added" className="size-5" />
+      </span>
+    )
+  return (
+    <button
+      type="button"
+      aria-label={state === "adding" ? `Adding ${item.name}` : `Add ${item.name}`}
+      disabled={state === "adding"}
+      onClick={onAdd}
+      className="group/add inline-flex size-11 shrink-0 items-center justify-center rounded-full"
+    >
+      <span className="inline-flex size-9 items-center justify-center rounded-full bg-muted group-hover/add:bg-accent">
+        {state === "adding" ? <Spinner className="size-4.5" /> : <PlusIcon className="size-5" />}
+      </span>
+    </button>
+  )
+}
+
+/** The small line under a listing: what kind it is where kinds mix, who makes it, how many use it. */
+function metaOf(item: MarketItem, mixed?: boolean) {
+  const parts = mixed ? [KIND_NAME[item.kind]] : [item.by]
+  if (item.kind === "plugin" && item.tools) parts.push(`${item.tools.length} tools`)
+  else if (item.kind === "plugin" && item.brings) parts.push(item.brings)
+  if (!mixed && item.installs) parts.push(`${item.installs} installs`)
+  return parts.join(" · ")
+}
+
+/** One listing on the page: its picture, name, what it does, a small line, and Add. */
+export function MarketRow({
+  item,
+  mixed,
+  state,
+  onOpen,
+  onAdd,
+}: {
+  item: MarketItem
+  /** The list holds more than one kind, so the small line says which this is. */
+  mixed?: boolean
+  state: AddState
+  onOpen: () => void
+  onAdd: () => void
+}) {
+  return (
+    <div className="-mr-1 -ml-2 flex min-w-0 items-start gap-1">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-[76px] min-w-0 flex-1 items-start gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent"
+      >
+        <ItemIcon item={item} />
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate font-medium">{item.name}</span>
+            <Vouched item={item} />
+          </span>
+          <span className="line-clamp-2 text-sm leading-snug text-muted-foreground">
+            {item.does}
+          </span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {metaOf(item, mixed)}
+          </span>
+        </span>
+      </button>
+      {/* Level with the picture, however many lines the words take. */}
+      <span className="mt-2.5 flex">
+        <AddButton item={item} state={state} onAdd={onAdd} />
       </span>
     </div>
   )
 }
 
-/** Skills, MCP servers and Plugins, as one segmented control. */
-export function KindTabs({
-  kind,
-  onKind,
-}: {
-  kind: MarketKind
-  onKind: (kind: MarketKind) => void
-}) {
-  const phone = useDevice() === "phone"
+/** Rows in as many columns as their own width holds: one on a phone, two, then three. */
+export function RowGrid({ children }: { children: ReactNode }) {
   return (
-    <div
-      role="tablist"
-      aria-label="What to add"
-      className={cn("flex gap-0.5 rounded-full bg-muted p-1", phone ? "w-full" : "self-start")}
-    >
-      {(Object.keys(KIND_WORDS) as MarketKind[]).map((k) => (
+    <div className="grid grid-cols-1 gap-x-8 gap-y-0.5 @min-[640px]:grid-cols-2 @min-[1000px]:grid-cols-3">
+      {children}
+    </div>
+  )
+}
+
+/** A shelf: its name, which opens the whole of it, over its first few listings. */
+export function ShelfBlock({
+  shelf,
+  onOpen,
+  row,
+}: {
+  shelf: Shelf
+  onOpen: () => void
+  row: (item: MarketItem) => ReactNode
+}) {
+  return (
+    <section className="flex flex-col gap-1">
+      <h2>
         <button
           type="button"
-          key={k}
-          role="tab"
-          aria-selected={kind === k}
-          onClick={() => onKind(k)}
+          onClick={onOpen}
+          className="-mx-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-lg font-semibold whitespace-nowrap hover:bg-accent"
+        >
+          {shelf.title}
+          <ChevronRightIcon className="size-4.5 text-muted-foreground" aria-hidden />
+        </button>
+      </h2>
+      {/* A phone's shelf stops at four; the wider ones fill their rows with six. */}
+      <div className="[&>div>*:nth-child(n+5)]:hidden @min-[640px]:[&>div>*:nth-child(n+5)]:flex">
+        <RowGrid>{shelf.items.map(row)}</RowGrid>
+      </div>
+    </section>
+  )
+}
+
+/** The catalogue's own picture of a plugin, 2:1. It keeps its room while it loads or if it can't. */
+export function Cover({ item, className }: { item: MarketItem; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "relative block aspect-[2/1] w-full overflow-hidden rounded-3xl bg-terminal",
+        className,
+      )}
+    >
+      <img src={item.cover} alt="" className="absolute inset-0 size-full object-cover" />
+    </span>
+  )
+}
+
+/** Hermes's picks: a phone shows one, a wider page two or three, each picture over its row. */
+export function CoverPicks({
+  items,
+  onOpen,
+  row,
+}: {
+  items: MarketItem[]
+  onOpen: (item: MarketItem) => void
+  row: (item: MarketItem) => ReactNode
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-x-8 @min-[640px]:grid-cols-2 @min-[1000px]:grid-cols-3">
+      {items.map((item, at) => (
+        <div
+          key={item.id}
           className={cn(
-            "h-11 rounded-full px-4 text-sm font-semibold whitespace-nowrap",
-            phone && "min-w-0 flex-1 px-1",
-            kind === k ? "bg-foreground text-background" : "text-muted-foreground hover:bg-accent",
+            "min-w-0 flex-col gap-1",
+            at === 0 ? "flex" : at === 1 ? "hidden @min-[640px]:flex" : "hidden @min-[1000px]:flex",
           )}
         >
-          {KIND_WORDS[k]}
+          <button type="button" aria-label={`Open ${item.name}`} onClick={() => onOpen(item)}>
+            <Cover item={item} />
+          </button>
+          {row(item)}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const TABS: { id: MarketTab; name: string }[] = [
+  { id: "discover", name: "Discover" },
+  { id: "skills", name: "Skills" },
+  { id: "mcp", name: "MCP" },
+  { id: "plugins", name: "Plugins" },
+]
+
+/** Discover, then one tab a kind: plain words, with a plate under the one that is open. */
+export function MarketTabs({ tab, onTab }: { tab: MarketTab; onTab: (tab: MarketTab) => void }) {
+  return (
+    <div role="tablist" aria-label="Marketplace" className="-mx-1 flex gap-0.5">
+      {TABS.map((one) => (
+        <button
+          key={one.id}
+          type="button"
+          role="tab"
+          aria-selected={tab === one.id}
+          onClick={() => onTab(one.id)}
+          className={cn(
+            "h-11 rounded-full px-4 text-[15px] font-medium whitespace-nowrap",
+            tab === one.id
+              ? "bg-(--hub-soft) text-(--hub-fg)"
+              : "text-muted-foreground hover:bg-accent",
+          )}
+        >
+          {one.name}
         </button>
       ))}
     </div>
   )
 }
 
-const TIER_WORDS: Record<Tier, string> = {
-  official: "Official",
-  verified: "Verified",
-  trusted: "Trusted",
-  community: "Community",
-}
-
-/** Hermes's word for how far a listing is vouched for. Community carries no mark. */
-export function TierMark({ tier }: { tier?: Tier }) {
-  if (!tier || tier === "community") return null
-  return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-semibold whitespace-nowrap",
-        tier === "official" ? "bg-(--hub-soft) text-(--hub-fg)" : "bg-info/12 text-info-ink",
-      )}
-    >
-      {TIER_WORDS[tier]}
-    </span>
-  )
-}
-
-/** A listing's picture: its first letter on a tinted tile, since few sources carry an icon. */
-export function ItemTile({ item, size = 40 }: { item: MarketItem; size?: number }) {
-  const Icon = KIND_ICON[item.kind]
-  return (
-    <span
-      aria-hidden
-      style={{ width: size, height: size }}
-      className="inline-flex shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"
-    >
-      {item.kind === "skills" ? (
-        <Icon className="size-4.5" />
-      ) : (
-        <span className="text-base font-semibold">{item.name.slice(0, 1)}</span>
-      )}
-    </span>
-  )
-}
-
-/** One listing: its tile, name and tier, its line, and Add or Added at its end. */
-export function MarketRow({
-  item,
-  adding,
-  onOpen,
-  onAdd,
-}: {
-  item: MarketItem
-  adding?: boolean
-  onOpen: () => void
-  onAdd: () => void
-}) {
-  const facts = (
-    item.kind === "mcp"
-      ? [runsWords(item), item.line]
-      : [item.line, item.installs && `${item.installs} installs`, item.brings?.join(", ")]
-  )
-    .filter(Boolean)
-    .join(" · ")
-  return (
-    <div className="flex min-h-[64px] items-center gap-3 pr-2 pl-4">
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left"
-      >
-        <ItemTile item={item} />
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-base">{item.name}</span>
-            <TierMark tier={item.tier} />
-          </span>
-          <span className="block truncate text-[13px] text-muted-foreground">{facts}</span>
-        </span>
-      </button>
-      <AddButton added={item.added} adding={adding} name={item.name} onAdd={onAdd} />
-    </div>
-  )
-}
-
-/** A row's Add: a pill to press, a quiet Added once the host has it. */
-export function AddButton({
-  added,
-  adding,
-  name,
-  onAdd,
-}: {
-  added?: boolean
-  adding?: boolean
-  name: string
-  onAdd: () => void
-}) {
-  if (added)
-    return (
-      <span className="inline-flex h-11 shrink-0 items-center gap-1 px-2 text-[13px] whitespace-nowrap text-muted-foreground">
-        <CheckIcon className="size-4" aria-hidden />
-        Added
-      </span>
-    )
-  return (
-    <button
-      type="button"
-      aria-label={`Add ${name}`}
-      disabled={adding}
-      onClick={onAdd}
-      className="inline-flex h-11 shrink-0 items-center rounded-full px-1"
-    >
-      <span className="inline-flex h-8 items-center rounded-full bg-(--hub-soft) px-3.5 text-sm font-semibold whitespace-nowrap text-(--hub-fg)">
-        {adding ? "Adding…" : "Add"}
-      </span>
-    </button>
-  )
-}
-
-/** A captioned card of rows, with Show more under it where the source has more. */
-export function MarketGroup({
-  title,
-  aside,
-  more,
-  children,
-}: {
-  title: string
-  aside?: ReactNode
-  more?: boolean
-  children: ReactNode
-}) {
-  return (
-    <section className="flex flex-col gap-2">
-      <div className="flex min-h-6 items-center justify-between gap-2 px-5">
-        <h2 className="text-sm font-semibold text-muted-foreground">{title}</h2>
-        {aside}
-      </div>
-      <div className="divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
-        {children}
-        {more && (
-          <button
-            type="button"
-            className="flex h-12 w-full items-center justify-center text-sm font-medium whitespace-nowrap text-(--hub-fg) hover:bg-accent"
-          >
-            Show more
-          </button>
-        )}
-      </div>
-    </section>
-  )
-}
-
-/** The plugin catalogue's shelf, as one pill that opens the list of shelves. */
-export function CategoryPill({ category, onClick }: { category: string; onClick: () => void }) {
+/** What the bot already has, as a few pictures and a count. */
+export function AddedPill({ items, onClick }: { items: MarketItem[]; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex h-8 items-center gap-1 rounded-full bg-muted px-3 text-[13px] font-medium whitespace-nowrap text-foreground hover:bg-accent"
+      className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-muted pr-4 pl-2.5 text-sm font-medium whitespace-nowrap hover:bg-accent"
     >
-      {category === "All" ? "All shelves" : category}
-      <ChevronDownIcon className="size-3.5" aria-hidden />
-    </button>
-  )
-}
-
-/** The row that leads to a server of your own. */
-export function OwnServerRow({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent"
-    >
-      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-(--hub-soft) text-(--hub-fg)">
-        <PlusIcon className="size-4.5" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1 truncate text-base text-(--hub-fg)">Add your own server</span>
-    </button>
-  )
-}
-
-/** A fact a sheet states: a muted label over its value. */
-function Fact({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
-  return (
-    <div className="flex min-h-12 items-center gap-3 px-4 py-2">
-      <Icon className="size-4.5 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[13px] text-muted-foreground">{label}</span>
-        <span className="block truncate text-sm">{value}</span>
-      </span>
-    </div>
-  )
-}
-
-const AUDIT_DOT = { pass: "bg-success", warn: "bg-warning", fail: "bg-destructive" } as const
-const AUDIT_WORDS = { pass: "Pass", warn: "Warn", fail: "Fail" } as const
-
-/** One listing in full, with its one action at the foot. */
-export function ItemSheetBody({
-  item,
-  bot,
-  onClose,
-  onAdd,
-}: {
-  item: MarketItem
-  bot: Bot
-  onClose: () => void
-  onAdd: () => void
-}) {
-  const where =
-    item.source === "skills.sh"
-      ? "skills.sh"
-      : item.source === "registry"
-        ? "MCP Registry"
-        : item.source === "hermes"
-          ? "Hermes"
-          : "Hermes plugins"
-  return (
-    <>
-      <SheetHead title={item.name} sub={`${item.line} · ${where}`} onClose={onClose} />
-      <div className="flex flex-wrap items-center gap-2 px-1">
-        <TierMark tier={item.tier} />
-        {item.installs && (
-          <span className="text-[13px] text-muted-foreground">{item.installs} installs</span>
-        )}
-      </div>
-      {item.description && <p className="px-1 text-[15px]">{item.description}</p>}
-      {(item.runs || item.brings || item.needs || item.signIn || item.requires) && (
-        <div className="divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
-          {item.runs && (
-            <Fact
-              icon={"remote" in item.runs ? CloudIcon : ServerIcon}
-              label="Runs"
-              value={
-                "remote" in item.runs
-                  ? item.runs.remote
-                  : `On ${bot.name}’s host, from ${item.runs.host}`
-              }
-            />
-          )}
-          {item.brings && <Fact icon={BlocksIcon} label="Brings" value={item.brings.join(", ")} />}
-          {item.needs && (
-            <Fact
-              icon={PlugIcon}
-              label="Asks for"
-              value={item.needs.map((n) => n.label).join(", ")}
-            />
-          )}
-          {item.signIn && (
-            <Fact icon={PlugIcon} label="Asks for" value="A sign-in, once it’s added" />
-          )}
-          {item.requires && (
-            <Fact icon={ServerIcon} label="Needs" value={`Hermes ${item.requires} or newer`} />
-          )}
-        </div>
-      )}
-      {item.audits && (
-        <section className="flex flex-col gap-2">
-          <h3 className="px-1 text-sm font-semibold text-muted-foreground">Security audits</h3>
-          <div className="divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
-            {item.audits.map((a) => (
-              <div key={a.provider} className="flex min-h-11 items-center gap-3 px-4">
-                <span aria-hidden className={cn("size-2 rounded-full", AUDIT_DOT[a.status])} />
-                <span className="min-w-0 flex-1 truncate text-sm">{a.provider}</span>
-                <span className="text-[13px] text-muted-foreground">{AUDIT_WORDS[a.status]}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      {item.file && (
-        <pre className="max-h-44 overflow-hidden rounded-2xl bg-muted p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-muted-foreground">
-          {item.file}
-        </pre>
-      )}
-      <div className="pt-1">
-        {item.added ? (
-          <p className="flex h-12 items-center justify-center gap-1.5 text-sm text-muted-foreground">
-            <CheckIcon className="size-4" aria-hidden />
-            {bot.name} has it
-          </p>
-        ) : (
-          <SheetButton onClick={onAdd}>Add to {bot.name}</SheetButton>
-        )}
-      </div>
-    </>
-  )
-}
-
-/** A sheet's one full-width action, in the bot's colour. */
-export function SheetButton({
-  children,
-  disabled,
-  quiet,
-  onClick,
-}: {
-  children: ReactNode
-  disabled?: boolean
-  quiet?: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "h-12 w-full truncate rounded-full px-4 font-semibold whitespace-nowrap disabled:opacity-50",
-        quiet ? "bg-muted text-foreground hover:bg-accent" : "bg-(--hub) text-primary-foreground",
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-/** What Hermes's own scan found as it added a skill: findings to weigh, or a refusal. */
-export function ScanBody({
-  item,
-  findings,
-  refused,
-  onClose,
-  onAnyway,
-}: {
-  item: MarketItem
-  findings?: string[]
-  refused?: string
-  onClose: () => void
-  onAnyway: () => void
-}) {
-  return (
-    <>
-      <SheetHead
-        title={
-          refused ? `Hermes won’t add ${item.name}` : `Hermes found ${findings?.length} things`
-        }
-        sub={item.line}
-        onClose={onClose}
-      />
-      {refused ? (
-        <p className="rounded-2xl bg-destructive/10 p-3 font-mono text-[13px] text-destructive-ink">
-          {refused}
-        </p>
-      ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
-          {findings?.map((f) => (
-            <li key={f} className="flex min-h-12 items-center gap-3 px-4 py-2 text-sm">
-              <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
-              {f}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="flex gap-2 pt-1">
-        {refused ? (
-          <SheetButton quiet onClick={onClose}>
-            Close
-          </SheetButton>
-        ) : (
-          <>
-            <SheetButton quiet onClick={onClose}>
-              Cancel
-            </SheetButton>
-            <SheetButton onClick={onAnyway}>Add anyway</SheetButton>
-          </>
-        )}
-      </div>
-    </>
-  )
-}
-
-/** One labelled field of a form, in the edit screens' filled pill. */
-export function FormField({
-  label,
-  value,
-  placeholder,
-  secret,
-  mono,
-}: {
-  label: string
-  value?: string
-  placeholder?: string
-  secret?: boolean
-  mono?: boolean
-}) {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className="px-4 text-[13px] text-muted-foreground">{label}</span>
-      <Input
-        type={secret ? "password" : "text"}
-        defaultValue={value}
-        placeholder={placeholder}
-        className={cn("h-12 rounded-full bg-muted px-4 text-base", mono && "font-mono text-[15px]")}
-      />
-    </label>
-  )
-}
-
-/** A two- or three-way choice inside a form. */
-export function FormChoice<T extends string>({
-  label,
-  choices,
-  value,
-  onChange,
-}: {
-  label: string
-  choices: { id: T; words: string }[]
-  value: T
-  onChange: (id: T) => void
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="px-4 text-[13px] text-muted-foreground">{label}</span>
-      <div role="radiogroup" aria-label={label} className="flex gap-0.5 rounded-full bg-muted p-1">
-        {choices.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            role="radio"
-            aria-checked={value === c.id}
-            onClick={() => onChange(c.id)}
-            className={cn(
-              "h-10 min-w-0 flex-1 rounded-full px-2 text-sm font-semibold whitespace-nowrap",
-              value === c.id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground",
-            )}
-          >
-            {c.words}
-          </button>
+      <span className="flex -space-x-1.5">
+        {items.slice(0, 3).map((item) => (
+          <ItemIcon key={item.id} item={item} size={26} className="ring-2 ring-muted" />
         ))}
-      </div>
-    </div>
+      </span>
+      {items.length} added
+    </button>
   )
 }
