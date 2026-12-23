@@ -111,7 +111,7 @@ export interface CanvasView {
   hue: number
   /** The version it's at; 0 before the first is published. */
   version: number
-  /** How long ago it last changed, as a line says it. */
+  /** How long ago its page or its data last changed, as a line says it. */
   age: string
   pinned?: boolean
   archived?: boolean
@@ -539,6 +539,12 @@ export function stepsOf(build: BuildView) {
     name,
     state: i < now ? ("done" as const) : i === now ? ("now" as const) : ("next" as const),
   }))
+}
+
+/** What a canvas's header says under its title: when its page or its data last changed, or nothing before it has one. */
+export function updatedLine(c: Pick<CanvasView, "version" | "age">): string | undefined {
+  if (!c.version || !c.age) return undefined
+  return `Updated ${/^(Just now|Yesterday)$/.test(c.age) ? c.age.toLowerCase() : c.age}`
 }
 
 /** What a canvas's card says under its title. */

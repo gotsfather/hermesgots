@@ -915,23 +915,53 @@ function live(turn: Turn, event: RunEvent, now?: number, showReminders = false):
       ...(at !== undefined ? { endedAt: at } : {}),
     })).turn
   }
-  // The end of a run this device watched from its start says what the reply cost.
-  if (event.event === "run.completed" && turn.timing && now !== undefined) {
-    const text = parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("")
-    if (text || event.usage)
-      return {
-        ...turn,
-        stats: measureReply({
-          text,
-          toolsUsed: parts.some((part) => part.kind === "tools"),
-          counted: event.usage?.output_tokens,
-          promptTokens: event.usage?.input_tokens,
-          ...turn.timing,
-          endedAt: now,
-        }),
-      }
+  if (event.event === "run.completed") {
+    // The run's end says the reply's whole words: they stand at its foot where the stream carried
+    // fewer, and the turn is over, so a transcript a beat behind it cannot take them off the screen.
+    const ended: Turn = { ...withOutput(turn, event.output), done: true }
+    // The end of a run this device watched from its start says what the reply cost.
+    if (!turn.timing || now === undefined) return ended
+    const text = ended.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("")
+    if (!text && !event.usage) return ended
+    return {
+      ...ended,
+      stats: measureReply({
+        text,
+        toolsUsed: ended.parts.some((part) => part.kind === "tools"),
+        counted: event.usage?.output_tokens,
+        promptTokens: event.usage?.input_tokens,
+        ...turn.timing,
+        endedAt: now,
+      }),
+    }
   }
   return turn
+}
+
+/**
+ * The turn with the run's final words at its foot, where the words after its last call are fewer
+ * than them: none at all (a delivered turn whose relay began late, a provider that never streamed)
+ * or the start of them. Words that say something else are the stream's own, and stay.
+ */
+function withOutput(turn: Turn, output: string | undefined): Turn {
+  const words = output?.trim()
+  if (!words) return turn
+  let from = turn.parts.length
+  while (from > 0 && turn.parts[from - 1].kind === "text") from--
+  const tail = turn.parts.slice(from) as Extract<Part, { kind: "text" }>[]
+  const said = tail
+    .map((part) => part.text)
+    .join("")
+    .trim()
+  if (said === words || (said && !words.startsWith(said))) return turn
+  const thought = tail[0]?.thought
+  return {
+    ...turn,
+    parts: [
+      ...turn.parts.slice(0, from),
+      { kind: "text", text: words, ...(thought ? { thought } : {}) },
+    ],
+  }
 }
 
 const sameAgents = (a: Agent[] | undefined, b: Agent[]) =>
@@ -1234,6 +1264,26 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         watched && landing !== undefined
           ? keptThinking(state.thinking, landing, thinkingOf(watched))
           : state.thinking
+      // A run that ended with its reply on screen, read before the host wrote that reply's row: the
+      // read holds no finished copy of the turn, so the streamed one stays over it until a read does,
+      // rather than the reply leaving the screen until the chat is opened again.
+      // Only while the read still ends on that turn, or holds nothing past what this state had: a read
+      // that moved past it holds the turn under newer ones, and the streamed copy goes.
+      const copy = landing === undefined ? undefined : folded.find((one) => one.row === landing)
+      const behind =
+        !held &&
+        watched?.done === true &&
+        !watched.failed &&
+        !copy?.done &&
+        (landing !== undefined ? last?.row === landing : last?.row === state.lastRow)
+      const kept = !behind
+        ? live
+        : landing !== undefined
+          ? (() => {
+              const over = anchored(state.live, last)
+              return over && { ...over, turn: { ...over.turn, done: true } }
+            })()
+          : state.live
       return {
         ...state,
         status: "ready",
@@ -1249,7 +1299,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         failures,
         pending: failures === state.failures ? state.pending : undefined,
         running: held && !ended,
-        live,
+        live: kept,
         // A turn that finished waits on nothing. A whole read of a thread whose last turn is still
         // unfinished says nothing about a prompt the run holds: a stream that dies mid-wait (a phone
         // asleep, a host dropping its subscriber) ends the follow without ending the run, and the

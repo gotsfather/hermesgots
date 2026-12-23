@@ -12,6 +12,7 @@ import { widgetAuthKey, widgetSourceOf } from "@/lib/widget-source"
 import { setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
 import { pictureStamp } from "@/lib/canvas-widget"
 import { canvasOf, pageOf } from "@/lib/canvas-host"
+import { updatedLine } from "@/components/canvas-data"
 import { ageWords, buildView, canvasView, historyOf } from "@/lib/canvas-view"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
@@ -69,6 +70,19 @@ test("a record off the host reads into a card, and a build in flight into its st
     buildView(canvasOf({ ...RECORD, build: { id: "b", phase: "failed" } })?.build),
     undefined,
   )
+})
+
+test("a header says when the page or its data last changed, and nothing before a first version", () => {
+  const line = (over: object) => {
+    const c = canvasOf({ ...RECORD, ...over })
+    assert.ok(c)
+    return updatedLine(canvasView(c, "p1", T))
+  }
+  assert.equal(line({}), "Updated 5 min ago")
+  assert.equal(line({ docs_at: T - 2 * 60_000 }), "Updated 2 min ago")
+  assert.equal(line({ docs_at: T - 60 * 60_000 }), "Updated 5 min ago")
+  assert.equal(line({ docs_at: T }), "Updated just now")
+  assert.equal(line({ version: 0, build: BUILDING.build }), undefined)
 })
 
 test("a page carries its tools and grants, and only real grants", () => {

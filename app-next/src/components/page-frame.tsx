@@ -316,6 +316,7 @@ export function PageSheet({
   sub,
   subMono,
   onClose,
+  action,
   foot,
   flush,
   children,
@@ -325,6 +326,8 @@ export function PageSheet({
   /** Draw the subtitle in the code face, as a project and branch are. */
   subMono?: boolean
   onClose?: () => void
+  /** One button beside the close, for what acts on the whole sheet, as a run's Stop does. */
+  action?: ReactNode
   /** Buttons that stay under the content while it scrolls. */
   foot?: ReactNode
   /** Let the content carry its own side padding, as the work list does. */
@@ -340,6 +343,7 @@ export function PageSheet({
             <p className={cn("text-sm text-muted-foreground", subMono && "font-mono")}>{sub}</p>
           )}
         </div>
+        {action}
         <button
           type="button"
           aria-label="Close"
