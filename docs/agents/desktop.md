@@ -1,0 +1,96 @@
+# The Mac app
+
+A Tauri 2 window around `app-next`'s web build. The decision and what it does not carry are
+[ADR 0308](../adr/0308-a-mac-app-is-a-tauri-shell-around-the-web-build.md); this file is how it is
+built, and what to check when the window opens and reaches nothing.
+
+## Building it
+
+```bash
+cd app-next
+rustup target add aarch64-apple-darwin x86_64-apple-darwin   # a universal bundle needs both
+pnpm desktop:dev      # vite on :5173 in a window, reloading as the page does
+pnpm desktop:build    # Gots.app and Gots.dmg for this Mac's architecture
+pnpm exec tauri build --target universal-apple-darwin        # both, which is what CI ships
+```
+
+It wants Xcode's command-line tools and a Rust toolchain (Tauri's own prerequisites page has the
+rest). The bundle lands in `app-next/src-tauri/target/release/bundle/` — or
+`app-next/src-tauri/target/universal-apple-darwin/release/bundle/` for the universal build — under `macos/`
+and `dmg/`.
+
+No Linux gate builds it, since Tauri does not cross-compile for macOS:
+`.github/workflows/macos.yml` builds the universal bundle on `macos-latest`. It runs on a pull request that touches the
+app and keeps the dmg as `gots-macos-dmg`, which is what anyone downloads.
+
+## The one tie to the page
+
+`app-next/src/lib/desktop.ts`. A Tauri webview draws no window of its own, so a `window.open` and an
+`<a target="_blank">` both go nowhere:
+
+- `openLink` (`app-next/src/lib/open-link.ts`) asks `isDesktop()` and hands the address to the shell's opener
+  plugin, which opens it in the browser.
+- The opener plugin already opens a plain click on a drawn `target="_blank"` http, https, mailto or
+  tel link (its default `open_js_links_on_click`, a bubble listener on `window`). `handleDesktop()`,
+  called once at boot from `app-next/src/main.tsx`, adds a capture-phase listener that takes the same
+  press first and stops it, for two cases the plugin's does not cover: a link with a handler of its
+  own (a code row's, which opens the same address through `openLink`) would otherwise open twice, and
+  a Cmd-click, which the plugin skips, would otherwise go nowhere.
+- A press with no target — a `Link`, a route the page pushes — stays the page's. Do not send one
+  through the shell.
+
+`isNative()` stays false in the shell, so every Capacitor path keeps its browser fallback; a change
+that needs a *Mac* native call is a new line in `desktop.ts` and a command in `app-next/src-tauri/src/lib.rs`.
+
+## When the window reaches nothing
+
+Four separate refusals, in this order:
+
+1. **App Transport Security refused the request.** The bundle's `Info.plist` carries
+   `NSAppTransportSecurity.NSAllowsArbitraryLoadsInWebContent` — the web view's own exemption, merged in
+   because `app-next/src-tauri/tauri.conf.json` names the file under `bundle.macOS.infoPlist`. `plutil -p
+   "Gots.app/Contents/Info.plist" | grep -A4 TransportSecurity` says whether the packaged app carries
+   it. Do not "fix" this with `NSAllowsArbitraryLoads` (from macOS 10.12 on it is ignored once any
+   narrower key is present) or `NSAllowsLocalNetworking` (unqualified, `.local` and IP addresses only,
+   so a `host.tailnet.ts.net` host stays blocked) — `app-next/scripts/test-desktop-config.mjs` refuses both.
+2. **WebKit refused it as mixed content.** `tauri://localhost` is a secure origin, so a plain
+   `http://` host that WebKit does not count as a local address — a MagicDNS name, and a Tailscale
+   `100.x` address on older WebKit — is refused before the request leaves, whatever the plist says
+   (ADR 0308). Give that host HTTPS (Tailscale Serve, a tunnel), as the web build already needs.
+3. **The host does not allow the page's origin.** The page inside the shell is `tauri://localhost`,
+   and `plugin/link.py`'s `APP_ORIGINS` writes that into the profile's `API_SERVER_CORS_ORIGINS` when
+   a host is linked. A host linked before that origin existed has to be linked again.
+4. **The address is not what the Mac can reach.** A `localhost` host is the Mac; a Tailscale or LAN
+   address is what a phone would have used.
+
+## Signing, when the repository has an Apple account
+
+The dmg is unsigned: a download opens with a right-click Open. Tauri reads six names from the
+environment, so signing is secrets and entitlements rather than code:
+
+| Name | What it is |
+| --- | --- |
+| `APPLE_CERTIFICATE` | a Developer ID Application certificate exported as `.p12`, base64'd |
+| `APPLE_CERTIFICATE_PASSWORD` | that export's password |
+| `APPLE_SIGNING_IDENTITY` | its common name, `Developer ID Application: …` |
+| `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | the account and an app-specific password, for notarization |
+
+Set them on the workflow and add `bundle.macOS.entitlements` where a capability needs one (push
+does, since APNs needs the aps-environment entitlement). `docs/self-hosting.md` lists every secret
+the CI reads, which is where a new name is added in the same pull request.
+
+## What it does not carry
+
+Each is a Capacitor path with no desktop equivalent, and each falls back rather than breaking:
+
+- **Account sign-in.** The account calls are relative to the page, which is `tauri://localhost` in
+  the shell, so Netlify Identity reads as unavailable and no provider button works. A device linked
+  to a host inherits that host's account instead.
+- **Push notifications.** macOS pushes need APNs and a signed app; without one the app polls while
+  it is open, as a browser tab does.
+- **`gots://` deep links.** The sign-in return, a Server access handoff and the push reply links open
+  nothing, since the bundle declares no URL scheme. The manual link form covers a new install.
+- **Bluetooth (the Charm screen)**, the Android back button, a tray or menu-bar item.
+- **A file opened in a new tab** (a shelf item the Previewer can't draw): `window.open` with a
+  `blob:` address draws nothing in a webview, and the shell's opener takes http, https, mailto and
+  tel only.

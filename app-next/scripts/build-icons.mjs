@@ -1,11 +1,14 @@
 /**
- * Renders the Face mark (`assets/face/*.svg`) into every icon the web app and the Android app ship.
+ * Renders the Face mark (`assets/face/*.svg`) into every icon the web app, the Android app and the Mac
+ * app ship.
  * The outputs are committed; run this again only when the mark changes: `pnpm build:icons`.
  *
  * Sizes follow the plan's export spec. A "box" below is the mark's whole 48-unit square, eyes and
  * all, drawn at that many pixels and centred on its canvas.
  */
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { execFileSync } from "node:child_process"
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { Resvg } from "@resvg/resvg-js"
@@ -87,4 +90,30 @@ for (const [name, k] of Object.entries(DENSITIES)) {
     `${res}/drawable-${name}/ic_stat_notice.png`,
     render(mono, { size: dp(24), box: dp(24) }),
   )
+}
+
+// The Mac app: Tauri's own generator writes the .icns and .ico its bundler reads, from the mark the
+// web app ships. Its desktop set is kept — the five `tauri.conf.json` bundles, plus `icon.png` and
+// `64x64.png` it writes beside them — and its Windows Store, iOS and Android sets are dropped.
+const tauriOut = await mkdtemp(join(tmpdir(), "gots-tauri-icons-"))
+try {
+  execFileSync(
+    join(root, "node_modules/.bin/tauri"),
+    ["icon", join(root, "public/mark.svg"), "-o", tauriOut],
+    { stdio: "ignore" },
+  )
+  const kept = [
+    "32x32.png",
+    "64x64.png",
+    "128x128.png",
+    "128x128@2x.png",
+    "icon.png",
+    "icon.icns",
+    "icon.ico",
+  ]
+  for (const name of kept) {
+    await copyFile(join(tauriOut, name), join(root, "src-tauri/icons", name))
+  }
+} finally {
+  await rm(tauriOut, { recursive: true, force: true })
 }
