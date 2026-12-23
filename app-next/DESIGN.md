@@ -617,6 +617,9 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 3. The current bot's thread list, with pinned and Today groups.
 4. Account actions, Settings, Search and New thread or New code session.
 
+In Lineup, the layout that shows every bot at once, there is no bot card and the list holds every
+bot's threads ([lineup.md](docs/specs/lineup.md)).
+
 The sidebar never lists bots; Roster does. A phone shows the Places shortcuts in a bottom dock
 under the composer and raises the entire page to reveal the remaining places in matching five-column dock rows below it. The phone drawer shows threads and account actions,
 not another Places list. Pinned phone and rail destinations have icons with accessible names, while the revealed rows keep their visible labels. Use More's edit control to reorder the Places Bar for this bot across linked devices.

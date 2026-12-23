@@ -21,6 +21,7 @@ then the measures and rules its design board set. The rules every screen shares 
 | Dictation | [dictation.md](dictation.md) | `Redesign/Screens/Dictation` |
 | Hosts and agents | [hosts.md](hosts.md) | `Redesign/Screens/Hosts and agents` |
 | Rooms | [rooms.md](rooms.md) | `Redesign/Screens/Rooms` |
+| Lineup | [lineup.md](lineup.md) | `Redesign/Molecules/Lineup` |
 
 ## How a moment is written
 

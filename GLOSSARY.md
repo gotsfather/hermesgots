@@ -856,6 +856,18 @@ _Avoid_: redacted key, partial key, preview
 The address a provider dials instead of its own, as the LLM Providers page sets it: the variable Hermes's catalog names for that provider (`OPENAI_BASE_URL`), drawn as a field on the provider's own screen beside its key and labelled with that variable. It is not a secret, so it is drawn whole rather than masked, and it is filled with the address the bot holds; clearing it writes the variable out again and the provider dials its own address. A provider whose catalog names no such variable has one address, and its screen draws no field (ADR 0253).
 _Avoid_: endpoint URL, custom URL, proxy address
 
+**Layout**:
+How the app shows several bots, picked in Appearance and kept on the device: **Spotlight** or **Lineup** (ADR 0309).
+_Avoid_: mode, view mode
+
+**Spotlight**:
+The layout that shows one bot at a time, with a switcher to change it.
+_Avoid_: single-bot mode, classic
+
+**Lineup**:
+The layout that shows every bot's work in the same places, with no switcher. Its first place is **Bots**, each bot's main chat as a row.
+_Avoid_: Everyone, all bots, combined view
+
 ## Routines
 
 **Routine**:
