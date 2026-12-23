@@ -19,6 +19,7 @@ import http.server
 import json
 import logging
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -55,6 +56,42 @@ class WidgetError(Exception):
         self.code = code
 
 
+# The theme tokens a phone may hand a render: the names `canvas-document.ts` writes into a page's
+# `:root`, each value one plain CSS value. A value can't close the declaration or the rule it lands
+# in, so no `;`, brace, quote or angle bracket gets through.
+THEME_TOKENS = (
+    "background", "foreground", "card", "card-foreground", "primary", "primary-foreground",
+    "secondary", "secondary-foreground", "muted", "muted-foreground", "accent",
+    "accent-foreground", "border", "destructive", "success", "warning", "info", "radius",
+)
+_TOKEN_VALUE = re.compile(r"[#a-zA-Z0-9 .,%()/+-]{1,80}")
+MAX_TOKENS_BYTES = 4096
+# The launcher's own cell, in dp: the smallest a launcher gives a widget and well past a tablet's
+# widest. Scale is the phone's density, in quarter steps so near-equal phones share a render.
+FIT_MIN_DP = 80
+FIT_MAX_DP = 800
+FIT_MIN_SCALE = 1.0
+FIT_MAX_SCALE = 4.0
+
+
+class Fit(NamedTuple):
+    """The launcher cell a render is drawn for, and the palette the phone draws with.
+
+    Without one a render is the size class's fixed viewport in the harness's own palette, as an
+    older app asks for it. With one, the picture is the launcher's own shape at the phone's own
+    density in the reader's theme, so Android neither crops nor stretches it.
+    """
+
+    width: int
+    height: int
+    scale: float
+    tokens: Tuple[Tuple[str, str], ...]
+
+    def tag(self) -> str:
+        palette = hashlib.sha256(json.dumps(self.tokens).encode("utf-8")).hexdigest()[:8]
+        return f"{self.width}x{self.height}@{self.scale:g}-{palette}"
+
+
 class RenderKey(NamedTuple):
     """Cache and in-flight identity for one widget render."""
 
@@ -62,6 +99,12 @@ class RenderKey(NamedTuple):
     canvas_id: str
     size: str
     mode: str
+    fit: Optional[Fit] = None
+
+    @property
+    def variant(self) -> str:
+        """The cache row's and file's name: the size class alone, or it with the fit it was drawn for."""
+        return self.size if self.fit is None else f"{self.size}~{self.fit.tag()}"
 
 
 @dataclass
@@ -129,6 +172,59 @@ def validate_mode(raw: Any) -> str:
         "invalid_mode",
         lower=True,
     )
+
+
+def _dp(raw: Any, name: str) -> int:
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        value = -1
+    if not FIT_MIN_DP <= value <= FIT_MAX_DP:
+        raise WidgetError(
+            f"Widget {name} must be a whole number of dp from {FIT_MIN_DP} to {FIT_MAX_DP}.",
+            400,
+            "invalid_fit",
+        )
+    return value
+
+
+def validate_fit(width: Any, height: Any, scale: Any, tokens: Any) -> Optional[Fit]:
+    """The launcher cell and palette a phone asked for, or None when it named no cell.
+
+    ``tokens`` is a JSON object (or its text) of theme token names to CSS values; a name this
+    renderer doesn't know is left out, so a newer app's extra token costs nothing.
+    """
+    if width in (None, "") and height in (None, ""):
+        return None
+    w, h = _dp(width, "width"), _dp(height, "height")
+    try:
+        density = float(str(scale).strip()) if scale not in (None, "") else float(WIDGET_SCALE)
+    except (TypeError, ValueError):
+        density = float("nan")
+    if not FIT_MIN_SCALE <= density <= FIT_MAX_SCALE:
+        raise WidgetError(
+            f"Widget scale must be from {FIT_MIN_SCALE:g} to {FIT_MAX_SCALE:g}.", 400, "invalid_fit"
+        )
+    density = round(density * 4) / 4
+    palette: Dict[str, str] = {}
+    if tokens not in (None, ""):
+        raw = tokens
+        if isinstance(tokens, str):
+            if len(tokens.encode("utf-8")) > MAX_TOKENS_BYTES:
+                raise WidgetError("Widget tokens are too long.", 400, "invalid_tokens")
+            try:
+                raw = json.loads(tokens)
+            except ValueError:
+                raise WidgetError("Widget tokens must be a JSON object.", 400, "invalid_tokens") from None
+        if not isinstance(raw, dict):
+            raise WidgetError("Widget tokens must be a JSON object.", 400, "invalid_tokens")
+        for name, value in raw.items():
+            if name not in THEME_TOKENS:
+                continue
+            if not isinstance(value, str) or not _TOKEN_VALUE.fullmatch(value.strip()):
+                raise WidgetError(f"Widget token {name} is not a plain CSS value.", 400, "invalid_tokens")
+            palette[name] = value.strip()
+    return Fit(w, h, density, tuple(sorted(palette.items())))
 
 
 def etag_matches(header: Optional[str], etag: str) -> bool:
@@ -366,11 +462,14 @@ def _draw(harness_url: str, request: Dict[str, Any], output_path: Path, key: Ren
     The browser may reach the bridge the harness is served from, and nothing else.
     """
     width, height = canvases.WIDGET_VIEWPORTS[key.size]
+    scale: float = WIDGET_SCALE
+    if key.fit is not None:
+        width, height, scale = key.fit.width, key.fit.height, key.fit.scale
     bridge = urlsplit(harness_url)
     allow = (bridge.netloc,) if bridge.scheme == "http" else ()
     with headless.page(timeout_s, allow=allow) as drawing:
         drawing.open(harness_url)
-        drawing.emulate(width, height, key.mode, WIDGET_SCALE)
+        drawing.emulate(width, height, key.mode, scale)
         drawing.call("window.canvasHarness.renderWidget", request, key.mode)
         drawing.screenshot(output_path)
         drawing.evaluate("window.canvasHarness.close()")
@@ -413,7 +512,7 @@ def _read_cached(key: RenderKey) -> Optional[Dict[str, Any]]:
         row = conn.execute(
             "SELECT version, etag, rendered_at, stale, file_path, last_error"
             " FROM canvas_widget_renders WHERE canvas_id = ? AND size = ? AND mode = ?",
-            (key.canvas_id, key.size, key.mode),
+            (key.canvas_id, key.variant, key.mode),
         ).fetchone()
         if row is None:
             return None
@@ -459,7 +558,7 @@ def _store_render(
                              file_path = excluded.file_path, last_error = NULL""",
             (
                 key.canvas_id,
-                key.size,
+                key.variant,
                 key.mode,
                 target_version,
                 etag,
@@ -479,7 +578,7 @@ def _record_error(key: RenderKey, message: str) -> None:
             conn.execute(
                 "UPDATE canvas_widget_renders SET last_error = ?"
                 " WHERE canvas_id = ? AND size = ? AND mode = ?",
-                (message[:500], key.canvas_id, key.size, key.mode),
+                (message[:500], key.canvas_id, key.variant, key.mode),
             )
     except sqlite3.Error:
         logger.debug("gots: couldn't record widget render error", exc_info=True)
@@ -503,8 +602,8 @@ async def _render_uncached(
 
     widget_dir = canvases.folder_of(home, key.canvas_id) / canvases.WIDGETS_DIR
     await asyncio.to_thread(widget_dir.mkdir, parents=True, exist_ok=True)
-    tmp_path = widget_dir / f".{key.size}-{key.mode}.{secrets.token_hex(6)}.tmp.png"
-    final_path = widget_dir / f"{key.size}-{key.mode}.png"
+    tmp_path = widget_dir / f".{key.variant}-{key.mode}.{secrets.token_hex(6)}.tmp.png"
+    final_path = widget_dir / f"{key.variant}-{key.mode}.png"
 
     bridge = _LoopbackBridge(
         harness_bytes,
@@ -520,6 +619,7 @@ async def _render_uncached(
             "partial": partial,
             "foreign": bool(src["foreign"]),
             "size": key.size,
+            **({"tokens": dict(key.fit.tokens)} if key.fit is not None and key.fit.tokens else {}),
             "callUrl": bridge.call_url,
             "callToken": bridge.token,
         }
@@ -582,6 +682,7 @@ async def render(
     *,
     size: Any = None,
     mode: Any = None,
+    fit: Optional[Fit] = None,
     force: bool = False,
     call_fn: Optional[CallFn] = None,
 ) -> RenderResult:
@@ -596,6 +697,7 @@ async def render(
         canvas_id=canvas_id,
         size=validate_size(size, src["widget_meta"]["default_size"]),
         mode=validate_mode(mode),
+        fit=fit,
     )
 
     if not force:
@@ -660,6 +762,7 @@ async def refresh(
     *,
     size: Any = None,
     mode: Any = None,
+    fit: Optional[Fit] = None,
     call_fn: Optional[CallFn] = None,
 ) -> RenderResult:
     """Marks cached renders for ``canvas_id`` stale and forces a fresh render."""
@@ -677,6 +780,7 @@ async def refresh(
         canvas_id,
         size=resolved_size,
         mode=resolved_mode,
+        fit=fit,
         force=True,
         call_fn=call_fn,
     )

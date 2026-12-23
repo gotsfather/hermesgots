@@ -5863,12 +5863,19 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         home = home_of(path)
         profile = _request_profile()
         try:
+            fit = canvas_widgets.validate_fit(
+                request.query.get("width"),
+                request.query.get("height"),
+                request.query.get("scale"),
+                request.query.get("tokens"),
+            )
             result = await canvas_widgets.render(
                 path,
                 home,
                 canvas_id,
                 size=request.query.get("size"),
                 mode=request.query.get("mode"),
+                fit=fit,
                 call_fn=widget_caller(path, canvas_id, profile),
             )
         except canvas_widgets.WidgetError as error:
@@ -5903,12 +5910,16 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         home = home_of(path)
         profile = _request_profile()
         try:
+            fit = canvas_widgets.validate_fit(
+                body.get("width"), body.get("height"), body.get("scale"), body.get("tokens")
+            )
             result = await canvas_widgets.refresh(
                 path,
                 home,
                 canvas_id,
                 size=body.get("size"),
                 mode=body.get("mode"),
+                fit=fit,
                 call_fn=widget_caller(path, canvas_id, profile),
             )
         except canvas_widgets.WidgetError as error:

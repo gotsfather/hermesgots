@@ -1082,6 +1082,54 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
             self.assertEqual(r_contained.png, PNG_BYTES)
             self.assertEqual(len(exec_calls), 3)
 
+    def test_render_route_draws_the_launcher_cell_in_the_phone_palette(self) -> None:
+        drawn: list[tuple] = []
+
+        def fake_draw(harness_url, request, output_path, key, timeout_s):
+            drawn.append((key, request))
+            Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+            Path(output_path).write_bytes(PNG_BYTES)
+
+        tokens = json.dumps({"background": "oklch(0 0 0)", "card": "oklch(0.145 0 0)"})
+        with (
+            plant_chromium(),
+            mock.patch.object(canvas_checks, "HARNESS", self.harness_file),
+            mock.patch.object(canvas_widgets, "_draw", fake_draw),
+        ):
+            query = {"size": "4x4", "mode": "dark", "width": "340", "height": "412", "scale": "2.75"}
+            resp = self._call(
+                "/canvases/{canvas_id}/widget/render",
+                query={**query, "tokens": tokens},
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(resp.status, 200)
+            key, request = drawn[0]
+            self.assertEqual((key.fit.width, key.fit.height, key.fit.scale), (340, 412, 2.75))
+            self.assertEqual(request["size"], "4x4")
+            self.assertEqual(request["tokens"], {"background": "oklch(0 0 0)", "card": "oklch(0.145 0 0)"})
+            # The same cell is a cache hit; the size class alone is a render of its own.
+            self._call(
+                "/canvases/{canvas_id}/widget/render",
+                query={**query, "tokens": tokens},
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(len(drawn), 1)
+            self._call(
+                "/canvases/{canvas_id}/widget/render",
+                query={"size": "4x4", "mode": "dark"},
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(len(drawn), 2)
+            self.assertIsNone(drawn[1][0].fit)
+            self.assertNotIn("tokens", drawn[1][1])
+
+            bad = self._call(
+                "/canvases/{canvas_id}/widget/render",
+                query={"size": "4x4", "width": "5", "height": "412"},
+                canvas_id=self.canvas_id,
+            )
+            self.assertEqual(bad["status"], 400)
+
     def test_concurrent_renders_coalesce_into_single_browser_exec(self) -> None:
         entered = threading.Event()
         release = threading.Event()
@@ -1221,6 +1269,42 @@ class WidgetRenderAndRouteTest(unittest.TestCase):
             )
             self.assertEqual(res_corrupt["status"], 502)
             self.assertEqual(res_corrupt["payload"]["error"]["code"], "widget_render_failed")
+
+
+class WidgetFitTest(unittest.TestCase):
+    def test_no_cell_keeps_the_size_class_render(self) -> None:
+        self.assertIsNone(canvas_widgets.validate_fit(None, None, None, None))
+        self.assertIsNone(canvas_widgets.validate_fit("", "", "", ""))
+
+    def test_a_cell_rounds_its_scale_and_keeps_known_tokens(self) -> None:
+        fit = canvas_widgets.validate_fit(
+            "340", "240", "2.6", json.dumps({"background": "oklch(0 0 0)", "later": "#fff"})
+        )
+        self.assertEqual((fit.width, fit.height, fit.scale), (340, 240, 2.5))
+        self.assertEqual(fit.tokens, (("background", "oklch(0 0 0)"),))
+
+    def test_bad_cells_and_tokens_are_refused(self) -> None:
+        for args in (
+            ("20", "240", "2", None),
+            ("340", "9000", "2", None),
+            ("340", "240", "9", None),
+            ("340", "abc", "2", None),
+            ("340", "240", "2", "[1]"),
+            ("340", "240", "2", json.dumps({"background": "red;}</style><script>"})),
+            ("340", "240", "2", json.dumps({"background": 'url("x")'})),
+        ):
+            with self.subTest(args=args), self.assertRaises(canvas_widgets.WidgetError):
+                canvas_widgets.validate_fit(*args)
+
+    def test_each_fit_is_its_own_cache_entry(self) -> None:
+        home = Path("/tmp")
+        plain = canvas_widgets.RenderKey(home, "c", "4x4", "dark")
+        fit = canvas_widgets.validate_fit("340", "240", "2.5", json.dumps({"card": "oklch(0.145 0 0)"}))
+        fitted = plain._replace(fit=fit)
+        other = plain._replace(fit=fit._replace(tokens=()))
+        self.assertEqual(plain.variant, "4x4")
+        self.assertTrue(fitted.variant.startswith("4x4~340x240@2.5-"))
+        self.assertNotEqual(fitted.variant, other.variant)
 
 
 class WidgetAuthoringToolsTest(unittest.TestCase):
