@@ -10,6 +10,7 @@ import { FrameIcon, LayoutGridIcon, PlusIcon } from "lucide-react"
 
 import { WIDGET_DEFAULT_REFRESH_MINUTES, WIDGET_DEFAULT_SIZE } from "@/lib/canvas-widget"
 import type { CanvasMode } from "@/lib/canvas-document"
+import { orderKey, setCanvasOrder, toFront, useCanvasOrder } from "@/lib/canvas-order"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { Toast } from "./hub"
@@ -79,6 +80,7 @@ export type CanvasStart =
   | "settings"
   | "makewidget"
   | "cards"
+  | "arrange"
   | "picker"
   | "changes"
   | "building"
@@ -244,6 +246,7 @@ export function CanvasScreen({
   const [pointing, setPointing] = useState(start === "point")
   const [pointAt, setPointAt] = useState("")
   const [filter, setFilter] = useState<ListFilter>("all")
+  const order = useCanvasOrder()
   const [ask, setAsk] = useState("")
   const [startFiles, setStartFiles] = useState<string[]>([])
   const [startPlus, setStartPlus] = useState(false)
@@ -399,7 +402,7 @@ export function CanvasScreen({
   const building = mine.filter((c) => c.build && c.build.phase !== "waiting")
   const waiting = mine.filter((c) => c.build?.phase === "waiting")
   const archived = mine.filter((c) => c.archived)
-  const shown = shownCanvases(mine, filter)
+  const shown = shownCanvases(mine, filter, order)
   const lead = leadParts(mine)
   const face = (c: Seeded, size: WidgetSize, saved?: boolean) =>
     saved ? (
@@ -414,6 +417,10 @@ export function CanvasScreen({
         key={c.id}
         canvas={c}
         size={t.size}
+        sizes={c.widget.sizes}
+        onResize={(at) =>
+          setFaces((all) => all.map((x) => (x.id === c.id ? { ...x, size: at } : x)))
+        }
         coin={everyone ? botById(c.bot) : undefined}
         onOpen={() => go(c.id)}
       >
@@ -451,6 +458,7 @@ export function CanvasScreen({
   ) : (
     <CanvasHome
       title="Canvas"
+      arranging={start === "arrange"}
       loading={start === "loading"}
       lead={lead}
       filter={filter}
@@ -655,6 +663,7 @@ export function CanvasScreen({
           }}
           onPin={() => {
             setSheet("")
+            if (!current.pinned) setCanvasOrder((was) => toFront(was, orderKey(current)))
             patch(current.id, { pinned: !current.pinned })
           }}
           onSettings={() => setSheet("settings")}

@@ -75,6 +75,7 @@ import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
 import { EmptyState } from "@/components/work-marks"
 import { stage, type Staged } from "@/chat-next/attach"
 import { sameTile, setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
+import { orderKey, setCanvasOrder, toFront, useCanvasOrder } from "@/lib/canvas-order"
 import {
   CANVAS_READS,
   grantAction,
@@ -238,6 +239,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     rasterWidgets,
   )
   const board = useBoard()
+  const order = useCanvasOrder()
   const { resolvedTheme } = useTheme()
   const theme: CanvasMode = resolvedTheme === "dark" ? "dark" : "light"
 
@@ -654,7 +656,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const mine = views
   const waiting = mine.filter((c) => c.build?.phase === "waiting")
   const building = mine.filter((c) => c.build && c.build.phase !== "waiting")
-  const shown = shownCanvases(mine, filter)
+  const shown = shownCanvases(mine, filter, order)
   const lead = leadParts(mine)
 
   const missing =
@@ -688,6 +690,12 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           key={c.id}
           canvas={c}
           size={t.size}
+          sizes={c.widget.sizes}
+          onResize={(at) =>
+            setBoard((all) =>
+              all.map((x) => (sameTile(x, { bot: bot.id, id: c.id }) ? { ...x, size: at } : x)),
+            )
+          }
           coin={lineup ? bot : undefined}
           onOpen={() => onOpen(c.id)}
         >
@@ -1176,6 +1184,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             }}
             onPin={() => {
               setSheet("")
+              if (!record.pinned) setCanvasOrder((was) => toFront(was, orderKey(current)))
               patch(record, { pinned: !record.pinned })
             }}
             onSettings={() => setSheet("settings")}

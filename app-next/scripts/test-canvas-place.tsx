@@ -10,6 +10,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { keepAnswer } from "@/lib/host-answers"
 import { widgetAuthKey, widgetSourceOf } from "@/lib/widget-source"
 import { setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
+import { inOrder, moveIn, toFront } from "@/lib/canvas-order"
 import { pictureStamp } from "@/lib/canvas-widget"
 import { canvasOf, pageOf } from "@/lib/canvas-host"
 import { updatedLine } from "@/components/canvas-data"
@@ -890,4 +891,14 @@ test("saved faces stay on screen on a cold Canvas list failure", async () => {
     setBoard(() => [])
     await db.hostAnswers.clear()
   }
+})
+
+test("an arranged order puts unplaced canvases first and moves a tile to where it was dropped", () => {
+  const all = ["a", "b", "c", "d"].map((id) => ({ bot: "p1", id }))
+  const ids = (xs: { id: string }[]) => xs.map((x) => x.id)
+  assert.deepEqual(ids(inOrder(all, ["p1/c", "p1/a"])), ["b", "d", "c", "a"])
+  const shown = ["p1/a", "p1/b", "p1/c"]
+  assert.deepEqual(moveIn(["p1/x"], shown, "p1/a", "p1/c"), ["p1/b", "p1/c", "p1/a", "p1/x"])
+  assert.deepEqual(moveIn([], shown, "p1/c", "p1/a"), ["p1/c", "p1/a", "p1/b"])
+  assert.deepEqual(toFront(["p1/a", "p1/b"], "p1/b"), ["p1/b", "p1/a"])
 })

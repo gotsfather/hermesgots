@@ -29,6 +29,7 @@ import {
 import { PageSheet, PageTitle } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useStartChoice } from "@/components/start-box"
+import { useCanvasOrder } from "@/lib/canvas-order"
 import { tell } from "@/lib/tell"
 import { CANVAS_CHOICES, useCanvasPlace, type CanvasBoard } from "./canvas-place"
 
@@ -71,6 +72,7 @@ function Page({
   slots,
   boards,
 }: LineupPlaceProps & { boards: Gathered<CanvasBoard>[] }) {
+  const order = useCanvasOrder()
   const able = bots.filter((b) => boardOf(boards, b)?.able)
   const faces = useFaceChoice(able)
   const [filter, setFilter] = useState<ListFilter>("all")
@@ -114,7 +116,7 @@ function Page({
           building: views.filter((c) => c.build && !c.archived).length,
           archived: views.filter((c) => c.archived).length,
         }}
-        cards={shownCanvases(views, filter).map((c) => (
+        cards={shownCanvases(views, filter, order).map((c) => (
           <Fragment key={`${c.bot}/${c.id}`}>{nodes.get(c)}</Fragment>
         ))}
         empty={!views.length}

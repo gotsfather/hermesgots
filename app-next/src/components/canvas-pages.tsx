@@ -20,10 +20,11 @@ import {
   StoreIcon,
   Trash2Icon,
 } from "lucide-react"
-import type { ClipboardEvent, ReactNode, RefObject } from "react"
+import { useState, type ClipboardEvent, type ReactNode, type RefObject } from "react"
 
 import { cn } from "@/lib/utils"
 import { pastedFiles } from "@/lib/attachment-caps"
+import { moveIn, setCanvasOrder } from "@/lib/canvas-order"
 import { Switch } from "@/components/ui/switch"
 import type { CanvasMode } from "@/lib/canvas-document"
 import {
@@ -103,6 +104,7 @@ export function CanvasHome({
   backTo,
   onSearch,
   top,
+  arranging = false,
 }: {
   title: string
   /** Puts the title in a bar of the page's own, as Lineup does. */
@@ -126,10 +128,15 @@ export function CanvasHome({
   onBack?: () => void
   backTo?: string
   onSearch?: () => void
+  /** Opens already arranging, as a story shows it. */
+  arranging?: boolean
 }) {
   const device = useDevice()
   const phone = device === "phone"
   const bar = phone && inHub && !homeRow
+  const [editing, setEditing] = useState(arranging)
+  const arrange = (from: string, to: string, shown: string[]) =>
+    setCanvasOrder((was) => moveIn(was, shown, from, to))
   const heading = (
     <PageTitle title={title} sub={loading || !empty ? <LeadParts parts={lead} /> : undefined} />
   )
@@ -157,11 +164,17 @@ export function CanvasHome({
           <section aria-label="Canvases" className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
               <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
-              {onGallery && (
-                <PillButton size={44} onClick={onGallery}>
-                  <StoreIcon aria-hidden className="size-4" />
-                  Gallery
+              {editing ? (
+                <PillButton size={44} dark onClick={() => setEditing(false)}>
+                  Done
                 </PillButton>
+              ) : (
+                onGallery && (
+                  <PillButton size={44} onClick={onGallery}>
+                    <StoreIcon aria-hidden className="size-4" />
+                    Gallery
+                  </PillButton>
+                )
               )}
             </div>
             {empty ? (
@@ -186,7 +199,9 @@ export function CanvasHome({
                   ]}
                 />
                 {cards.length ? (
-                  <CanvasGrid>{cards}</CanvasGrid>
+                  <CanvasGrid editing={editing} onEditing={setEditing} onMove={arrange}>
+                    {cards}
+                  </CanvasGrid>
                 ) : (
                   <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
                 )}

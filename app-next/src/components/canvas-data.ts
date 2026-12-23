@@ -27,9 +27,21 @@ import {
 } from "lucide-react"
 
 import type { HostPhase } from "@/lib/canvas-host"
+import { inOrder } from "@/lib/canvas-order"
 import { WIDGET_SIZES, type WidgetSize } from "@/lib/widget-sizes"
 
 export { WIDGET_SIZES, type WidgetSize }
+
+/** The widget size nearest a span of columns and rows, among the sizes the widget allows. */
+export function sizeFor(cols: number, rows: number, sizes: WidgetSize[]): WidgetSize {
+  const want: WidgetSize = rows > 1 ? "4x4" : cols > 1 ? "4x2" : "2x2"
+  if (sizes.includes(want)) return want
+  const rank = (s: WidgetSize) => WIDGET_SIZES.indexOf(s)
+  return (
+    [...sizes].sort((x, y) => Math.abs(rank(x) - rank(want)) - Math.abs(rank(y) - rank(want)))[0] ??
+    want
+  )
+}
 
 /** A widget's size as the board says it: 2×2. */
 export const sizeWords = (size: WidgetSize) => size.replace("x", "×")
@@ -576,9 +588,16 @@ export function hasSettings(c: {
   )
 }
 
-/** The canvases the home lists under a filter, pinned first. */
-export function shownCanvases<T extends CanvasView>(all: T[], filter: ListFilter): T[] {
-  return all
+/**
+ * The canvases the home lists under a filter, in the order you arranged them. The ones you haven't
+ * placed come first, pinned before the rest; pinning one also puts it first in your order.
+ */
+export function shownCanvases<T extends CanvasView>(
+  all: T[],
+  filter: ListFilter,
+  order: string[] = [],
+): T[] {
+  const kept = all
     .filter((c) =>
       filter === "archived"
         ? c.archived
@@ -587,6 +606,7 @@ export function shownCanvases<T extends CanvasView>(all: T[], filter: ListFilter
           : !c.archived,
     )
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
+  return inOrder(kept, order)
 }
 
 /** The home's lead line: what needs you, what's building, and how many canvases there are. */

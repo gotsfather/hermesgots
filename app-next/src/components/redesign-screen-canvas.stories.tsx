@@ -139,6 +139,16 @@ export const Cards: Story = {
   ),
 }
 
+export const Arrange: Story = {
+  name: "Arrange the board",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CanvasScreen start="arrange" />
+    </Screen>
+  ),
+}
+
 export const Picker: Story = {
   name: "Choose a widget",
   tags: ["works-today"],

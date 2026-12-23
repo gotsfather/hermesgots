@@ -55,6 +55,8 @@ named, tagged or started unlike its line here fails the tests.
   One box. The bot adds it and checks it like any change.
 - **Every canvas as its card** · `cards` · New in the app · phone
   Nothing chosen yet: every canvas wears its card, a widget or not.
+- **Arrange the board** · `arrange` · New in the app · phone
+  Hold any tile: they wiggle, a drag moves the one held, a widget's corner handle makes it bigger or smaller, Done ends it.
 - **Choose a widget** · `picker` · Works today · phone
   Android’s picker when you add a Gots Canvas widget.
 
@@ -123,8 +125,17 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   spinner in its corner; archived ones fade, as cards do. A pinned face shows its pin only by
   standing first, since the widget's own head holds that corner.
 - A canvas asked for with the start box's Widget shows as its widget once the widget lands.
-- Losing its widget puts the card back. There is no separate board, and nothing to arrange: the
-  list's order is the canvases' order.
+- Losing its widget puts the card back. There is no separate board: the grid is the board.
+
+### Arranging
+
+- Hold any tile for about half a second to start arranging; the press that starts it opens
+  nothing. Every tile wiggles, a tap opens nothing, and Done in place of Gallery ends it.
+- Drag the held tile over another to move it there; the grid packs around it.
+- A face's corner handle drags it bigger or smaller among the sizes its widget allows (a tap on
+  the handle steps to the next size). A card stays 4×2: to make it small, show it as its widget.
+- The order is kept on this device. A canvas not placed yet stands first, so a new one is seen;
+  pinning a canvas puts it first in your order.
 - Prefer local widgets drawn from the versioned layout; HTML-only widgets use the sandbox locally where possible and keep the original gateway PNG fallback.
 
 ### What widgets do today

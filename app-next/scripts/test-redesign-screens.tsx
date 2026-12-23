@@ -217,6 +217,7 @@ const SAYS = new Map<string, Record<string, string>>([
       point: "Tap a part of the page",
       makewidget: "No widget yet. Say what it should show.",
       cards: "Canvases",
+      arrange: "Done",
       picker: "Choose a widget",
       foreign: "Runs locked down until you trust it.",
       everyone: "Bots",
@@ -459,6 +460,22 @@ test("Canvas shows a canvas as its widget where chosen, and its card elsewhere",
   })
   await mount(at("phone", <CanvasScreen start="cards" />), async () => {
     assert.equal(document.querySelector("[data-face]"), null)
+  })
+})
+
+test("arranging the board: tiles open nothing, a face's handle steps its size, Done ends it", async () => {
+  await mount(at("phone", <CanvasScreen start="arrange" />), async () => {
+    assert.ok(button("Done"))
+    const handle = button("Make Plant care another size")
+    assert.ok(handle)
+    await click(handle)
+    assert.ok(document.querySelector('[data-tile="hermes/plants"][data-face="4x2"]'))
+    const tile = document.querySelector<HTMLElement>('[data-tile="hermes/plants"] button')
+    assert.ok(tile)
+    await click(tile)
+    assert.ok(says("Canvases"), "a tap while arranging opens no canvas")
+    await click(button("Done")!)
+    assert.equal(button("Make Plant care another size"), null)
   })
 })
 

@@ -12,12 +12,23 @@ import {
   FrameIcon,
   HistoryIcon,
   LockIcon,
+  MoveDiagonal2Icon,
   PinIcon,
   PlusIcon,
   RotateCcwIcon,
   XIcon,
 } from "lucide-react"
-import { createElement, type ComponentProps, type ReactNode } from "react"
+import {
+  createContext,
+  createElement,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react"
 
 import type { Face } from "@/lib/face"
 import { cn } from "@/lib/utils"
@@ -27,6 +38,8 @@ import {
   cardLine,
   isEmoji,
   markIcon,
+  sizeWords,
+  sizeFor,
   stepsOf,
   updatedLine,
   type BuildView,
@@ -169,33 +182,111 @@ const span = (size: WidgetSize) => ({
   gridRow: `span ${size === "4x4" ? 2 : 1}`,
 })
 
+/** Whether the grid is being arranged, and the tile held up while it's dragged. */
+const Arranging = createContext<{ editing: boolean; lifted?: string }>({ editing: false })
+
+const WIGGLE = "motion-safe:animate-[wiggle_0.3s_ease-in-out_infinite_alternate]"
+
+/** A tile's look while the grid is arranged: it wiggles, and the one dragged stands lifted. */
+function useArranging(key: string) {
+  const { editing, lifted } = useContext(Arranging)
+  const up = lifted === key
+  return {
+    editing,
+    tile: {
+      "data-tile": key,
+      className: cn(
+        editing && !up && WIGGLE,
+        up && "z-10 scale-105 opacity-90 shadow-xl transition-transform",
+      ),
+    },
+  }
+}
+
 /**
  * A canvas that shows its widget in place of its card, at the widget's size. Tapping it opens the
  * canvas, as the card does; a waiting plan rings it, a build shows its spinner, and every bot's
  * list puts the bot's face on it. A pin shows only in the order, since the widget's own head holds
- * the corner a pin would take.
+ * the corner a pin would take. While the grid is arranged, a handle at its corner drags it bigger
+ * or smaller among the sizes its widget allows.
  */
 export function FaceTile({
   canvas,
   size,
+  sizes,
   coin,
   onOpen,
+  onResize,
   children,
 }: {
   canvas: CanvasView
   size: WidgetSize
+  /** The sizes its widget allows, for the handle. */
+  sizes?: WidgetSize[]
   /** Whose canvas, where the list holds more than one bot's. */
   coin?: Coin
   onOpen: () => void
+  onResize?: (size: WidgetSize) => void
   children: ReactNode
 }) {
   const working = canvas.build && canvas.build.phase !== "waiting"
+  const { editing, tile } = useArranging(`${canvas.bot}/${canvas.id}`)
+  const box = useRef<HTMLDivElement>(null)
+  /** A drag on the handle just ended, so the click it lifts as doesn't step the size too. */
+  const dragged = useRef(false)
+  const resizable = editing && onResize && (sizes?.length ?? 0) > 1
+  const drag = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const el = box.current
+    if (!el || !onResize || !sizes) return
+    e.stopPropagation()
+    e.preventDefault()
+    const handle = e.currentTarget
+    handle.setPointerCapture(e.pointerId)
+    const r = el.getBoundingClientRect()
+    const cell = r.width / (size === "2x2" ? 1 : 2)
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let shown = size
+    dragged.current = false
+    const move = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) dragged.current = true
+      const c = Math.min(2, Math.max(1, Math.round((r.width + ev.clientX - x0) / cell)))
+      const w = Math.min(2, Math.max(1, Math.round((r.height + ev.clientY - y0) / cell)))
+      const next = sizeFor(c, w, sizes)
+      if (next !== shown) {
+        shown = next
+        onResize(next)
+      }
+    }
+    const end = () => {
+      handle.removeEventListener("pointermove", move)
+      handle.removeEventListener("pointerup", end)
+      handle.removeEventListener("pointercancel", end)
+    }
+    handle.addEventListener("pointermove", move)
+    handle.addEventListener("pointerup", end)
+    handle.addEventListener("pointercancel", end)
+  }
+  const step = () => {
+    if (dragged.current) {
+      dragged.current = false
+      return
+    }
+    if (!onResize || !sizes?.length) return
+    onResize(sizes[(sizes.indexOf(size) + 1) % sizes.length] ?? size)
+  }
   return (
-    <div className="relative min-w-0" style={span(size)} data-face={size}>
+    <div
+      ref={box}
+      {...tile}
+      className={cn("relative min-w-0", tile.className)}
+      style={span(size)}
+      data-face={size}
+    >
       <button
         type="button"
-        aria-label={`Open ${canvas.title}`}
-        onClick={onOpen}
+        aria-label={editing ? `${canvas.title}, ${sizeWords(size)}` : `Open ${canvas.title}`}
+        onClick={editing ? undefined : onOpen}
         className={cn(
           "size-full overflow-hidden rounded-[26px] bg-card text-card-foreground ring-1",
           canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
@@ -204,17 +295,29 @@ export function FaceTile({
       >
         {children}
       </button>
-      {working && (
+      {working && !editing && (
         <span className="pointer-events-none absolute top-2.5 right-2.5 inline-flex size-6 items-center justify-center rounded-full bg-background/90 ring-1 ring-border">
           <WorkSpinner className="size-3.5" />
         </span>
       )}
-      {coin && (
+      {coin && !editing && (
         <CoinFace
           coin={coin}
           size={22}
           className="pointer-events-none absolute right-2.5 bottom-2.5"
         />
+      )}
+      {resizable && (
+        <button
+          type="button"
+          data-resize
+          aria-label={`Make ${canvas.title} another size`}
+          onPointerDown={drag}
+          onClick={step}
+          className="absolute -right-1.5 -bottom-1.5 inline-flex size-9 touch-none items-center justify-center rounded-full bg-foreground text-background shadow after:absolute after:-inset-1.5"
+        >
+          <MoveDiagonal2Icon aria-hidden className="size-4" />
+        </button>
       )}
     </div>
   )
@@ -223,28 +326,129 @@ export function FaceTile({
 /**
  * Every canvas in one grid of square cells, about the 170 px a widget step is drawn at: two across
  * on a phone, four on a tablet, six wider. A card takes 4×2, a face its widget's size, and the grid
- * packs the small faces into the gaps.
+ * packs the small faces into the gaps. Holding a tile starts arranging it, where the grid can be
+ * arranged: the tiles wiggle, a drag moves the one held, and a tap opens nothing until Done.
  */
-export function CanvasGrid({ children, label }: { children: ReactNode; label?: string }) {
+export function CanvasGrid({
+  children,
+  label,
+  editing = false,
+  onEditing,
+  onMove,
+}: {
+  children: ReactNode
+  label?: string
+  editing?: boolean
+  /** Left out where the grid can't be arranged. */
+  onEditing?: (on: boolean) => void
+  /** Moves a tile to where another stands, by their keys, given the keys in the order shown. */
+  onMove?: (from: string, to: string, shown: string[]) => void
+}) {
   const device = useDevice()
   const cols = device === "phone" ? 2 : device === "tablet" ? 4 : 6
   const gap = device === "phone" ? 12 : 16
+  const [lifted, setLifted] = useState<string>()
+  const grid = useRef<HTMLDivElement>(null)
+  const liftedNow = useRef<string>(undefined)
+  const held = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number } | undefined>(
+    undefined,
+  )
+  const swallow = useRef(false)
+  const arrangeable = Boolean(onEditing && onMove)
+
+  const keyAt = (x: number, y: number) =>
+    (document.elementFromPoint(x, y)?.closest("[data-tile]") as HTMLElement | null)?.dataset.tile
+  const shownKeys = () =>
+    [...(grid.current?.querySelectorAll<HTMLElement>("[data-tile]") ?? [])].flatMap((t) =>
+      t.dataset.tile ? [t.dataset.tile] : [],
+    )
+
+  const lift = (key: string, pointer: number) => {
+    liftedNow.current = key
+    setLifted(key)
+    grid.current?.setPointerCapture(pointer)
+  }
+  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!arrangeable || e.button !== 0) return
+    if ((e.target as HTMLElement).closest("[data-resize]")) return
+    const key = (e.target as HTMLElement).closest<HTMLElement>("[data-tile]")?.dataset.tile
+    if (!key) return
+    if (editing) return lift(key, e.pointerId)
+    const pointer = e.pointerId
+    held.current = {
+      x: e.clientX,
+      y: e.clientY,
+      timer: setTimeout(() => {
+        swallow.current = true
+        onEditing?.(true)
+        navigator.vibrate?.(10)
+        lift(key, pointer)
+      }, HOLD_MS),
+    }
+  }
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const h = held.current
+    if (h?.timer && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 8) {
+      clearTimeout(h.timer)
+      held.current = undefined
+    }
+    if (!lifted || !onMove) return
+    const over = keyAt(e.clientX, e.clientY)
+    if (over && over !== lifted) onMove(lifted, over, shownKeys())
+  }
+  const up = () => {
+    if (held.current?.timer) clearTimeout(held.current.timer)
+    held.current = undefined
+    liftedNow.current = undefined
+    setLifted(undefined)
+  }
+  useEffect(() => () => clearTimeout(held.current?.timer), [])
+  // A touch that lifts a tile mid-press would otherwise scroll the page, which cancels the drag: a
+  // touch-action set once the press has begun doesn't reach it, so its moves are held here.
+  useEffect(() => {
+    const el = grid.current
+    if (!el || !arrangeable) return
+    const hold = (e: TouchEvent) => {
+      if (liftedNow.current) e.preventDefault()
+    }
+    el.addEventListener("touchmove", hold, { passive: false })
+    return () => el.removeEventListener("touchmove", hold)
+  }, [arrangeable])
+
   return (
     <div className="@container" aria-label={label}>
-      <div
-        className="grid"
-        style={{
-          gap,
-          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-          gridAutoRows: `calc((100cqw - ${(cols - 1) * gap}px) / ${cols})`,
-          gridAutoFlow: "row dense",
-        }}
-      >
-        {children}
-      </div>
+      <Arranging.Provider value={{ editing, lifted }}>
+        <div
+          ref={grid}
+          className={cn("grid", arrangeable && "select-none", editing && "touch-none")}
+          style={{
+            gap,
+            gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+            gridAutoRows: `calc((100cqw - ${(cols - 1) * gap}px) / ${cols})`,
+            gridAutoFlow: "row dense",
+          }}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={up}
+          onContextMenu={arrangeable ? (e) => e.preventDefault() : undefined}
+          onClickCapture={(e) => {
+            // The press that started arranging lifts its finger as a click: it opens nothing.
+            if (!swallow.current) return
+            swallow.current = false
+            e.preventDefault()
+            e.stopPropagation()
+          }}
+        >
+          {children}
+        </div>
+      </Arranging.Provider>
     </div>
   )
 }
+
+/** How long a press holds before it starts arranging the grid. */
+const HOLD_MS = 450
 
 /** A page's bars, as a canvas's card and a story's page draw its numbers. */
 export function PageBars({
@@ -279,13 +483,16 @@ export function CanvasCard({
   onOpen: () => void
 }) {
   const line = cardLine(canvas)
+  const { editing, tile } = useArranging(`${canvas.bot}/${canvas.id}`)
   return (
     <button
       type="button"
-      onClick={onOpen}
+      data-tile={tile["data-tile"]}
+      onClick={editing ? undefined : onOpen}
       style={span("4x2")}
       className={cn(
         "flex min-w-0 flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
+        tile.className,
         canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
         canvas.archived && "opacity-60",
       )}
