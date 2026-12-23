@@ -11,6 +11,7 @@ import { EllipsisIcon, FolderGit2Icon, PlusIcon, UsersIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import type { Bot } from "@/components/bots"
+import type { Part } from "@/components/lineup-gather"
 import { BackButton, PageSheet, PageTitle, PillButton, PageTopBar } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import {
@@ -95,10 +96,25 @@ export interface ProjectsPlaceOptions {
   onSearch: () => void
   /** The page sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
+  /** Lineup shows this bot's projects among every bot's, so each card names its bots. */
+  lineup?: boolean
+}
+
+/** This bot's projects for Lineup's page, which draws every bot's together. */
+export interface ProjectsBoard {
+  able: boolean
+  settled: boolean
+  cards: (Part & { archived: boolean; pinned: boolean; needs: boolean; working: number })[]
+  /** Another bot on its host sees the same projects. */
+  shared: boolean
+  host?: HostConnection
+  github: boolean
+  /** Makes a project here, and says whether the host took it. */
+  create: (fields: Parameters<typeof createProject>[1]) => Promise<boolean>
 }
 
 export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOptions) {
-  const { onScreen, open, onOpen, onThread, onBack, onSearch, backTo, homeRow } = options
+  const { onScreen, open, onOpen, onThread, onBack, onSearch, backTo, homeRow, lineup } = options
   const phone = useDevice() === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const profileRows = useLiveQuery(() => db.profiles.toArray(), [])
@@ -153,7 +169,11 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   const attachedOf = (p: HostProject): string[] | undefined =>
     p.agents && p.agents.length > 1
       ? p.agents.map((agent) => agentNames.get(agent) ?? agent)
-      : undefined
+      : lineup
+        ? p.agents
+          ? [bot.name]
+          : hostProfiles.map((row) => row.name)
+        : undefined
 
   const list = useProjectList(host, has(F.list), bot.id)
   const hostKey = hostIds.join("|")
@@ -371,6 +391,24 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     />
   )
 
+  const projectCard = (p: HostProject) => {
+              const cloning = cloningOf(p)
+              return (
+                <ProjectCard
+                  key={p.id}
+                  project={cardOf(p, boardFor(p))}
+                  pinned={Boolean(p.pinnedAt)}
+                  cloning={
+                    cloning && { ...cloning, last: `Made ${when(p.createdAt).on} on ${bot.host}` }
+                  }
+                  onOpen={() => openCard(p)}
+                  onCancel={() =>
+                    void write(() => deleteProject(host!, p.id))
+                  }
+                />
+              )
+  }
+
   const gallery = (
     <div
       className={cn(
@@ -421,23 +459,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       ) : (
         projects && (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {shown.map((p) => {
-              const cloning = cloningOf(p)
-              return (
-                <ProjectCard
-                  key={p.id}
-                  project={cardOf(p, boardFor(p))}
-                  pinned={Boolean(p.pinnedAt)}
-                  cloning={
-                    cloning && { ...cloning, last: `Made ${when(p.createdAt).on} on ${bot.host}` }
-                  }
-                  onOpen={() => openCard(p)}
-                  onCancel={() =>
-                    void write(() => deleteProject(host!, p.id))
-                  }
-                />
-              )
-            })}
+            {shown.map(projectCard)}
             {!phone && canMake && filter === "all" && (
               <NewProjectCard onClick={() => setSheet("new")} />
             )}
@@ -816,7 +838,30 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     </Presence>
   )
 
+  const handOn = (): ProjectsBoard => ({
+    able: Boolean(host) && canMake,
+    settled:
+      projects !== undefined || list.failed || info === null || (info !== undefined && !canMake),
+    cards: (projects ?? []).map((p) => {
+      const b = boardFor(p)
+      return {
+        key: p.id,
+        at: p.lastActiveAt ?? p.createdAt,
+        node: projectCard(p),
+        archived: p.archived,
+        pinned: Boolean(p.pinnedAt),
+        needs: !p.archived && b.needs.length > 0,
+        working: p.archived ? 0 : b.working.filter((c) => !c.faded).length,
+      }
+    }),
+    shared: Boolean(seeToo),
+    host,
+    github: has(F.github),
+    create: async (fields) => (host ? await write(() => createProject(host, fields)) : false),
+  })
+
   return {
+    handOn,
     body,
     over: (
       <>

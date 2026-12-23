@@ -50,7 +50,7 @@ export function ProjectCard({
   onCancel?: () => void
 }) {
   const p = project
-  const agents = p.agents && p.agents.length > 1 ? p.agents : undefined
+  const agents = p.agents?.length ? p.agents : undefined
   return (
     <div className="relative">
       <button
@@ -104,7 +104,7 @@ export function ProjectCard({
         </span>
         {agents && (
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <UsersIcon aria-hidden className="size-3.5 shrink-0" />
+            {agents.length > 1 && <UsersIcon aria-hidden className="size-3.5 shrink-0" />}
             <span className="truncate">{agents.join(", ")}</span>
           </span>
         )}

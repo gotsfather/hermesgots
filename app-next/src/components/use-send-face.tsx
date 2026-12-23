@@ -19,8 +19,14 @@ export interface FaceChoice {
   onPick: (bot: Bot) => void
 }
 
-/** What the fan is out for: who to send to, or who hears the mic. */
-export type FanFor = "send" | "talk"
+/** What the fan is out for: who to send to, who hears the mic, or whose form or file it is. */
+export type FanFor = "send" | "talk" | "which"
+
+const ASKS: Record<FanFor, string> = {
+  send: "Send to…",
+  talk: "Talk to…",
+  which: "Which bot?",
+}
 
 /** A face was let go. The box sends there, starts the mic there, or just points at it. */
 type Picked = (bot: Bot, why: FanFor) => void
@@ -53,7 +59,7 @@ export function useSendFace(choice: FaceChoice | undefined) {
         onOpen={(open) => setFan(open ? "send" : undefined)}
         onPick={(b) => pick(b, fan ?? "send", onPicked)}
         onEvery={() => setEvery(fan ?? "send")}
-        ask={fan === "talk" ? "Talk to…" : bot ? undefined : "Send to…"}
+        ask={fan && fan !== "send" ? ASKS[fan] : bot ? undefined : ASKS.send}
       />
     ),
     menu: (onPicked: Picked) =>

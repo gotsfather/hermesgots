@@ -815,8 +815,11 @@ export function ShelfHome({
   onBack,
   backTo,
   onSearch,
+  top,
 }: {
   title: string
+  /** Puts the title in a bar of the page's own, as Lineup does. */
+  top?: (title: ReactNode) => ReactNode
   lead: { t: string; tone?: Tone }[]
   /** A line the host's answer adds under the title, such as why it can't read new items. */
   note?: string
@@ -853,7 +856,9 @@ export function ShelfHome({
       )}
     >
       {phone && !inHub && <PhoneTop search="Search your shelf" />}
-      {bar ? (
+      {top ? (
+        top(heading)
+      ) : bar ? (
         <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
           {heading}
         </PageTopBar>

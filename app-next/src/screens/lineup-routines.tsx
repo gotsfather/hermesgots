@@ -18,7 +18,7 @@ import {
   type Gathered,
   type Part,
 } from "@/components/lineup-gather"
-import { LineupSub, useFaceChoice, type LineupPlaceProps } from "@/components/lineup-parts"
+import { allAway, LineupSub, useFaceChoice, type LineupPlaceProps } from "@/components/lineup-parts"
 import { PageTitle, PillButton, SectionHead } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
 import { EmptyState, FilterChips, GREEN_FILL, type Tone } from "@/components/work-marks"
@@ -130,7 +130,7 @@ function Page({
       {count > 1 && (
         <FilterChips label="How often" items={ROUTINE_CHIPS} value={chip} onChange={onChip} />
       )}
-      {empty && (
+      {empty && !allAway(bots) && (
         <EmptyState icon={<CalendarClockIcon />} className="pt-16">
           Nothing runs on its own yet. Ask a bot for a routine below, like a morning brief.
         </EmptyState>

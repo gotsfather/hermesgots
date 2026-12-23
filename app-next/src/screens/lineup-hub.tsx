@@ -50,6 +50,11 @@ import {
 import { useLineupWork, type LineupWork } from "@/lib/use-lineup-work"
 import { usePlaceOrder, useWidePlacesMore } from "@/lib/use-place-order"
 import { useLineupCode } from "./lineup-code"
+import { LineupCanvas } from "./lineup-canvas"
+import { LineupProjects } from "./lineup-projects"
+import { LineupRooms } from "./lineup-rooms"
+import { LineupShelf } from "./lineup-shelf"
+import { LineupMeetings } from "./lineup-meetings"
 import { LineupResearch } from "./lineup-research"
 import { LineupRoutines } from "./lineup-routines"
 import { NewBotSheet } from "./new-bot-sheet"
@@ -62,6 +67,11 @@ type Page = HubPlaceId | "search" | "settings"
 const GATHERED: Partial<Record<Page, ComponentType<LineupPlaceProps>>> = {
   routines: LineupRoutines,
   research: LineupResearch,
+  meetings: LineupMeetings,
+  canvas: LineupCanvas,
+  projects: LineupProjects,
+  shelf: LineupShelf,
+  rooms: LineupRooms,
 }
 
 const botPath = (id: string, page = "chat") => `/bot/${encodeURIComponent(id)}/${page}`

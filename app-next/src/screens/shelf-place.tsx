@@ -95,9 +95,29 @@ export interface ShelfPlaceOptions {
   onSearch: () => void
   /** The home sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
+  /**
+   * Lineup shows every host's shelf as one. A host has one shelf for all its bots, so only its first
+   * reads it, and the rest just save to it and ask it.
+   */
+  lineup?: { reads: boolean }
 }
 
-const DAY_MS = 24 * 3_600_000
+/** This bot's shelf for Lineup's page, which draws every host's together. */
+export interface ShelfBoard {
+  able: boolean
+  asks: boolean
+  settled: boolean
+  /** Why the host can't read new items, in its own words. */
+  note?: string
+  items: { item: ShelfItem; at: number; saver: string; later: boolean; notNow: () => void }[]
+  ask: (words: string, taken: () => void) => void
+  save: (words: string, taken: () => void) => void
+  upload: (file: File, taken: () => void) => void
+  reread: () => void
+}
+
+// oxlint-disable-next-line react/only-export-components
+export const DAY_MS = 24 * 3_600_000
 /** The most a file can be: the host keeps up to 10 MB. */
 const FILE_MOST = 10 * 1024 * 1024
 /** Reads of an answer that fail in a row before the wait ends. */
@@ -105,7 +125,7 @@ const ASK_MISSES = 10
 const WEEK_MS = 7 * DAY_MS
 
 export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
-  const { onScreen, open, answerId, onAnswer, onOpen, onChat, onThread, onResearch, backTo, onBack, onSearch, homeRow } = options
+  const { onScreen, open, answerId, onAnswer, onOpen, onChat, onThread, onResearch, backTo, onBack, onSearch, homeRow, lineup } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -133,7 +153,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const offered = has(F.shelf)
   const now = useMinute()
-  const read = useShelf(host, onScreen && offered, open)
+  const read = useShelf(host, onScreen && offered && lineup?.reads !== false, open)
 
   const [time, setTime] = useState<number | null>(null)
   const [turn, setTurn] = useState(0)
@@ -221,10 +241,10 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
       window.clearTimeout(timer)
     }
   }, [host, askingId, bot.host])
-  const ask = async (q: string) => {
+  const ask = async (q: string, taken = () => setStartText("")) => {
     if (!host) return
     if (!has(F.ask)) return tell(`${bot.name}’s host can’t answer from the shelf yet.`)
-    setStartText("")
+    taken()
     try {
       const next = await askShelf(host, q)
       setAsking(next)
@@ -332,8 +352,8 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     { id: "upload" as const, label: "Upload", icon: UploadIcon },
   ]
   const [choice, setChoice] = useStartChoice(bot.id, "shelf", startChoices)
-  const saveText = () => {
-    const words = startText.trim()
+  const saveText = (typed: string, taken: () => void) => {
+    const words = typed.trim()
     if (!host || !words || busy) return
     void write(
       () =>
@@ -345,13 +365,15 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
         ),
       `Saved. ${bot.name} is reading it.`,
     ).then((ok) => {
-      if (ok) setStartText("")
+      if (ok) taken()
     })
   }
-  const uploadFile = (picked: File | undefined) => {
+  const uploadFile = (picked: File | undefined, taken = () => {}) => {
     if (!picked || !host) return
     if (picked.size > FILE_MOST) return tell.error("Files up to 10 MB")
-    void write(() => uploadToShelf(host, picked, picked.name), `Saved. ${bot.name} is reading it.`)
+    void write(() => uploadToShelf(host, picked, picked.name), `Saved. ${bot.name} is reading it.`).then(
+      (ok) => ok && taken(),
+    )
   }
   const startPlaceholder =
     choice === "ask"
@@ -519,7 +541,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
             choice === "ask"
               ? () => void ask(startText.trim())
               : choice === "save"
-                ? saveText
+                ? () => saveText(startText, () => setStartText(""))
                 : undefined
           }
           placeholder={startPlaceholder}
@@ -660,7 +682,28 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     </>
   )
 
+  const board = (): ShelfBoard => ({
+    able: Boolean(host) && (offered || info === null),
+    asks: has(F.ask),
+    settled: lineup?.reads === false || Boolean(read.items) || missing !== undefined,
+    note: read.unavailable || undefined,
+    items: items.map((item, i) => ({
+      item,
+      at: raw[i].created_at,
+      saver: nameOf(item),
+      later: later.includes(item.id),
+      notNow: () =>
+        host &&
+        void write(() => changeShelfItem(host, item.id, { later_until: Date.now() + WEEK_MS })),
+    })),
+    ask: (words, taken) => void ask(words, taken),
+    save: saveText,
+    upload: uploadFile,
+    reread: read.reread,
+  })
+
   return {
+    board,
     body,
     over,
     dock,

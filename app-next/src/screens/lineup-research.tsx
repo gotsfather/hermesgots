@@ -16,7 +16,7 @@ import {
   together,
   type Gathered,
 } from "@/components/lineup-gather"
-import { LineupSub, useFaceChoice, type LineupPlaceProps } from "@/components/lineup-parts"
+import { allAway, LineupSub, useFaceChoice, type LineupPlaceProps } from "@/components/lineup-parts"
 import { PageTitle, SectionHead } from "@/components/page-frame"
 import { KINDS } from "@/components/research-data"
 import { useDevice } from "@/components/responsive"
@@ -154,15 +154,18 @@ function Page({
             </div>
           </div>
         ))}
-        {settled && !groups.length && (done.length > 0 || (!needs.length && !working.length)) && (
-          <EmptyState icon={<TelescopeIcon aria-hidden />}>
-            {done.length
-              ? "Nothing of this kind yet"
-              : able.length
-                ? "No finished research yet"
-                : "No bot’s host has Research yet. Update their Gots plugin to have them read the web."}
-          </EmptyState>
-        )}
+        {settled &&
+          !allAway(bots) &&
+          !groups.length &&
+          (done.length > 0 || (!needs.length && !working.length)) && (
+            <EmptyState icon={<TelescopeIcon aria-hidden />}>
+              {done.length
+                ? "Nothing of this kind yet"
+                : able.length
+                  ? "No finished research yet"
+                  : "No bot’s host has Research yet. Update their Gots plugin to have them read the web."}
+            </EmptyState>
+          )}
       </section>
       <InSlot slot={slots.dock}>
         {able.length > 0 && (

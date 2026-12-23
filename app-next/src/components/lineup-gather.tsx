@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { useDevice } from "./responsive"
 import { StartBox, type StartBoxProps } from "./start-box"
-import { useSendFace, type FaceChoice } from "./use-send-face"
+import { useSendFace, type FaceChoice, type FanFor } from "./use-send-face"
 
 /** One bot's board, as its place answered it. */
 export interface Gathered<B> {
@@ -61,11 +61,11 @@ export function Gather<B, W>({
 
 /** Every bot's parts of one band in one order. A thing two bots on a host both list shows once. */
 // oxlint-disable-next-line react/only-export-components
-export function together<B>(
+export function together<B, P extends Part>(
   boards: Gathered<B>[],
-  pick: (board: B) => readonly Part[],
+  pick: (board: B) => readonly P[],
   order: "soonest" | "newest" = "newest",
-): Part[] {
+): P[] {
   const seen = new Set<string>()
   return boards
     .flatMap(({ bot, board }) => pick(board).map((p) => ({ ...p, key: `${bot.host}/${p.key}` })))
@@ -92,13 +92,23 @@ export function InSlot({ slot, children }: { slot: HTMLElement | null; children:
 }
 
 /** A page as wide as its cards need, with the title at its head. */
-export function LineupWide({ top, children }: { top: ReactNode; children: ReactNode }) {
+export function LineupWide({
+  top,
+  narrow,
+  children,
+}: {
+  top: ReactNode
+  /** A list rather than cards: the column every list reads in. */
+  narrow?: boolean
+  children: ReactNode
+}) {
   const phone = useDevice() === "phone"
   return (
     <div
       className={cn(
         "flex flex-col gap-6",
-        phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
+        phone ? "pb-6" : "mx-auto w-full px-7 pt-7 pb-8",
+        !phone && (narrow ? "max-w-[728px]" : "max-w-[1120px]"),
       )}
     >
       {top}
@@ -122,10 +132,8 @@ export function PlaceBox({
   const face = useSendFace(faces)
   const waiting = useRef<(bot: Bot) => void>(undefined)
   const words = box.text.trim()
-  const onPicked = (bot: Bot) => {
-    const go = waiting.current
-    waiting.current = undefined
-    if (go) go(bot)
+  const onPicked = (bot: Bot, why: FanFor) => {
+    if (why === "which") waiting.current?.(bot)
     else if (words) onSend(bot, words)
   }
   const send = () => {
@@ -136,7 +144,7 @@ export function PlaceBox({
   const withBot = (go: (bot: Bot) => void) => {
     if (faces.bot && !face.offline) return go(faces.bot)
     waiting.current = go
-    face.openFan("send")
+    face.openFan("which")
   }
   return face.wrap(
     <StartBox

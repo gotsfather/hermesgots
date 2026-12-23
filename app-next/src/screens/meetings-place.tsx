@@ -41,6 +41,7 @@ import {
 } from "react"
 
 import type { Bot } from "@/components/bots"
+import { drawn, type Part } from "@/components/lineup-gather"
 import {
   HowItWent,
   MeetingCard,
@@ -140,6 +141,30 @@ export interface MeetingsPlaceOptions {
   onSearch: () => void
   /** The home sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
+  /** Lineup shows this bot's meetings among every bot's, so each card names its bot. */
+  lineup?: boolean
+}
+
+/** This bot's meetings for Lineup's page, which draws every bot's together. */
+export interface MeetingsBoard {
+  /** Why this bot can't write a meeting up; `audio` where only a recording is beyond it. */
+  off?: string
+  audioOff?: string
+  settled: boolean
+  /** The projects a meeting can be filed under here. */
+  projects: { id: string; name: string }[]
+  work: Part[]
+  todos: (Part & { project: string })[]
+  cards: (Part & { project: string; group: string })[]
+  failed: number
+  /** Being sent or written up. */
+  going: number
+  /** The meetings that can be asked about, newest first. */
+  asks: { id: string; title: string; at: number; busy: boolean }[]
+  ask: (id: string, words: string, failed: () => void) => void
+  upload: (file: Blob, name: string, projectId: string, saved?: string) => void
+  transcript: (file: File, projectId: string) => void
+  over: ReactNode
 }
 
 type Sheet =
@@ -161,16 +186,22 @@ const ASKS: { t: string; icon: LucideIcon }[] = [
   { t: "What’s still open?", icon: FlagIcon },
 ]
 
-const GROUPS: [ReturnType<typeof groupOf>, string][] = [
+// oxlint-disable-next-line react/only-export-components
+export const MEETING_GROUPS: [ReturnType<typeof groupOf>, string][] = [
   ["week", "This week"],
   ["last", "Last week"],
   ["earlier", "Earlier"],
 ]
 
+/** The profile of a recording made before anyone was picked to write it up. */
+export const NO_BOT = ""
+
 /** The host's limit on a transcript file. */
 const TRANSCRIPT_BYTES = 2 * 1024 * 1024
-const RECORDING_TYPES = "audio/*,video/mp4,video/webm,.m4a,.mp3,.wav,.ogg,.opus,.webm,.aac"
-const TRANSCRIPT_TYPES = ".txt,.vtt,.srt,.md,text/plain,text/vtt"
+// oxlint-disable-next-line react/only-export-components
+export const RECORDING_TYPES = "audio/*,video/mp4,video/webm,.m4a,.mp3,.wav,.ogg,.opus,.webm,.aac"
+// oxlint-disable-next-line react/only-export-components
+export const TRANSCRIPT_TYPES = ".txt,.vtt,.srt,.md,text/plain,text/vtt"
 
 /** A file's name without its extension, as a meeting's title. */
 const titleOf = (name: string) => name.replace(/\.[^.]+$/, "").trim() || "Meeting"
@@ -188,7 +219,8 @@ interface Sending {
 }
 
 export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
-  const { onScreen, open, onOpen, onStart, backTo, onBack, onSearch, homeRow } = options
+  const { onScreen, open, onOpen, onStart, backTo, onBack, onSearch, homeRow, lineup } = options
+  const tag = lineup ? `${bot.name} · ` : ""
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -256,8 +288,15 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   // --- recording ----------------------------------------------------------------------------
   // Only the recordings' rows, not their sound, and only while Meetings shows.
   const kept = useLiveQuery(
-    () => (onScreen ? db.meetingRecordings.where("profileId").equals(bot.id).toArray() : []),
-    [bot.id, onScreen],
+    () =>
+      onScreen
+        ? db.meetingRecordings
+            .where("profileId")
+            // One recorded in Lineup has no bot yet. Lineup's page offers it itself; here this bot may.
+            .anyOf(lineup ? [bot.id] : [bot.id, NO_BOT])
+            .toArray()
+        : [],
+    [bot.id, onScreen, lineup],
   )
   const savedSending = new Set(sending.map((s) => s.saved).filter(Boolean))
   const unfinished = (kept ?? []).filter((r) => !isRecording(r.id) && !savedSending.has(r.id))
@@ -319,14 +358,17 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const pickTranscript = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ""
-    if (!file || !host) return
+    if (file) await sendTranscript(file, recProj)
+  }
+  const sendTranscript = async (file: File, projectId: string) => {
+    if (!host) return
     if (file.size > TRANSCRIPT_BYTES) return tell.error("A transcript can be up to 2 MB")
     const { lines } = parseTranscript(await file.text())
     if (!lines.length) return tell.error(`“${file.name}” has no lines to write up`)
     try {
       const made = await addTranscript(host, {
         title: titleOf(file.name),
-        projectId: recProj || undefined,
+        projectId: projectId || undefined,
         lines,
       })
       read.put(made)
@@ -390,14 +432,18 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       if (!ok) setAskText((now) => now || t)
     })
   }
-  const startAsk = (m: HostMeeting | undefined, text: string) => {
+  const startAsk = (
+    m: HostMeeting | undefined,
+    text: string,
+    failed = () => setStartText((now) => now || text.trim()),
+  ) => {
     const t = text.trim()
     if (!host || !t || !m || isAsking(m)) return
     setStartText("")
     if (open !== m.id) onOpen(m.id)
     setSheet("ask")
     void write(() => askMeeting(host, m.id, t)).then((ok) => {
-      if (!ok) setStartText((now) => now || t)
+      if (!ok) failed()
     })
   }
   const copy = (m: HostMeeting) =>
@@ -455,13 +501,13 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     if (!lead.length) lead.push({ t: "All written up", tone: "green" })
   }
   const visible = done.filter((m) => inChip(m.projectId))
-  const groups = GROUPS.map(([g, name]) => ({
+  const groups = MEETING_GROUPS.map(([g, name]) => ({
     name,
     cards: visible.filter((m) => groupOf(m.createdAt, now) === g),
   })).filter((g) => g.cards.length)
 
   const metaOf = (m: HostMeeting) =>
-    [
+    tag + [
       dayWords(m.createdAt, now),
       ...(m.duration ? [lenWords(m.duration)] : []),
       ...(m.projectId ? [projectName(m.projectId)] : []),
@@ -479,18 +525,25 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   }
 
   const grid = cn("grid gap-3", device === "desktop" ? "grid-cols-2" : "grid-cols-1")
-  const workCards: ReactNode[] = [
-    ...sending.map((s) => (
+  const workParts: Part[] = [
+    ...sending.map((s) => ({ key: `s${s.key}`, at: now, node: sendingCard(s) })),
+    ...going.map((m) => ({ key: m.id, at: m.createdAt, node: goingCard(m) })),
+    ...unfinished.map((r) => ({ key: `u${r.id}`, at: r.startedAt, node: unfinishedCard(r) })),
+  ]
+  function sendingCard(s: Sending) {
+    return (
       <WorkCard
         key={`s${s.key}`}
         title={s.title}
-        sub={`Just now${s.projectId ? ` · ${projectName(s.projectId)}` : ""}`}
+        sub={`${tag}Just now${s.projectId ? ` · ${projectName(s.projectId)}` : ""}`}
         state={`Uploading · ${Math.round(s.share * 100)}%`}
         steps={stepNames(true).map((t, i) => ({ t, fill: i ? 0 : s.share, now: !i }))}
         spin
       />
-    )),
-    ...going.map((m) => {
+    )
+  }
+
+  function goingCard(m: HostMeeting) {
       const w = workOf(m)
       // An upload nothing is finishing (the page that sent it closed mid-send) can only go.
       const stalled = m.stage === "uploading" && !m.error
@@ -513,12 +566,14 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
           onOpen={() => onOpen(m.id)}
         />
       )
-    }),
-    ...unfinished.map((r) => (
+  }
+
+  function unfinishedCard(r: MeetingRecording) {
+    return (
       <WorkCard
         key={`u${r.id}`}
         title="Unfinished recording"
-        sub={[
+        sub={tag + [
           dayWords(r.startedAt, now),
           lenWords(Math.max(60, r.ms / 1000)),
           ...(r.projectId ? [projectName(r.projectId)] : []),
@@ -538,8 +593,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
           setSheet("discard")
         }}
       />
-    )),
-  ]
+    )
+  }
 
   const missing =
     info === null ? (
@@ -563,6 +618,29 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       }
     />
   )
+  const todoRow = ({ m, mo }: (typeof todos)[number]) => (
+                  <TodoRow
+                    key={`${m.id}:${mo.item}`}
+                    todo={mo}
+                    from={tag + m.title}
+                    canStart={!!m.projectId}
+                    onTick={has(F.done) ? () => tick(m, mo.item ?? 0) : undefined}
+                    onOpen={() => goStamp(m, mo.at)}
+                    onStart={() => startFrom(m, mo)}
+                  />
+  )
+  const meetingCard = (m: HostMeeting) => (
+                  <MeetingCard
+                    key={m.id}
+                    meta={metaOf(m)}
+                    title={m.title}
+                    summary={m.notes?.summary ?? ""}
+                    topics={m.transcript ? topicsOf(m) : []}
+                    moments={tallyOf(m)}
+                    onOpen={() => onOpen(m.id)}
+                  />
+  )
+
   const home = (
     <div
       className={cn(
@@ -579,15 +657,15 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       )}
       {missing ?? (
         <>
-          {workCards.length > 0 && (
+          {workParts.length > 0 && (
             <section aria-label="In progress" className="flex flex-col gap-3">
               <SectionHead
                 name="In progress"
                 dot="bg-primary dark:bg-success"
                 tone="green"
-                count={workCards.length}
+                count={workParts.length}
               />
-              <div className={grid}>{workCards}</div>
+              <div className={grid}>{workParts.map(drawn)}</div>
             </section>
           )}
           {todos.length > 0 && (
@@ -599,17 +677,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                 count={todos.length}
               />
               <div className="flex flex-col divide-y divide-border rounded-3xl bg-card px-2 ring-1 ring-border">
-                {todos.map(({ m, mo }) => (
-                  <TodoRow
-                    key={`${m.id}:${mo.item}`}
-                    todo={mo}
-                    from={m.title}
-                    canStart={!!m.projectId}
-                    onTick={has(F.done) ? () => tick(m, mo.item ?? 0) : undefined}
-                    onOpen={() => goStamp(m, mo.at)}
-                    onStart={() => startFrom(m, mo)}
-                  />
-                ))}
+                {todos.map(todoRow)}
               </div>
             </section>
           )}
@@ -620,21 +688,11 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             <section key={g.name} aria-label={g.name} className="flex flex-col gap-3">
               <SectionHead name={g.name} dot="bg-foreground/70" count={g.cards.length} />
               <div className={grid}>
-                {g.cards.map((m) => (
-                  <MeetingCard
-                    key={m.id}
-                    meta={metaOf(m)}
-                    title={m.title}
-                    summary={m.notes?.summary ?? ""}
-                    topics={m.transcript ? topicsOf(m) : []}
-                    moments={tallyOf(m)}
-                    onOpen={() => onOpen(m.id)}
-                  />
-                ))}
+                {g.cards.map(meetingCard)}
               </div>
             </section>
           ))}
-          {listed && !done.length && !workCards.length && (
+          {listed && !done.length && !workParts.length && (
             <EmptyState icon={<AudioLinesIcon aria-hidden />}>
               Record or upload a meeting to get a summary, with each decision, to-do and open
               question at the time it was said
@@ -946,33 +1004,11 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         }}
       >
         {recorder.state !== "idle" ? (
-          <div className={COMPOSER_SINGLE_ROW}>
-            <span
-              aria-hidden
-              className={cn(
-                "size-2 shrink-0 rounded-full",
-                recorder.state === "paused"
-                  ? "bg-muted-foreground"
-                  : "bg-destructive motion-safe:animate-pulse",
-              )}
-            />
-            <span
-              className="min-w-0 flex-1 text-base leading-6 font-medium tabular-nums"
-              aria-live="off"
-            >
-              {recorder.state === "paused" ? "Paused" : "Recording"}{" "}
-              {stamp(Math.floor(recorder.elapsed / 1000))}
-            </span>
-            <button
-              type="button"
-              aria-label="Stop recording"
-              onClick={() => setSheet("end")}
-              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
-            >
-              <SquareIcon aria-hidden className="size-3.5 fill-current" />
-              Stop
-            </button>
-          </div>
+          <RecordingRow
+            paused={recorder.state === "paused"}
+            elapsed={recorder.elapsed}
+            onStop={() => setSheet("end")}
+          />
         ) : startChoice === "record" && !canHear ? (
           <div className={COMPOSER_SINGLE_ROW}>
             <p role="alert" className="min-w-0 flex-1 text-sm leading-snug text-destructive-ink">
@@ -1314,12 +1350,92 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     </>
   )
 
+  const board = (): MeetingsBoard => ({
+    off:
+      bot.presence === "offline" || info === null
+        ? `${bot.name} is offline`
+        : info && !offered
+          ? "Its host doesn’t have Meetings yet"
+          : undefined,
+    audioOff: canHear ? undefined : "Can’t transcribe audio",
+    settled: info === null || (info !== undefined && !offered) || Boolean(listed) || read.failed,
+    projects: projectList.projects?.map(({ id, name }) => ({ id, name })) ?? [],
+    work: workParts,
+    todos: allTodos.map((one) => ({
+      key: `${one.m.id}:${one.mo.item}`,
+      at: one.m.createdAt,
+      node: todoRow(one),
+      project: projectName(one.m.projectId),
+    })),
+    cards: done.map((m) => ({
+      key: m.id,
+      at: m.createdAt,
+      node: meetingCard(m),
+      project: projectName(m.projectId),
+      group: groupOf(m.createdAt, now),
+    })),
+    failed: failed.length,
+    going: working,
+    asks: done.map((m) => ({ id: m.id, title: m.title, at: m.createdAt, busy: isAsking(m) })),
+    ask: (id, words, failed) =>
+      startAsk(
+        done.find((m) => m.id === id),
+        words,
+        failed,
+      ),
+    upload: (file, name, projectId, saved) => void upload(file, name, projectId, saved),
+    transcript: (file, projectId) => void sendTranscript(file, projectId),
+    over,
+  })
+
   return {
+    board,
     body,
     over,
     dock,
     wide: "scroll" as const,
   }
+}
+
+/** The box while it records: how long it has run, and the way to stop. */
+export function RecordingRow({
+  paused,
+  elapsed,
+  onStop,
+}: {
+  paused: boolean
+  elapsed: number
+  onStop: () => void
+}) {
+  return (
+          <div className={COMPOSER_SINGLE_ROW}>
+            <span
+              aria-hidden
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                paused
+                  ? "bg-muted-foreground"
+                  : "bg-destructive motion-safe:animate-pulse",
+              )}
+            />
+            <span
+              className="min-w-0 flex-1 text-base leading-6 font-medium tabular-nums"
+              aria-live="off"
+            >
+              {paused ? "Paused" : "Recording"}{" "}
+              {stamp(Math.floor(elapsed / 1000))}
+            </span>
+            <button
+              type="button"
+              aria-label="Stop recording"
+              onClick={onStop}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
+            >
+              <SquareIcon aria-hidden className="size-3.5 fill-current" />
+              Stop
+            </button>
+          </div>
+  )
 }
 
 /** How many answers a meeting's questions have had. */

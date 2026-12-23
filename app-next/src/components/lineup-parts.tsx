@@ -8,6 +8,8 @@ import type { Slots } from "./lineup-gather"
 import type { FaceChoice } from "./use-send-face"
 import { LeadParts, type Tone } from "./work-marks"
 
+type LeadPart = { t: string; tone?: Tone }
+
 /** What Lineup hands each of its places. */
 export interface LineupPlaceProps {
   bots: Bot[]
@@ -35,22 +37,23 @@ export function useFaceChoice(bots: Bot[]): FaceChoice {
  * A page's second line: its own counts, then whose host is away. With every host away the counts
  * are guesses, so it says only that.
  */
-export function LineupSub({ bots, parts }: { bots: Bot[]; parts: { t: string; tone?: Tone }[] }) {
+// oxlint-disable-next-line react/only-export-components
+export function subParts(bots: Bot[], parts: LeadPart[]): LeadPart[] {
   const away = bots.filter((b) => b.presence === "offline")
-  if (bots.length > 0 && away.length === bots.length) return <>All bots are offline</>
+  if (allAway(bots)) return [{ t: "All bots are offline" }]
   const hosts = [...new Set(away.map((b) => b.host))]
-  return (
-    <LeadParts
-      parts={[
-        ...parts,
-        ...(hosts.length === 1
-          ? [{ t: ` · ${hosts[0]} is offline` }]
-          : hosts.length > 1
-            ? [{ t: ` · ${hosts.length} hosts are offline` }]
-            : []),
-      ]}
-    />
-  )
+  if (!hosts.length) return parts
+  const said = hosts.length === 1 ? `${hosts[0]} is offline` : `${hosts.length} hosts are offline`
+  return [...parts, { t: parts.length ? ` · ${said}` : said }]
+}
+
+/** Every host is away, so a place with nothing kept to show can't say it is empty. */
+// oxlint-disable-next-line react/only-export-components
+export const allAway = (bots: Bot[]) =>
+  bots.length > 0 && bots.every((b) => b.presence === "offline")
+
+export function LineupSub({ bots, parts }: { bots: Bot[]; parts: LeadPart[] }) {
+  return <LeadParts parts={subParts(bots, parts)} />
 }
 
 /** The counts of rows that wait on you and that are being worked on, as every page leads with. */

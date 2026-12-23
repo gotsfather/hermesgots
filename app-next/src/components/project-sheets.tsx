@@ -4,6 +4,7 @@
  * already holds.
  */
 import {
+  ChevronDownIcon,
   ArchiveIcon,
   ArchiveRestoreIcon,
   ChartColumnIcon,
@@ -22,6 +23,7 @@ import {
 import { useEffect, useState, type ReactNode, type RefObject } from "react"
 
 import type { Bot } from "@/components/bots"
+import { BotMenu } from "@/components/bot-menu"
 import { CoinFace } from "@/components/coin-face"
 import { OptionsMenu } from "@/components/options-menu"
 import { INPUT, PageSheet, PillButton, SheetField } from "@/components/page-frame"
@@ -178,6 +180,7 @@ function RepoPicker({
 /** New project: the bot and its server, a name, what it's for and repositories from GitHub. */
 export function NewProjectSheet({
   bot,
+  choice,
   seeToo,
   host,
   github,
@@ -185,6 +188,8 @@ export function NewProjectSheet({
   onCreate,
 }: {
   bot: Bot
+  /** The bots it can be made on, where that is the reader's to pick. */
+  choice?: { bots: Bot[]; onPick: (bot: Bot) => void }
   seeToo: string
   host: HostConnection
   github: boolean
@@ -195,12 +200,23 @@ export function NewProjectSheet({
   const [goal, setGoal] = useState("")
   const [picked, setPicked] = useState<string[]>([])
   const [sending, setSending] = useState(false)
+  const [picking, setPicking] = useState(false)
   const { account, repos } = useGitHub(host, github)
+  const Row = choice ? "button" : "div"
   return (
     <PageSheet title="New project" onClose={onClose}>
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Bot</span>
-        <div className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5">
+        <Row
+          {...(choice && {
+            type: "button" as const,
+            "aria-label": `Bot: ${bot.name}`,
+            "aria-haspopup": "listbox" as const,
+            "aria-expanded": picking,
+            onClick: () => setPicking(!picking),
+          })}
+          className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-2.5 text-left"
+        >
           <CoinFace coin={bot} size={32} />
           <span>
             <span className="block text-sm font-semibold">{bot.name}</span>
@@ -209,7 +225,24 @@ export function NewProjectSheet({
               {seeToo && ` · ${seeToo}`}
             </span>
           </span>
-        </div>
+          {choice && (
+            <ChevronDownIcon aria-hidden className="ml-auto size-4 text-muted-foreground" />
+          )}
+        </Row>
+        {choice && picking && (
+          <BotMenu
+            current={bot}
+            bots={choice.bots}
+            recent={choice.bots.slice(0, 3)}
+            offOf={(b) => (b.presence === "offline" ? `${b.name} is offline` : undefined)}
+            onPick={(b) => {
+              setPicking(false)
+              // The repositories picked were the other host's to reach.
+              if (b.host !== bot.host) setPicked([])
+              choice.onPick(b)
+            }}
+          />
+        )}
       </div>
       <SheetField label="Name">
         <input
