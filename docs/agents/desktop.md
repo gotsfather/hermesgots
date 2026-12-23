@@ -168,20 +168,6 @@ where a capability needs one (push does, since APNs needs the aps-environment en
 it makes every Mac allow Gots once more. `docs/self-hosting.md` lists every secret the CI reads, which
 is where a new name is added in the same pull request.
 
-## Building on Codemagic
-
-GitHub cancels a Mac job that no runner takes within about fifteen minutes. `codemagic.yaml` at the
-root is the way round that: the steps of `macos.yml` on Codemagic's Mac, with the same signing and
-`check-mac-bundle.sh`. It runs only when started by hand (Codemagic › the app › *Start new build* ›
-the branch), because a personal account's free minutes are few and because no pull request should
-reach the certificate by itself. The dmg is the build's artifact; Codemagic publishes no release, no
-Latest build and no update bundle, and its dmg doesn't update itself.
-
-Set up once: add the repository to a personal Codemagic account, then, in the app's **Environment
-variables**, add `MAC_SIGNING_CERTIFICATE` and `MAC_SIGNING_CERTIFICATE_PASSWORD` as secrets in a
-group named `mac_signing`, with the values GitHub has. Another certificate would make every Mac allow
-Gots once more, so the build refuses to run without them.
-
 ## What it does not carry
 
 Each is a Capacitor path with no desktop equivalent, and each falls back rather than breaking:
