@@ -2,7 +2,8 @@
 
 One file per screen of the new app. Each lists the screen's moments (the states a design shows),
 then the measures and rules its design board set. The rules every screen shares are in
-[DESIGN.md](../../DESIGN.md); read that first.
+[DESIGN.md](../../DESIGN.md); read that first. Lineup, the layout that shows every bot in these screens,
+is [lineup.md](../lineup.md).
 
 | Screen | Spec | Storybook |
 | --- | --- | --- |
@@ -21,7 +22,6 @@ then the measures and rules its design board set. The rules every screen shares 
 | Dictation | [dictation.md](dictation.md) | `Redesign/Screens/Dictation` |
 | Hosts and agents | [hosts.md](hosts.md) | `Redesign/Screens/Hosts and agents` |
 | Rooms | [rooms.md](rooms.md) | `Redesign/Screens/Rooms` |
-| Lineup | [lineup.md](lineup.md) | `Redesign/Molecules/Lineup` |
 
 ## How a moment is written
 

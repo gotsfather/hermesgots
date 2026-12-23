@@ -1,13 +1,13 @@
 # Lineup, in full
 
 Lineup is Appearance's other layout: every bot's work in the same places, with no bot switcher.
-Spotlight is the one-bot layout every other spec describes. ADR 0309 says why it is a layout.
+Spotlight is the one-bot layout the screen specs describe. ADR 0309 says why it is a layout.
 
 - **Screen:** `LineupScreen` in `src/screens/lineup-hub.tsx`, with a `src/screens/lineup-*.tsx` for
   each place
 - **Stories:** `Redesign/Molecules/Lineup` in `src/components/redesign-lineup.stories.tsx`
 
-The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what Lineup changes.
+The rules every screen shares are in [DESIGN.md](../DESIGN.md). This file holds what Lineup changes.
 
 ## The layout
 
