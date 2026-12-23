@@ -8,7 +8,7 @@ import App from "@/App"
 import { handleDesktop } from "@/lib/desktop"
 import { LOCAL_PREFIX } from "@/lib/local"
 import { handBackNativeSignIn, handleBackButton } from "@/lib/native"
-import { markNativeScrollbars } from "@/lib/platform"
+import { isNative, markNativeScrollbars } from "@/lib/platform"
 import { watchPresses } from "@/lib/press"
 import "@/index.css"
 import { startChatSync } from "@/lib/chat-sync"
@@ -35,6 +35,13 @@ if (!handBackNativeSignIn()) {
   startAccountSession()
   startPush()
   render()
+  // The launcher's widgets are drawn in the app's theme while the app is closed, so they are told
+  // its palette — behind the first paint, since only the Android app has any.
+  if (isNative())
+    window.setTimeout(() => {
+      void import("@/lib/canvas-widget-native").then((m) => m.watchCanvasWidgetTheme())
+      void import("@/lib/phone-widgets").then((m) => m.watchPhoneWidgets())
+    }, 2000)
 }
 
 function render() {

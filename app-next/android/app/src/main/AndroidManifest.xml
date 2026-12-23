@@ -185,7 +185,7 @@
             android:name=".CanvasWidgetConfigActivity"
             android:exported="true"
             android:label="@string/canvas_widget_picker_title"
-            android:theme="@style/AppTheme.NoActionBar">
+            android:theme="@style/WidgetPickerTheme">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
