@@ -152,11 +152,12 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
   }
   const own = (first = "") => setSheet({ on: "own", first })
 
-  const rows = (mixed: boolean) => (item: MarketItem) => (
+  const rows = (mixed: boolean, big?: boolean) => (item: MarketItem) => (
     <MarketRow
       key={item.id}
       item={item}
       mixed={mixed}
+      big={big}
       state={stateOf(item)}
       onOpen={() => open({ on: "item", item })}
       onAdd={() => add(item)}
@@ -195,7 +196,7 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
           <CoverPicks
             items={COVER_PICKS}
             onOpen={(item) => open({ on: "item", item })}
-            row={rows(true)}
+            row={rows(true, true)}
           />
         )}
         {SHELVES[tab].map((shelf) => (

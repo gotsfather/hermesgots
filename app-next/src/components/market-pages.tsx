@@ -275,7 +275,7 @@ export function AddedList({
     <button
       type="button"
       onClick={() => onOpen(item)}
-      className="flex min-h-[68px] min-w-0 flex-1 items-center gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent"
+      className="flex min-h-15 min-w-0 flex-1 items-center gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent"
     >
       <ItemIcon item={item} size={44} />
       <span className="min-w-0 flex-1">
@@ -334,11 +334,11 @@ export function OwnServer({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="-mx-2 flex min-h-[68px] items-center gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent"
+      className="-mx-2 flex min-h-15 items-center gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent"
     >
       <span
         aria-hidden
-        className="inline-flex size-12 shrink-0 items-center justify-center rounded-[13px] border-[1.5px] border-dashed border-input text-muted-foreground"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-dashed border-input text-muted-foreground"
       >
         <PlusIcon className="size-5" />
       </span>

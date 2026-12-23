@@ -109,53 +109,57 @@ export function AddButton({
   )
 }
 
-/** The small line under a listing: what kind it is where kinds mix, who makes it, how many use it. */
-function metaOf(item: MarketItem, mixed?: boolean) {
-  const parts = mixed ? [KIND_NAME[item.kind]] : [item.by]
-  if (item.kind === "plugin" && item.tools) parts.push(`${item.tools.length} tools`)
-  else if (item.kind === "plugin" && item.brings) parts.push(item.brings)
-  if (!mixed && item.installs) parts.push(`${item.installs} installs`)
-  return parts.join(" · ")
-}
-
-/** One listing on the page: its picture, name, what it does, a small line, and Add. */
+/**
+ * One listing on the page: its picture, then two lines, its name and what it does. Under a cover the
+ * picture is bigger and what it does may take a second line. Nothing else goes on a row.
+ */
 export function MarketRow({
   item,
   mixed,
+  big,
   state,
   onOpen,
   onAdd,
 }: {
   item: MarketItem
-  /** The list holds more than one kind, so the small line says which this is. */
+  /** The list holds more than one kind, so the name is followed by which this is. */
   mixed?: boolean
+  big?: boolean
   state: AddState
   onOpen: () => void
   onAdd: () => void
 }) {
   return (
-    <div className="-mr-1 -ml-2 flex min-w-0 items-start gap-1">
+    <div className={cn("-mr-1 -ml-2 flex min-w-0 gap-1", big ? "items-start" : "items-center")}>
       <button
         type="button"
         onClick={onOpen}
-        className="flex min-h-[76px] min-w-0 flex-1 items-start gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent"
+        className={cn(
+          "flex min-h-15 min-w-0 flex-1 gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent",
+          big ? "items-start" : "items-center",
+        )}
       >
-        <ItemIcon item={item} />
+        <ItemIcon item={item} size={big ? 60 : 44} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-medium">{item.name}</span>
             <Vouched item={item} />
+            {mixed && (
+              <span className="shrink-0 text-xs text-muted-foreground">{KIND_NAME[item.kind]}</span>
+            )}
           </span>
-          <span className="line-clamp-2 text-sm leading-snug text-muted-foreground">
+          <span
+            className={cn(
+              "text-sm leading-snug text-muted-foreground",
+              big ? "line-clamp-2" : "block truncate",
+            )}
+          >
             {item.does}
-          </span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {metaOf(item, mixed)}
           </span>
         </span>
       </button>
-      {/* Level with the picture, however many lines the words take. */}
-      <span className="mt-2.5 flex">
+      {/* Beside a bigger picture, level with its middle however many lines the words take. */}
+      <span className={cn("flex", big && "mt-4")}>
         <AddButton item={item} state={state} onAdd={onAdd} />
       </span>
     </div>
