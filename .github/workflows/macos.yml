@@ -14,24 +14,30 @@ on:
       - "app-next/src/**"
       - "app-next/public/**"
       - "app-next/index.html"
+      - "app-next/hold.html"
       - "app-next/package.json"
       - "app-next/pnpm-lock.yaml"
       - "app-next/vite.config.ts"
       - "app-next/scripts/**"
       - "app-next/tsconfig*.json"
       - ".github/workflows/macos.yml"
+      - "app-next/android/app/src/main/res/raw/smart_cleanup_prompt.txt"
+      - "bench/smart_cleanup/pass_cases.txt"
   pull_request:
     paths:
       - "app-next/src-tauri/**"
       - "app-next/src/**"
       - "app-next/public/**"
       - "app-next/index.html"
+      - "app-next/hold.html"
       - "app-next/package.json"
       - "app-next/pnpm-lock.yaml"
       - "app-next/vite.config.ts"
       - "app-next/scripts/**"
       - "app-next/tsconfig*.json"
       - ".github/workflows/macos.yml"
+      - "app-next/android/app/src/main/res/raw/smart_cleanup_prompt.txt"
+      - "bench/smart_cleanup/pass_cases.txt"
   # Run by hand on any branch: that branch is packaged, and its dmg kept as an artifact.
   workflow_dispatch:
 
@@ -79,6 +85,16 @@ jobs:
         working-directory: app-next
         run: pnpm install --frozen-lockfile
 
+      # Hold to dictate's own crate: the catalogue, decoder, tokenizer, Smart pass and hold rules, run
+      # on the Mac they ship to. Smart cleanup's llama.cpp is built by the package step below.
+      - name: Test the dictation crate
+        run: cargo test --manifest-path app-next/src-tauri/dictation/Cargo.toml --no-default-features
+
+      # LiteRT's prebuilt dylibs, pinned by hash, which the bundle's `macOS.frameworks` copies in.
+      - name: Fetch the LiteRT runtime
+        working-directory: app-next
+        run: pnpm desktop:litert
+
       # `tauri build` runs the config's own `beforeBuildCommand` (`pnpm build:native`), so the web
       # build inside the bundle is the one this commit makes, and the gate that would have built it
       # separately is not a second build of it.
@@ -100,6 +116,17 @@ jobs:
           echo "NSAllowsArbitraryLoadsInWebContent: $ATS"
           [ "$IDENTIFIER" = "dev.hermesgots" ] || { echo "the bundle is not the Gots app"; exit 1; }
           [ "$ATS" = "true" ] || { echo "a host on plain HTTP would be blocked"; exit 1; }
+          MIC=$(plutil -extract NSMicrophoneUsageDescription raw "$BUNDLE")
+          [ -n "$MIC" ] || { echo "no microphone usage string: the overlay's first take would crash"; exit 1; }
+
+      # Dictation loads LiteRT from the bundle's Frameworks at run time, so a bundle without it builds
+      # and runs and only says dictation is unavailable.
+      - name: Check the bundle carries LiteRT
+        run: |
+          FRAMEWORKS="app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app/Contents/Frameworks"
+          for lib in libLiteRt.dylib libLiteRtMetalAccelerator.dylib; do
+            test -f "$FRAMEWORKS/$lib" || { echo "no $lib in $FRAMEWORKS"; ls -la "$FRAMEWORKS" || true; exit 1; }
+          done
 
       - name: Upload the dmg
         uses: actions/upload-artifact@v7

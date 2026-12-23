@@ -1,9 +1,16 @@
-// The web app is the whole of the window: this crate is the frame around it — one window at
-// `frontendDist`, links handed to the system browser, and a log for a build nobody can debug on the
-// machine that made it.
+// The web app is the whole of the main window: this crate is the frame around it — the window at
+// `frontendDist`, links handed to the system browser, a log for a build nobody can debug on the
+// machine that made it, and hold to dictate (`dictation.rs`), which needs a window and a key of its
+// own outside the page.
+mod dictation;
+#[cfg(target_os = "macos")]
+mod mac;
+
+use tauri::{Manager, RunEvent, WindowEvent};
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         // A link in a chat or on a code row opens outside the app: a Tauri webview draws no new
         // window of its own, so `window.open` in the page reaches this plugin instead.
         .plugin(tauri_plugin_opener::init())
@@ -15,8 +22,51 @@ pub fn run() {
                         .build(),
                 )?;
             }
+            let state = dictation::state(app.handle())?;
+            app.manage(state);
+            dictation::setup(app.handle())?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Gots");
+        .on_window_event(|window, event| {
+            // Closing the window hides it while hold to dictate is on, as a Mac app does: the key
+            // keeps working, and the Dock icon brings the window back.
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+                && window.state::<dictation::State>().settings.read().enabled
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            dictation::dictation_available,
+            dictation::dictation_state,
+            dictation::dictation_download,
+            dictation::dictation_remove,
+            dictation::dictation_select,
+            dictation::dictation_set_cleanup,
+            dictation::dictation_set_smart_switch,
+            dictation::dictation_transcribe,
+            dictation::dictation_clean,
+            dictation::hold_settings,
+            dictation::hold_set_settings,
+            dictation::hold_recording,
+            dictation::hold_permissions,
+            dictation::hold_request_permission,
+            dictation::hold_overlay,
+            dictation::hold_deliver,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building Gots");
+    app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { .. } = event
+            && let Some(window) = app.get_webview_window("main")
+        {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app, event);
+    });
 }

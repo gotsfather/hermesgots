@@ -80,6 +80,10 @@
   --terminal-foreground: oklch(0.8787 0.0426 272.28);
   --terminal-muted: oklch(0.6176 0.0367 276);
   --terminal-prompt: oklch(0.8577 0.1092 142.72);
+  /* A dictation card's disc and a switch's thumb stay the same in both themes, as the phone's do. */
+  --disc: oklch(0 0 0 / 0.8);
+  --disc-foreground: oklch(1 0 0);
+  --thumb: oklch(1 0 0);
 
   /* A project's token use by kind. */
   --usage-input: oklch(0.5586 0.2255 262.09);
@@ -329,6 +333,9 @@
   --color-terminal-foreground: var(--terminal-foreground);
   --color-terminal-muted: var(--terminal-muted);
   --color-terminal-prompt: var(--terminal-prompt);
+  --color-disc: var(--disc);
+  --color-disc-foreground: var(--disc-foreground);
+  --color-thumb: var(--thumb);
   --color-merged: var(--merged);
   --color-routine-ink: var(--routine-ink);
   --color-routine-soft: var(--routine-soft);
@@ -1048,7 +1055,8 @@
   animation: m-page-top-out var(--dur-short3) var(--ease-emphasized-accelerate) both;
 }
 :root[data-page="top"]::view-transition-new(hub-page) {
-  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3) both;
+  animation: m-page-top-in var(--dur-short3) var(--ease-emphasized-decelerate) var(--dur-short3)
+    both;
 }
 /* A chat opened from the sidebar beside another: the header, the box and the sidebar stay, so a fade
  * through would blank the page between them. The new chat, opaque, fades in over the old one as the
@@ -1220,7 +1228,8 @@
 }
 :root[data-morph="face"]::view-transition-old(root) {
   /* Keep the source page under the destination until the new page has faded in. */
-  animation: m-face-page-out var(--dur-short3) var(--ease-standard-accelerate) var(--dur-short3) both;
+  animation: m-face-page-out var(--dur-short3) var(--ease-standard-accelerate) var(--dur-short3)
+    both;
 }
 :root[data-morph="face"]::view-transition-new(root) {
   animation: m-face-page-in var(--dur-short3) var(--ease-emphasized-decelerate) both;
