@@ -6,15 +6,15 @@ are selected by this board.
 
 ## Moments
 
-- **Discover** · `discover` · Needs plugin work
-  Start here, then grouped skills, MCP servers and Hermes plugins; search and switch the target bot.
+- **Spotlight discover** · `discover` · Needs plugin work
+  Start here, then grouped skills, MCP servers and Hermes plugins; search without changing the active bot.
 - **Skills** · `skills` · Needs plugin work
   Browse skills for the current bot and create one.
 - **MCP servers** · `mcp` · Needs plugin work
   Browse connections and add a custom remote server.
 - **Hermes plugins** · `plugins` · Needs plugin work
   Browse host extensions separately from bot-scoped capabilities.
-- **Installed** · `installed` · Needs plugin work
+- **Spotlight installed** · `installed` · Needs plugin work
   Installed, disabled and needs-setup states are distinct; manage by type and destination.
 - **Skill details** · `skill-detail` · Needs plugin work
   Review the skill, example uses and selected bot before installing.
@@ -31,11 +31,29 @@ are selected by this board.
 - **Create a skill** · `create` · Needs plugin work
   Write a skill's name and instructions locally in the preview.
 
+- **Lineup discover** · `lineup-discover` · Needs plugin work
+  Show all catalogue entries that are not installed on any bot or host.
+- **Lineup installed** · `lineup-installed` · Needs plugin work
+  Show each installed entry once, including bot coins and installation states.
+- **Choose bots to install** · `lineup-install` · Needs plugin work
+  Select one or multiple bots only when installing.
+- **Choose hosts to install** · `lineup-plugin-install` · Needs plugin work
+  Deduplicate hosts and show which bots a host extension affects.
+- **Lineup connect servers** · `lineup-mcp-setup` · Needs plugin work
+  Review connection and setup separately for each chosen bot.
+
 ## Rules
 
 - Use Gots tokens, icon tiles, 44 px controls, SearchField, Segmented and existing bottom sheets.
 - Discover and Installed are different views. All/Skills/MCP/Plugins filter either view;
-  visible state and search results belong to the selected bot or prospective host scope.
+  in Spotlight, the active bot determines scope. In Lineup, any installed entry belongs in Installed
+  exactly once; management operates on each bot or deduplicated host. No header bot picker.
+  Use bot coins with accessible names and represent each affected bot for shared plugins.
+- Use publisher-provided MCP icon metadata (`icons` with `src`, optional MIME type, sizes, theme),
+  not an action glyph. The GitHub fixture uses its server's published, licensed theme-aware
+  artwork; other services use neutral initials until suitable publisher assets are available.
+  Use local fixtures only. A future host-backed implementation must validate icon sources,
+  redirect rules, MIME, size and SVG safety without transmitting credentials.
 - On phones, keep compact grouped rows, clear verbs and full-width view tabs. On larger displays,
   allow featured cards in three columns and grouped sections in two, while keeping details in
   the app's standard card overlay. No extra navigation layer is proposed.

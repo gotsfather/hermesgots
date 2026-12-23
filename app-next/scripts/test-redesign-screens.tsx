@@ -432,30 +432,61 @@ const button = (name: string) =>
 
 const says = (words: string) => (document.body.textContent ?? "").includes(words)
 
-test("Marketplace installs to the selected scope and manages a simulated skill", async () => {
+test("Marketplace Spotlight stays in the active bot context", async () => {
   await mount(at("phone", <MarketplaceScreen start="discover" />), async () => {
+    assert.ok(!button("Choose bot"))
     await click(button("Explore Code reviewer"))
-    assert.ok(says("Only this bot"))
-    await click([...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent?.trim() === "Install") ?? null)
-    assert.ok(says("Code reviewer installed for Hermes."), "skill installs to Hermes")
-    await click(button("Installed"))
+    await click(button("Install"))
+    assert.ok(says("Code reviewer installed for Hermes."))
     assert.ok(button("Manage Code reviewer"))
     await click(button("Manage Code reviewer"))
-    await click(button("Disable"))
+    await click(button("Disable Code reviewer for Hermes"))
     assert.ok(says("Disabled"))
-    await click(button("Choose bot"))
-    await click([...document.querySelectorAll("button")].find(b => b.textContent?.includes("Ledger") && b.textContent?.includes("Home server")) ?? null)
-    assert.ok(!button("Manage Code reviewer"), "a skill is not installed on another bot")
-    assert.ok(button("Manage Web reader"), "the host plugin is shared by bots on the host")
+    assert.equal(document.querySelectorAll("[data-marketplace-installed-scope]").length, 1)
   })
 })
 
-test("Marketplace distinguishes a credential prompt from an installation review", async () => {
+test("Marketplace Lineup aggregates installations and selects multiple bots on install", async () => {
+  await mount(at("phone", <MarketplaceScreen start="lineup-discover" />), async () => {
+    assert.ok(!button("Choose bot"))
+    assert.ok(!button("View GitHub"))
+    await click(button("Installed"))
+    assert.ok(button("Manage GitHub"))
+    assert.ok(button("Manage Web reader"))
+    assert.ok(document.querySelector('[data-marketplace-bot-coins][title="Hermes, Ledger"]'))
+    await click(button("Discover"))
+    await click(button("Explore Code reviewer"))
+    await click(button("Install for bots"))
+    assert.equal(document.querySelectorAll('[role="checkbox"]').length, 3)
+    await click(document.querySelector('[role="checkbox"][aria-label="Hermes"]'))
+    await click(document.querySelector('[role="checkbox"][aria-label="Ledger"]'))
+    await click(button("Install · 2 bots"))
+    await click(button("Manage Code reviewer"))
+    assert.equal(document.querySelectorAll("[data-marketplace-installed-scope]").length, 2)
+    await click(button("Disable Code reviewer for Ledger"))
+    assert.ok(button("Enable Code reviewer for Ledger"))
+    assert.ok(button("Disable Code reviewer for Hermes"))
+  })
+})
+
+test("Marketplace keeps plugin installation scoped to deduplicated hosts", async () => {
+  await mount(at("desktop", <MarketplaceScreen start="lineup-plugin-install" />), async () => {
+    assert.ok(says("Hermes plugins are installed once per host"))
+    const choices = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')]
+    assert.equal(choices.length, 2)
+    assert.ok(choices.some((b) => b.getAttribute("aria-label")?.includes("Hermes, Ledger")))
+    await click(choices[0])
+    await click(choices[1])
+    await click(button("Install · 2 hosts"))
+    assert.ok(says("installed for"))
+  })
+})
+
+test("Marketplace distinguishes a credential prompt from a host installation review", async () => {
   await mount(at("phone", <MarketplaceScreen start="mcp-setup" />), async () => {
     assert.ok(says("Connect GitHub"))
     assert.ok(document.querySelector('input[type="password"]'))
-    const confirm = [...document.querySelectorAll("button")].find(b => b.textContent?.trim() === "Connect" && b.hasAttribute("disabled"))
-    assert.ok(confirm, "a missing token disables the confirmation")
+    assert.ok(button("Connect")?.hasAttribute("disabled"))
   })
   await mount(at("desktop", <MarketplaceScreen start="plugin-detail" />), async () => {
     assert.ok(says("Host installation"))

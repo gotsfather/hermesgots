@@ -4,13 +4,13 @@
  * will be chosen separately.
  */
 import {
-  ArrowRightIcon,
   BookOpenIcon,
   CalendarDaysIcon,
   CheckIcon,
-  ChevronDownIcon,
   ChevronRightIcon,
   CodeXmlIcon,
+  DownloadIcon,
+  EllipsisIcon,
   FileTextIcon,
   GlobeIcon,
   GitPullRequestIcon,
@@ -18,6 +18,8 @@ import {
   LayersIcon,
   ListChecksIcon,
   MailIcon,
+  PowerIcon,
+  Trash2Icon,
   PencilIcon,
   PlugIcon,
   PlusIcon,
@@ -30,9 +32,9 @@ import {
   TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 
-import { BOTS, botById } from "./bots"
+import { botById, hostKeyOf, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { SearchField } from "./search-field"
 import { Segmented } from "./segmented"
@@ -58,7 +60,18 @@ export type MarketplaceMoment =
   | "search"
   | "empty"
   | "create"
+  | "lineup-discover"
+  | "lineup-installed"
+  | "lineup-install"
+  | "lineup-plugin-install"
+  | "lineup-mcp-setup"
 
+type PreviewIcon = {
+  src: string
+  mimeType: "image/png"
+  sizes: string[]
+  theme?: "light" | "dark"
+}
 type Entry = {
   id: string
   name: string
@@ -70,7 +83,8 @@ type Entry = {
   use: string[]
   needs?: string
   token?: boolean
-  owner?: string
+  optionalToken?: boolean
+  icons?: PreviewIcon[]
 }
 
 const CATALOGUE: Entry[] = [
@@ -94,6 +108,21 @@ const CATALOGUE: Entry[] = [
     name: "GitHub",
     kind: "mcp",
     icon: CodeXmlIcon,
+    // These are the official GitHub MCP server's own fixture icons, served locally in Storybook.
+    icons: [
+      {
+        src: new URL("./marketplace-fixtures/github-light.png", import.meta.url).href,
+        mimeType: "image/png",
+        sizes: ["24x24"],
+        theme: "light",
+      },
+      {
+        src: new URL("./marketplace-fixtures/github-dark.png", import.meta.url).href,
+        mimeType: "image/png",
+        sizes: ["24x24"],
+        theme: "dark",
+      },
+    ],
     category: "Development",
     description: "Work with repositories, issues and pull requests.",
     detail:
@@ -173,12 +202,12 @@ const CATALOGUE: Entry[] = [
   },
   {
     id: "mail",
-    name: "Email",
+    name: "Outlook",
     kind: "mcp",
     icon: MailIcon,
     category: "Communication",
     description: "Search messages and prepare replies.",
-    detail: "Connect an email MCP server with the permissions you choose.",
+    detail: "Connect Outlook through an email MCP server with the permissions you choose.",
     use: ["Search messages", "Summarize threads", "Draft replies"],
     needs: "An account connection with your chosen mail access.",
   },
@@ -247,32 +276,72 @@ const VIEWS = [
   { label: "Discover", value: "discover" },
   { label: "Installed", value: "installed" },
 ] as const
-const scope = (entry: Entry, bot: (typeof BOTS)[number]) =>
-  entry.kind === "plugin" ? `host:${bot.host}` : `bot:${bot.id}`
-const keyOf = (entry: Entry, bot: (typeof BOTS)[number]) => `${scope(entry, bot)}:${entry.id}`
+
+type Target = { key: string; name: string; bots: Bot[]; host: string; hostScoped: boolean }
+type Installation = Target & { status: Status }
+type Layer =
+  | { kind: "detail" | "pick"; id: string }
+  | { kind: "setup"; id: string; remaining: string[]; total: number }
+  | { kind: "remove"; id: string; target: string }
+  | { kind: "custom" | "create" }
+
+const stateKey = (entry: Entry, target: Target) => `${target.key}:${entry.id}`
 const actionOf = (entry: Entry) => (entry.kind === "mcp" ? "Connect" : "Install")
 const kindLabel = (entry: Entry) =>
   entry.kind === "skill" ? "Skill" : entry.kind === "mcp" ? "MCP server" : "Hermes plugin"
-const statusLabel = (s?: Status) =>
-  s === "installed"
-    ? "Installed"
-    : s === "disabled"
+const statusLabel = (status: Status, entry: Entry) =>
+  status === "installed"
+    ? entry.kind === "mcp"
+      ? "Connected"
+      : "Installed"
+    : status === "disabled"
       ? "Disabled"
-      : s === "needs-setup"
-        ? "Needs setup"
-        : undefined
-type Layer =
-  { kind: "detail" | "setup" | "remove"; id: string } | { kind: "bot" | "custom" | "create" }
+      : "Needs setup"
 
 const seedStates: Record<string, Status> = {
   "bot:hermes:meeting": "installed",
+  "bot:ledger:meeting": "disabled",
   "bot:hermes:writing": "disabled",
   "bot:hermes:notion": "needs-setup",
   "host:Home server:web": "installed",
   "bot:scout:research": "installed",
+  "bot:scout:github": "installed",
+  "bot:ledger:mail": "installed",
 }
-const iconTile = (entry: Entry, large = false) => {
+
+/** A plugin's destination is one host, even if several selected bots belong to it. */
+function targetsFor(entry: Entry, context: Bot[]): Target[] {
+  if (entry.kind !== "plugin")
+    return context.map((bot) => ({
+      key: `bot:${bot.id}`,
+      name: bot.name,
+      bots: [bot],
+      host: bot.host,
+      hostScoped: false,
+    }))
+  return [...new Map(context.map((bot) => [hostKeyOf(bot), bot])).entries()].map(([key, bot]) => ({
+    key: `host:${key}`,
+    name: bot.host,
+    host: bot.host,
+    bots: TARGETS.filter((one) => hostKeyOf(one) === key),
+    hostScoped: true,
+  }))
+}
+
+function targetCount(targets: Target[]) {
+  const count = targets.length
+  const noun = targets[0]?.hostScoped ? "host" : "bot"
+  return `${count} ${noun}${count === 1 ? "" : "s"}`
+}
+
+/** MCP icon artwork is publisher metadata, not an arbitrary tool/action symbol. */
+function IconTile({ entry, large = false }: { entry: Entry; large?: boolean }) {
   const Icon = entry.icon
+  const initials = entry.name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("")
   return (
     <span
       aria-hidden
@@ -281,12 +350,34 @@ const iconTile = (entry: Entry, large = false) => {
         entry.kind === "skill"
           ? "bg-success/12 text-success-ink"
           : entry.kind === "mcp"
-            ? "bg-info/12 text-info-ink"
+            ? "bg-muted text-foreground ring-1 ring-border/70"
             : "bg-routine-soft text-routine-ink",
         large ? "size-14" : "size-11",
       )}
     >
-      <Icon strokeWidth={1.8} className={large ? "size-7" : "size-5"} />
+      {entry.kind === "mcp" ? (
+        entry.icons?.length ? (
+          entry.icons.map((icon) => (
+            <img
+              key={icon.src}
+              src={icon.src}
+              alt=""
+              data-marketplace-provider-icon
+              className={cn(
+                large ? "size-8" : "size-6",
+                icon.theme === "light" && "dark:hidden",
+                icon.theme === "dark" && "hidden dark:block",
+              )}
+            />
+          ))
+        ) : (
+          <span data-marketplace-icon-fallback className="text-sm font-semibold tracking-tight">
+            {initials}
+          </span>
+        )
+      ) : (
+        <Icon strokeWidth={1.8} className={large ? "size-7" : "size-5"} />
+      )}
     </span>
   )
 }
@@ -303,205 +394,467 @@ function SectionHead({ title, sub, end }: { title: string; sub?: string; end?: R
   )
 }
 
+function IconAction({
+  icon: Icon,
+  label,
+  onClick,
+  destructive = false,
+}: {
+  icon: LucideIcon
+  label: string
+  onClick: () => void
+  destructive?: boolean
+}) {
+  return (
+    <Button
+      variant={destructive ? "destructive" : "outline"}
+      size="icon"
+      className="size-11"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      data-marketplace-icon-action
+    >
+      <Icon aria-hidden className="size-5" />
+    </Button>
+  )
+}
+
+function rowAction(entry: Entry, installations: Installation[]) {
+  const needsSetup = installations.length === 1 && installations[0].status === "needs-setup"
+  return needsSetup
+    ? { label: `Set up ${entry.name}`, icon: KeyRoundIcon }
+    : installations.length
+      ? { label: `Manage ${entry.name}`, icon: EllipsisIcon }
+      : {
+          label: `${actionOf(entry)} ${entry.name}`,
+          icon: entry.kind === "mcp" ? PlugIcon : DownloadIcon,
+        }
+}
+
+function BotCoins({ bots }: { bots: Bot[] }) {
+  const names = bots.map((bot) => bot.name).join(", ")
+  return (
+    <span
+      className="inline-flex shrink-0 items-center -space-x-1"
+      aria-label={names}
+      role="img"
+      title={names}
+      data-marketplace-bot-coins
+    >
+      {bots.slice(0, 3).map((bot) => (
+        <CoinFace
+          key={bot.id}
+          coin={bot}
+          size={22}
+          cue={false}
+          className="rounded-full bg-card ring-2 ring-card"
+        />
+      ))}
+      {bots.length > 3 && (
+        <span
+          aria-hidden
+          className="inline-flex size-[22px] items-center justify-center rounded-full bg-muted text-[10px] font-semibold ring-2 ring-card"
+        >
+          +{bots.length - 3}
+        </span>
+      )}
+    </span>
+  )
+}
+
+function InstallSummary({
+  entry,
+  installations,
+  lineup,
+}: {
+  entry: Entry
+  installations: Installation[]
+  lineup: boolean
+}) {
+  if (!installations.length) return null
+  const counts = (["installed", "disabled", "needs-setup"] as const)
+    .map((status) => ({
+      status,
+      count: installations.filter((one) => one.status === status).length,
+    }))
+    .filter((one) => one.count)
+  const bots = [
+    ...new Map(installations.flatMap((one) => one.bots).map((bot) => [bot.id, bot])).values(),
+  ]
+  return (
+    <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      {lineup && <BotCoins bots={bots} />}
+      {entry.kind === "plugin" && (
+        <span className="whitespace-nowrap">{targetCount(installations)}</span>
+      )}
+      {counts.map(({ status, count }) => (
+        <span
+          key={status}
+          className={cn(
+            "flex items-center gap-1 font-medium whitespace-nowrap",
+            status === "installed"
+              ? "text-success-ink"
+              : status === "needs-setup"
+                ? "text-warning-ink"
+                : "",
+          )}
+        >
+          {status === "installed" ? (
+            <CheckIcon aria-hidden className="size-3" />
+          ) : status === "needs-setup" ? (
+            <TriangleAlertIcon aria-hidden className="size-3" />
+          ) : null}
+          {counts.length > 1
+            ? `${count} ${statusLabel(status, entry).toLowerCase()}`
+            : statusLabel(status, entry)}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function ItemRow({
   entry,
-  status,
+  installations,
+  lineup,
   onOpen,
   onAction,
 }: {
   entry: Entry
-  status?: Status
+  installations: Installation[]
+  lineup: boolean
   onOpen: () => void
   onAction: () => void
 }) {
+  const action = rowAction(entry, installations)
+  const summaryId = useId()
   return (
-    <div className="flex items-center gap-2 px-3 py-2.5">
+    <div data-marketplace-entry={entry.id} className="flex items-center gap-2 px-3 py-2.5">
       <button
         type="button"
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
         onClick={onOpen}
         aria-label={`View ${entry.name}`}
+        aria-describedby={installations.length ? summaryId : undefined}
       >
-        {iconTile(entry)}
+        <IconTile entry={entry} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-semibold">{entry.name}</span>
-          <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-muted-foreground">
+          <span
+            className={cn(
+              "mt-0.5 block text-[13px] leading-snug text-muted-foreground",
+              entry.kind === "skill" ? "truncate" : "line-clamp-2",
+            )}
+          >
             {entry.description}
           </span>
-          {status && (
-            <span
-              className={cn(
-                "mt-1 flex items-center gap-1 text-xs font-medium",
-                status === "installed"
-                  ? "text-success-ink"
-                  : status === "needs-setup"
-                    ? "text-warning-ink"
-                    : "text-muted-foreground",
-              )}
-            >
-              {status === "installed" ? (
-                <CheckIcon className="size-3" />
-              ) : status === "needs-setup" ? (
-                <TriangleAlertIcon className="size-3" />
-              ) : null}
-              {status === "installed" && entry.kind === "mcp" ? "Connected" : statusLabel(status)}
-            </span>
-          )}
+          <span id={summaryId}>
+            <InstallSummary entry={entry} installations={installations} lineup={lineup} />
+            {installations.length > 0 && lineup && (
+              <span className="sr-only">
+                Installed scope: {installations.map((target) => target.name).join(", ")}.
+              </span>
+            )}
+          </span>
         </span>
       </button>
-      <Button
-        variant="outline"
-        className="h-11 px-3"
-        onClick={onAction}
-        aria-label={`${status === "needs-setup" ? "Set up" : status ? "Manage" : actionOf(entry)} ${entry.name}`}
-      >
-        {status === "needs-setup" ? "Set up" : status ? "Manage" : actionOf(entry)}
-      </Button>
+      <IconAction {...action} onClick={onAction} />
     </div>
   )
 }
 
 function Featured({
   entry,
-  status,
   onOpen,
+  onAction,
 }: {
   entry: Entry
-  status?: Status
   onOpen: () => void
+  onAction: () => void
 }) {
+  const action = rowAction(entry, [])
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={`Explore ${entry.name}`}
-      className="flex min-w-0 items-start gap-3 rounded-2xl bg-card p-3 text-left ring-1 ring-border/60 hover:bg-muted sm:flex-col sm:p-4"
-    >
-      {iconTile(entry, true)}
-      <span className="min-w-0 flex-1">
-        <span className="mb-1 block text-xs font-medium text-muted-foreground">
-          {kindLabel(entry)}
+    <div className="flex min-w-0 items-center gap-2 rounded-2xl bg-card p-3 ring-1 ring-border/60 sm:flex-col sm:items-stretch sm:p-4">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Explore ${entry.name}`}
+        className="flex min-h-11 min-w-0 flex-1 items-start gap-3 text-left sm:flex-col"
+      >
+        <IconTile entry={entry} large />
+        <span className="min-w-0 flex-1">
+          <span className="mb-1 block text-xs font-medium text-muted-foreground">
+            {kindLabel(entry)}
+          </span>
+          <span className="block text-[17px] font-semibold">{entry.name}</span>
+          <span className="mt-1 block text-sm leading-snug text-muted-foreground">
+            {entry.description}
+          </span>
         </span>
-        <span className="block text-[17px] font-semibold">{entry.name}</span>
-        <span className="mt-1 block text-sm leading-snug text-muted-foreground">
-          {entry.description}
-        </span>
+      </button>
+      <span className="shrink-0 self-center sm:self-end">
+        <IconAction {...action} onClick={onAction} />
       </span>
-      <span className="flex shrink-0 items-center gap-1 self-center text-sm font-medium whitespace-nowrap sm:self-start">
-        {status ? "Manage" : actionOf(entry)} <ArrowRightIcon className="size-4" aria-hidden />
-      </span>
-    </button>
-  )
-}
-
-function ScopeLine({ entry, bot }: { entry: Entry; bot: (typeof BOTS)[number] }) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl bg-muted p-3">
-      {entry.kind === "plugin" ? (
-        <ServerIcon className="size-6 shrink-0" />
-      ) : (
-        <CoinFace coin={bot} size={32} cue={false} />
-      )}
-      <div className="min-w-0">
-        <p className="text-sm font-semibold">{entry.kind === "plugin" ? bot.host : bot.name}</p>
-        <p className="text-xs text-muted-foreground">
-          {entry.kind === "plugin"
-            ? "Host installation · may affect its bots"
-            : `Only this bot · ${bot.host}`}
-        </p>
-      </div>
     </div>
   )
 }
+
+function TargetIdentity({ target }: { target: Target }) {
+  return (
+    <>
+      {target.hostScoped ? (
+        <ServerIcon aria-hidden className="size-6 shrink-0" />
+      ) : (
+        <CoinFace coin={target.bots[0]} size={32} cue={false} />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">{target.name}</span>
+        <span className="block text-xs text-muted-foreground">
+          {target.hostScoped ? target.bots.map((bot) => bot.name).join(", ") : target.host}
+        </span>
+      </span>
+      {target.hostScoped && <BotCoins bots={target.bots} />}
+    </>
+  )
+}
+
+function ScopeLine({ target }: { target: Target }) {
+  return (
+    <div className="rounded-2xl bg-muted p-3">
+      <div className="flex items-center gap-3">
+        <TargetIdentity target={target} />
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">
+        {target.hostScoped ? "Host installation · affects the bots on this host" : "Only this bot"}
+      </p>
+    </div>
+  )
+}
+
 function Detail({
   entry,
-  bot,
-  status,
+  choices,
+  installations,
+  lineup,
   onClose,
   onAction,
+  onSetup,
   onToggle,
   onRemove,
 }: {
   entry: Entry
-  bot: (typeof BOTS)[number]
-  status?: Status
+  choices: Target[]
+  installations: Installation[]
+  lineup: boolean
   onClose: () => void
   onAction: () => void
-  onToggle: () => void
-  onRemove: () => void
+  onSetup: (target: Target) => void
+  onToggle: (target: Installation) => void
+  onRemove: (target: Target) => void
 }) {
+  const remaining = choices.filter((target) => !installations.some((one) => one.key === target.key))
   return (
     <BottomSheet label={entry.name} onClose={onClose} className="gap-4">
       <SheetHead title={kindLabel(entry)} onClose={onClose} />
       <div className="flex items-start gap-4 px-1">
-        {iconTile(entry, true)}
+        <IconTile entry={entry} large />
         <div className="min-w-0">
           <h2 className="text-2xl font-semibold tracking-tight">{entry.name}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{entry.description}</p>
         </div>
       </div>
-      <ScopeLine entry={entry} bot={bot} />
+      {!lineup && !installations.length && choices[0] && <ScopeLine target={choices[0]} />}
       <p className="px-1 text-[15px] leading-relaxed">{entry.detail}</p>
-      <section className="px-1">
-        <h3 className="mb-2 font-semibold">
-          {entry.kind === "skill" ? "Try asking" : "What it adds"}
-        </h3>
-        <ul className="space-y-2">
-          {entry.use.map((text) => (
-            <li key={text} className="flex items-start gap-2 text-sm">
-              <CheckIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              {text}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {entry.use.length > 0 && (
+        <section className="px-1">
+          <h3 className="mb-2 font-semibold">
+            {entry.kind === "skill" ? "Try asking" : "What it adds"}
+          </h3>
+          <ul className="space-y-2">
+            {entry.use.map((text) => (
+              <li key={text} className="flex items-start gap-2 text-sm">
+                <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                {text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {entry.needs && (
         <div className="flex items-start gap-2 rounded-xl border border-border p-3 text-sm">
-          <ShieldCheckIcon className="mt-0.5 size-5 shrink-0" />
+          <ShieldCheckIcon aria-hidden className="mt-0.5 size-5 shrink-0" />
           <span>{entry.needs}</span>
         </div>
       )}
-      {status && status !== "needs-setup" ? (
-        <div className="grid grid-cols-2 gap-2">
-          <Button className="h-11" variant="secondary" onClick={onRemove}>
-            {entry.kind === "mcp" ? "Disconnect" : "Remove"}
-          </Button>
-          <Button className="h-11" onClick={onToggle}>
-            {status === "disabled" ? "Enable" : "Disable"}
-          </Button>
-        </div>
-      ) : (
+      {installations.length > 0 && (
+        <section>
+          <SectionHead
+            title={entry.kind === "plugin" ? "Installed on hosts" : "Installed on bots"}
+          />
+          <div className="divide-y divide-border/60 rounded-2xl bg-card ring-1 ring-border/60">
+            {installations.map((target) => (
+              <div key={target.key} className="p-3" data-marketplace-installed-scope={target.key}>
+                <div className="flex items-center gap-2">
+                  <TargetIdentity target={target} />
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span
+                    className={cn(
+                      "text-xs font-medium",
+                      target.status === "needs-setup"
+                        ? "text-warning-ink"
+                        : target.status === "installed"
+                          ? "text-success-ink"
+                          : "text-muted-foreground",
+                    )}
+                  >
+                    {statusLabel(target.status, entry)}
+                  </span>
+                  <span className="flex shrink-0 gap-1">
+                    {target.status === "needs-setup" ? (
+                      <IconAction
+                        icon={KeyRoundIcon}
+                        label={`Set up ${entry.name} for ${target.name}`}
+                        onClick={() => onSetup(target)}
+                      />
+                    ) : (
+                      <IconAction
+                        icon={PowerIcon}
+                        label={`${target.status === "disabled" ? "Enable" : "Disable"} ${entry.name} for ${target.name}`}
+                        onClick={() => onToggle(target)}
+                      />
+                    )}
+                    <IconAction
+                      icon={Trash2Icon}
+                      label={`${entry.kind === "mcp" ? "Disconnect" : "Remove"} ${entry.name} from ${target.name}`}
+                      onClick={() => onRemove(target)}
+                      destructive
+                    />
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {remaining.length > 0 && (
         <Button className="h-11" onClick={onAction}>
-          {status === "needs-setup" ? "Continue setup" : actionOf(entry)}
+          {installations.length
+            ? `${actionOf(entry)} on more ${entry.kind === "plugin" ? "hosts" : "bots"}`
+            : lineup
+              ? `${actionOf(entry)} for ${entry.kind === "plugin" ? "hosts" : "bots"}`
+              : actionOf(entry)}
         </Button>
       )}
     </BottomSheet>
   )
 }
 
-function Setup({
+function TargetPicker({
   entry,
-  bot,
+  choices,
   onClose,
   onDone,
 }: {
   entry: Entry
-  bot: (typeof BOTS)[number]
+  choices: Target[]
+  onClose: () => void
+  onDone: (targets: Target[]) => void
+}) {
+  const [picked, setPicked] = useState<string[]>([])
+  const selected = choices.filter((one) => picked.includes(one.key))
+  const hosts = entry.kind === "plugin"
+  return (
+    <BottomSheet
+      label={`Choose ${hosts ? "hosts" : "bots"} for ${entry.name}`}
+      onClose={onClose}
+      className="gap-4"
+    >
+      <SheetHead title={`Choose ${hosts ? "hosts" : "bots"}`} sub={entry.name} onClose={onClose} />
+      {hosts && (
+        <p className="text-sm text-muted-foreground">
+          Hermes plugins are installed once per host and may affect every bot listed there.
+        </p>
+      )}
+      <div className="divide-y divide-border/60 rounded-2xl bg-card ring-1 ring-border/60">
+        {choices.map((target) => (
+          <button
+            key={target.key}
+            role="checkbox"
+            aria-checked={picked.includes(target.key)}
+            aria-label={
+              hosts
+                ? `${target.name}, affects ${target.bots.map((bot) => bot.name).join(", ")}`
+                : target.name
+            }
+            type="button"
+            onClick={() =>
+              setPicked((prev) =>
+                prev.includes(target.key)
+                  ? prev.filter((key) => key !== target.key)
+                  : [...prev, target.key],
+              )
+            }
+            className="flex min-h-14 w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted"
+          >
+            <TargetIdentity target={target} />
+            <span
+              aria-hidden
+              className={cn(
+                "inline-flex size-5 shrink-0 items-center justify-center rounded-md border",
+                picked.includes(target.key)
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border",
+              )}
+            >
+              {picked.includes(target.key) && <CheckIcon className="size-3.5" />}
+            </span>
+          </button>
+        ))}
+      </div>
+      <Button className="h-11" disabled={!selected.length} onClick={() => onDone(selected)}>
+        {selected.length
+          ? `${entry.kind === "mcp" ? "Continue" : "Install"} · ${targetCount(selected)}`
+          : entry.kind === "mcp"
+            ? "Continue"
+            : "Install"}
+      </Button>
+    </BottomSheet>
+  )
+}
+
+function Setup({
+  entry,
+  target,
+  step,
+  total,
+  onClose,
+  onDone,
+}: {
+  entry: Entry
+  target: Target
+  step: number
+  total: number
   onClose: () => void
   onDone: () => void
 }) {
   const [token, setToken] = useState("")
   return (
     <BottomSheet label={`Set up ${entry.name}`} onClose={onClose} className="gap-4">
-      <SheetHead title={`Connect ${entry.name}`} onClose={onClose} />
-      <ScopeLine entry={entry} bot={bot} />
+      <SheetHead
+        title={`Connect ${entry.name}`}
+        sub={total > 1 ? `Bot ${step} of ${total}` : undefined}
+        onClose={onClose}
+      />
+      <ScopeLine target={target} />
       <div className="px-1">
         <h3 className="font-semibold">Access</h3>
         <p className="mt-1 text-sm text-muted-foreground">{entry.needs}</p>
       </div>
-      {entry.token ? (
+      {entry.token || entry.optionalToken ? (
         <label className="flex flex-col gap-2 text-sm font-medium">
-          Access token
+          Access token{entry.optionalToken && " (optional)"}
           <Input
             value={token}
             type="password"
@@ -511,16 +864,17 @@ function Setup({
             onChange={(event) => setToken(event.target.value)}
           />
           <span className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
-            <KeyRoundIcon className="size-3.5" /> Preview only. Use a dummy token.
+            <KeyRoundIcon aria-hidden className="size-3.5" /> Preview only. Use a dummy token.
           </span>
         </label>
       ) : (
         <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">
-          The service will ask which account and access you want to grant.
+          In the app, the service will ask which account and access you want to grant. No sign-in
+          occurs in this preview.
         </p>
       )}
       <Button className="h-11" disabled={entry.token && !token.trim()} onClick={onDone}>
-        {entry.token ? "Connect" : "Continue to sign in"}
+        {entry.token || entry.optionalToken ? "Connect" : "Continue"}
       </Button>
     </BottomSheet>
   )
@@ -531,7 +885,8 @@ function Custom({ onClose, onSave }: { onClose: () => void; onSave: (name: strin
   const [url, setUrl] = useState("")
   let valid = false
   try {
-    valid = new URL(url).protocol === "https:"
+    const endpoint = new URL(url)
+    valid = endpoint.protocol === "https:" && !endpoint.username && !endpoint.password
   } catch {
     /* an incomplete entry */
   }
@@ -557,24 +912,16 @@ function Custom({ onClose, onSave }: { onClose: () => void; onSave: (name: strin
           className="h-12 text-base"
         />
       </label>
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Access token (optional)
-        <Input
-          type="password"
-          autoComplete="off"
-          placeholder="Enter a sample token"
-          className="h-12 text-base"
-        />
-      </label>
       <p className="text-sm text-muted-foreground">
-        Only connect a server you trust. Your bot can use the tools it exposes.
+        Only connect a server you trust. Your bot can use the tools it exposes. This preview will
+        not contact the endpoint.
       </p>
       <Button
         className="h-11"
         disabled={!name.trim() || !valid}
         onClick={() => onSave(name.trim())}
       >
-        Connect server
+        Continue
       </Button>
     </BottomSheet>
   )
@@ -583,9 +930,11 @@ function Custom({ onClose, onSave }: { onClose: () => void; onSave: (name: strin
 function CreateSkill({
   onClose,
   onSave,
+  lineup,
 }: {
   onClose: () => void
   onSave: (name: string, instruction: string) => void
+  lineup: boolean
 }) {
   const [name, setName] = useState("")
   const [instructions, setInstructions] = useState("")
@@ -615,86 +964,135 @@ function CreateSkill({
         disabled={!name.trim() || !instructions.trim()}
         onClick={() => onSave(name.trim(), instructions.trim())}
       >
-        Create skill
+        {lineup ? "Continue" : "Create skill"}
       </Button>
     </BottomSheet>
   )
 }
 
 export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceMoment }) {
+  const lineup = start.startsWith("lineup-")
+  const context = lineup ? TARGETS : [TARGETS[0]]
   const [view, setView] = useState<View>(
-    start === "installed" || start === "empty" ? "installed" : "discover",
+    start === "installed" || start === "empty" || start === "lineup-installed"
+      ? "installed"
+      : "discover",
   )
   const [filter, setFilter] = useState<Filter>(
-    start === "skills" || start === "skill-detail" || start === "create"
+    start === "skills" ||
+      start === "skill-detail" ||
+      start === "create" ||
+      start === "lineup-install"
       ? "skill"
-      : start === "mcp" || start === "mcp-setup" || start === "custom"
+      : start === "mcp" ||
+          start === "mcp-setup" ||
+          start === "custom" ||
+          start === "lineup-mcp-setup"
         ? "mcp"
-        : start === "plugins" || start === "plugin-detail"
+        : start === "plugins" || start === "plugin-detail" || start === "lineup-plugin-install"
           ? "plugin"
           : "all",
   )
   const [query, setQuery] = useState(start === "search" ? "calendar" : "")
-  const [bot, setBot] = useState(start === "empty" ? botById("scout") : TARGETS[0])
   const [states, setStates] = useState<Record<string, Status>>(start === "empty" ? {} : seedStates)
   const [extras, setExtras] = useState<Entry[]>([])
   const [layer, setLayer] = useState<Layer | null>(
     start === "skill-detail"
       ? { kind: "detail", id: "review" }
       : start === "mcp-setup"
-        ? { kind: "setup", id: "github" }
+        ? { kind: "setup", id: "github", remaining: ["bot:hermes"], total: 1 }
         : start === "plugin-detail"
           ? { kind: "detail", id: "documents" }
-          : start === "custom"
-            ? { kind: "custom" }
-            : start === "create"
-              ? { kind: "create" }
-              : null,
+          : start === "lineup-install"
+            ? { kind: "pick", id: "review" }
+            : start === "lineup-plugin-install"
+              ? { kind: "pick", id: "documents" }
+              : start === "lineup-mcp-setup"
+                ? {
+                    kind: "setup",
+                    id: "calendar",
+                    remaining: ["bot:hermes", "bot:scout"],
+                    total: 2,
+                  }
+                : start === "custom"
+                  ? { kind: "custom" }
+                  : start === "create"
+                    ? { kind: "create" }
+                    : null,
   )
   const [notice, setNotice] = useState("")
-  const all = [...CATALOGUE, ...extras.filter((e) => e.owner === bot.id)]
-  const stateOf = (e: Entry) => states[keyOf(e, bot)]
-  const installed = all.filter((e) => stateOf(e))
-  const selectedKind = KINDS.find((k) => k.value === filter)
-  const visible = (view === "installed" ? installed : all).filter(
-    (e) =>
-      (filter === "all" || e.kind === filter) &&
+  const choicesOf = (entry: Entry) => targetsFor(entry, context)
+  const installsOf = (entry: Entry): Installation[] =>
+    choicesOf(entry).flatMap((target) => {
+      const status = states[stateKey(entry, target)]
+      return status ? [{ ...target, status }] : []
+    })
+  const catalogue = [...CATALOGUE, ...extras]
+  const installed = catalogue.filter((entry) => installsOf(entry).length)
+  const discoverable = CATALOGUE.filter((entry) => !installsOf(entry).length)
+  const selectedKind = KINDS.find((kind) => kind.value === filter)
+  const visible = (view === "installed" ? installed : discoverable).filter(
+    (entry) =>
+      (filter === "all" || entry.kind === filter) &&
       (!query.trim() ||
-        `${e.name} ${e.description} ${e.category} ${kindLabel(e)}`
+        `${entry.name} ${entry.description} ${entry.category} ${kindLabel(entry)}`
           .toLowerCase()
           .includes(query.trim().toLowerCase())),
   )
-  const entry = layer && "id" in layer ? all.find((e) => e.id === layer.id) : undefined
+  const entry = layer && "id" in layer ? catalogue.find((one) => one.id === layer.id) : undefined
   const close = () => setLayer(null)
-  const manage = (e: Entry) => setLayer({ kind: "detail", id: e.id })
-  const install = (e: Entry) => {
-    setStates((prev) => ({ ...prev, [keyOf(e, bot)]: "installed" }))
+  const manage = (entry: Entry) => setLayer({ kind: "detail", id: entry.id })
+  const apply = (entry: Entry, targets: Target[]) => {
+    setStates((prev) => ({
+      ...prev,
+      ...Object.fromEntries(
+        targets.map((target) => [stateKey(entry, target), "installed" as Status]),
+      ),
+    }))
     setNotice(
-      `${e.name} ${e.kind === "mcp" ? "connected" : "installed"} for ${e.kind === "plugin" ? bot.host : bot.name}.`,
+      `${entry.name} ${entry.kind === "mcp" ? "connected" : "installed"} for ${targets.map((target) => target.name).join(", ")}.`,
     )
-    close()
   }
-  const act = (e: Entry) =>
-    !stateOf(e) || stateOf(e) === "needs-setup"
-      ? e.kind === "mcp"
-        ? setLayer({ kind: "setup", id: e.id })
-        : manage(e)
-      : manage(e)
+  const installTargets = (entry: Entry, targets: Target[]) => {
+    if (!targets.length) return
+    if (entry.kind === "mcp") {
+      setLayer({
+        kind: "setup",
+        id: entry.id,
+        remaining: targets.map((target) => target.key),
+        total: targets.length,
+      })
+    } else {
+      apply(entry, targets)
+      setView("installed")
+      close()
+    }
+  }
+  const openInstall = (entry: Entry) => {
+    const available = choicesOf(entry).filter((target) => !states[stateKey(entry, target)])
+    if (lineup) setLayer({ kind: "pick", id: entry.id })
+    else installTargets(entry, available)
+  }
+  const act = (entry: Entry) => manage(entry)
   const add = (name: string, kind: Kind, detail: string) => {
-    const e: Entry = {
+    const custom: Entry = {
       id: `custom-${extras.length}`,
       name,
       kind,
       icon: kind === "skill" ? SparklesIcon : PlugIcon,
       category: "Custom",
-      owner: bot.id,
-      description: detail,
+      description: kind === "skill" ? detail : "Custom remote server",
       detail,
       use: [],
+      ...(kind === "mcp"
+        ? {
+            optionalToken: true,
+            needs: "Review this server's access and optionally enter a sample token.",
+          }
+        : {}),
     }
-    setExtras((prev) => [...prev, e])
-    install(e)
-    setView("installed")
+    setExtras((prev) => [...prev, custom])
+    openInstall(custom)
   }
   const changeView = (next: View) => {
     setView(next)
@@ -703,6 +1101,7 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
     setNotice("")
   }
   const showDiscover = view === "discover" && filter === "all" && !query.trim()
+  const featured = showDiscover ? discoverable.slice(0, 3) : []
   const heading = query.trim()
     ? "Search results"
     : view === "installed"
@@ -712,23 +1111,12 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
     <main
       className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground"
       data-marketplace-preview
+      data-marketplace-context={lineup ? "lineup" : "spotlight"}
     >
       <header className="shrink-0 border-b border-border/50 bg-background">
         <div className="mx-auto flex max-w-[1120px] items-center gap-2 px-4 pt-[max(0.5rem,var(--safe-top))] pb-2 sm:px-6">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <LayersIcon className="size-6 shrink-0" />
-            <h1 className="truncate text-[23px] font-semibold tracking-tight">Marketplace</h1>
-          </div>
-          <button
-            type="button"
-            aria-label="Choose bot"
-            onClick={() => setLayer({ kind: "bot" })}
-            className="flex h-11 max-w-[45%] min-w-0 items-center gap-1.5 rounded-full bg-muted px-2.5 text-sm font-medium whitespace-nowrap"
-          >
-            <CoinFace coin={bot} size={26} cue={false} />
-            <span className="truncate">{bot.name}</span>
-            <ChevronDownIcon className="size-4 shrink-0" />
-          </button>
+          <LayersIcon aria-hidden className="size-6 shrink-0" />
+          <h1 className="truncate text-[23px] font-semibold tracking-tight">Marketplace</h1>
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -764,7 +1152,7 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
               </button>
             ))}
             <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">
-              {installed.length} installed for {bot.name}
+              {installed.length} installed {lineup ? "across your bots" : `for ${context[0].name}`}
             </span>
           </div>
           {notice && (
@@ -772,7 +1160,7 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
               role="status"
               className="mt-3 flex items-center gap-2 rounded-xl bg-muted px-3 py-2.5 text-sm"
             >
-              <CheckIcon className="size-4 shrink-0 text-success-ink" />
+              <CheckIcon aria-hidden className="size-4 shrink-0 text-success-ink" />
               {notice}
             </div>
           )}
@@ -780,20 +1168,27 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
             <>
               <div className="mt-6 mb-5">
                 <p className="text-[26px] leading-tight font-semibold tracking-tight">
-                  Make {bot.name} yours.
+                  {lineup ? "Make your bots yours." : `Make ${context[0].name} yours.`}
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Teach new skills, connect services and extend your host.
                 </p>
               </div>
-              <section>
-                <SectionHead title="Start here" />
-                <div className="grid gap-2 sm:grid-cols-3 sm:gap-3">
-                  {CATALOGUE.slice(0, 3).map((e) => (
-                    <Featured key={e.id} entry={e} status={stateOf(e)} onOpen={() => manage(e)} />
-                  ))}
-                </div>
-              </section>
+              {!!featured.length && (
+                <section>
+                  <SectionHead title="Start here" />
+                  <div className="grid gap-2 sm:grid-cols-3 sm:gap-3">
+                    {featured.map((entry) => (
+                      <Featured
+                        key={entry.id}
+                        entry={entry}
+                        onOpen={() => manage(entry)}
+                        onAction={() => act(entry)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
             </>
           )}
           {heading && (
@@ -804,7 +1199,7 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
                   {query.trim()
                     ? `${visible.length} matches`
                     : view === "installed"
-                      ? `${visible.length} on ${bot.name} and its host`
+                      ? `${visible.length} ${lineup ? "across your bots and hosts" : `on ${context[0].name} and its host`}`
                       : selectedKind?.caption}
                 </p>
               </div>
@@ -814,25 +1209,41 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
                   className="h-11"
                   onClick={() => setLayer({ kind: filter === "skill" ? "create" : "custom" })}
                 >
-                  <PlusIcon className="size-4" />
+                  <PlusIcon aria-hidden className="size-4" />{" "}
                   {filter === "skill" ? "Create" : "Custom"}
                 </Button>
               )}
             </div>
           )}
-          {visible.length === 0 && (
+          {!visible.length && (
             <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-4 py-10 text-center">
-              <SearchIcon className="size-8 text-muted-foreground" />
-              <h3 className="font-semibold">{query ? "No matches" : "Nothing installed yet"}</h3>
+              <SearchIcon aria-hidden className="size-8 text-muted-foreground" />
+              <h3 className="font-semibold">
+                {query
+                  ? "No matches"
+                  : view === "installed"
+                    ? "Nothing installed yet"
+                    : "Nothing new in this category"}
+              </h3>
               <p className="text-sm text-muted-foreground">
-                {query ? "Try a different name or category." : "Discover extensions for your bot."}
+                {query
+                  ? "Try a different name or category."
+                  : view === "installed"
+                    ? "Discover extensions for your bots."
+                    : "Check Installed to manage what you already have."}
               </p>
               <Button
                 variant="secondary"
                 className="h-11"
-                onClick={() => (query ? setQuery("") : changeView("discover"))}
+                onClick={() =>
+                  query ? setQuery("") : changeView(view === "installed" ? "discover" : "installed")
+                }
               >
-                {query ? "Clear search" : "Browse marketplace"}
+                {query
+                  ? "Clear search"
+                  : view === "installed"
+                    ? "Browse marketplace"
+                    : "View installed"}
               </Button>
             </div>
           )}
@@ -843,38 +1254,39 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
               filter === "all" && "lg:grid-cols-2",
             )}
           >
-            {KINDS.filter((k) => filter === "all" || filter === k.value).map((k) => {
+            {KINDS.filter((kind) => filter === "all" || filter === kind.value).map((kind) => {
               const rows = visible.filter(
-                (e) => e.kind === k.value && (!showDiscover || !CATALOGUE.slice(0, 3).includes(e)),
+                (entry) => entry.kind === kind.value && !featured.includes(entry),
               )
               if (!rows.length) return null
               return (
-                <section key={k.value} className="min-w-0">
+                <section key={kind.value} className="min-w-0">
                   {filter === "all" && (
                     <SectionHead
-                      title={k.label}
-                      sub={view === "discover" && !query ? k.caption : undefined}
+                      title={kind.label}
+                      sub={view === "discover" && !query ? kind.caption : undefined}
                       end={
                         showDiscover && (
                           <button
                             type="button"
                             className="flex h-11 shrink-0 items-center gap-1 rounded-full px-2 text-sm font-medium whitespace-nowrap hover:bg-muted"
-                            onClick={() => setFilter(k.value)}
+                            onClick={() => setFilter(kind.value)}
                           >
-                            See all <ChevronRightIcon className="size-4" />
+                            See all <ChevronRightIcon aria-hidden className="size-4" />
                           </button>
                         )
                       }
                     />
                   )}
                   <div className="divide-y divide-border/60 overflow-hidden rounded-2xl bg-card ring-1 ring-border/60">
-                    {rows.map((e) => (
+                    {rows.map((entry) => (
                       <ItemRow
-                        key={e.id}
-                        entry={e}
-                        status={stateOf(e)}
-                        onOpen={() => manage(e)}
-                        onAction={() => act(e)}
+                        key={entry.id}
+                        entry={entry}
+                        installations={installsOf(entry)}
+                        lineup={lineup}
+                        onOpen={() => manage(entry)}
+                        onAction={() => act(entry)}
                       />
                     ))}
                   </div>
@@ -882,130 +1294,126 @@ export function MarketplaceScreen({ start = "discover" }: { start?: MarketplaceM
               )
             })}
           </div>
-          <div className="mt-6 grid gap-2 sm:grid-cols-2">
-            {filter === "all" && (
+          {filter === "all" && (
+            <div className="mt-6 grid gap-2 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => setLayer({ kind: "create" })}
                 className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-3 text-left"
               >
-                <PlusIcon className="size-5 shrink-0" />
+                <PlusIcon aria-hidden className="size-5 shrink-0" />
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">Create a skill</span>
                   <span className="block text-xs text-muted-foreground">
                     Write your own instructions
                   </span>
                 </span>
-                <ChevronRightIcon className="size-4 shrink-0" />
+                <ChevronRightIcon aria-hidden className="size-4 shrink-0" />
               </button>
-            )}
-            {filter === "all" && (
               <button
                 type="button"
                 onClick={() => setLayer({ kind: "custom" })}
                 className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-3 text-left"
               >
-                <PlugIcon className="size-5 shrink-0" />
+                <PlugIcon aria-hidden className="size-5 shrink-0" />
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">Add custom MCP server</span>
                   <span className="block text-xs text-muted-foreground">
                     Set up a remote connection
                   </span>
                 </span>
-                <ChevronRightIcon className="size-4 shrink-0" />
+                <ChevronRightIcon aria-hidden className="size-4 shrink-0" />
               </button>
-            )}
-          </div>
-          <p className="mt-5 text-xs text-muted-foreground">
-            Skills and MCP servers belong to the selected bot. Hermes plugins are installed on its
-            host.
-          </p>
+            </div>
+          )}
         </div>
       </div>
-      {layer?.kind === "bot" && (
-        <BottomSheet label="Install for" onClose={close}>
-          <SheetHead title="Choose bot" onClose={close} />
-          {TARGETS.map((b) => (
-            <button
-              key={b.id}
-              type="button"
-              className="flex items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-muted"
-              onClick={() => {
-                setBot(b)
-                setNotice("")
-                close()
-              }}
-            >
-              <CoinFace coin={b} size={36} cue={false} />
-              <span className="flex-1">
-                <span className="block font-semibold">{b.name}</span>
-                <span className="block text-xs text-muted-foreground">{b.host}</span>
-              </span>
-              {b.id === bot.id && <CheckIcon className="size-5" />}
-            </button>
-          ))}
-        </BottomSheet>
-      )}
       {layer?.kind === "detail" && entry && (
         <Detail
           entry={entry}
-          bot={bot}
-          status={stateOf(entry)}
+          choices={choicesOf(entry)}
+          installations={installsOf(entry)}
+          lineup={lineup}
           onClose={close}
-          onAction={() =>
-            entry.kind === "mcp" ? setLayer({ kind: "setup", id: entry.id }) : install(entry)
-          }
-          onToggle={() => {
+          onAction={() => openInstall(entry)}
+          onSetup={(target) => installTargets(entry, [target])}
+          onToggle={(target) =>
             setStates((prev) => ({
               ...prev,
-              [keyOf(entry, bot)]: stateOf(entry) === "disabled" ? "installed" : "disabled",
+              [stateKey(entry, target)]: target.status === "disabled" ? "installed" : "disabled",
             }))
-            close()
-          }}
-          onRemove={() => setLayer({ kind: "remove", id: entry.id })}
+          }
+          onRemove={(target) => setLayer({ kind: "remove", id: entry.id, target: target.key })}
         />
       )}
-      {layer?.kind === "setup" && entry && (
-        <Setup
+      {layer?.kind === "pick" && entry && (
+        <TargetPicker
           key={entry.id}
           entry={entry}
-          bot={bot}
+          choices={choicesOf(entry).filter((target) => !states[stateKey(entry, target)])}
           onClose={close}
-          onDone={() => install(entry)}
+          onDone={(targets) => installTargets(entry, targets)}
         />
       )}
-      {layer?.kind === "remove" && entry && (
-        <BottomSheet label={`Remove ${entry.name}`} onClose={close}>
-          <SheetHead
-            title={`${entry.kind === "mcp" ? "Disconnect" : "Remove"} ${entry.name}?`}
-            onClose={close}
-          />
-          <ScopeLine entry={entry} bot={bot} />
-          <p className="px-1 py-2 text-sm">
-            This removes the extension from {entry.kind === "plugin" ? bot.host : bot.name}. You can
-            add it again later.
-          </p>
-          <Button
-            variant="destructive"
-            className="h-11"
-            onClick={() => {
-              setStates((prev) => {
-                const next = { ...prev }
-                delete next[keyOf(entry, bot)]
-                return next
-              })
-              close()
-            }}
-          >
-            {entry.kind === "mcp" ? "Disconnect" : "Remove"}
-          </Button>
-        </BottomSheet>
-      )}
+      {layer?.kind === "setup" &&
+        entry &&
+        (() => {
+          const target = choicesOf(entry).find((one) => one.key === layer.remaining[0])
+          if (!target) return null
+          return (
+            <Setup
+              key={`${entry.id}:${target.key}`}
+              entry={entry}
+              target={target}
+              step={layer.total - layer.remaining.length + 1}
+              total={layer.total}
+              onClose={close}
+              onDone={() => {
+                apply(entry, [target])
+                setView("installed")
+                if (layer.remaining.length > 1)
+                  setLayer({ ...layer, remaining: layer.remaining.slice(1) })
+                else close()
+              }}
+            />
+          )
+        })()}
+      {layer?.kind === "remove" &&
+        entry &&
+        (() => {
+          const target = choicesOf(entry).find((one) => one.key === layer.target)
+          if (!target) return null
+          const action = entry.kind === "mcp" ? "Disconnect" : "Remove"
+          return (
+            <BottomSheet label={`${action} ${entry.name}`} onClose={close}>
+              <SheetHead title={`${action} ${entry.name}?`} onClose={close} />
+              <ScopeLine target={target} />
+              <p className="px-1 py-2 text-sm">
+                This removes the extension from {target.name}. You can add it again later.
+              </p>
+              <Button
+                variant="destructive"
+                className="h-11"
+                onClick={() => {
+                  setStates((prev) => {
+                    const next = { ...prev }
+                    delete next[stateKey(entry, target)]
+                    return next
+                  })
+                  manage(entry)
+                }}
+              >
+                {action}
+              </Button>
+            </BottomSheet>
+          )
+        })()}
       {layer?.kind === "custom" && (
         <Custom onClose={close} onSave={(name) => add(name, "mcp", "Custom remote server")} />
       )}
       {layer?.kind === "create" && (
         <CreateSkill
+          lineup={lineup}
           onClose={close}
           onSave={(name, instructions) => add(name, "skill", instructions)}
         />

@@ -8,7 +8,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Discover: Story = {
-  name: "Discover",
+  name: "Spotlight discover",
   tags: ["needs-plugin-work"],
   render: () => (
     <Screen>
@@ -44,7 +44,7 @@ export const Plugins: Story = {
   ),
 }
 export const Installed: Story = {
-  name: "Installed",
+  name: "Spotlight installed",
   tags: ["needs-plugin-work"],
   render: () => (
     <Screen>
@@ -112,6 +112,56 @@ export const Create: Story = {
   render: () => (
     <Screen>
       <MarketplaceScreen start="create" />
+    </Screen>
+  ),
+}
+
+export const LineupDiscover: Story = {
+  name: "Lineup discover",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <MarketplaceScreen start="lineup-discover" />
+    </Screen>
+  ),
+}
+
+export const LineupInstalled: Story = {
+  name: "Lineup installed",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <MarketplaceScreen start="lineup-installed" />
+    </Screen>
+  ),
+}
+
+export const LineupInstall: Story = {
+  name: "Choose bots to install",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <MarketplaceScreen start="lineup-install" />
+    </Screen>
+  ),
+}
+
+export const LineupPluginInstall: Story = {
+  name: "Choose hosts to install",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <MarketplaceScreen start="lineup-plugin-install" />
+    </Screen>
+  ),
+}
+
+export const LineupMcpSetup: Story = {
+  name: "Lineup connect servers",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <MarketplaceScreen start="lineup-mcp-setup" />
     </Screen>
   ),
 }
