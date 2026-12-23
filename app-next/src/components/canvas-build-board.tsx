@@ -9,7 +9,6 @@
  * session's chat and read only: a version in History opens the run that made it.
  */
 import {
-  ArrowLeftIcon,
   CrosshairIcon,
   FrameIcon,
   HistoryIcon,
@@ -38,6 +37,7 @@ import { FloatButton } from "./float-button"
 import { Toast } from "./hub"
 import { MoreButton } from "./options-menu"
 import {
+  BackButton,
   HeadAction,
   PageFrame,
   PageSheet,
@@ -249,22 +249,13 @@ function BuildHeader({
   const phone = useDevice() === "phone"
   return (
     <header
-      className={cn(
-        "flex shrink-0 items-center gap-2 border-b border-border",
-        phone ? "px-2 py-2" : "px-4 py-3",
-      )}
+      className={cn("flex shrink-0 items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
     >
-      <button
-        type="button"
-        aria-label="Back to Canvas"
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-      >
-        <ArrowLeftIcon aria-hidden className="size-5" />
-      </button>
-      <CanvasMark mark={mark} hue={hue} size={phone ? 30 : 34} />
+      <BackButton to="Canvas" />
+      <CanvasMark mark={mark} hue={hue} size={phone ? 32 : 40} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-base font-semibold">{title}</span>
-        <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+        <span className="block truncate text-lg font-semibold">{title}</span>
+        <span className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
           {line}
         </span>
       </span>

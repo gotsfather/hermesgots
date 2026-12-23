@@ -38,7 +38,7 @@ import {
 import { CANVAS_HUE_CLASS, canvasHueStyle } from "./canvas-hue"
 import { CoinFace } from "./coin-face"
 import { MoreButton } from "./options-menu"
-import { HeadAction, PillButton, SendButton } from "./page-frame"
+import { BackButton, HeadAction, PillButton, SendButton } from "./page-frame"
 import { ComposerBox, PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { StageList, WorkSpinner } from "./work-marks"
@@ -423,25 +423,15 @@ export function PageHeader({
 }) {
   const phone = useDevice() === "phone"
   return (
-    <header
-      className={cn(
-        "flex items-center gap-2 border-b border-border",
-        phone ? "px-2 py-2" : "px-4 py-3",
-      )}
-    >
-      <button
-        type="button"
-        aria-label={`Back to ${backLabel ?? "Canvas"}`}
-        onClick={onBack}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-      >
-        <ArrowLeftIcon aria-hidden className="size-5" />
-      </button>
-      <CanvasMark mark={canvas.mark} hue={canvas.hue} size={phone ? 30 : 34} />
+    // The detail header every place's page has (a meeting's, a routine's): no rule under it, and the
+    // same room, mark and title sizes.
+    <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
+      <BackButton to={backLabel ?? "Canvas"} onClick={onBack} />
+      <CanvasMark mark={canvas.mark} hue={canvas.hue} size={phone ? 32 : 40} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-base font-semibold">{canvas.title}</span>
-        <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-          {canvas.build && <WorkSpinner className="size-3" />}
+        <span className="block truncate text-lg font-semibold">{canvas.title}</span>
+        <span className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
+          {canvas.build && <WorkSpinner className="size-3.5" />}
           {canvas.build
             ? canvas.version
               ? canvas.build.phase === "waiting"
