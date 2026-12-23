@@ -1267,11 +1267,15 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // A run that ended with its reply on screen, read before the host wrote that reply's row: the
       // read holds no finished copy of the turn, so the streamed one stays over it until a read does,
       // rather than the reply leaving the screen until the chat is opened again.
+      // Only while the read still ends on that turn, or holds nothing past what this state had: a read
+      // that moved past it holds the turn under newer ones, and the streamed copy goes.
+      const copy = landing === undefined ? undefined : folded.find((one) => one.row === landing)
       const behind =
         !held &&
         watched?.done === true &&
         !watched.failed &&
-        !(landing !== undefined && last?.row === landing && last.done)
+        !copy?.done &&
+        (landing !== undefined ? last?.row === landing : last?.row === state.lastRow)
       const kept = !behind
         ? live
         : landing !== undefined

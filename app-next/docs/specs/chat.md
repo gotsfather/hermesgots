@@ -113,7 +113,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A chat opens whole: the page change waits, at most 300 ms, for the chat to draw what this device holds, so it never slides in blank and fills in after; only a chat the device has no copy of, on a slow host, lands on its skeleton. What the host's first read changes is put in place without motion: a work row it finds finished is folded, not folding.
 - A small centred loader sits above the rows while older pages load.
 - A reader partway up keeps the row they were on when older pages land above them, even as the composer grows: the thread's place is measured from its own end, never from the scroller's height the composer's padding sits in, so typing in the box never moves the thread.
-- A compacted chat reads the rows the compaction archived once the top of the log is in view, from the host's display order, and puts them back in the thread, once. Nothing asks for a press: the same small loader as older pages shows meanwhile, and only a read that failed offers *Couldn’t load earlier messages. Try again*.
+- A compacted chat reads the rows the compaction archived once the top of the log is in view, from the host's display order, and puts them back in the thread, once. Nothing asks for a press: the same small loader as older pages shows meanwhile, and only a read that failed offers _Couldn’t load earlier messages. Try again_.
 - The host's compaction draws a Compaction divider between the messages either side of it. A bot's Main draws none: it is one long chat by design, so the split is the host's business.
 
 ### Scrolling

@@ -295,11 +295,16 @@ export class ChatDriver {
     // Work this page never followed — a wake after a helper, a turn sent from elsewhere, a Main turn
     // the host ran with no run to join — ends with the poll alone saying so: its reply is read then,
     // rather than when the chat is next opened.
+    // The first answer after opening has no stamp of its own to compare with, so a run end later than
+    // the open's read is the news: the host may have written the reply after that read.
     const ended = session ? live.ended[session] : undefined
-    const moved = !first && ended !== undefined && ended !== endedBefore
+    const moved = ended !== undefined && (first ? ended > this.readAt : ended !== endedBefore)
     if (!after && (before || moved)) void this.catchUp()
     this.joinLive()
   }
+
+  /** When the open's read of the rows was asked for, in ms: a run end after it is news to this page. */
+  private readAt = 0
 
   /** One read of the newest rows at a time, for work that ended without this page following it. */
   private catching = false
@@ -324,6 +329,7 @@ export class ChatDriver {
     }
     if (!signal.aborted) {
       void this.readBeside()
+      void this.readFailure()
       void this.readCompactions()
     }
   }
@@ -551,6 +557,7 @@ export class ChatDriver {
     // A send this device started from a page that closed may still be on its way: its run is the one
     // to follow, since the host has no sign of it yet. Either way it is asked beside the rows.
     const live = sendOf(this.session) ?? readLiveRun(this.connection, this.session, signal)
+    this.readAt = Date.now()
     try {
       const read = await readNewest(this.connection, this.session, signal)
       if (signal.aborted) return
