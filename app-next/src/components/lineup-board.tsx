@@ -16,11 +16,16 @@ import { useRef, useState, type ReactNode } from "react"
 
 import type { Thinking } from "@/lib/thinking-level"
 import { cn } from "@/lib/utils"
+import { LiveActivityPill } from "./activity-rail"
 import { BotMenu } from "./bot-menu"
 import { botById, type Bot } from "./bots"
 import { CanvasCard, PageBars } from "./canvas-parts"
 import { SEED } from "./canvas-data"
+import { ChatLog } from "./chat-screen"
+import { chatSeed } from "./chat-seed"
 import { CoinFace } from "./coin-face"
+import { Composer } from "./composer"
+import { FaceButton } from "./face-button"
 import { LINEUP, FAN, asOf, modelOf, type Away } from "./lineup-seed"
 import { FaceStartBox, type FaceStartBoxProps } from "./face-start-box"
 import { FloatButton } from "./float-button"
@@ -46,6 +51,7 @@ import { GotsHead } from "./mark"
 import { SidebarFoot, ThreadGroups } from "./sidebar"
 import { StartTarget } from "./start-box"
 import { ThinkingPicker } from "./thinking-chip"
+import { FaceBar } from "./thread-bar"
 import { ThreadRow } from "./thread-row"
 import { THREADS, dateGroup, type Thread } from "./threads-data"
 import { LeadParts } from "./work-marks"
@@ -251,6 +257,34 @@ export function LineupChats({
         </PhoneTop>
         {rows}
       </div>
+    </Hub>
+  )
+}
+
+/**
+ * One of the Bots rows, opened: the bot's big coin at the top, which leads to its profile and holds
+ * no Roster, and Back to the list.
+ */
+export function LineupChat() {
+  const phone = useDevice() === "phone"
+  const bot = botById("scout")
+  return (
+    <Hub
+      bot={bot}
+      lines={LINES}
+      lineup
+      noRow
+      head={
+        <FaceBar phone={phone} back={{ to: "Bots", go: () => {} }}>
+          <div className="flex flex-col items-center">
+            <FaceButton bot={bot} others={0} />
+            <LiveActivityPill line={bot.name} />
+          </div>
+        </FaceBar>
+      }
+      dock={<Composer botName={bot.name} value="" />}
+    >
+      <ChatLog items={chatSeed("talk", bot.name).items} botName={bot.name} />
     </Hub>
   )
 }

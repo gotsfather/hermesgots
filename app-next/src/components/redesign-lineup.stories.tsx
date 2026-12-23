@@ -8,6 +8,7 @@ import { useState } from "react"
 
 import {
   LineupCanvas,
+  LineupChat,
   LineupChats,
   LineupCode,
   LineupNewProject,
@@ -80,6 +81,15 @@ export const Chats: Story = {
   render: () => (
     <Screen>
       <LineupChats />
+    </Screen>
+  ),
+}
+
+export const Chat: Story = {
+  name: "Bots · One bot’s chat, opened",
+  render: () => (
+    <Screen>
+      <LineupChat />
     </Screen>
   ),
 }
