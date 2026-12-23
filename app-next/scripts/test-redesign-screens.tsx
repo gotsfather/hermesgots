@@ -171,7 +171,8 @@ const SAYS = new Map<string, Record<string, string>>([
       approval: "Allow this command?",
       plan: "The plan is ready",
       empty: "Nothing is being built",
-      finish: "Discard",
+      "session-menu": "Resolve",
+      archive: "Keeps the conversation and copies with uncommitted or unpushed work",
     },
   ],
   [

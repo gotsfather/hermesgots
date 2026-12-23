@@ -122,12 +122,22 @@ export const Started: Story = {
   ),
 }
 
-export const Finish: Story = {
-  name: "Finish",
-  tags: ["works-today"],
+export const SessionMenu: Story = {
+  name: "Session options",
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <CodeScreen start="finish" />
+      <CodeScreen start="session-menu" />
+    </Screen>
+  ),
+}
+
+export const Archive: Story = {
+  name: "Archive a session",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CodeScreen start="archive" />
     </Screen>
   ),
 }
