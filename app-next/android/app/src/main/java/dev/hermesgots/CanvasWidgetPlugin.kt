@@ -149,7 +149,7 @@ class CanvasWidgetPlugin : Plugin() {
                         defaultBotRoot = botRoot,
                         defaultApiKey = apiKey,
                     ) ?: continue
-                    add(WidgetConfig.CatalogEntry(spec = spec, botName = botName))
+                    add(WidgetConfig.entryOf(spec, botName, row))
                 }
             }
         }
@@ -165,6 +165,36 @@ class CanvasWidgetPlugin : Plugin() {
             }}
         }
         call.resolve(JSObject().put("count", entries.size))
+    }
+
+    @PluginMethod
+    fun syncTheme(call: PluginCall) {
+        val changed = WidgetConfig.saveTheme(context, call.getObject("light"), call.getObject("dark"))
+        if (changed) {
+            for (binding in WidgetConfig.all(context).filter { !it.removed }) {
+                WidgetConfig.put(context, binding.copy(lastEtag = null))
+                CanvasWidgetWorker.enqueueNow(context, binding.appWidgetId)
+            }
+        }
+        call.resolve(JSObject().put("changed", changed))
+    }
+
+    /** Developer › Draw on this device: every pinned widget is drawn again the way it now says. */
+    @PluginMethod
+    fun setDrawHere(call: PluginCall) {
+        val changed = WidgetConfig.saveDrawsHere(context, call.getBoolean("on", false) == true)
+        if (changed) {
+            for (binding in WidgetConfig.all(context).filter { !it.removed }) {
+                WidgetConfig.put(context, binding.copy(lastEtag = null))
+                CanvasWidgetWorker.enqueueNow(context, binding.appWidgetId)
+            }
+        }
+        call.resolve(JSObject().put("changed", changed))
+    }
+
+    @PluginMethod
+    fun refreshLog(call: PluginCall) {
+        call.resolve(JSObject().put("entries", WidgetRefreshLog.all(context)))
     }
 
     @PluginMethod

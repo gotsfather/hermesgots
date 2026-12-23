@@ -38,6 +38,7 @@ import {
 } from "./canvas-document.ts"
 import { canvasClasses, compileCanvasCss } from "./canvas-tailwind.ts"
 import { loadLibraries, librarySource } from "./canvas-library-sources.ts"
+import { WIDGET_FONT_CSS } from "./widget-font.ts"
 import { findHead } from "./sandboxed-document.ts"
 
 /** What a check is handed: the document, the canvas's data, and the tests to run against it. */
@@ -83,6 +84,8 @@ export interface CanvasWidgetRenderRequest {
   partial?: boolean
   foreign?: boolean
   size: CanvasWidgetSize
+  /** The phone's own theme tokens for this mode, over the harness's: the reader's palette. */
+  tokens?: Record<string, string>
   callUrl?: string
   callToken?: string
 }
@@ -466,8 +469,8 @@ export async function renderWidget(
     withHeadScript(request.html, `${consoleHook(token)};${widgetHeadBridge(token)}`),
     {
       mode,
-      tokens: themeTokens(readTheme()),
-      css,
+      tokens: { ...themeTokens(readTheme()), ...request.tokens },
+      css: WIDGET_FONT_CSS + css,
       libraries,
       foreign: request.foreign === true,
       widgetSize: request.size,
