@@ -29,12 +29,12 @@ about Tauri:
 
 The bundle's identifier is `dev.hermesgots`, the Android project's `appId`. One app, one name: a
 `gots://` link, a device record and a push subject name the same thing on a Mac as on a phone. The
-bundle's version is `package.json`'s, pinned by `scripts/test-desktop-config.mjs`.
+bundle's version is `package.json`'s, pinned by `app-next/scripts/test-desktop-config.mjs`.
 
 ## Plain HTTP is the case, not the exception
 
 A Hermes host answers over `http://` on a LAN, Tailscale or MagicDNS address unless its owner set TLS
-up. App Transport Security refuses that by default, so `src-tauri/Info.plist` carries the web view's own
+up. App Transport Security refuses that by default, so `app-next/src-tauri/Info.plist` carries the web view's own
 exemption — `NSAllowsArbitraryLoadsInWebContent` — and the config merges it into the bundle; the same
 exception Android's project makes with `allowMixedContent`. The key is that one and no other: from
 macOS 10.12 on, `NSAllowsArbitraryLoads` is ignored (its value forced to `NO`) as soon as a narrower key
@@ -73,6 +73,9 @@ six by name, so the step is to set them and add `bundle.macOS.entitlements` — 
 Each of these is a Capacitor path with no desktop equivalent here, and each falls back rather than
 breaking:
 
+- **Account sign-in.** The account calls are relative to the page, `tauri://localhost` in the
+  shell, so Netlify Identity reads as unavailable and no provider button works; a device linked to
+  a host inherits that host's account instead (`account-session.ts`).
 - **Push notifications.** macOS pushes go through APNs and a signed app; without one the app polls
   while it is open, as a browser tab does. A notification for a finished run therefore arrives when
   the app is open, which is the one place `AGENTS.md`'s "the app is the view, not the worker" already
@@ -95,6 +98,7 @@ crate and one config. Rejected: **making the app the host.** The app stays the v
 Mac window changes what `AGENTS.md` says about work that has to outlive it.
 
 The build is CI's, not a developer's: Tauri does not cross-compile for macOS, so
-`.github/workflows/macos.yml` builds a universal bundle (Apple Silicon and Intel) on `macos-14` and
-keeps the dmg as a run artifact. A Mac with a toolchain can build the same thing locally with
-`pnpm desktop:build`, which is what the workflow runs.
+`.github/workflows/macos.yml` builds a universal bundle (Apple Silicon and Intel) on `macos-latest` with
+`pnpm exec tauri build --target universal-apple-darwin` and keeps the dmg as a run artifact. A Mac
+with a toolchain builds the same universal bundle with that command, or one for its own architecture
+with `pnpm desktop:build`.

@@ -72,7 +72,7 @@ It asks for the address your phone reaches this host at when `--url` is not give
 ```bash
 API_SERVER_ENABLED=true
 API_SERVER_KEY=<64 characters>
-API_SERVER_CORS_ORIGINS=https://app.hermesgots.dev,https://localhost,https://your-site.example
+API_SERVER_CORS_ORIGINS=https://app.hermesgots.dev,https://localhost,tauri://localhost,https://your-site.example
 ```
 
 If you would rather write them by hand, `API_SERVER_KEY` is any 64-character string — `openssl rand -hex 32` makes one — and the app sends it as its bearer token. Keep the origin list exact: scheme and host, no trailing slash. `--yes` accepts the defaults.

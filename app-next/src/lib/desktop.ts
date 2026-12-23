@@ -56,7 +56,8 @@ export function externalFrom(anchor: { href: string; target: string } | null): s
  *
  * The press is stopped at the document as well as prevented: a link that carries its own handler —
  * a code row's, which opens the same address through `openLink` — would otherwise open it a second
- * time, in a second window.
+ * time, in a second window. The opener plugin's own click handler (on `window`, in the bubble phase)
+ * covers a plain press on a bare link, but not those, and it skips a Cmd-click, which this takes.
  */
 export function openLinksOutside(
   doc: Pick<Document, "addEventListener" | "removeEventListener"> = document,

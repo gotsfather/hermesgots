@@ -17,6 +17,8 @@ on:
       - "app-next/package.json"
       - "app-next/pnpm-lock.yaml"
       - "app-next/vite.config.ts"
+      - "app-next/scripts/**"
+      - "app-next/tsconfig*.json"
       - ".github/workflows/macos.yml"
   pull_request:
     paths:
@@ -27,6 +29,8 @@ on:
       - "app-next/package.json"
       - "app-next/pnpm-lock.yaml"
       - "app-next/vite.config.ts"
+      - "app-next/scripts/**"
+      - "app-next/tsconfig*.json"
       - ".github/workflows/macos.yml"
   # Run by hand on any branch: that branch is packaged, and its dmg kept as an artifact.
   workflow_dispatch:
