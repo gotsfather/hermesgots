@@ -8,7 +8,7 @@ import { Fragment, useRef, useState, type ReactNode } from "react"
 import { stage, type Staged } from "@/chat-next/attach"
 import { BotMenu } from "@/components/bot-menu"
 import type { Bot } from "@/components/bots"
-import { STARTERS, leadParts, shownCanvases, type ListFilter } from "@/components/canvas-data"
+import { STARTERS, leadParts, shownCanvases } from "@/components/canvas-data"
 import { CanvasHome, CanvasStartSheet } from "@/components/canvas-pages"
 import {
   Gather,
@@ -75,7 +75,6 @@ function Page({
   const order = useCanvasOrder()
   const able = bots.filter((b) => boardOf(boards, b)?.able)
   const faces = useFaceChoice(able)
-  const [filter, setFilter] = useState<ListFilter>("all")
   const [kind, setKind] = useStartChoice("lineup", "canvas", CANVAS_CHOICES)
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Staged[]>([])
@@ -110,13 +109,7 @@ function Page({
         botName="a bot"
         loading={!settled && !views.length}
         lead={subParts(bots, leadParts(views))}
-        filter={filter}
-        onFilter={setFilter}
-        counts={{
-          building: views.filter((c) => c.build && !c.archived).length,
-          archived: views.filter((c) => c.archived).length,
-        }}
-        cards={shownCanvases(views, filter, order).map((c) => (
+        cards={shownCanvases(views, order).map((c) => (
           <Fragment key={`${c.bot}/${c.id}`}>{nodes.get(c)}</Fragment>
         ))}
         empty={!views.length}

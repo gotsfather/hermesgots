@@ -28,7 +28,6 @@ import {
   shownCanvases,
   type CanvasView,
   type CanvasSheet,
-  type ListFilter,
 } from "@/components/canvas-data"
 import { CanvasFrame } from "@/components/canvas-frame"
 import {
@@ -259,7 +258,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const [seenFailed, setSeenFailed] = useState<string>()
   const [pointing, setPointing] = useState(false)
   const [point, setPoint] = useState<CanvasPoint>()
-  const [filter, setFilter] = useState<ListFilter>("all")
   const [ask, setAsk] = useState("")
   const [startFiles, setStartFiles] = useState<Staged[]>([])
   const [startPlus, setStartPlus] = useState(false)
@@ -656,7 +654,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const mine = views
   const waiting = mine.filter((c) => c.build?.phase === "waiting")
   const building = mine.filter((c) => c.build && c.build.phase !== "waiting")
-  const shown = shownCanvases(mine, filter, order)
+  const shown = shownCanvases(mine, order)
   const lead = leadParts(mine)
 
   const missing =
@@ -763,12 +761,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         loading={loading}
         botName={bot.name}
         lead={lead}
-        filter={filter}
-        onFilter={setFilter}
-        counts={{
-          building: mine.filter((c) => c.build && !c.archived).length,
-          archived: mine.filter((c) => c.archived).length,
-        }}
         cards={shown.map(canvasCard)}
         empty={!mine.length}
         onGallery={has(F.gallery) ? openGallery : undefined}

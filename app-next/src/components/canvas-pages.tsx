@@ -38,14 +38,13 @@ import {
   type GalleryView,
   type ToolView,
   type WidgetSize,
-  type ListFilter,
 } from "./canvas-data"
 import { CanvasGrid, CanvasMark } from "./canvas-parts"
 import { OptionsMenu } from "./options-menu"
 import { PageSheet, PageTitle, PageTopBar, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { BottomSheet, SheetRow } from "./sheets"
-import { FilterChips, LeadParts, type Tone } from "./work-marks"
+import { LeadParts, type Tone } from "./work-marks"
 
 /**
  * Canvas while its list can't be read: the title, the canvases that show their widget as kept on
@@ -83,16 +82,13 @@ export function CanvasCachedBoard({
 }
 
 /**
- * Canvas's home: the title and what needs you, then every canvas with its filter, each as its card
- * or, where you chose, its widget, and the Gallery. With nothing made yet the section stands with
- * one line in its place.
+ * Canvas's home: the title, what needs you and the Gallery, then every canvas in one grid, each as
+ * its card or, where you chose, its widget, archived ones faded at the end. Holding a tile arranges
+ * the grid until a press outside it. With nothing made yet the grid's place holds one line.
  */
 export function CanvasHome({
   title,
   lead,
-  filter,
-  onFilter,
-  counts,
   cards,
   empty,
   onGallery,
@@ -110,9 +106,6 @@ export function CanvasHome({
   /** Puts the title in a bar of the page's own, as Lineup does. */
   top?: (title: ReactNode) => ReactNode
   lead: { t: string; tone?: Tone }[]
-  filter: ListFilter
-  onFilter: (f: ListFilter) => void
-  counts: { building: number; archived: number }
   cards: ReactNode[]
   /** Nothing made at all. */
   empty: boolean
@@ -138,7 +131,17 @@ export function CanvasHome({
   const arrange = (from: string, to: string, shown: string[]) =>
     setCanvasOrder((was) => moveIn(was, shown, from, to))
   const heading = (
-    <PageTitle title={title} sub={loading || !empty ? <LeadParts parts={lead} /> : undefined} />
+    <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <PageTitle title={title} sub={loading || !empty ? <LeadParts parts={lead} /> : undefined} />
+      </div>
+      {onGallery && (
+        <PillButton size={44} onClick={onGallery} disabled={loading}>
+          <StoreIcon aria-hidden className="size-4" />
+          Gallery
+        </PillButton>
+      )}
+    </div>
   )
   return (
     <div
@@ -162,50 +165,15 @@ export function CanvasHome({
       ) : (
         <>
           <section aria-label="Canvases" className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
-              {editing ? (
-                <PillButton size={44} dark onClick={() => setEditing(false)}>
-                  Done
-                </PillButton>
-              ) : (
-                onGallery && (
-                  <PillButton size={44} onClick={onGallery}>
-                    <StoreIcon aria-hidden className="size-4" />
-                    Gallery
-                  </PillButton>
-                )
-              )}
-            </div>
             {empty ? (
               <EmptySlot tall>
                 No canvases yet. Ask {botName} for a page below
                 {onGallery ? ", or pick one from the Gallery." : "."}
               </EmptySlot>
             ) : (
-              <>
-                <FilterChips
-                  label="Which canvases"
-                  value={filter}
-                  onChange={onFilter}
-                  items={[
-                    { key: "all", name: "All" },
-                    ...(counts.building
-                      ? [{ key: "building" as const, name: "Building", count: counts.building }]
-                      : []),
-                    ...(counts.archived
-                      ? [{ key: "archived" as const, name: "Archived", count: counts.archived }]
-                      : []),
-                  ]}
-                />
-                {cards.length ? (
-                  <CanvasGrid editing={editing} onEditing={setEditing} onMove={arrange}>
-                    {cards}
-                  </CanvasGrid>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Nothing here with this filter.</p>
-                )}
-              </>
+              <CanvasGrid editing={editing} onEditing={setEditing} onMove={arrange}>
+                {cards}
+              </CanvasGrid>
             )}
           </section>
         </>
@@ -233,19 +201,6 @@ export function CanvasLoading() {
     <div role="status" data-skeleton="canvas" className="m-skeleton flex flex-col gap-6">
       <span className="sr-only">Reading your canvases…</span>
       <section aria-label="Canvases" className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
-          <PillButton size={44} disabled>
-            Gallery
-          </PillButton>
-        </div>
-        <FilterChips
-          label="Which canvases"
-          value="all"
-          onChange={() => undefined}
-          disabled
-          items={[{ key: "all", name: "All" }]}
-        />
         <div aria-hidden>
           <CanvasGrid>
             {[0, 1, 2].map((card) => (

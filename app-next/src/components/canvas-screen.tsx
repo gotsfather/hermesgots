@@ -33,7 +33,6 @@ import {
   leadParts,
   shownCanvases,
   type CanvasSheet,
-  type ListFilter,
 } from "./canvas-data"
 import {
   CanvasCard,
@@ -245,7 +244,6 @@ export function CanvasScreen({
   )
   const [pointing, setPointing] = useState(start === "point")
   const [pointAt, setPointAt] = useState("")
-  const [filter, setFilter] = useState<ListFilter>("all")
   const order = useCanvasOrder()
   const [ask, setAsk] = useState("")
   const [startFiles, setStartFiles] = useState<string[]>([])
@@ -401,8 +399,7 @@ export function CanvasScreen({
   const mine = everyone ? canvases : canvases.filter((c) => c.bot === bot.id)
   const building = mine.filter((c) => c.build && c.build.phase !== "waiting")
   const waiting = mine.filter((c) => c.build?.phase === "waiting")
-  const archived = mine.filter((c) => c.archived)
-  const shown = shownCanvases(mine, filter, order)
+  const shown = shownCanvases(mine, order)
   const lead = leadParts(mine)
   const face = (c: Seeded, size: WidgetSize, saved?: boolean) =>
     saved ? (
@@ -461,12 +458,6 @@ export function CanvasScreen({
       arranging={start === "arrange"}
       loading={start === "loading"}
       lead={lead}
-      filter={filter}
-      onFilter={setFilter}
-      counts={{
-        building: mine.filter((c) => c.build && !c.archived).length,
-        archived: archived.length,
-      }}
       cards={shown.map((c) => tileOf(c))}
       empty={!mine.length}
       onGallery={() => setSheet("gallery")}

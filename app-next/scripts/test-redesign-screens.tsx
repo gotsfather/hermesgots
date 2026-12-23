@@ -216,8 +216,8 @@ const SAYS = new Map<string, Record<string, string>>([
       plan: "Waiting for your OK",
       point: "Tap a part of the page",
       makewidget: "No widget yet. Say what it should show.",
-      cards: "Canvases",
-      arrange: "Done",
+      cards: "Spending",
+      arrange: "Energy use",
       picker: "Choose a widget",
       foreign: "Runs locked down until you trust it.",
       everyone: "Bots",
@@ -463,9 +463,9 @@ test("Canvas shows a canvas as its widget where chosen, and its card elsewhere",
   })
 })
 
-test("arranging the board: tiles open nothing, a face's handle steps its size, Done ends it", async () => {
+test("arranging the board: tiles open nothing, a face's handle steps its size, a press outside ends it", async () => {
   await mount(at("phone", <CanvasScreen start="arrange" />), async () => {
-    assert.ok(button("Done"))
+    assert.equal(button("Done"), null, "no Done button")
     const handle = button("Make Plant care another size")
     assert.ok(handle)
     await click(handle)
@@ -473,9 +473,14 @@ test("arranging the board: tiles open nothing, a face's handle steps its size, D
     const tile = document.querySelector<HTMLElement>('[data-tile="hermes/plants"] button')
     assert.ok(tile)
     await click(tile)
-    assert.ok(says("Canvases"), "a tap while arranging opens no canvas")
-    await click(button("Done")!)
-    assert.equal(button("Make Plant care another size"), null)
+    assert.ok(
+      document.querySelector('[data-tile="hermes/spend"]'),
+      "a tap while arranging opens no canvas",
+    )
+    await act(async () => {
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+    })
+    assert.equal(button("Make Plant care another size"), null, "a press outside ends it")
   })
 })
 

@@ -327,7 +327,8 @@ export function FaceTile({
  * Every canvas in one grid of square cells, about the 170 px a widget step is drawn at: two across
  * on a phone, four on a tablet, six wider. A card takes 4×2, a face its widget's size, and the grid
  * packs the small faces into the gaps. Holding a tile starts arranging it, where the grid can be
- * arranged: the tiles wiggle, a drag moves the one held, and a tap opens nothing until Done.
+ * arranged: the tiles wiggle, a drag moves the one held, a tap on a tile opens nothing, and a
+ * press anywhere else ends it.
  */
 export function CanvasGrid({
   children,
@@ -403,6 +404,15 @@ export function CanvasGrid({
     setLifted(undefined)
   }
   useEffect(() => () => clearTimeout(held.current?.timer), [])
+  // A press anywhere but on a tile ends arranging.
+  useEffect(() => {
+    if (!editing || !onEditing) return
+    const away = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.("[data-tile]")) onEditing(false)
+    }
+    document.addEventListener("pointerdown", away, true)
+    return () => document.removeEventListener("pointerdown", away, true)
+  }, [editing, onEditing])
   // A touch that lifts a tile mid-press would otherwise scroll the page, which cancels the drag: a
   // touch-action set once the press has begun doesn't reach it, so its moves are held here.
   useEffect(() => {

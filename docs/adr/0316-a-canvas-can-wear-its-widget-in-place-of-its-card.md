@@ -18,7 +18,7 @@ door was the board, goes with it; a widget for an existing canvas is asked for i
 and a new one from the start box.
 
 The grid is the board. Holding any tile starts arranging it: tiles wiggle, a drag moves the one
-held, a face's corner handle drags it bigger or smaller among its widget's sizes, and Done ends it.
+held, a face's corner handle drags it bigger or smaller among its widget's sizes, and a press outside the tiles ends it.
 The order is kept on this device (`canvas-order`, `bot/id` keys); a canvas not placed yet stands
 first so a new one is seen, and pinning puts a canvas first in the order rather than keeping a
 separate pinned group the reader could not drag past. A card stays 4×2; it is made small by
@@ -27,3 +27,6 @@ showing it as its widget.
 One bot's Canvas shows only its own canvases' faces. Every bot's widgets side by side is Lineup's
 Canvas, where each card and face carries its bot's coin. Before, a single bot's board also drew
 other bots' widgets; that cross-bot view now lives only in Lineup.
+
+The home carries no second heading and no filters: the title, its lead line and Gallery stand in
+one row over the grid, and archived canvases stand faded at the end of it.

@@ -568,9 +568,6 @@ export function cardLine(c: CanvasView): { t: string; tone?: "info" | "work" } {
   return { t: c.age }
 }
 
-/** Which canvases the home lists. */
-export type ListFilter = "all" | "building" | "archived"
-
 /** The sheet a Canvas screen has open, or none. */
 export type CanvasSheet =
   "" | "widget" | "newwidget" | "options" | "settings" | "delete" | "gallery"
@@ -589,24 +586,16 @@ export function hasSettings(c: {
 }
 
 /**
- * The canvases the home lists under a filter, in the order you arranged them. The ones you haven't
- * placed come first, pinned before the rest; pinning one also puts it first in your order.
+ * The canvases the home lists, in the order you arranged them, archived ones after the rest. The
+ * ones you haven't placed come first, pinned before the rest; pinning one also puts it first in
+ * your order.
  */
-export function shownCanvases<T extends CanvasView>(
-  all: T[],
-  filter: ListFilter,
-  order: string[] = [],
-): T[] {
-  const kept = all
-    .filter((c) =>
-      filter === "archived"
-        ? c.archived
-        : filter === "building"
-          ? Boolean(c.build) && !c.archived
-          : !c.archived,
-    )
-    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
-  return inOrder(kept, order)
+export function shownCanvases<T extends CanvasView>(all: T[], order: string[] = []): T[] {
+  const ranked = inOrder(
+    [...all].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))),
+    order,
+  )
+  return [...ranked.filter((c) => !c.archived), ...ranked.filter((c) => c.archived)]
 }
 
 /** The home's lead line: what needs you, what's building, and how many canvases there are. */

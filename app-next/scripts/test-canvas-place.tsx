@@ -303,7 +303,9 @@ test("Canvas draws the host's canvases, the one waiting on a plan included", asy
     async () => {
       assert.equal(find('section[aria-label="Your board"]'), null, "no board of its own")
       assert.equal(find("[data-face]"), null, "every canvas is its card until one is chosen")
-      assert.ok(find('section[aria-label="Canvases"]')?.textContent?.includes("Gallery"))
+      assert.ok(
+        [...document.querySelectorAll("main button")].some((b) => b.textContent?.trim() === "Gallery"),
+      )
       const list = find('section[aria-label="Canvases"]')?.textContent ?? ""
       assert.match(list, /Plant log/)
       assert.match(list, /Run tracker/)
@@ -323,7 +325,7 @@ test("what the host doesn't offer isn't shown: no Gallery, no widget button", as
   await onCanvas("plain", ["canvas"], async () => {
     const list = find('section[aria-label="Canvases"]')?.textContent ?? ""
     assert.match(list, /Plant log/)
-    assert.doesNotMatch(list, /Gallery/)
+    assert.doesNotMatch(main(), /Gallery/)
   })
 })
 

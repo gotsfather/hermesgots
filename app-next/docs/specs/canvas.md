@@ -24,7 +24,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Canvas** · `home` · New in the app · phone
   Every canvas in one grid: most as their card, the ones you chose as their live widget, with the bottom box offering Page and Widget and a + sheet of ideas and files.
 - **No canvases yet** · `empty` · New in the app · phone
-  The home keeps its Canvases section, with one line in place of its cards, and the start box at the foot.
+  The home keeps its title and Gallery, with one line in place of the grid, and the start box at the foot.
 - **A canvas** · `page` · Works today · phone
   The page the bot wrote, full screen. Change it or open its widget.
 - **Standalone** · `standalone` · Works today · phone
@@ -56,7 +56,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Every canvas as its card** · `cards` · New in the app · phone
   Nothing chosen yet: every canvas wears its card, a widget or not.
 - **Arrange the board** · `arrange` · New in the app · phone
-  Hold any tile: they wiggle, a drag moves the one held, a widget's corner handle makes it bigger or smaller, Done ends it.
+  Hold any tile: they wiggle, a drag moves the one held, a widget's corner handle makes it bigger or smaller, a press outside ends it.
 - **Choose a widget** · `picker` · Works today · phone
   Android’s picker when you add a Gots Canvas widget.
 
@@ -103,7 +103,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Where Canvas lives
 
 - Stays one of the places, after Threads.
-- Opens on the canvases, pinned first.
+- Opens on the canvases: the title, its lead line and Gallery in one row, then the grid. No
+  second heading and no filters; archived canvases stand faded at the end of the grid.
 - A canvas opens full size. Changes sit beside it, or full screen on a phone.
 - Opened from its home-screen shortcut, a canvas stands on its own: no head, no list lane, no
   Places dock, edge to edge, and a back press arms the exit rather than stepping into the app.
@@ -130,7 +131,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Arranging
 
 - Hold any tile for about half a second to start arranging; the press that starts it opens
-  nothing. Every tile wiggles, a tap opens nothing, and Done in place of Gallery ends it.
+  nothing. Every tile wiggles, a tap on a tile opens nothing, and a press anywhere else ends it.
+  There is no Done button.
 - Drag the held tile over another to move it there; the grid packs around it.
 - A face's corner handle drags it bigger or smaller among the sizes its widget allows (a tap on
   the handle steps to the next size). A card stays 4×2: to make it small, show it as its widget.
