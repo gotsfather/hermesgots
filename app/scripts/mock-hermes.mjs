@@ -8369,6 +8369,8 @@ http
       const { fixture } = await readBody(req)
       const seeded = seedCanvas(CANVASES, fixture)
       if (!seeded) return json(res, 404, { error: { message: `the mock has no canvas ${fixture}` } })
+      // A canvas made on the host is news to every device drawing the list.
+      noteEvent("canvas", seeded.session_id)
       return json(res, 200, { object: "gots.canvas", id: seeded.id })
     }
     if (url.pathname === "/__mock/skills" && req.method === "POST") {

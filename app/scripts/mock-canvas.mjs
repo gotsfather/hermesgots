@@ -453,15 +453,25 @@ function workingRow(build) {
   }
 }
 
-function publishBuild(store, canvas, version, edited) {
+/**
+ * Checks the working build, then publishes what it wrote as one version, as builds.py does: the page
+ * moves only when the check is over, so a Stop before then leaves it where it was.
+ */
+function publishBuild(store, canvas, edited) {
   const build = canvas.build
-  if (!build) return
+  // A second write while the check runs is this build's too, and the version carries the newest.
+  const checking = build.edited !== undefined
+  build.edited = edited
+  if (checking) return
   const at = Date.now()
   place(build, "checking", at)
-  const check = checkOf(version)
+  const check = checkOf(canvas.version + 1)
   build.steps.at(-1).flag = check.flag
   store.say(canvas, check.words)
   setTimeout(() => {
+    if (canvas.build !== build) return
+    const edited = build.edited
+    commitVersion(canvas, edited)
     const done = Date.now()
     place(build, "publishing", done)
     build.steps.at(-1).end = done
@@ -475,12 +485,12 @@ function publishBuild(store, canvas, version, edited) {
         ? `The page now says ${edited.replace(/[.!?]+$/, "")}.`
         : "The page is written.",
       flag: check.flag,
-      version,
+      version: canvas.version,
       steps: build.steps,
       at: done,
       created_at: build.created_at,
     })
-    if (canvas.build === build) canvas.build = null
+    canvas.build = null
     store.note("canvas", canvas.session_id)
   }, CHECK_MS)
 }
@@ -490,11 +500,10 @@ function publishBuild(store, canvas, version, edited) {
  * the version was asked to say, on top of every version kept (ADR 0177). The canvas's data — the
  * box, the count — sits outside the versions, so a new one opens with what the reader left.
  */
-function writeVersion(store, canvas, words) {
+function commitVersion(canvas, edited) {
   canvas.version += 1
   canvas.at = Date.now()
   canvas.versions = canvas.versions.filter((one) => one.version < canvas.version)
-  const edited = typeof words === "string" ? words.replace(/\s+/g, " ").trim().slice(0, 200) : ""
   canvas.image = picture(canvas)
   canvas.versions.push({
     version: canvas.version,
@@ -502,7 +511,13 @@ function writeVersion(store, canvas, words) {
     tools: canvas.tools,
   })
   if (canvas.versions.length > KEEP) canvas.versions.shift()
-  if (canvas.builds) publishBuild(store, canvas, canvas.version, edited)
+}
+
+/** A write: the open build's to check and publish, or a version at once where the canvas has none. */
+function writeVersion(store, canvas, words) {
+  const edited = typeof words === "string" ? words.replace(/\s+/g, " ").trim().slice(0, 200) : ""
+  if (canvas.build) publishBuild(store, canvas, edited)
+  else commitVersion(canvas, edited)
 }
 
 /**
