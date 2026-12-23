@@ -74,6 +74,9 @@ dependencies {
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.json:json:$orgJsonVersion"
+    // Espresso still asks for the jdk7 and jdk8 libraries Kotlin 1.8 folded into the main one, and a test
+    // APK holding both doesn't build; the platform takes their empty 1.8 successors.
+    androidTestImplementation platform("org.jetbrains.kotlin:kotlin-bom:1.8.22")
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
