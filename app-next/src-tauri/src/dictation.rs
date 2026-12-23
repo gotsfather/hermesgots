@@ -348,6 +348,10 @@ pub fn hold_request_permission(which: String) {
 
 #[tauri::command]
 pub fn hold_overlay<R: Runtime>(app: AppHandle<R>, visible: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if !visible {
+        crate::mac::take_over();
+    }
     show_overlay(&app, visible).map_err(|error| error.to_string())
 }
 

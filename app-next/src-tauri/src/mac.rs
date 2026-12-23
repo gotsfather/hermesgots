@@ -2,7 +2,7 @@
 //! overlay above everything without taking focus, and put a take's words on the clipboard and paste
 //! them where the person was typing.
 //!
-//! The shortcut is heard through a Quartz event tap: an active one where Accessibility is allowed, so
+//! The shortcut, and Escape while a take runs, are heard through a Quartz event tap: an active one where Accessibility is allowed, so
 //! the shortcut's own key can be kept from the app in front, and a listen-only one where only Input
 //! Monitoring is. Pasting is a synthetic ⌘V, which needs Accessibility. Neither is granted silently:
 //! without them the key does nothing and a take stays on the clipboard.
@@ -194,8 +194,10 @@ extern "C" fn on_event(
             _ => return event,
         };
         let heard = matcher.on(combo, key_event, flags);
+        // Escape is the app's unless it ends a take; then the app never sees it.
+        let ends = heard.event == Some(Event::Escape) && hold.escape_ends();
         let action = heard.event.and_then(|heard| hold.on(heard, Instant::now()));
-        (action, heard.swallow)
+        (action, heard.swallow || ends)
     };
     act(action);
     // An active tap keeps the shortcut's own key from the app in front; a listen-only one can't.
@@ -298,7 +300,7 @@ pub fn listen(on_action: impl Fn(Action) + Send + 'static) {
 /// recorded. A take in progress is cancelled.
 pub fn set_key(combo: Option<Combo>) {
     let mut listening = LISTENING.lock().unwrap();
-    let was = listening.hold.held();
+    let was = listening.hold.active();
     listening.combo = combo;
     listening.matcher = Matcher::new();
     listening.hold = Hold::new();
@@ -306,6 +308,11 @@ pub fn set_key(combo: Option<Combo>) {
     if was {
         act(Some(Action::Cancel));
     }
+}
+
+/// The overlay went away, so a hands-free take it ended on its own is over here too.
+pub fn take_over() {
+    LISTENING.lock().unwrap().hold.take_over();
 }
 
 /// Whether something in the front app holds keyboard focus that a paste could land in. Without

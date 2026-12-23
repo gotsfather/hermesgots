@@ -47,7 +47,7 @@ unlike its line here fails the tests.
 - **Cleaned up, nothing to change** · `unchanged` · New in the app
   A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
 - **Hold to dictate** · `hold` · New in the app · desktop
-  The Mac app's card on: the waveform disc, “Hold a key and talk into any app.”, the switch, then Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen; under the card, centred, the line that it works with the window closed, then History.
+  The Mac app's card on: the waveform disc, “Hold or tap a key and talk into any app.”, the switch, then Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen; under the card, centred, the line that it works with the window closed, then History.
 - **Hold to dictate, not allowed yet** · `hold-allow` · New in the app · desktop
   The card on before macOS allows it: “Hear the key in other apps” and “Paste where you type”, each with Allow, under the Key row and the Overlay pictures.
 - **Hold key** · `hold-key` · New in the app · desktop
@@ -140,7 +140,7 @@ The Mac app (ADR 0308) has no Bubble: Settings › Dictation holds the Hold to d
 over the same History (ADR 0310).
 
 - The card is the Bubble card's shape: the 56 px dark disc with a neutral waveform, “Hold to
-  dictate” over “Hold a key and talk into any app.”, and the switch. Below it are the Model and
+  dictate” over “Hold or tap a key and talk into any app.”, and the switch. Below it are the Model and
   Cleanup rows, which open the phone's Model sheet with the same models, sizes and Smart cleanup;
   then, while it is on, Key (“Hold it to talk”), which opens the Key sheet, and Overlay, the two
   looks as picture cards side by side like Appearance's, the chosen one ringed. Turning it on with
@@ -153,10 +153,14 @@ over the same History (ADR 0310).
   F1–F20, so holding it types nothing. A shortcut that breaks that stays in the box with the reason
   in place of the line. Escape alone closes the sheet. While the sheet is open the saved shortcut
   starts nothing. Right ⌥ is the default.
-- The shortcut counts once it has been held for 150 ms; any other key or modifier pressed while it
-  is held makes the press an app's shortcut, which starts nothing, or cancels the take it started.
-  Letting go of any of its keys stops the take. Where Accessibility is allowed, the shortcut's own
-  key (Space in ⌃ Space) is kept from the app in front, so holding it types nothing.
+- The shortcut talks two ways, told apart by how long it is down. Held, it is push to talk: the take
+  starts once it has been down 150 ms and stops when any of its keys is let go, if it was down
+  300 ms or longer. Tapped (let go sooner), it starts a take that runs hands free; the next press of
+  the shortcut stops it, and so does Escape, which also stops a held take. Any other key or modifier
+  pressed while the shortcut is down makes the press an app's shortcut, which starts nothing, or
+  cancels the take it started; keys typed during a hands-free take are the person's own. Where
+  Accessibility is allowed, the shortcut's own key (Space in ⌃ Space), and an Escape that stops a
+  take, are kept from the app in front.
 - Overlay is Dune (the default) or Compact. Either shows at the bottom centre of the screen the pointer is on, 12 pt
   above the Dock, in a window that never takes focus or a click, over full-screen apps too. While the
   model hears the last piece or Smart tidies the take, the Dune view says Writing or Tidying and the

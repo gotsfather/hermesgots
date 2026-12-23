@@ -114,7 +114,7 @@ export function HoldCard({
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-lg font-semibold">Hold to dictate</span>
             <span className="text-sm leading-[1.4] text-muted-foreground">
-              {problem ?? "Hold a key and talk into any app."}
+              {problem ?? "Hold or tap a key and talk into any app."}
             </span>
           </span>
           {!problem && (
