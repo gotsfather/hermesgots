@@ -7,7 +7,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { externalFrom, isDesktop, openInBrowser, openLinksOutside } from "../src/lib/desktop.ts"
+import {
+  externalFrom,
+  isDesktop,
+  openInBrowser,
+  openLinksOutside,
+  setUpdateChannel,
+  updateChannel,
+} from "../src/lib/desktop.ts"
 
 /** A shell that records what it was asked, and answers the way the plugin does. */
 function fakeShell(behaviour = () => Promise.resolve()) {
@@ -129,4 +136,26 @@ test("a press on a drawn link leaves through the browser, and nothing else is ta
     stop()
     assert.equal(listeners.length, 0)
   })
+})
+
+test("the update channel is the shell's, and nothing outside it", async () => {
+  assert.equal(await updateChannel(undefined), undefined, "a browser has no channel")
+  const none = fakeShell(() => Promise.resolve(null))
+  assert.equal(await updateChannel(none), undefined, "a build without the updater's key has none")
+  const latest = fakeShell(() => Promise.resolve("latest"))
+  assert.equal(await updateChannel(latest), "latest")
+  assert.deepEqual(latest.calls, [{ command: "update_channel", args: undefined }])
+  const refused = fakeShell(() => Promise.reject(new Error("no such command")))
+  assert.equal(
+    await updateChannel(refused),
+    undefined,
+    "an older shell without the command has none",
+  )
+})
+
+test("a picked channel goes to the shell by the command's own argument name", async () => {
+  const shell = fakeShell()
+  await setUpdateChannel("latest", shell)
+  assert.deepEqual(shell.calls, [{ command: "set_update_channel", args: { channel: "latest" } }])
+  await assert.rejects(setUpdateChannel("releases", undefined))
 })

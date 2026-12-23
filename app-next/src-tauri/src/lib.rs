@@ -6,7 +6,14 @@ mod update;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // The page reads and switches the update channel (Settings › Updates); only a desktop updates.
+    #[cfg(desktop)]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        update::update_channel,
+        update::set_update_channel
+    ]);
+    builder
         // A link in a chat or on a code row opens outside the app: a Tauri webview draws no new
         // window of its own, so `window.open` in the page reaches this plugin instead.
         .plugin(tauri_plugin_opener::init())

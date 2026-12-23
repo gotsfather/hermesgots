@@ -22,8 +22,18 @@ repository's own GitHub releases.
   config` writes the `--config` overlay a workflow passes to `tauri build`. A build without it — a
   local build, or any run before the key exists — has no `plugins.updater`, and the shell skips the
   updater rather than refusing to start (`src-tauri/src/update.rs`).
-- **The shell checks, downloads and installs on its own, then asks once.** Thirty seconds after launch
-  and every six hours, a newer release is installed over the bundle on disk while the window stays
+- **Two channels: Releases and Latest build.** Settings › This device › Updates, in the Mac app
+  only, picks one, and the shell keeps the choice in a file of its own (`update-channel` in the app's
+  config folder; Releases when there is none). Latest build reads the rolling `mac-latest`
+  pre-release, whose files every merge's run of `macos.yml` replaces, feed last. A pre-release is never
+  GitHub's "latest" release, so it doesn't move the Releases feed. Its tag stays where the pre-release
+  was first made, which is the one tag in the repository that is not a dated release.
+- **A merge's build is a version of its own**, `0.1.0-beta.main.512` (the app's version and the
+  run's number), and the shell installs whatever build its channel's feed names when it is not the
+  one running, newer or not. Switching from Latest build back to Releases then moves to the release,
+  and a main build's version needs no order against the next release's.
+- **The shell checks, downloads and installs on its own, then asks once.** Thirty seconds after launch,
+  every six hours and at once when the channel changes, the channel's build is installed over the bundle on disk while the window stays
   open; a native dialog then offers *Restart* or *Later*, and *Later* is the next launch. Nothing of
   it is in the page, so the web build and its rules are untouched.
 - **The version is `package.json`'s**, which a release that moved the app has already bumped

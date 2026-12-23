@@ -1,24 +1,89 @@
 // The Mac app updates itself from the repository's GitHub releases, without the App Store (ADR 0311).
 //
-// The shell asks the release feed a little after launch and then every few hours. A newer release is
-// downloaded and put in place of the bundle on disk while the window stays open, and only then is the
-// user asked: restart now, or later, which is the next launch. Nothing here touches the page.
+// The shell asks its channel's feed a little after launch and then every few hours. A different build
+// is downloaded and put in place of the bundle on disk while the window stays open, and only then is
+// the user asked: restart now, or later, which is the next launch. There are two channels — Releases,
+// the dated releases, and Latest build, every merge to main — and the page switches between them
+// through the two commands below.
 //
-// A build made without the updater's public key (a local `tauri build`, a pull request's run before
-// the repository has a key) has no `plugins.updater` in its config, so it never asks: the plugin
-// would refuse to load without the key, and a shell that cannot check is still a working app.
+// A build made without the updater's public key (a local `tauri build`, a run before the repository
+// had a key) has no `plugins.updater` in its config, so it never checks: the plugin would refuse to
+// load without the key, and a shell that cannot check is still a working app.
 
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_updater::UpdaterExt;
 
 /// Long enough for the window and its first sync to settle before a download competes with them.
 const FIRST_CHECK: Duration = Duration::from_secs(30);
-/// A Mac that stays open for days still hears of a release the same day.
+/// A Mac that stays open for days still hears of a build the same day.
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// The dated releases: the newest release's feed, which a release that didn't move the app carries
+/// forward (release.yml).
+const RELEASES: &str =
+    "https://github.com/gotsfather/hermesgots/releases/latest/download/latest.json";
+/// Every merge to main: the rolling `mac-latest` pre-release, which macos.yml rewrites (ADR 0311).
+const LATEST: &str =
+    "https://github.com/gotsfather/hermesgots/releases/download/mac-latest/latest.json";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Channel {
+    Releases,
+    Latest,
+}
+
+impl Channel {
+    fn parse(word: &str) -> Option<Self> {
+        match word.trim() {
+            "releases" => Some(Self::Releases),
+            "latest" => Some(Self::Latest),
+            _ => None,
+        }
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Releases => "releases",
+            Self::Latest => "latest",
+        }
+    }
+
+    fn feed(self) -> &'static str {
+        match self {
+            Self::Releases => RELEASES,
+            Self::Latest => LATEST,
+        }
+    }
+}
+
+/// What the commands share with the checking thread: the chosen channel, and a way to wake it.
+pub struct Updates {
+    channel: Mutex<Channel>,
+    wake: Mutex<Option<Sender<()>>>,
+}
+
+/// The file the choice is kept in, beside the app's other data; Releases when it is missing.
+fn channel_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|dir| dir.join("update-channel"))
+}
+
+fn stored_channel(app: &AppHandle) -> Channel {
+    channel_file(app)
+        .and_then(|file| fs::read_to_string(file).ok())
+        .and_then(|word| Channel::parse(&word))
+        .unwrap_or(Channel::Releases)
+}
 
 /// Whether this build was given the updater's config, which carries the key every update is
 /// checked against.
@@ -26,23 +91,60 @@ fn configured(app: &AppHandle) -> bool {
     app.config().plugins.0.contains_key("updater")
 }
 
+/// The channel this Mac follows, or nothing when this build doesn't update itself.
+#[tauri::command]
+pub fn update_channel(app: AppHandle, updates: State<'_, Updates>) -> Option<&'static str> {
+    configured(&app).then(|| updates.channel.lock().unwrap().word())
+}
+
+/// Switches the channel, keeps the choice, and checks the new channel's feed at once.
+#[tauri::command]
+pub fn set_update_channel(
+    app: AppHandle,
+    updates: State<'_, Updates>,
+    channel: String,
+) -> Result<(), String> {
+    let channel = Channel::parse(&channel).ok_or("no such channel")?;
+    let file = channel_file(&app).ok_or("no place to keep the choice")?;
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    }
+    fs::write(&file, channel.word()).map_err(|error| error.to_string())?;
+    *updates.channel.lock().unwrap() = channel;
+    if let Some(wake) = updates.wake.lock().unwrap().as_ref() {
+        let _ = wake.send(());
+    }
+    Ok(())
+}
+
 /// Starts the checks, once, at boot.
 pub fn start(app: &AppHandle) -> tauri::Result<()> {
-    if !configured(app) {
+    let (wake, woken) = mpsc::channel();
+    let configured = configured(app);
+    app.manage(Updates {
+        channel: Mutex::new(stored_channel(app)),
+        wake: Mutex::new(configured.then_some(wake)),
+    });
+    if !configured {
         log::info!("no updater config in this build: it does not update itself");
         return Ok(());
     }
     app.plugin(tauri_plugin_dialog::init())?;
     app.plugin(tauri_plugin_updater::Builder::new().build())?;
     let app = app.clone();
-    // A thread of its own rather than a task: it sleeps for hours, and the only async call it makes
+    // A thread of its own rather than a task: it waits for hours, and the only async call it makes
     // is the check, which it blocks on.
     thread::spawn(move || {
-        thread::sleep(FIRST_CHECK);
+        let mut wait = FIRST_CHECK;
         loop {
-            match tauri::async_runtime::block_on(install(&app)) {
+            match woken.recv_timeout(wait) {
+                Ok(()) | Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+            let channel = *app.state::<Updates>().channel.lock().unwrap();
+            match tauri::async_runtime::block_on(install(&app, channel)) {
                 // Installed: the bundle on disk is the new one, so a later check would only fetch it
-                // again. One question, and the next launch is the new version either way.
+                // again. One question, and the next launch is the new build either way.
                 Ok(Some(version)) => {
                     ask_to_restart(&app, &version);
                     return;
@@ -52,19 +154,32 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
                 // and the next check tries again.
                 Err(error) => log::warn!("update check failed: {error}"),
             }
-            thread::sleep(EVERY);
+            wait = EVERY;
         }
     });
     Ok(())
 }
 
-/// Checks the feed and installs a newer release; answers its version, or nothing when this one is
-/// the newest.
-async fn install(app: &AppHandle) -> tauri_plugin_updater::Result<Option<String>> {
-    let Some(update) = app.updater()?.check().await? else {
+/// Checks the channel's feed and installs its build when it isn't this one; answers its version.
+///
+/// Any other version counts, not only a newer one: a channel's build is what this Mac should run,
+/// so switching back from Latest build to Releases moves to the release, and a main build's version
+/// (`0.1.0-beta.main.512`) has no order against the next release's that the updater could trust.
+async fn install(
+    app: &AppHandle,
+    channel: Channel,
+) -> tauri_plugin_updater::Result<Option<String>> {
+    let Some(update) = app
+        .updater_builder()
+        .endpoints(vec![channel.feed().parse().expect("a feed is a URL")])?
+        .version_comparator(|current, remote| remote.version != current)
+        .build()?
+        .check()
+        .await?
+    else {
         return Ok(None);
     };
-    log::info!("installing Gots {}", update.version);
+    log::info!("installing Gots {} from {}", update.version, channel.word());
     update.download_and_install(|_, _| {}, || {}).await?;
     Ok(Some(update.version))
 }

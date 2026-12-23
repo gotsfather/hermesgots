@@ -44,6 +44,7 @@ import { LayoutPicker } from "@/components/layout-picker"
 import { LinkHostForm } from "@/components/link-host-form"
 import { BackButton } from "@/components/page-frame"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
+import { UpdateChannelRow } from "@/components/update-channel-row"
 import { HostDetailPlace } from "@/screens/host-detail-place"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
@@ -197,7 +198,10 @@ export function SettingsList({
   return (
     <div className="flex flex-col gap-6">
       <section aria-label="Settings" className="flex flex-col gap-6">
-        <SettingsSection title="This device">{deviceRows.map(row)}</SettingsSection>
+        <SettingsSection title="This device">
+          {deviceRows.map(row)}
+          <UpdateChannelRow />
+        </SettingsSection>
         {accountRows.length > 0 && (
           <SettingsSection title="Account">{accountRows.map(row)}</SettingsSection>
         )}
@@ -259,9 +263,7 @@ export function SettingsPage({
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const selectedHost =
-    section === "hosts" && hostUrl
-      ? hosts?.find((h) => h.url === hostUrl)
-      : undefined
+    section === "hosts" && hostUrl ? hosts?.find((h) => h.url === hostUrl) : undefined
 
   // A visit to Developer while the switch is off, or before the settings row has answered, is
   // the Settings list; nothing behind it is drawn or asked for.
@@ -290,9 +292,7 @@ export function SettingsPage({
             <ArrowLeftIcon />
           </FloatButton>
         )}
-        <h1
-          className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight"
-        >
+        <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
           {current ? TITLES[current] : "Settings"}
         </h1>
         {current === "community" && account.status === "signed-in" && (

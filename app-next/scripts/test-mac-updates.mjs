@@ -7,7 +7,14 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { FEED, MAC_TARGETS, buildConfig, buildFeed } from "./mac-updates.mjs"
+import {
+  FEED,
+  LATEST_FEED,
+  MAC_TARGETS,
+  buildConfig,
+  buildFeed,
+  mainVersion,
+} from "./mac-updates.mjs"
 
 test("a build with no key is the plain app, which doesn't update itself", () => {
   assert.deepEqual(buildConfig(undefined), {})
@@ -65,4 +72,28 @@ test("the shell registers the updater only when the build carries its config", (
   assert.match(update, /contains_key\("updater"\)/)
   const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8")
   assert.match(lib, /update::start\(app\.handle\(\)\)/, "started at boot, not only declared")
+})
+
+test("a merge's build is a version of its own, still the app's", () => {
+  assert.equal(mainVersion("0.1.0-beta", 512), "0.1.0-beta.main.512")
+  assert.equal(
+    mainVersion("0.2.0", "7"),
+    "0.2.0-main.7",
+    "a plain version gains a pre-release part",
+  )
+  assert.throws(() => mainVersion("0.2.0", undefined))
+  assert.equal(buildConfig("KEY", { version: "0.2.0-main.7" }).version, "0.2.0-main.7")
+  assert.equal(
+    buildConfig(undefined, { version: "0.2.0-main.7" }).version,
+    undefined,
+    "no key, the plain app",
+  )
+})
+
+test("the shell reads the same two feeds the workflows publish", () => {
+  // update.rs picks the feed by channel at run time; a feed renamed on one side alone is a Mac that
+  // checks an address nothing writes to.
+  const update = readFileSync(new URL("../src-tauri/src/update.rs", import.meta.url), "utf8")
+  assert.ok(update.includes(`"${FEED}"`), "Releases")
+  assert.ok(update.includes(`"${LATEST_FEED}"`), "Latest build")
 })
