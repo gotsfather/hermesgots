@@ -17,6 +17,7 @@ import {
   useNavigationType,
 } from "react-router"
 
+import { setLayout } from "@/lib/layout-choice"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { SETUP_PROMPT } from "@/lib/browse"
 import { saveSettings } from "@/lib/device-settings"
@@ -35,6 +36,9 @@ import {
   settle,
   until,
 } from "./component-kit"
+
+// One bot at a time is what these screens show; Lineup, the default, has tests of its own.
+setLayout("spotlight")
 
 /** Opens Roster the way a keyboard does: the menu key on the face, which a long press matches. */
 async function openRoster(face: Element | null) {

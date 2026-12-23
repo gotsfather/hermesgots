@@ -188,7 +188,7 @@ export function ShelfScreen({ start = "home" }: { start?: ShelfStart }) {
 
   const home = (
     <ShelfHome
-      title={everyone ? "Everyone’s shelf" : "Shelf"}
+      title="Shelf"
       loading={start === "loading"}
       botName={bot.name}
       empty={!shown.length}

@@ -613,9 +613,13 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 ### The sidebar, top to bottom
 
 1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
+   The edit control for the places stands beside it. The places themselves carry no heading.
 2. Two to four Places shortcuts and More, defaulting to four, or all destinations when five or fewer fit by default. On rail and desktop, More reveals the remaining places above itself and becomes Less. More puts items that need attention first. The current unpinned place remains visible immediately above More when collapsed on wide layouts.
 3. The current bot's thread list, with pinned and Today groups.
 4. Account actions, Settings, Search and New thread or New code session.
+
+In Lineup, the layout that shows every bot at once, the word Gots stands
+where the bot card does and the list holds every bot's threads ([lineup.md](docs/lineup.md)).
 
 The sidebar never lists bots; Roster does. A phone shows the Places shortcuts in a bottom dock
 under the composer and raises the entire page to reveal the remaining places in matching five-column dock rows below it. The phone drawer shows threads and account actions,
@@ -939,9 +943,10 @@ the box holds words or not; what the mic hears lands at the caret the take start
 session's mode is an 18px badge on its + button for Plan and Accept edits, while Auto, the default,
 leaves + plain; the + menu puts the Mode switch (Plan | Accept
 edits | Auto) and the line saying what the picked mode does under its Photos, Camera and Files
-tiles, with room above and below it. On a
-phone it and the row of places
-float over the chat's end with a fade, as the header floats over its top. An open thread's header,
+tiles, with room above and below it. On
+every screen it floats over the end of the page, a chat or a list, with no strip of its own: the
+page scrolls behind it and shows through round it, fading only at the screen's lowest edge, or
+behind the row of places on a phone (`floating-foot.tsx`). An open thread's header,
 a chat thread's and a coding session's alike, is three floating pieces on every screen: back, the
 bot's coin with the title, and the thread's menu. Everything a reply does between its
 words, thinking and calls alike, is one work block. Folded, it is one unboxed line: the last

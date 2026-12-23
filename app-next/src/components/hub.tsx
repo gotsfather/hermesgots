@@ -11,13 +11,12 @@
  *   card, search, the places, Today or All, then account actions — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
-import { useLayoutEffect, useState, type ReactNode } from "react"
-import { flushSync } from "react-dom"
+import type { ReactNode } from "react"
 
 import { COLUMN, PAGE } from "@/lib/layout"
-import { onPageCommit } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
+import { FloatingFoot, FootFade, useHeight } from "./floating-foot"
 import { FloatingHeader } from "./floating-header"
 import { HubScope } from "./hub-scope"
 import { AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
@@ -26,6 +25,7 @@ import type { LaterRow, Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import { usePlacesChrome } from "./use-places-chrome"
 import { PlacesPushFrame } from "./places-push-frame"
+import { GotsHead, RAIL_NAME } from "./mark"
 import { BotCard, PlaceList, Rail, SidebarFrame, SidebarThreads, ThreadGroups } from "./sidebar"
 
 /** What the hub draws on every device. */
@@ -39,6 +39,8 @@ interface FrameProps {
   rosterOpen?: boolean
   /** Where a wide screen's Roster opens: under the Chat face, or beside the sidebar or rail. */
   rosterAnchor?: "face" | "side"
+  /** Lineup: every bot's work is here, so there is no bot to switch and the bot card is left out. */
+  lineup?: boolean
   onFaceHold?: () => void
   onFaceTap?: () => void
   /** Opens Roster from the sidebar's bot card or the rail's face (or closes it while open). */
@@ -240,21 +242,21 @@ function PhoneHub({
       </main>
       <div
         ref={foot}
-        className="m-foot pointer-events-none absolute inset-x-0 bottom-0 z-10 pb-[var(--safe-bottom)]"
+        className="m-foot pointer-events-none absolute inset-x-0 bottom-0 z-10"
       >
-        {(dock || chrome.dock) && (
-          <div
-            aria-hidden
-            className="absolute inset-x-0 -top-6 bottom-0 bg-linear-to-t from-background via-background/90 to-transparent"
-          />
-        )}
         <div className="pointer-events-auto relative">
           {dock && (
             <div className="pb-2" inert={chrome.phoneOpen}>
               {dock}
             </div>
           )}
-          {chrome.dock}
+          {/* The places are bare icons, so the page fades out behind them; the box above needs nothing. */}
+          <div className="relative pb-[var(--safe-bottom)]">
+            {(dock || chrome.dock) && (
+              <FootFade className={chrome.dock ? "-top-8 from-60%" : "h-14"} />
+            )}
+            {chrome.dock}
+          </div>
         </div>
       </div>
       {over}
@@ -264,6 +266,7 @@ function PhoneHub({
 
 function WideHub({
   bot,
+  onGo,
   others = 0,
   roster,
   rosterOpen,
@@ -288,6 +291,7 @@ function WideHub({
   children,
   className,
   rail,
+  lineup,
 }: FrameProps & { rail: boolean; chrome: PlacesChrome }) {
   // A click on the card does what the phone's hold does, and with Roster open what its tap does.
   const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onCard ?? onFaceHold ?? onFaceTap)
@@ -303,7 +307,9 @@ function WideHub({
         <Rail
           bot={bot}
           {...chrome.list}
-          onFace={card}
+          face={lineup ? RAIL_NAME : undefined}
+          faceLabel={lineup ? "Gots, go to Bots" : undefined}
+          onFace={lineup ? () => onGo?.("chat") : card}
           faceOpen={rosterOpen}
           onNewThread={onNewThread}
           onNewCode={onNewCode}
@@ -317,8 +323,16 @@ function WideHub({
           onSettings={onSettings}
           onSearch={noSearch ? undefined : onSearch}
         >
-          <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
-          <PlaceList {...chrome.list} />
+          <PlaceList
+            {...chrome.list}
+            head={
+              lineup ? (
+                <GotsHead onHome={() => onGo?.("chat")} />
+              ) : (
+                <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
+              )
+            }
+          />
           {!noThreads &&
             (threads ? (
               <SidebarThreads {...threads} />
@@ -384,7 +398,12 @@ export function WideColumn({
   children: ReactNode
 }) {
   const [top, headHeight] = useHeight()
-  const under = head ? { paddingTop: headHeight + 8, scrollPaddingTop: headHeight } : undefined
+  const [foot, footHeight] = useHeight()
+  // The head and the foot float over the page, which scrolls under both and still clears them.
+  const under = {
+    ...(head && { paddingTop: headHeight + 8, scrollPaddingTop: headHeight }),
+    ...(dock && { paddingBottom: footHeight + 16, scrollPaddingBottom: footHeight + 16 }),
+  }
   return (
     <div
       className={cn(
@@ -428,7 +447,11 @@ export function WideColumn({
           <div className={COLUMN}>{children}</div>
         </main>
       )}
-      {dock && <div className={cn(PAGE, "pb-4")}>{dock}</div>}
+      {dock && (
+        <FloatingFoot ref={foot}>
+          <div className={cn(PAGE, "relative pb-4")}>{dock}</div>
+        </FloatingFoot>
+      )}
     </div>
   )
 }
@@ -443,24 +466,4 @@ export function Toast({ children }: { children: ReactNode }) {
       {children}
     </p>
   )
-}
-
-/** How tall an element is drawn, kept current as it grows and shrinks. */
-function useHeight() {
-  const [el, setEl] = useState<HTMLElement | null>(null)
-  const [height, setHeight] = useState(0)
-  // A watcher reports an element's size as soon as it starts watching, and on each change after.
-  useLayoutEffect(() => {
-    if (!el || typeof ResizeObserver === "undefined") return
-    const watch = new ResizeObserver(() => setHeight(el.offsetHeight))
-    watch.observe(el)
-    // A page change takes its snapshot before a watcher reports, so the page it opens would slide
-    // in padded for the old page's box and then jump: it is measured as the change commits.
-    const stop = onPageCommit(() => flushSync(() => setHeight(el.offsetHeight)))
-    return () => {
-      watch.disconnect()
-      stop()
-    }
-  }, [el])
-  return [setEl, el ? height : 0] as const
 }

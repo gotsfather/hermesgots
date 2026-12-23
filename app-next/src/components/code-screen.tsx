@@ -210,7 +210,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
 
   const title = (
     <PageTitle
-      title={superAgent ? "Everyone’s code" : "Code"}
+      title="Code"
       sub={
         <LeadParts
           parts={

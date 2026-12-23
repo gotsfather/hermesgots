@@ -392,7 +392,7 @@ export function CanvasScreen({ start = "home" }: { start?: CanvasStart }) {
   )
   const home = (
     <CanvasHome
-      title={everyone ? "Every bot’s canvases" : "Canvas"}
+      title="Canvas"
       loading={start === "loading"}
       lead={lead}
       board={boardView}
