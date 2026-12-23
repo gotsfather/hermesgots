@@ -224,33 +224,37 @@ export function HoldCard({
   )
 }
 
-/** Each look in miniature, drawn the way the overlay draws it at the foot of a screen. */
+/**
+ * Each look in miniature. Dune fills the tile as the card fills the overlay: two lines of words,
+ * room, then the mound at the foot. Compact is the pill alone, drawn larger in the middle, so the two
+ * read as the size they are beside one another.
+ */
 function LookPreview({ look }: { look: HoldLook }) {
-  return (
-    <span aria-hidden className="flex h-full w-full items-end justify-center bg-muted p-2">
-      {look === "dune" ? (
-        <span className="flex h-[70%] w-[88%] flex-col justify-between rounded-[10px] bg-card p-2 ring-1 ring-border">
-          <span className="flex flex-col gap-1">
-            <span className="h-1.5 w-4/5 rounded-full bg-foreground/70" />
-            <span className="h-1.5 w-1/2 rounded-full bg-foreground/70" />
-          </span>
-          <span className="flex items-end justify-center gap-[2px]">
-            {[2, 4, 6, 9, 11, 12, 11, 9, 6, 4, 2].map((height, index) => (
-              <span
-                key={index}
-                className="w-[3px] rounded-full bg-muted-foreground/60"
-                style={{ height }}
-              />
-            ))}
-          </span>
+  if (look === "dune")
+    return (
+      <span aria-hidden className="flex h-full w-full flex-col justify-between bg-card px-3 pt-3">
+        <span className="flex flex-col gap-1.5">
+          <span className="h-1.5 w-4/5 rounded-full bg-foreground/70" />
+          <span className="h-1.5 w-1/2 rounded-full bg-foreground/70" />
         </span>
-      ) : (
-        <span className="flex h-[30%] w-[64%] items-center justify-center gap-[2px] rounded-full bg-card px-2 ring-1 ring-border">
-          {[3, 6, 9, 5, 8, 4, 7, 3].map((height, index) => (
-            <span key={index} className="w-[2px] rounded-full bg-foreground" style={{ height }} />
+        <span className="flex items-end justify-center gap-[2px]">
+          {[2, 4, 7, 10, 14, 17, 19, 20, 19, 17, 14, 10, 7, 4, 2].map((height, index) => (
+            <span
+              key={index}
+              className="w-[3px] rounded-t-full bg-muted-foreground/60"
+              style={{ height }}
+            />
           ))}
         </span>
-      )}
+      </span>
+    )
+  return (
+    <span aria-hidden className="flex h-full w-full items-center justify-center bg-muted">
+      <span className="flex h-9 w-[78%] items-center justify-center gap-[3px] rounded-full bg-card px-3 shadow-sm ring-1 ring-border">
+        {[5, 10, 16, 8, 14, 6, 12, 18, 9, 5].map((height, index) => (
+          <span key={index} className="w-[3px] rounded-full bg-foreground" style={{ height }} />
+        ))}
+      </span>
     </span>
   )
 }
