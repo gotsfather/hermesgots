@@ -41,6 +41,7 @@ export function ProjectCard({
   cloning,
   onOpen,
   onCancel,
+  agentCoinPreview,
 }: {
   project: Project
   pinned?: boolean
@@ -53,10 +54,21 @@ export function ProjectCard({
   cloning?: { part: number; words: string; last?: string }
   onOpen?: () => void
   onCancel?: () => void
+  /** Optional Storybook design alternatives; the live gallery still uses the named roster. */
+  agentCoinPreview?: { placement: "top" | "bottom"; bots: readonly Bot[] }
 }) {
   const p = project
   const detailsId = useId()
   const agents = p.agents && p.agents.length > 1 ? p.agents : undefined
+  // Only draw actual matching faces. A missing face leaves the named roster intact.
+  const agentCoins =
+    agents &&
+    agentCoinPreview?.bots.length === agents.length &&
+    agentCoinPreview.bots.every((bot, index) => bot.name === agents[index])
+      ? agentCoinPreview.bots
+      : undefined
+  // Cancel occupies the top-right corner on a cloning card.
+  const coinsOnTop = agentCoins && agentCoinPreview?.placement === "top" && !cloning
   return (
     <div className="relative min-w-0">
       <button
@@ -87,6 +99,7 @@ export function ProjectCard({
               {pinned && (
                 <PinIcon aria-label="Pinned" className="size-4 shrink-0 text-muted-foreground" />
               )}
+              {coinsOnTop && <ProjectAgentCoins bots={agentCoins} className="ml-auto" />}
             </span>
             <span
               className="block h-5 truncate text-sm text-muted-foreground"
@@ -126,15 +139,25 @@ export function ProjectCard({
             )
           )}
         </span>
-        <span data-project-footer className="flex min-w-0 flex-col justify-center">
+        <span
+          data-project-footer
+          className={cn(
+            "flex min-w-0 justify-center",
+            agentCoins && !coinsOnTop ? "flex-row items-center gap-2" : "flex-col",
+          )}
+        >
           <span
             id={detailsId}
-            className="h-5 truncate text-sm text-muted-foreground"
+            className={cn(
+              "h-5 truncate text-sm text-muted-foreground",
+              agentCoins && !coinsOnTop && "min-w-0 flex-1",
+            )}
             title={cloning ? (cloning.last ?? "Made just now on Home server") : p.last}
           >
             {cloning ? (cloning.last ?? "Made just now on Home server") : p.last}
           </span>
-          {agents && (
+          {agentCoins && !coinsOnTop && <ProjectAgentCoins bots={agentCoins} />}
+          {agents && !agentCoins && (
             <span className="flex h-4 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               <UsersIcon aria-hidden className="size-3.5 shrink-0" />
               <span className="truncate" title={agents.join(", ")}>
@@ -155,6 +178,35 @@ export function ProjectCard({
         </button>
       )}
     </div>
+  )
+}
+
+/** Shared project faces are decorative inside the card: its accessible name already lists everyone. */
+function ProjectAgentCoins({ bots, className }: { bots: readonly Bot[]; className?: string }) {
+  const visible = bots.slice(0, bots.length > 3 ? 2 : 3)
+  const hidden = bots.length - visible.length
+  return (
+    <span
+      aria-hidden
+      title={bots.map((bot) => bot.name).join(", ")}
+      data-project-agent-coins
+      className={cn("inline-flex shrink-0 items-center -space-x-1", className)}
+    >
+      {visible.map((bot) => (
+        <CoinFace
+          key={bot.id}
+          coin={bot}
+          size={26}
+          cue={false}
+          className="rounded-full bg-card ring-2 ring-card"
+        />
+      ))}
+      {hidden > 0 && (
+        <span className="inline-flex h-[26px] min-w-[26px] items-center justify-center rounded-full bg-muted px-1 text-[10px] font-semibold text-muted-foreground ring-2 ring-card">
+          {hidden > 99 ? "99+" : `+${hidden}`}
+        </span>
+      )}
+    </span>
   )
 }
 

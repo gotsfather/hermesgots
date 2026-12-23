@@ -79,6 +79,16 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A lane card reads top to bottom row by row: `#issue` on the left beside the bot's coin on the right (a session with no GitHub issue says `Session` there instead); the title close under it with no status mark before it (the lane names the state; a meeting item keeps its tick control in the title row); one wrapping row of label pills first, each led by a dot of its GitHub label colour or a simple grey dot when it has none, at most three then one `+X labels` pill, with the task pill last carrying a progress ring and `X/Y` where X is done tasks and Y is total tasks; and `Updated Nov 2024` (month-year) on the foot's left. When the card has pull requests, a small ghost PR icon (no button fill) sits at the foot's right and opens a `Pull Requests` bottom sheet on phone or tablet (a dropdown on desktop) grouped in the order Checks Failing, Ready, Draft, Done; each row opens the pull request on GitHub. A card with no timestamp draws no foot line, no labels or tasks draws no facts row, and no PRs draws no PR icon. Cards still carry the lane's blue edge for needs you, and fade when resting, done or ticked.
 - The box at the bottom: 56 px high, at most 720 px wide.
 
+### Gallery coin placement (design proposals)
+
+The two alternatives in **Redesign/Molecules/Project parts** use the same 176 px gallery card
+and the actual bot faces for the attached agents. Bottom right puts the roster beside Latest;
+top right beside the project name, leaving the description and latest line the full width.
+A clone keeps Cancel in the top-right corner and draws its roster at the foot in both options.
+Two or three coins show every face; larger rosters show two and a count, with all names in the
+card's accessible name and the roster's hover title. These are comparison stories, not a change to
+the current gallery, which still shows the agents' names below Latest.
+
 ### The board, top to bottom
 
 - The project: name, goal, the agents sharing it when more than one is attached, and repositories. Tap it to edit.

@@ -5,7 +5,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
 
-import { BOTS } from "./bots"
+import { BOTS, type Bot } from "./bots"
 import {
   LaneCard,
   LaneColumn,
@@ -67,6 +67,91 @@ export const Cards: Story = {
   ),
 }
 
+/** Same cases in both proposals, using the real card and the same 176px gallery slots. */
+function CoinPlacement({ placement }: { placement: "top" | "bottom" }) {
+  const [opened, setOpened] = useState("")
+  const roster = (bots: readonly Bot[]) => ({
+    agents: bots.map((bot) => bot.name),
+  })
+  const coins = (bots: readonly Bot[]) => ({ placement, bots })
+  const pair = BOTS.slice(0, 2)
+  const trio = BOTS.slice(0, 3)
+  const team = [BOTS[0], BOTS[1], BOTS[2], BOTS[3], BOTS[4]]
+  return (
+    <div className="mx-auto w-full max-w-[960px]">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <ProjectCard
+          project={{ ...PROJECTS_ON_HOST.gots, ...roster(pair) }}
+          agentCoinPreview={coins(pair)}
+          pinned
+          onOpen={() => setOpened("Gots app")}
+        />
+        <ProjectCard
+          project={{
+            ...PROJECTS_ON_HOST.homelab,
+            ...roster(trio),
+            id: "shared-home",
+            name: "Shared home",
+            goal: "",
+          }}
+          agentCoinPreview={coins(trio)}
+          onOpen={() => setOpened("Shared home")}
+        />
+        <ProjectCard
+          project={{ ...PROJECTS_ON_HOST.recipes, ...roster(team) }}
+          agentCoinPreview={coins(team)}
+          onOpen={() => setOpened("Family recipes")}
+        />
+        <ProjectCard project={PROJECTS_ON_HOST.homelab} onOpen={() => setOpened("Homelab")} />
+        <ProjectCard
+          project={{
+            ...PROJECTS_ON_HOST.recipes,
+            id: "empty",
+            name: "New notes",
+            goal: "",
+            last: "",
+          }}
+          onOpen={() => setOpened("New notes")}
+        />
+        <ProjectCard
+          project={{
+            ...PROJECTS_ON_HOST.recipes,
+            ...roster(pair),
+            id: "garden",
+            name: "Smart garden",
+            repos: [],
+            last: "",
+          }}
+          agentCoinPreview={coins(pair)}
+          cloning={{ part: 25, words: "Cloning 1 of 2 repositories" }}
+          onOpen={() => setOpened("Smart garden")}
+          onCancel={() => setOpened("Cancel Smart garden")}
+        />
+        <ProjectCard project={PROJECTS_ON_HOST.parcels} face onOpen={() => setOpened("Parcels")} />
+        <ProjectCard
+          project={{ ...PROJECTS_ON_HOST.oldblog, ...roster(pair) }}
+          agentCoinPreview={coins(pair)}
+          onOpen={() => setOpened("Old blog")}
+        />
+        <NewProjectCard onClick={() => setOpened("New project")} />
+      </div>
+      <output aria-live="polite" className="sr-only">
+        {opened}
+      </output>
+    </div>
+  )
+}
+
+export const CoinsBottom: Story = {
+  name: "Bot coins · bottom right",
+  render: () => <CoinPlacement placement="bottom" />,
+}
+
+export const CoinsTop: Story = {
+  name: "Bot coins · top right",
+  render: () => <CoinPlacement placement="top" />,
+}
+
 /** One card per kind: waits on you, at work, from a meeting, from an issue, blocked, done. */
 export const Lane: Story = {
   name: "Lane cards",
@@ -119,7 +204,13 @@ export const Empty: Story = {
   name: "An empty lane",
   render: () => (
     <div className="w-[300px]">
-      <LaneColumn name={LANES[0].name} dot={LANES[0].dot} tone={LANES[0].tone} count={0} empty={LANES[0].empty}>
+      <LaneColumn
+        name={LANES[0].name}
+        dot={LANES[0].dot}
+        tone={LANES[0].tone}
+        count={0}
+        empty={LANES[0].empty}
+      >
         {null}
       </LaneColumn>
     </div>
