@@ -20,6 +20,7 @@ interface FaceButtonProps {
   /** Draws the ring mid-fill, for a story of the moment before Roster opens. */
   holding?: boolean
   onTap?: () => void
+  /** Opens Roster. Left out where there is none, as in Lineup, the face only leads to the profile. */
   onHold?: () => void
   /** A tap switches bots too, while the profile isn't built. */
   noProfile?: boolean
@@ -49,17 +50,19 @@ export function FaceButton({
     others === 1
       ? "1 other bot needs you or has news"
       : `${others} other bots need you or have news`
-  const how = noProfile
-    ? "Tap, hold or press the menu key to switch bots."
-    : "Tap for its profile. Hold, or press the menu key, to switch bots."
+  const how = !onHold
+    ? "Tap for its profile."
+    : noProfile
+      ? "Tap, hold or press the menu key to switch bots."
+      : "Tap for its profile. Hold, or press the menu key, to switch bots."
   const label = `${bot.name}, ${FACE_WORDS[bot.presence]}. ${others ? need + ". " : ""}${how}`
   const state = faceState(bot)
   return (
     <button
       type="button"
       aria-label={label}
-      aria-haspopup="dialog"
-      aria-expanded={!!open}
+      aria-haspopup={onHold && "dialog"}
+      aria-expanded={onHold && !!open}
       className={cn(
         "relative z-10 inline-flex size-[70px] shrink-0 touch-none items-center justify-center rounded-full bg-background/85 shadow-sm ring-1 ring-border backdrop-blur-md transition-transform select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none",
         open && "scale-105",
@@ -67,12 +70,13 @@ export function FaceButton({
       )}
       onPointerDown={() => {
         fired.current = false
+        if (!onHold) return
         setPressed(true)
         clearTimeout(timer.current)
         timer.current = setTimeout(() => {
           fired.current = true
           setPressed(false)
-          onHold?.()
+          onHold()
         }, HOLD_MS)
       }}
       onPointerUp={stop}
@@ -80,14 +84,16 @@ export function FaceButton({
       onPointerCancel={stop}
       onContextMenu={(e) => {
         e.preventDefault()
+        if (!onHold) return
         stop()
         fired.current = true
-        onHold?.()
+        onHold()
       }}
       onKeyDown={(e) => {
+        if (!onHold) return
         if (e.key === "ArrowDown" || e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
           e.preventDefault()
-          onHold?.()
+          onHold()
         }
       }}
       onClick={() => {
