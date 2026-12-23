@@ -55,7 +55,7 @@ const DIALOGUE = [
   ["You", "While that runs, research local LLMs."],
   ["Hermes", "The home server research mission is running too."],
   ["You", "How is the Storybook redesign going?"],
-  ["Hermes", "The foundation is done. Hermes is writing the Atoms stories now."],
+  ["Hermes", "The foundation is done. I'm writing the Atoms stories now."],
 ] as const
 
 const WORK = [
@@ -230,10 +230,14 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
                 <span
                   className={cn(
                     "size-[7px] rounded-full",
-                    live && signal !== "reconnecting" ? "bg-success" : "bg-muted-foreground",
+                    live && signal !== "reconnecting" && signal !== "muted"
+                      ? "bg-success"
+                      : "bg-muted-foreground",
                   )}
                 />
-                <span className="truncate">Continuous Talk</span>
+                <span className="truncate">
+                  {view === "call" ? "Continuous Talk" : STATUS[signal]}
+                </span>
                 <span className="text-muted-foreground/60">·</span>
                 <span className="font-mono tabular-nums">04:32</span>
               </div>
@@ -281,7 +285,7 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
               <div
                 className={cn(
                   "flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain px-4",
-                  full ? "justify-center" : "pt-1",
+                  full && view === "call" ? "justify-center" : "pt-1",
                 )}
                 data-talk-content
               >
@@ -319,9 +323,7 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
                         )}
                       >
                         {captions && signal === "speaking" && (
-                          <span>
-                            “The foundation is done. Hermes is writing the Atoms stories now.”
-                          </span>
+                          <span>“The foundation is done. I'm writing the Atoms stories now.”</span>
                         )}
                         {captions && signal === "listening" && (
                           <span className="text-muted-foreground">
@@ -347,7 +349,12 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
                         </Button>
                       </div>
                       {view === "transcript" ? (
-                        <ol className="max-h-[min(48dvh,350px)] space-y-3 overflow-y-auto pb-2">
+                        <ol
+                          className={cn(
+                            "space-y-3 pb-2",
+                            !full && "max-h-[min(48dvh,350px)] overflow-y-auto",
+                          )}
+                        >
                           {DIALOGUE.map(([who, reply], index) => (
                             <li
                               key={index}
@@ -563,7 +570,8 @@ function CallButton({
       className={cn(
         "size-12 rounded-full [&_svg]:size-5",
         pressed && "bg-foreground text-background hover:bg-foreground/90 hover:text-background",
-        end && "bg-destructive text-white hover:bg-destructive/85",
+        end &&
+          "bg-destructive text-white hover:bg-destructive/85 dark:bg-destructive dark:text-background dark:hover:bg-destructive/85",
       )}
       aria-label={label}
       aria-pressed={pressed}
