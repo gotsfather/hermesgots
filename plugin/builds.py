@@ -71,6 +71,11 @@ FINISHED = (PUBLISHED, FAILED, STOPPED)
 
 PHASES = (*WORKING, *FINISHED)
 
+
+class _Ended(Exception):
+    """The build ended — the reader's Stop — before its version was stored, so none is."""
+
+
 # The one line the lane draws under a working build's phase: what is going on now, said for a reader
 # rather than for the record. A finished build has none — its summary is the row's line.
 ACTIVITY = {
@@ -448,6 +453,20 @@ def take(path: Path, build_id: str, request: str) -> None:
         conn.close()
 
 
+def stopped_session(path: Path, session_id: str) -> bool:
+    """Whether this is the session of a build the reader stopped, whose queued turns start nothing."""
+    if not session_id.startswith(SESSION_PREFIX):
+        return False
+    conn = _open(path)
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM canvas_builds WHERE session_id = ? AND phase = ?", (session_id, STOPPED)
+        ).fetchone()
+    finally:
+        conn.close()
+    return row is not None
+
+
 def note_run(path: Path, build_id: str, run_id: Optional[str]) -> None:
     """The run this build's session is working on, so a later end can be told from an older one.
 
@@ -548,7 +567,8 @@ def stop(path: Path, canvas_id: str) -> Optional[Dict[str, Any]]:
     build = of_canvas(path, canvas_id)
     if build is None:
         raise canvases.CanvasError("This canvas has no build open.", 409)
-    _phase(path, build["id"], STOPPED, None)
+    if not _phase(path, build["id"], STOPPED, None):
+        raise canvases.CanvasError("This canvas has no build open.", 409)
     _note(path, canvas_id)
     return _by_id(path, build["id"])
 
@@ -911,6 +931,8 @@ def _checked(
     """
     number = build["rounds"] + 1
     visit = _place(path, build["id"], CHECKING)
+    if visit is None:
+        return
     try:
         snapshot = _snapshot(path, build["canvas_id"])
     except canvases.CanvasError:
@@ -938,6 +960,9 @@ def _checked(
     _note(path, build["canvas_id"])
     if not report.ran:
         publish(path, home, build["id"], _summary(session_id), draft=draft)
+        return
+    # The check takes a while, and a build stopped meanwhile takes no further turn.
+    if stopped_session(path, build["session_id"]):
         return
     try:
         _report_turn(path, home, build, report)
@@ -1018,13 +1043,14 @@ def publish(
     is really happening, and the version it wrote rides the finished record as its number.
     """
     build = _by_id(path, build_id)
-    # A build the reader stopped while its check ran publishes nothing when the check comes back.
-    if build is None or build["phase"] in FINISHED:
+    if build is None:
         return None
     canvas_id = build["canvas_id"]
     staged = draft if draft is not None else _draft_bundle(path, canvas_id)
     has_widget_change = staged.widget.state != "none"
-    _place(path, build_id, PUBLISHING)
+    # A build the reader stopped while its check ran publishes nothing when the check comes back.
+    if _place(path, build_id, PUBLISHING) is None:
+        return None
     answer = None
     if staged.page or has_widget_change:
         page_html = staged.page
@@ -1045,22 +1071,33 @@ def publish(
         elif staged.widget.state == "written":
             widget_html_arg = staged.widget.html
             widget_meta_arg = staged.widget.meta
-        answer = canvases.write(
-            path,
-            canvas_id,
-            page_html,
-            tools=tools_carried,
-            fields={
-                "requests": json.dumps(build["requests"]),
-                "summary": summary or None,
-                "flag": build.get("flag"),
-            },
-            widget_html=widget_html_arg,
-            widget_meta=widget_meta_arg,
-        )
+
+        def settle(conn: sqlite3.Connection, version: int) -> None:
+            if not _phased(conn, build_id, PUBLISHED, summary or None, version):
+                raise _Ended()
+
+        # The version and the build's end land together, so a Stop comes before both or after both.
+        try:
+            answer = canvases.write(
+                path,
+                canvas_id,
+                page_html,
+                tools=tools_carried,
+                fields={
+                    "requests": json.dumps(build["requests"]),
+                    "summary": summary or None,
+                    "flag": build.get("flag"),
+                },
+                widget_html=widget_html_arg,
+                widget_meta=widget_meta_arg,
+                settle=settle,
+            )
+        except _Ended:
+            return None
         canvases.drop_draft(path, canvas_id)
         canvases.drop_widget_draft(path, canvas_id)
-    _phase(path, build_id, PUBLISHED, summary or None, (answer or {}).get("version"))
+    elif not _phase(path, build_id, PUBLISHED, summary or None):
+        return None
     _note(path, canvas_id)
     _pushed_published(path, canvas_id, summary)
     return answer
@@ -1070,9 +1107,8 @@ def fail(path: Path, build_id: str) -> None:
     """Ends a build `failed`: nothing is published and the draft is kept for the next request."""
     build = _by_id(path, build_id)
     # A stopped run ends its session too; the build it belonged to already says how it ended.
-    if build is None or build["phase"] in FINISHED:
+    if build is None or not _phase(path, build_id, FAILED, None):
         return
-    _phase(path, build_id, FAILED, None)
     _note(path, build["canvas_id"])
 
 
@@ -1109,21 +1145,30 @@ def _open_step(conn: sqlite3.Connection, build_id: str, phase: str, at: int) -> 
     return ordinal
 
 
-def _phase(
-    path: Path,
+def _phased(
+    conn: sqlite3.Connection,
     build_id: str,
     phase: str,
     summary: Optional[str],
     version: Optional[int] = None,
-) -> None:
+) -> bool:
+    """Ends an open build in ``phase``, and answers whether this did it: a build ends once, so
+    whichever of a Stop, a publish and a failure lands first is how it ended."""
     now = now_ms()
+    ended = conn.execute(
+        "UPDATE canvas_builds SET phase = ?, summary = ?, version = COALESCE(?, version), "
+        "activity = NULL, at = ? WHERE id = ? AND phase NOT IN (?, ?, ?)",
+        (phase, summary, version, now, build_id, *FINISHED),
+    ).rowcount
+    if not ended:
+        return False
+    _close_step(conn, build_id, now)
+    return True
+
+
+def _phase(path: Path, build_id: str, phase: str, summary: Optional[str]) -> bool:
     with canvases._writing(path) as conn:
-        conn.execute(
-            "UPDATE canvas_builds SET phase = ?, summary = ?, version = COALESCE(?, version), "
-            "activity = NULL, at = ? WHERE id = ?",
-            (phase, summary, version, now, build_id),
-        )
-        _close_step(conn, build_id, now)
+        return _phased(conn, build_id, phase, summary)
 
 
 def _placed(conn: sqlite3.Connection, build_id: str, phase: str) -> Optional[int]:

@@ -781,6 +781,96 @@ class StopMidBuildTest(unittest.TestCase):
         self.assertEqual(self.host.version(), 0)
         self.assertIsNone(self.host.build(), "the canvas has no build open")
 
+    def stop(self) -> None:
+        self.host.ask(f"{PREFIX}/canvases/{{canvas_id}}/build/stop")
+
+    def test_a_stop_while_the_check_runs_starts_no_further_run(self) -> None:
+        planted = plant_runner(passing_answer)
+        with planted:
+            build = self.building()
+            session = build["session_id"]
+            self.host.adapter.run("run_1", session, "completed", 3)
+            checking = canvas_checks.check
+
+            def stopped(*args: Any, **kwargs: Any) -> Any:
+                self.stop()
+                return checking(*args, **kwargs)
+
+            with patch.object(canvas_checks, "check", stopped):
+                self.host.end(session, completed=True)
+        self.assertEqual(self.host.newest()["phase"], builds.STOPPED)
+        self.assertEqual(self.host.queued(session), [], "no report is queued")
+
+    def test_a_turn_queued_as_the_stop_lands_is_never_posted(self) -> None:
+        build = self.building()
+        session = build["session_id"]
+        self.host.adapter.run("run_1", session, "completed", 3)
+        body = {"input": [{"role": "user", "content": "a report"}]}
+        outbox.add(self.host.path, session, None, "a report", [], body)
+        self.stop()
+        posted = len(self.host.posted)
+        self.host.tick(session)
+        self.assertEqual(len(self.host.posted), posted)
+        self.assertEqual(self.host.queued(session), [])
+
+    def test_a_run_that_starts_under_a_stop_is_stopped(self) -> None:
+        posting = outbox.post
+
+        async def raced(adapter: Any, profile: Any, path: str, *args: Any, **kwargs: Any) -> Any:
+            if path == "/v1/runs":
+                builds.stop(self.host.path, self.host.id)
+            return await posting(adapter, profile, path, *args, **kwargs)
+
+        with patch.object(outbox, "post", raced):
+            self.host.tick()
+        self.assertEqual(self.host.newest()["phase"], builds.STOPPED)
+        self.assertEqual(
+            [one["path"] for one in self.host.posted], ["/v1/runs", "/v1/runs/run_1/stop"]
+        )
+
+    def test_a_stop_that_lands_inside_a_publish_wins(self) -> None:
+        for name in ("_draft_bundle", "_place"):
+            with self.subTest(after=name):
+                self.host = Host(self)
+                build = self.building()
+                real = getattr(builds, name)
+
+                def raced(*args: Any, **kwargs: Any) -> Any:
+                    answer = real(*args, **kwargs)
+                    builds.stop(self.host.path, self.host.id)
+                    return answer
+
+                with patch.object(builds, name, raced):
+                    found = builds.publish(self.host.path, self.home(), build["id"], SUMMARY)
+                self.assertIsNone(found)
+                self.assertEqual(self.host.newest()["phase"], builds.STOPPED)
+                self.assertEqual(self.host.version(), 0, "no version is written")
+                self.assertTrue(canvases.draft(self.host.path, self.host.id), "the draft is kept")
+
+    def test_a_stop_that_lands_inside_a_failure_wins(self) -> None:
+        build = self.building()
+        real = builds._by_id
+
+        def raced(path: Path, build_id: str) -> Any:
+            found = real(path, build_id)
+            with patch.object(builds, "_by_id", real):
+                builds.stop(path, self.host.id)
+            return found
+
+        with patch.object(builds, "_by_id", raced):
+            builds.fail(self.host.path, build["id"])
+        self.assertEqual(self.host.newest()["phase"], builds.STOPPED)
+
+    def test_a_stop_after_the_publish_is_refused(self) -> None:
+        build = self.building()
+        opened = builds.of_canvas(self.host.path, self.host.id)
+        builds.publish(self.host.path, self.home(), build["id"], SUMMARY)
+        with patch.object(builds, "of_canvas", return_value=opened):
+            with self.assertRaises(canvases.CanvasError):
+                builds.stop(self.host.path, self.host.id)
+        self.assertEqual(self.host.newest()["phase"], builds.PUBLISHED)
+        self.assertEqual(self.host.version(), 1)
+
     def home(self) -> Any:
         return self.host.home
 
