@@ -6,10 +6,16 @@ on:
     paths:
       - "app-next/**"
       - ".github/workflows/android.yml"
+  # A pull request runs Gradle only where it changes the Android app's own code: the native project,
+  # Capacitor's config, or the package scripts and dependencies the build runs. The app's TypeScript
+  # is checked by Tests either way, and a push to main still packages every app change for testers.
   pull_request:
     branches: [main]
     paths:
-      - "app-next/**"
+      - "app-next/android/**"
+      - "app-next/capacitor.config.ts"
+      - "app-next/package.json"
+      - "app-next/pnpm-lock.yaml"
       - ".github/workflows/android.yml"
   # Run by hand on any branch: the branch it is pointed at is packaged and its APK kept as an
   # artifact. A pull request's build is thrown away, so this is the only way one of them installs.
@@ -24,8 +30,8 @@ permissions:
 
 jobs:
   # Whether to build the app (`app-next/`), and whether its native project itself moved. A pull
-  # request that only touches the app's TypeScript gets the static checks; packaging an APK is what
-  # main pays for, since only a push distributes it. A run on demand asked for a branch rather than a
+  # request whose native project didn't move (a dependency bump) gets the static checks; packaging an
+  # APK is what main pays for, since only a push distributes it. A run on demand asked for a branch rather than a
   # diff, so it packages, main included. The deprecated `app/` is no longer built here or anywhere:
   # its Android release is retired with it.
   changes:
@@ -158,7 +164,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          # A pull request touching only the app's TypeScript is checked, not packaged; anything on
+          # A pull request whose native project didn't move is checked, not packaged; anything on
           # main is packaged, because that is the build Firebase distributes to testers. The JVM unit
           # tests (the tray's notice model, `src/test/java`) run on every one.
           tasks="testDebugUnitTest lintDebug"
