@@ -93,6 +93,16 @@ pub fn state<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<State> {
     let data = app.path().app_data_dir()?;
     let config = app.path().app_config_dir()?;
     let dictation = Dictation::new(data.join("models"), runtime_dir(app), total_memory());
+    // Apple Speech's helper is the `gots-speech` sidecar, which Tauri puts beside the app's own
+    // binary in a bundle and in a development build alike.
+    #[cfg(target_os = "macos")]
+    let dictation = match std::env::current_exe() {
+        Ok(exe) => dictation.with_apple(
+            exe.with_file_name("gots-speech"),
+            std::env::temp_dir().join("gots-speech"),
+        ),
+        Err(_) => dictation,
+    };
     Ok(State {
         dictation: Arc::new(dictation),
         settings: SettingsFile::new(config.join("hold.json")),
@@ -348,6 +358,10 @@ pub fn hold_request_permission(which: String) {
 
 #[tauri::command]
 pub fn hold_overlay<R: Runtime>(app: AppHandle<R>, visible: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if !visible {
+        crate::mac::take_over();
+    }
     show_overlay(&app, visible).map_err(|error| error.to_string())
 }
 

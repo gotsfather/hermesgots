@@ -9,10 +9,11 @@ built, and what to check when the window opens and reaches nothing.
 ```bash
 cd app-next
 rustup target add aarch64-apple-darwin x86_64-apple-darwin   # a universal bundle needs both
-pnpm desktop:litert   # LiteRT's dylibs into src-tauri/lib/ (desktop:dev and desktop:build run it first)
+pnpm desktop:litert   # LiteRT's dylibs into src-tauri/lib/
+pnpm desktop:speech   # Apple Speech's Swift helper into src-tauri/binaries/ (desktop:dev and desktop:build run both first)
 pnpm desktop:dev      # vite on :5173 in a window, reloading as the page does
 pnpm desktop:build    # Gots.app and Gots.dmg for this Mac's architecture
-pnpm exec tauri build --target universal-apple-darwin        # both, which is what CI ships
+pnpm exec tauri build --target universal-apple-darwin        # both, which is what CI ships (after the two above)
 ```
 
 It wants Xcode's command-line tools and a Rust toolchain (Tauri's own prerequisites page has the
@@ -66,6 +67,17 @@ that needs a *Mac* native call is a new line in `desktop.ts` and a command in `a
 - LiteRT's dylibs are not committed: `app-next/scripts/fetch-litert.mjs` fetches them by hash into
   `src-tauri/lib/`, the bundle's `macOS.frameworks` copies them into `Contents/Frameworks`, and CI
   fails a bundle without them. Bump the version with Android's Gradle pin, and both hashes with it.
+- Local Transcription off sends a held take to the device's dictation bot's host as a hosted `Take`
+  (ADR 0313); the switch is `localTranscription` in `hold.json`, and `holdLocal` reads it for the
+  overlay and the composer alike.
+- Apple Speech (ADR 0313) is `app-next/src-tauri/apple-speech/gots-speech.swift`, a helper process
+  rather than Swift linked into the app. `pnpm desktop:speech` (`scripts/build-apple-speech.mjs`)
+  builds it with Xcode's `swiftc` into `src-tauri/binaries/` under the three names `externalBin` asks
+  for, and the bundle puts it in `Contents/MacOS/gots-speech`, where `dictation.rs` looks.
+  `dictation/src/apple.rs` runs it (`status`, `install`, and one long-lived `serve` reading
+  `{"wav": path}` lines); its tests drive a shell-script stand-in, so they run on Linux. Try it by
+  hand with `Gots.app/Contents/MacOS/gots-speech status`. It needs Xcode 26's SDK to call
+  SpeechAnalyzer; built with an older one, it answers that it can't.
 - When a held key does nothing: Input Monitoring is missing (the card shows Allow), the app was
   signed with another certificate and macOS forgot the grant while still showing it on (remove Gots
   from both lists with the minus button and allow it again; see **Signing**), or the
@@ -155,20 +167,6 @@ microphone's `com.apple.security.device.audio-input` entitlement, and add `bundl
 where a capability needs one (push does, since APNs needs the aps-environment entitlement). Moving to
 it makes every Mac allow Gots once more. `docs/self-hosting.md` lists every secret the CI reads, which
 is where a new name is added in the same pull request.
-
-## Building on Codemagic
-
-GitHub cancels a Mac job that no runner takes within about fifteen minutes. `codemagic.yaml` at the
-root is the way round that: the steps of `macos.yml` on Codemagic's Mac, with the same signing and
-`check-mac-bundle.sh`. It runs only when started by hand (Codemagic › the app › *Start new build* ›
-the branch), because a personal account's free minutes are few and because no pull request should
-reach the certificate by itself. The dmg is the build's artifact; Codemagic publishes no release, no
-Latest build and no update bundle, and its dmg doesn't update itself.
-
-Set up once: add the repository to a personal Codemagic account, then, in the app's **Environment
-variables**, add `MAC_SIGNING_CERTIFICATE` and `MAC_SIGNING_CERTIFICATE_PASSWORD` as secrets in a
-group named `mac_signing`, with the values GitHub has. Another certificate would make every Mac allow
-Gots once more, so the build refuses to run without them.
 
 ## What it does not carry
 

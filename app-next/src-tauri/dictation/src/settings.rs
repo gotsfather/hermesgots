@@ -26,6 +26,11 @@ pub struct HoldSettings {
     /// The keys held to talk, as `KeyboardEvent.code` names.
     pub key: Shortcut,
     pub look: Look,
+    /// Settings' Local Transcription switch: on, the Mac's own model hears a take; off, the chosen
+    /// bot's host does, as the phone's Bubble has it. Unset until first switched, when it reads as
+    /// whether a model is chosen — what the Mac app did before the switch existed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_transcription: Option<bool>,
 }
 
 pub struct SettingsFile(PathBuf);
@@ -72,7 +77,8 @@ mod tests {
             HoldSettings {
                 enabled: false,
                 key: Shortcut::default(),
-                look: Look::Dune
+                look: Look::Dune,
+                local_transcription: None,
             }
         );
     }
@@ -85,6 +91,7 @@ mod tests {
             enabled: true,
             key: Shortcut(vec!["ControlLeft".into(), "Space".into()]),
             look: Look::Compact,
+            local_transcription: Some(false),
         };
         file.write(&chosen).unwrap();
         assert_eq!(file.read(), chosen);

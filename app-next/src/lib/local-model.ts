@@ -6,7 +6,7 @@
  * choice without a phone.
  */
 
-export type LocalModelId = "full" | "lite" | "smart"
+export type LocalModelId = "full" | "lite" | "smart" | "apple"
 
 /** What a model is for: hearing the take, or cleaning up the words it heard. */
 export type LocalModelKind = "speech" | "cleanup"
@@ -101,6 +101,21 @@ export const LOCAL_MODELS: LocalModel[] = [
 
 export const SMART_MODEL_ID: LocalModelId = "smart"
 
+/**
+ * Apple Speech: macOS 26's own speech model, which the Mac app offers beside Fluid Speech Pro where
+ * the Mac can run it. The system downloads and keeps it, so it has no files of ours and is not in the
+ * phone's catalogue; the Model sheet lists it only when the Mac's state does.
+ */
+export const APPLE_MODEL: LocalModel = {
+  id: "apple",
+  kind: "speech",
+  title: "Apple Speech",
+  detail: "Built into macOS",
+  sizeLabel: "On this Mac",
+  repo: "",
+  files: [],
+}
+
 /** The transcription models, in the order the picker lists them. */
 export const SPEECH_MODELS: LocalModel[] = LOCAL_MODELS.filter((one) => one.kind === "speech")
 
@@ -112,7 +127,13 @@ export function recommendedModelId(totalMemoryBytes: number): "full" | "lite" {
 }
 
 export function localModel(id: string | undefined): LocalModel | undefined {
+  if (id === APPLE_MODEL.id) return APPLE_MODEL
   return LOCAL_MODELS.find((one) => one.id === id)
+}
+
+/** The transcription models a device's picker lists: the phone's, then Apple Speech where offered. */
+export function speechModelsFor(state: LocalModelsState | undefined): LocalModel[] {
+  return statusOf(state, APPLE_MODEL.id) ? [...SPEECH_MODELS, APPLE_MODEL] : SPEECH_MODELS
 }
 
 /** Every file's byte count summed: what a download's progress bar runs to. */
@@ -135,7 +156,7 @@ export interface LocalModelStatus {
 export interface LocalModelsState {
   recommended: "full" | "lite"
   /** The transcription model this phone has chosen, or null where none is chosen. */
-  selected: "full" | "lite" | null
+  selected: "full" | "lite" | "apple" | null
   models: LocalModelStatus[]
   /** Whether a local take's words are tidied by the Smart model or typed as heard. */
   cleanup: CleanupMode
@@ -178,4 +199,39 @@ export function cleanupName(state?: LocalModelsState, smartCleanup = true): stri
  */
 export function pickerDetail(model: LocalModel): string {
   return `${model.sizeLabel} · ${model.detail}`
+}
+
+/** A choice made before its model was downloaded, applied when the download lands. */
+export interface PendingModels {
+  speech?: LocalModelId
+  smart?: boolean
+}
+
+/** A pending model's name with how far its download has got, or `undefined` once it isn't downloading. */
+function downloading(state: LocalModelsState | undefined, id: LocalModelId | undefined) {
+  const status = id ? statusOf(state, id) : undefined
+  const title = localModel(id)?.title
+  return status?.phase === "downloading" && title
+    ? `${title} · ${status.progress ?? 0}%`
+    : undefined
+}
+
+/** What the card's Model row reads: a model still downloading with its percent, else the chosen one. */
+export function modelRowValue(state?: LocalModelsState, pending?: PendingModels): string {
+  return (
+    downloading(state, pending?.speech) ??
+    (localModel(chosenModelId(state) ?? undefined)?.title || "Not selected")
+  )
+}
+
+/** What the card's Cleanup row reads: Smart with its percent while it downloads, else `cleanupName`. */
+export function cleanupRowValue(
+  state?: LocalModelsState,
+  smartCleanup = true,
+  pending?: PendingModels,
+): string {
+  return (
+    (smartCleanup && pending?.smart ? downloading(state, SMART_MODEL_ID) : undefined) ??
+    cleanupName(state, smartCleanup)
+  )
 }

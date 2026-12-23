@@ -47,7 +47,11 @@ unlike its line here fails the tests.
 - **Cleaned up, nothing to change** · `unchanged` · New in the app
   A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
 - **Hold to dictate** · `hold` · New in the app · desktop
-  The Mac app's card on: the waveform disc, “Hold a key and talk into any app.”, the switch, then Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen; under the card, centred, the line that it works with the window closed, then History.
+  The Mac app's card on: the waveform disc, “Hold or tap a key and talk into any app.”, the switch, then Local Transcription on, Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen; under the card, centred, the line that it works with the window closed, then History.
+- **Hold to dictate, a bot hears it** · `hold-bot` · New in the app · desktop
+  Local Transcription off: the Model and Cleanup rows give way to Bot (“Hears your recordings”, Hermes), whose row opens the phone's Bot for the Bubble sheet; Key and the Overlay pictures follow as before.
+- **Hold to dictate, Apple Speech** · `hold-apple` · New in the app · desktop
+  The Model sheet on a Mac with macOS 26: Fluid Speech Pro and Fluid Speech Pro Lite, then Apple Speech (“On this Mac · Built into macOS”) wearing the tick and no delete icon; the card's Model row reads Apple Speech.
 - **Hold to dictate, not allowed yet** · `hold-allow` · New in the app · desktop
   The card on before macOS allows it: “Hear the key in other apps” and “Paste where you type”, each with Allow, under the Key row and the Overlay pictures.
 - **Hold key** · `hold-key` · New in the app · desktop
@@ -83,14 +87,17 @@ unlike its line here fails the tests.
   Recommended or names older or newer phones. While the Smart Cleanup switch is on, under a
   “Cleanup” heading the sheet lists Normal (“Transcribe your recordings as spoken”) and Smart
   (“0.5 GB · Cleans up filler words and punctuation.”); off, the heading and both rows are not
-  drawn, no take runs Smart, and the stored choice is kept. A missing model's whole row starts its
-  download (a ghost download icon closes the row), a downloading row shows its percent and takes
-  no press, a ready model shows an icon-only delete button (never a Downloaded text), and the
-  chosen model or cleanup choice wears a tick. No transcription model is chosen automatically: the
-  Model row reads “Not selected” until a downloaded model is chosen, and only a downloaded (ready)
-  model can be chosen on the sheet — a missing or downloading row takes no press. Normal is the
-  default cleanup; Smart can be chosen only once its model is downloaded, and deleting Smart
-  returns the choice to Normal. The Smart model is Coot Scribe 0.8B's Q4_K_M GGUF (0.5 GB,
+  drawn, no take runs Smart, and the stored choice is kept. Pressing a missing model's row (a ghost
+  download icon closes it) chooses it and starts its download at once: a transcription model
+  closes the sheet as a pick does, Smart leaves it open. Until the download lands the row wears the
+  chosen tint, its percent and a Stop button (a filled square), which stops the download and drops
+  its partial files; the card's Model or Cleanup row reads the model's name and percent, as
+  “Fluid Speech Pro · 42%” or “Smart · 42%”, and takes keep using what was chosen before. When it
+  lands, the device chooses it. Only one model downloads at a time, so the other missing rows wait.
+  A ready model shows an icon-only delete button (never a Downloaded text), and the chosen model or
+  cleanup choice wears a tick. No transcription model is chosen without a press: the Model row reads
+  “Not selected” until one is. Normal is the default cleanup, and deleting Smart returns the choice
+  to Normal. The Smart model is Coot Scribe 0.8B's Q4_K_M GGUF (0.5 GB,
   `Coot-AI/coot-scribe-0.8b`), run on the phone through llama.cpp and a separate cleanup step from
   the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
   off by default (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it
@@ -140,12 +147,17 @@ The Mac app (ADR 0308) has no Bubble: Settings › Dictation holds the Hold to d
 over the same History (ADR 0310).
 
 - The card is the Bubble card's shape: the 56 px dark disc with a neutral waveform, “Hold to
-  dictate” over “Hold a key and talk into any app.”, and the switch. Below it are the Model and
-  Cleanup rows, which open the phone's Model sheet with the same models, sizes and Smart cleanup;
-  then, while it is on, Key (“Hold it to talk”), which opens the Key sheet, and Overlay, the two
+  dictate” over “Hold or tap a key and talk into any app.”, and the switch. Below it is Local
+  Transcription, the phone's switch: on, the Model and Cleanup rows, which open the phone's Model
+  sheet with the same models, sizes and Smart cleanup; off, the Bot row, which opens the phone's Bot
+  sheet, and the bot's host hears every take as it hears the phone's — its own speech-to-text, a
+  cloud provider included, and its own cleanup. The pick is the phone's one bot for dictation on
+  this device. Before the switch is first touched it reads on where a model is chosen. A Mac that can
+  run no model of its own draws no switch and only the Bot row. Then, while it is on, Key (“Hold it to talk”), which opens the Key sheet, and Overlay, the two
   looks as picture cards side by side like Appearance's, the chosen one ringed. Turning it on with
   no model chosen opens the Model sheet. “Works while Gots is open, even with its window closed.”
-  sits under the card, centred, not in it, and History follows, as on the phone.
+  sits under the card, centred, not in it, and History follows, as on the phone. Turning it on with
+  Local Transcription off and no bot linked says “Link a bot first.”
 - Key is a shortcut the person records: the Key sheet is a dashed box that says “Press the keys you
   want to hold”, and every key pressed while any is held joins it as a keycap; letting go of the
   last one saves it and closes the sheet. A shortcut is modifiers (either side's ⌃ ⌥ ⇧ ⌘, told
@@ -153,10 +165,14 @@ over the same History (ADR 0310).
   F1–F20, so holding it types nothing. A shortcut that breaks that stays in the box with the reason
   in place of the line. Escape alone closes the sheet. While the sheet is open the saved shortcut
   starts nothing. Right ⌥ is the default.
-- The shortcut counts once it has been held for 150 ms; any other key or modifier pressed while it
-  is held makes the press an app's shortcut, which starts nothing, or cancels the take it started.
-  Letting go of any of its keys stops the take. Where Accessibility is allowed, the shortcut's own
-  key (Space in ⌃ Space) is kept from the app in front, so holding it types nothing.
+- The shortcut talks two ways, told apart by how long it is down. Held, it is push to talk: the take
+  starts once it has been down 150 ms and stops when any of its keys is let go, if it was down
+  300 ms or longer. Tapped (let go sooner), it starts a take that runs hands free; the next press of
+  the shortcut stops it, and so does Escape, which also stops a held take. Any other key or modifier
+  pressed while the shortcut is down makes the press an app's shortcut, which starts nothing, or
+  cancels the take it started; keys typed during a hands-free take are the person's own. Where
+  Accessibility is allowed, the shortcut's own key (Space in ⌃ Space), and an Escape that stops a
+  take, are kept from the app in front.
 - Overlay is Dune (the default) or Compact. Either shows at the bottom centre of the screen the pointer is on, 12 pt
   above the Dock, in a window that never takes focus or a click, over full-screen apps too. While the
   model hears the last piece or Smart tidies the take, the Dune view says Writing or Tidying and the
@@ -174,12 +190,21 @@ over the same History (ADR 0310).
   first time a key is held.
 - The models run on the Mac through LiteRT 2.4.1, the version the phone pins, with the Metal
   accelerator tried first for Fluid Speech Pro, and Smart cleanup through llama.cpp on Metal. Only an
-  Apple Silicon Mac on macOS 14 or later can load them; elsewhere the card's line reads “Local
-  transcription isn’t available on this Mac.” and it draws no switch or rows. One model is in memory
-  at a time, as on the phone.
+  Apple Silicon Mac on macOS 14 or later can load them. One model is in memory at a time, as on the
+  phone.
+- On macOS 26, where the Speech framework says the Mac can run it and knows the Mac's language, the
+  Model sheet also lists Apple Speech (SpeechTranscriber, ADR 0313) after the two Fluid Speech Pro
+  sets, as “On this Mac · Built into macOS”. Its download arrow asks macOS for the language's model,
+  which macOS keeps and shares with other apps, so a chosen Apple Speech has no delete icon, and
+  while macOS downloads it the row shows its percent with no Stop, since that download cannot be
+  stopped from Gots. It hears
+  the same pieces Fluid Speech Pro does, and Smart cleanup tidies its words the same way.
 - It works while Gots is open, even with its window closed: closing the window hides it while Hold
   to dictate is on, and the Dock icon brings it back.
-- The composer's mic in the Mac app uses the same model once one is chosen.
+- The composer's mic in the Mac app follows Local Transcription too: the Mac's model where it is on,
+  the chat's bot's host where it is off.
+- A hosted held take says the host's own sentence where it refuses one, as the composer does, and
+  is logged to History under the bot that heard it.
 
 ## What the phone draws over other apps
 

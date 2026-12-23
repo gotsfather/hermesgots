@@ -67,3 +67,17 @@ Its look is a setting: the Dune view or a compact pill like a hosted take's.
 - Two macOS permissions plus the microphone, each asked in place.
 - Untested on a real Mac in this repository: CI builds and packages it, and the engine's LiteRT path
   is tested on Linux over stand-in graphs with the same runtime version.
+
+## Amendment (2026-12-23): tap for hands free
+
+Holding stays push to talk, and a tap now starts a take too. A press let go within 300 ms leaves
+the take running with no key down; the next press of the shortcut, or Escape, stops it, and Escape
+also stops a held take. Before this a tap did nothing, which is why it was safe for Right ⌥ to type
+⌥-letter characters. A chord still starts nothing. A lone tap of the key now opens the overlay,
+which is the point of the change. The overlay going away also ends a hands-free take in the shell,
+so a take the page ended by itself (its ten-minute limit, or a refusal) doesn't leave the next press
+stopping nothing.
+
+
+A listen-only tap is also traded for an active one once Accessibility is allowed, so allowing it
+later no longer takes a relaunch.

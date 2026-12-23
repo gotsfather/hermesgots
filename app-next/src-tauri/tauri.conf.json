@@ -29,6 +29,7 @@
   "bundle": {
     "active": true,
     "targets": ["app", "dmg"],
+    "externalBin": ["binaries/gots-speech"],
     "category": "Productivity",
     "copyright": "Copyright © 2026 Gots Father",
     "icon": [

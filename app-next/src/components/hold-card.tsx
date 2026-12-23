@@ -1,9 +1,10 @@
 /**
  * Settings › Dictation's Hold to dictate card, the Mac app's counterpart of the phone's Bubble card:
- * a key held in any app records a take that the Mac's own model hears, an overlay shows it at the
- * bottom of the screen, and the words are pasted where the person was typing. On, the Model, Cleanup
- * and Key rows, the two overlay looks as pictures, and what macOS still has to allow; the line on
- * when it works sits under the card. Presentational: the screen wires the shell and this draws what
+ * a key held in any app records a take, an overlay shows it at the bottom of the screen, and the words
+ * are pasted where the person was typing. Local Transcription chooses who hears it, as on the phone:
+ * on, the Mac's own model (the Model and Cleanup rows); off, a bot's host (the Bot row). Then the Key
+ * row, the two overlay looks as pictures, and what macOS still has to allow; the line on when it
+ * works sits under the card. Presentational: the screen wires the shell and this draws what
  * it says.
  */
 import { AudioWaveformIcon, ChevronRightIcon, ClipboardPasteIcon, KeyboardIcon } from "lucide-react"
@@ -37,8 +38,15 @@ const PERMISSIONS: { id: HoldPermission; title: string; icon: typeof KeyboardIco
 export interface HoldCardProps {
   settings: HoldSettings
   permissions?: HoldPermissions
-  /** Why this Mac can't run the model, where it can't: the card says it and offers nothing else. */
+  /**
+   * Why this Mac can't run a local model, where it can't: the card offers no Local Transcription
+   * switch and a bot's host hears every take.
+   */
   problem?: string
+  /** Settings' Local Transcription switch, as `holdLocal` reads it. */
+  localTranscription?: boolean
+  /** The bot whose host hears a take when Local Transcription is off. */
+  botName?: string
   modelName?: string
   cleanupName?: string
   /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup row. */
@@ -50,6 +58,8 @@ export interface HoldCardProps {
   onLook: (look: HoldLook) => void
   onPickModel: () => void
   onPickCleanup: () => void
+  onLocalTranscription?: (on: boolean) => void
+  onPickBot?: () => void
 }
 
 function Row({
@@ -91,6 +101,8 @@ export function HoldCard({
   settings,
   permissions,
   problem,
+  localTranscription = true,
+  botName = "Not selected",
   modelName = "Not selected",
   cleanupName = "Normal",
   smartCleanup = false,
@@ -101,8 +113,11 @@ export function HoldCard({
   onLook,
   onPickModel,
   onPickCleanup,
+  onLocalTranscription,
+  onPickBot,
 }: HoldCardProps) {
-  const on = settings.enabled && !problem
+  const on = settings.enabled
+  const local = localTranscription && !problem
   const missing = PERMISSIONS.filter((one) => permissions && !permissions[one.id])
   return (
     <div className="flex flex-col gap-3">
@@ -114,95 +129,117 @@ export function HoldCard({
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-lg font-semibold">Hold to dictate</span>
             <span className="text-sm leading-[1.4] text-muted-foreground">
-              {problem ?? "Hold a key and talk into any app."}
+              Hold or tap a key and talk into any app.
             </span>
           </span>
-          {!problem && (
-            <CardSwitch
-              label="Hold to dictate"
-              checked={on}
-              disabled={busy}
-              onChange={() => onToggle(!on)}
-            />
-          )}
+          <CardSwitch
+            label="Hold to dictate"
+            checked={on}
+            disabled={busy}
+            onChange={() => onToggle(!on)}
+          />
         </div>
 
-        {!problem && (
-          <div className="flex flex-col border-t border-border">
+        <div className="flex flex-col border-t border-border">
+          {!problem && (
+            <div className="flex min-h-[60px] items-center gap-3">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[15px]">Local Transcription</span>
+                <span className="text-[13px] leading-[1.4] text-muted-foreground">
+                  Transcribe your recordings locally.
+                </span>
+              </span>
+              <CardSwitch
+                label="Local Transcription"
+                checked={local}
+                disabled={busy}
+                onChange={() => onLocalTranscription?.(!local)}
+              />
+            </div>
+          )}
+          {local ? (
             <Row
-              first
               title="Model"
               sub="Local model for transcription"
               value={modelName}
               label={`Model, ${modelName}. Change model`}
               onClick={onPickModel}
             />
-            {smartCleanup && (
-              <Row
-                title="Cleanup"
-                sub="How your recordings are cleaned up"
-                value={cleanupName}
-                label={`Cleanup, ${cleanupName}. Change cleanup`}
-                onClick={onPickCleanup}
-              />
-            )}
-            {on && (
-              <Row
-                title="Key"
-                sub="Hold it to talk"
-                value={shortcutName(settings.key)}
-                label={`Key, ${shortcutName(settings.key)}. Change key`}
-                onClick={onPickKey}
-              />
-            )}
-            {on && (
-              <div
-                role="group"
-                aria-label="Overlay"
-                className="flex flex-col gap-2 border-t border-border pt-3 pb-1"
-              >
-                <span className="text-[15px]">Overlay</span>
-                <div className="grid grid-cols-2 gap-3">
-                  {HOLD_LOOKS.map((look) => (
-                    <PickerCard
-                      key={look.id}
-                      label={look.title}
-                      pressed={settings.look === look.id}
-                      onPress={() => onLook(look.id)}
-                    >
-                      <LookPreview look={look.id} />
-                    </PickerCard>
-                  ))}
-                </div>
-              </div>
-            )}
-            {on &&
-              missing.map((one) => {
-                const Icon = one.icon
-                return (
-                  <div
-                    key={one.id}
-                    className="flex min-h-[60px] items-center gap-3 border-t border-border"
+          ) : (
+            <Row
+              first={Boolean(problem)}
+              title="Bot"
+              sub="Hears your recordings"
+              value={botName}
+              label={`Bot, ${botName}. Change bot`}
+              onClick={() => onPickBot?.()}
+            />
+          )}
+          {local && smartCleanup && (
+            <Row
+              title="Cleanup"
+              sub="How your recordings are cleaned up"
+              value={cleanupName}
+              label={`Cleanup, ${cleanupName}. Change cleanup`}
+              onClick={onPickCleanup}
+            />
+          )}
+          {on && (
+            <Row
+              title="Key"
+              sub="Hold it to talk"
+              value={shortcutName(settings.key)}
+              label={`Key, ${shortcutName(settings.key)}. Change key`}
+              onClick={onPickKey}
+            />
+          )}
+          {on && (
+            <div
+              role="group"
+              aria-label="Overlay"
+              className="flex flex-col gap-2 border-t border-border pt-3 pb-1"
+            >
+              <span className="text-[15px]">Overlay</span>
+              <div className="grid grid-cols-2 gap-3">
+                {HOLD_LOOKS.map((look) => (
+                  <PickerCard
+                    key={look.id}
+                    label={look.title}
+                    pressed={settings.look === look.id}
+                    onPress={() => onLook(look.id)}
                   >
-                    <span
-                      aria-hidden
-                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-muted text-muted-foreground"
-                    >
-                      <Icon className="size-[18px]" />
-                    </span>
-                    <span className="flex-1 text-[15px]">{one.title}</span>
-                    <button
-                      type="button"
-                      onClick={() => onAllow(one.id)}
-                      className="h-11 rounded-full bg-success-ink px-4 text-sm font-semibold whitespace-nowrap text-background"
-                    >
-                      Allow
-                    </button>
-                  </div>
-                )
-              })}
-          </div>
-        )}
+                    <LookPreview look={look.id} />
+                  </PickerCard>
+                ))}
+              </div>
+            </div>
+          )}
+          {on &&
+            missing.map((one) => {
+              const Icon = one.icon
+              return (
+                <div
+                  key={one.id}
+                  className="flex min-h-[60px] items-center gap-3 border-t border-border"
+                >
+                  <span
+                    aria-hidden
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-muted text-muted-foreground"
+                  >
+                    <Icon className="size-[18px]" />
+                  </span>
+                  <span className="flex-1 text-[15px]">{one.title}</span>
+                  <button
+                    type="button"
+                    onClick={() => onAllow(one.id)}
+                    className="h-11 rounded-full bg-success-ink px-4 text-sm font-semibold whitespace-nowrap text-background"
+                  >
+                    Allow
+                  </button>
+                </div>
+              )
+            })}
+        </div>
       </div>
       {on && <CardNote>Works while Gots is open, even with its window closed.</CardNote>}
     </div>
