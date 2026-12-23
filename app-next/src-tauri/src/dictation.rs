@@ -35,6 +35,15 @@ pub struct State {
 struct HoldEvent {
     action: &'static str,
     settings: HoldSettings,
+    /// On a start, the app the words would be pasted into; none where they'd stay on the clipboard.
+    target: Option<Target>,
+}
+
+/// The app a take's words would be pasted into: its name and its icon as a PNG data URL.
+#[derive(Clone, Serialize)]
+pub struct Target {
+    pub name: String,
+    pub icon: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -123,6 +132,14 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 /// The key moved: the overlay is shown before it is told to start, so its first frames are drawn.
 fn on_action<R: Runtime>(app: &AppHandle<R>, action: Action) {
     let settings = app.state::<State>().settings.read();
+    // Asked before the overlay shows, though it never takes focus, so the answer is the app the
+    // person was typing in.
+    #[cfg(target_os = "macos")]
+    let target = matches!(action, Action::Start)
+        .then(crate::mac::target)
+        .flatten();
+    #[cfg(not(target_os = "macos"))]
+    let target: Option<Target> = None;
     let name = match action {
         Action::Start => {
             if let Err(error) = show_overlay(app, true) {
@@ -139,6 +156,7 @@ fn on_action<R: Runtime>(app: &AppHandle<R>, action: Action) {
         HoldEvent {
             action: name,
             settings,
+            target,
         },
     );
 }

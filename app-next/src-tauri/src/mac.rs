@@ -276,6 +276,38 @@ fn focused_element() -> bool {
     }
 }
 
+/// The front app, asked when a take starts, while the person is still in it.
+pub fn target() -> Option<crate::dictation::Target> {
+    if !focused_element() {
+        return None;
+    }
+    let app = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
+    let name = app
+        .localizedName()
+        .map(|name| name.to_string())
+        .unwrap_or_default();
+    let icon = app.icon().and_then(|icon| png_data_url(&icon));
+    Some(crate::dictation::Target { name, icon })
+}
+
+/// An app's icon drawn at the overlay's size (64 pt, at the screen's scale), as a PNG data URL.
+fn png_data_url(icon: &objc2_app_kit::NSImage) -> Option<String> {
+    use base64::Engine;
+    use objc2::AllocAnyThread;
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep};
+    use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize};
+    let mut rect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(64.0, 64.0));
+    // SAFETY: `rect` outlives the call; no context or hints are passed.
+    let image = unsafe { icon.CGImageForProposedRect_context_hints(&mut rect, None, None) }?;
+    let rep = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &image);
+    // SAFETY: an empty properties dictionary is of the right type.
+    let png = unsafe {
+        rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+    }?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(png.to_vec());
+    Some(format!("data:image/png;base64,{encoded}"))
+}
+
 /// Puts `text` on the general pasteboard. Must run on the main thread.
 pub fn copy(text: &str) -> bool {
     let pasteboard = NSPasteboard::generalPasteboard();

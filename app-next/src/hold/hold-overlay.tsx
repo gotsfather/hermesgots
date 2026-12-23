@@ -13,7 +13,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { micError, NO_TAKE, type TakeResult } from "@/chat-next/take"
 import { LocalTake, localTakeSetup } from "@/chat-next/local-take"
-import { HoldOverlayView, type HoldPhase } from "@/components/hold-overlay-view"
+import { HoldOverlayView, type HoldPhase, type HoldTarget } from "@/components/hold-overlay-view"
 import { db } from "@/lib/db"
 import {
   deliverTake,
@@ -40,6 +40,8 @@ const FADE_MS = 160
 interface HoldEvent {
   action: "start" | "stop" | "cancel"
   settings: HoldSettings
+  /** On a start: the app the words will be pasted into, or null for the clipboard. */
+  target?: HoldTarget | null
 }
 
 /** Logs a take the Mac heard to History, where a composer take the device heard goes (ADR 0288). */
@@ -65,6 +67,7 @@ async function keepTake(result: TakeResult) {
 
 export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
   const [look, setLook] = useState<HoldLook>("dune")
+  const [target, setTarget] = useState<HoldTarget | null>(null)
   const [phase, setPhase] = useState<HoldPhase>("hidden")
   const [words, setWords] = useState<string[]>([])
   const [levels, setLevels] = useState<number[]>()
@@ -163,8 +166,11 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
   }
 
   const onAction = useEffectEvent((event: HoldEvent) => {
-    if (event.action === "start") void start(event.settings)
-    else if (event.action === "stop") void stop()
+    if (event.action === "start") {
+      // A press while the last take is still showing is dropped by `start`, so it keeps its own.
+      if (!busy.current) setTarget(event.target ?? null)
+      void start(event.settings)
+    } else if (event.action === "stop") void stop()
     else void cancel()
   })
 
@@ -186,6 +192,7 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
   return (
     <HoldOverlayView
       look={look}
+      target={target}
       phase={phase}
       words={words}
       levels={levels}

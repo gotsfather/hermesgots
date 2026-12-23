@@ -53,9 +53,9 @@ unlike its line here fails the tests.
 - **Hold key** · `hold-key` · New in the app · desktop
   The Key sheet: Right Option, Right Command, Right Control and Fn, each with its symbol, Right Option ticked.
 - **Holding, Dune** · `hold-dune` · New in the app · desktop
-  The key held over another app: a 560 px card at the bottom centre of the screen with the Dune mound and the words as they are heard.
+  The key held over another app: a 560 px card at the bottom centre of the screen with the Dune mound, the words as they are heard, and at its bottom left, where the composer keeps its +, the app the words will be pasted into (its icon, here its initial).
 - **Holding, compact** · `hold-compact` · New in the app · desktop
-  The same take in the compact look: a 300 px pill with the live level bars and the clock, like a hosted take's.
+  The compact look with nothing focused: a 300 px pill with the clipboard icon, the live level bars and the clock, like a hosted take's.
 
 ## Rules
 
@@ -150,7 +150,10 @@ over the same History (ADR 0310).
   level and the time”). Either shows at the bottom centre of the screen the pointer is on, 12 pt
   above the Dock, in a window that never takes focus or a click, over full-screen apps too. While the
   model hears the last piece or Smart tidies the take, the Dune view says Writing or Tidying and the
-  compact pill a spinner with the same word. Then one chip says where the words went: “Pasted”,
+  compact pill a spinner with the same word. Both show where the words are going: the icon of the app
+  in front when a take starts, where something in it has keyboard focus and Accessibility is
+  allowed, or a clipboard icon where the words will only be copied — in the Dune view where the
+  composer keeps its +, at the start of the compact pill. Then one chip says where the words went: “Pasted”,
   “Copied” or “Didn’t hear anything”, and the overlay goes. A take stops itself at 10 minutes.
 - The words always go to the clipboard. ⌘V is pressed for the person only where Accessibility is
   allowed and something in the app in front has keyboard focus; otherwise the words stay on the

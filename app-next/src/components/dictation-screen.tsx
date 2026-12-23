@@ -459,6 +459,7 @@ function HoldBoard({ start }: { start: HoldStart }) {
           words={HELD_WORDS}
           levels={HELD_LEVELS}
           startedAt={NOW - 7000}
+          target={start === "hold-dune" ? { name: "Notes" } : null}
         />
       )}
       <Presence>

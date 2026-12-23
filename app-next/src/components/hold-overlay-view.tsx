@@ -4,6 +4,7 @@
  * a hosted take's, then one line saying where the words went. `src/hold/hold-overlay.tsx` drives it;
  * the Dictation board draws it too.
  */
+import { ClipboardIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { BARS } from "@/chat-next/take"
@@ -11,6 +12,7 @@ import type { LocalTakeStage } from "@/chat-next/local-take"
 import { DictationDune } from "@/components/ui/dictation-dune"
 import { Spinner } from "@/components/ui/spinner"
 import type { HoldLook } from "@/lib/desktop-dictation"
+import { DICTATION_FOOTER_INSET } from "@/lib/dune-layout"
 import { useDuneTokens } from "@/lib/dune-tokens"
 import { cn } from "@/lib/utils"
 
@@ -34,6 +36,44 @@ function Elapsed({ since }: { since: number }) {
   )
 }
 
+/** Where a take's words go: the app in front, by its icon (or its initial), or the clipboard. */
+export interface HoldTarget {
+  name: string
+  /** A PNG data URL of the app's icon. */
+  icon?: string | null
+}
+
+function Destination({ target }: { target?: HoldTarget | null }) {
+  if (!target)
+    return (
+      <ClipboardIcon
+        data-slot="hold-destination"
+        aria-label="Clipboard"
+        className="size-6 shrink-0 text-muted-foreground"
+      />
+    )
+  if (target.icon)
+    return (
+      <img
+        data-slot="hold-destination"
+        src={target.icon}
+        alt={target.name}
+        width={28}
+        height={28}
+        className="size-7 shrink-0"
+      />
+    )
+  return (
+    <span
+      data-slot="hold-destination"
+      aria-label={target.name}
+      className="inline-flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-muted text-sm font-semibold text-muted-foreground"
+    >
+      {target.name.slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
+
 /** The overlay as drawn: a card at the foot of a transparent window, or nothing. */
 export function HoldOverlayView({
   look,
@@ -42,6 +82,7 @@ export function HoldOverlayView({
   levels,
   startedAt,
   note,
+  target,
 }: {
   look: HoldLook
   phase: HoldPhase
@@ -50,6 +91,8 @@ export function HoldOverlayView({
   startedAt?: number
   /** The one line an outcome or a refusal shows. */
   note?: string
+  /** The app the words will be pasted into; none where they'll stay on the clipboard. */
+  target?: HoldTarget | null
 }) {
   const tokens = useDuneTokens()
   const shown = phase !== "hidden"
@@ -98,10 +141,21 @@ export function HoldOverlayView({
             border="transparent"
             buttonColor={tokens.buttonColor}
             font={tokens.font}
+            footerInset={DICTATION_FOOTER_INSET}
+            fill
+            footer={
+              // Where the composer keeps its +, the overlay shows where the words are going.
+              <div className="pointer-events-none absolute inset-0 z-[4] flex items-end pb-1 pl-1">
+                <span className="inline-flex size-11 items-center justify-center">
+                  <Destination target={target} />
+                </span>
+              </div>
+            }
           />
         </div>
       ) : shown ? (
-        <div className="flex h-12 w-[300px] items-center gap-3 rounded-full bg-card px-4 shadow-lg ring-1 ring-border">
+        <div className="flex h-12 w-[300px] items-center gap-3 rounded-full bg-card pr-4 pl-3 shadow-lg ring-1 ring-border">
+          <Destination target={target} />
           <div
             aria-live="polite"
             className="flex h-6 min-w-0 flex-1 items-center justify-center gap-[3px] overflow-hidden"
