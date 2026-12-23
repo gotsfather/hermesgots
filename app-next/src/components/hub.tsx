@@ -323,12 +323,16 @@ function WideHub({
           onSettings={onSettings}
           onSearch={noSearch ? undefined : onSearch}
         >
-          {lineup ? (
-            <GotsHead onHome={() => onGo?.("chat")} />
-          ) : (
-            <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
-          )}
-          <PlaceList {...chrome.list} />
+          <PlaceList
+            {...chrome.list}
+            head={
+              lineup ? (
+                <GotsHead onHome={() => onGo?.("chat")} />
+              ) : (
+                <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
+              )
+            }
+          />
           {!noThreads &&
             (threads ? (
               <SidebarThreads {...threads} />

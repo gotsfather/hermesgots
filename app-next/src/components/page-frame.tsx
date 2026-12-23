@@ -81,9 +81,15 @@ export function PageFrame({
       <HubScope bot={bot} className="relative flex size-full bg-background text-foreground">
         {device === "desktop" && (
           <SidebarFrame>
-            {superAgent ? <GotsHead /> : <BotCard bot={bot} />}
-            <SearchAnywhere bot={bot} />
-            <PlaceList {...chrome.list} />
+            <PlaceList
+              {...chrome.list}
+              head={
+                <>
+                  {superAgent ? <GotsHead /> : <BotCard bot={bot} />}
+                  <SearchAnywhere bot={bot} />
+                </>
+              }
+            />
           </SidebarFrame>
         )}
         {device === "tablet" && (

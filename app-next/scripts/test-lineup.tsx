@@ -366,11 +366,9 @@ test("a project names the bots it has, whichever bot's host listed it", async ()
       : undefined
   await mount(app("/all/projects"), async () => {
     await says("Site")
-    // The card's own words: the project, then who has it.
     await until(() => asked.includes("GET ada projects"), "Ada's host was asked")
     await settle()
-    await says("SiteCy")
-    assert.ok(!page().includes("Ada"))
+    await until(() => Boolean(button(/^Site: .*agents: Cy$/)), "the card names Cy alone")
   })
 })
 

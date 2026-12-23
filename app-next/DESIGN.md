@@ -613,6 +613,7 @@ redesign adds. `deviceFor` in `src/components/responsive.tsx` picks the layout f
 ### The sidebar, top to bottom
 
 1. The bot card: the current bot's coin and name, 56px with a 44px coin. Click or tap it for Roster.
+   The edit control for the places stands beside it. The places themselves carry no heading.
 2. Two to four Places shortcuts and More, defaulting to four, or all destinations when five or fewer fit by default. On rail and desktop, More reveals the remaining places above itself and becomes Less. More puts items that need attention first. The current unpinned place remains visible immediately above More when collapsed on wide layouts.
 3. The current bot's thread list, with pinned and Today groups.
 4. Account actions, Settings, Search and New thread or New code session.

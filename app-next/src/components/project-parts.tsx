@@ -12,7 +12,7 @@ import {
   UsersIcon,
   XIcon,
 } from "lucide-react"
-import { Fragment, useRef, useState, type ReactNode } from "react"
+import { Fragment, useId, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import { Switch } from "@/components/ui/switch"
@@ -27,6 +27,11 @@ import { SectionHead } from "./page-frame"
 import { flowWord, flowWords, type LaneCardData, type Project } from "./projects-data"
 import { SheetRow } from "./sheets"
 import { FlowPill, GREEN_FILL, LetterCoin, StepRing, type Tone } from "./work-marks"
+
+// Every gallery slot uses the same footprint, including the New project tile. The reserved rows
+// keep descriptions, up to three wrapping flow pills (or clone progress), and the latest/agents
+// lines in place when host data arrives or work starts and stops.
+const PROJECT_CARD_SIZE = "h-[176px] min-w-0 w-full rounded-3xl"
 
 /** One project on the home: its Coin, name and goal, what it is doing, and its latest news. */
 export function ProjectCard({
@@ -50,21 +55,25 @@ export function ProjectCard({
   onCancel?: () => void
 }) {
   const p = project
+  const detailsId = useId()
   const agents = p.agents?.length ? p.agents : undefined
   return (
-    <div className="relative">
+    <div className="relative min-w-0">
       <button
         type="button"
+        data-project-card
         onClick={onOpen}
+        aria-describedby={detailsId}
         aria-label={`${p.name}: ${flowWord(p, !!cloning)}${agents ? `, agents: ${agents.join(", ")}` : ""}`}
         className={cn(
-          "flex w-full flex-col gap-3 rounded-3xl bg-card p-4 text-left hover:bg-accent/40",
+          PROJECT_CARD_SIZE,
+          "grid grid-rows-[52px_48px_36px] gap-2 bg-card px-4 pt-4 pb-2 text-left hover:bg-accent/40",
           p.needs ? "ring-[1.5px] ring-info/40" : "ring-1 ring-border",
           p.archived && "opacity-70",
         )}
       >
-        <span className="flex items-center gap-3">
-          <span className="relative">
+        <span className={cn("flex min-w-0 items-center gap-3", cloning && "pr-10")}>
+          <span className="relative shrink-0">
             <LetterCoin hue={p.hue} lobes={p.lobes} phase={p.phase} letter={p.name[0]} />
             {face && (
               <CoinFace coin={botById(p.who)} size={24} className="absolute -right-1 -bottom-1" />
@@ -72,42 +81,68 @@ export function ProjectCard({
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
-              <span className="truncate text-lg font-semibold">{p.name}</span>
-              {pinned && <PinIcon aria-label="Pinned" className="size-4 text-muted-foreground" />}
+              <span className="truncate text-lg font-semibold" title={p.name}>
+                {p.name}
+              </span>
+              {pinned && (
+                <PinIcon aria-label="Pinned" className="size-4 shrink-0 text-muted-foreground" />
+              )}
             </span>
-            <span className="block truncate text-sm text-muted-foreground">{p.goal}</span>
+            <span
+              className="block h-5 truncate text-sm text-muted-foreground"
+              title={p.goal || undefined}
+            >
+              {p.goal}
+            </span>
           </span>
         </span>
-        {cloning ? (
-          <span className="flex flex-col gap-1.5">
-            <span className="h-1.5 overflow-hidden rounded-full bg-muted">
-              <span
-                className={cn("block h-full rounded-full", GREEN_FILL)}
-                style={{ width: `${cloning.part}%` }}
-              />
+        <span
+          data-project-activity
+          className="flex min-w-0 flex-wrap content-start items-start gap-1"
+        >
+          {cloning ? (
+            <span className="flex w-full min-w-0 flex-col gap-1.5 pt-1">
+              <span className="h-1.5 overflow-hidden rounded-full bg-muted">
+                <span
+                  className={cn("block h-full rounded-full", GREEN_FILL)}
+                  style={{ width: `${cloning.part}%` }}
+                />
+              </span>
+              <span className="truncate text-sm text-muted-foreground" title={cloning.words}>
+                {cloning.words}
+              </span>
             </span>
-            <span className="text-sm text-muted-foreground">{cloning.words}</span>
-          </span>
-        ) : (
-          p.flow && (
-            <span className="flex flex-wrap gap-1.5">
-              {p.flow.map(([f, n]) => (
-                <FlowPill key={f} flow={f}>
-                  {flowWords(f, n)}
-                </FlowPill>
-              ))}
-            </span>
-          )
-        )}
-        <span className="truncate text-sm text-muted-foreground">
-          {cloning ? (cloning.last ?? "Made just now on Home server") : p.last}
+          ) : p.flow?.length ? (
+            p.flow.map(([f, n]) => (
+              <FlowPill key={f} flow={f} className="h-[22px] whitespace-nowrap">
+                {flowWords(f, n)}
+              </FlowPill>
+            ))
+          ) : (
+            !p.archived && (
+              <span className="text-sm leading-[22px] whitespace-nowrap text-muted-foreground">
+                No active work
+              </span>
+            )
+          )}
         </span>
-        {agents && (
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {agents.length > 1 && <UsersIcon aria-hidden className="size-3.5 shrink-0" />}
-            <span className="truncate">{agents.join(", ")}</span>
+        <span data-project-footer className="flex min-w-0 flex-col justify-center">
+          <span
+            id={detailsId}
+            className="h-5 truncate text-sm text-muted-foreground"
+            title={cloning ? (cloning.last ?? "Made just now on Home server") : p.last}
+          >
+            {cloning ? (cloning.last ?? "Made just now on Home server") : p.last}
           </span>
-        )}
+          {agents && (
+            <span className="flex h-4 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              {agents.length > 1 && <UsersIcon aria-hidden className="size-3.5 shrink-0" />}
+              <span className="truncate" title={agents.join(", ")}>
+                {agents.join(", ")}
+              </span>
+            </span>
+          )}
+        </span>
       </button>
       {cloning && (
         <button
@@ -129,7 +164,11 @@ export function NewProjectCard({ onClick }: { onClick?: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-[156px] flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-border text-sm font-semibold text-muted-foreground hover:bg-accent"
+      data-project-new-card
+      className={cn(
+        PROJECT_CARD_SIZE,
+        "flex flex-col items-center justify-center gap-2 border-2 border-dashed border-border text-sm font-semibold whitespace-nowrap text-muted-foreground hover:bg-accent",
+      )}
     >
       <span
         aria-hidden

@@ -8,8 +8,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { BOTS } from "@/components/bots"
-import type { LaneCardData } from "@/components/projects-data"
-import { LaneCard } from "@/components/project-parts"
+import { PROJECTS_ON_HOST, type LaneCardData } from "@/components/projects-data"
+import { LaneCard, NewProjectCard, ProjectCard } from "@/components/project-parts"
 import { DeviceProvider } from "@/components/responsive"
 import type { PullRequest } from "@/lib/project-board"
 import { click, find, mount } from "./component-kit"
@@ -36,6 +36,23 @@ const card: LaneCardData = {
   stamp: "Updated Nov 2024",
   prs: [PR],
 }
+
+test("the New project tile and actual project cards use the same fixed footprint", async () => {
+  await mount(
+    <div>
+      <ProjectCard project={PROJECTS_ON_HOST.gots} />
+      <NewProjectCard />
+    </div>,
+    async () => {
+      for (const selector of ["[data-project-card]", "[data-project-new-card]"]) {
+        const card = find(selector)!
+        assert.ok(card.classList.contains("h-[176px]"))
+        assert.ok(card.classList.contains("w-full"))
+        assert.ok(card.classList.contains("rounded-3xl"))
+      }
+    },
+  )
+})
 
 test("a lane card draws its issue number and coin, plain title, colour-dotted label pills, task ring and month-year foot", async () => {
   await mount(<LaneCard card={card} bot={hermes} />, async () => {

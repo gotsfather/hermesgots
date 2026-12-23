@@ -143,7 +143,9 @@ export function SearchAnywhere({
   )
 }
 
+/** The places, with what heads the sidebar above them and the way to rearrange them beside it. */
 export function PlaceList({
+  head,
   current,
   editor,
   lines = NO_LINES,
@@ -156,6 +158,8 @@ export function PlaceList({
   canResetPlaces,
   overflow,
 }: {
+  /** The bot card, or in Lineup the app's name. */
+  head?: ReactNode
   /** The current destination, if the sidebar should mark one as selected. */
   current?: HubPlaceId
   editor?: PlaceEditor
@@ -177,9 +181,8 @@ export function PlaceList({
     requestAnimationFrame(() => editButton.current?.focus())
   }
   return (
-    <nav
-      aria-label="Places"
-      className="flex flex-col gap-1"
+    <div
+      className="flex flex-col gap-3"
       onKeyDown={editingPlaces ? (e) => {
         if (e.key !== "Escape") return
         e.preventDefault()
@@ -187,12 +190,12 @@ export function PlaceList({
         finishEdit()
       } : undefined}
     >
-      {(onEditPlaces || overflow) && (
-        <div className="flex min-h-11 items-center justify-between gap-2 pl-3">
-          <h2 className="text-xs font-semibold text-muted-foreground">Places</h2>
+      {(head || onEditPlaces) && (
+        <div className="flex items-start justify-end gap-1">
+          {head && <div className="flex min-w-0 flex-1 flex-col gap-3">{head}</div>}
           {onEditPlaces &&
             (editingPlaces ? (
-              <div className="flex items-center gap-1.5">
+              <div className={cn("flex shrink-0 items-center gap-1", head && "h-14")}>
                 {onResetPlaces && (
                   <button
                     type="button"
@@ -218,16 +221,21 @@ export function PlaceList({
                 ref={editButton}
                 aria-label="Edit places"
                 onClick={onEditPlaces}
-                className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
+                className={cn(
+                  "grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent",
+                  head && "my-1.5",
+                )}
               >
                 <SlidersHorizontalIcon className="size-4" aria-hidden />
               </button>
             ))}
         </div>
       )}
-      {places.map(id => <DesktopPlaceRow key={id} id={id} current={current} line={lines[id]} onGo={onGo} editor={editor} />)}
-      {overflow}
-    </nav>
+      <nav aria-label="Places" className="flex flex-col gap-1">
+        {places.map(id => <DesktopPlaceRow key={id} id={id} current={current} line={lines[id]} onGo={onGo} editor={editor} />)}
+        {overflow}
+      </nav>
+    </div>
   )
 }
 
@@ -628,9 +636,15 @@ export function DockedSidebar({
   })
   return (
     <SidebarFrame>
-      <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
-      {roster}
-      <PlaceList {...chrome.list} />
+      <PlaceList
+        {...chrome.list}
+        head={
+          <>
+            <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
+            {roster}
+          </>
+        }
+      />
       <ThreadGroups groups={away ? AWAY : TODAY} superAgent={superAgent} />
     </SidebarFrame>
   )
