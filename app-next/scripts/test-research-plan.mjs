@@ -503,6 +503,103 @@ test("Learn keeps original paragraphs, cited practice questions, and a checked s
   assert.deepEqual(pending.quiz, c.quiz)
 })
 
+test("Verify retains the stored independent-domain counts, part stances, checked date and search lanes", () => {
+  const m = missionOf(
+    row({
+      type: "verify",
+      input: "Original words",
+      restatement: "Neutral words",
+      parts: [{ id: "p1", text: "First part" }],
+      terms: ["literal"],
+      strictness: "reputable",
+      ledger: {
+        ...LEDGER,
+        claims: LEDGER.claims.map((c, i) => ({
+          ...c,
+          part: "p1",
+          lane: i === 0 ? "against" : "for",
+          stance: i === 0 ? "supports" : "context",
+        })),
+      },
+      searches: { for: ["support query"], against: [] },
+      outputs: {
+        verdict: {
+          checked_at: NOW,
+          tags: [{ claim: "c1", part: "p1", stance: "supports" }],
+          verdict: {
+            label: "thin",
+            why: "Stored reason.",
+            sources: 1,
+            leads: 1,
+            parts: [
+              {
+                part: "p1",
+                stance: "thin",
+                direction: "supports",
+                supporting: 1,
+                refuting: 0,
+                for: ["c1"],
+                against: [],
+              },
+            ],
+          },
+          change: [[{ text: "A new study.", cites: ["c1"] }]],
+        },
+      },
+    }),
+  )
+  const c = contentOf(m, NOW)
+  const v = c.verification
+  assert.equal(c.verdict, "Thin evidence")
+  assert.equal(v.independentSources, 1)
+  assert.equal(v.uncheckedLeads, 1)
+  assert.equal(v.checkedAt, NOW)
+  assert.equal(v.original, "Original words")
+  assert.equal(v.restatement, "Neutral words")
+  assert.deepEqual(v.parts, [
+    {
+      part: "p1",
+      text: "First part",
+      stance: "thin",
+      direction: "supports",
+      supporting: 1,
+      refuting: 0,
+      for: ["c1"],
+      against: [],
+    },
+  ])
+  assert.deepEqual(v.searches, { for: ["support query"], against: [] })
+  assert.deepEqual(v.findings[0], {
+    id: "c1",
+    part: "p1",
+    lane: "against",
+    stance: "supports",
+    judgedParts: ["p1"],
+  })
+  assert.deepEqual(v.change, [[["A new study.", "c1"]]])
+  const legacy = contentOf(
+    missionOf(
+      row({
+        type: "verify",
+        outputs: {
+          verdict: {
+            verdict: {
+              label: "cant_tell",
+              why: "Legacy",
+              parts: [{ part: "p1", for: [], against: [] }],
+            },
+          },
+        },
+      }),
+    ),
+    NOW,
+  ).verification
+  assert.equal(legacy.independentSources, undefined)
+  assert.equal(legacy.parts[0].supporting, undefined)
+  assert.equal(legacy.parts[0].stance, undefined)
+  assert.equal(legacy.searches, undefined)
+})
+
 test("literature review keeps host paper metadata, exact counts, filters, method and references", async () => {
   const { REVIEW_EXAMPLE } = await import("../src/components/research-review-example.ts")
   const m = missionOf(REVIEW_EXAMPLE)

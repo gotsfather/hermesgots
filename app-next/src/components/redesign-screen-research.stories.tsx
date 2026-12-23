@@ -266,6 +266,46 @@ export const CompareSources: Story = {
   ),
 }
 
+export const VerifyProposal: Story = {
+  name: "Verify proposal — verdict",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="verify-proposal" />
+    </Screen>
+  ),
+}
+
+export const VerifyEvidence: Story = {
+  name: "Verify proposal — evidence",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="verify-evidence" />
+    </Screen>
+  ),
+}
+
+export const VerifySources: Story = {
+  name: "Verify proposal — sources",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="verify-sources" />
+    </Screen>
+  ),
+}
+
+export const VerifyUnchecked: Story = {
+  name: "Verify proposal — unchecked evidence",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="verify-unchecked" />
+    </Screen>
+  ),
+}
+
 export const ReviewFindings: Story = {
   name: "Review — findings",
   tags: ["new-in-the-app"],

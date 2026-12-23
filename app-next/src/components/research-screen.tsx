@@ -61,6 +61,7 @@ import {
 import { LearnProposal, type LearnProposalStart } from "./research-learn-proposal"
 import { CompareProposal, type CompareProposalStart } from "./research-compare-proposal"
 import { ReviewPreview, type ReviewStart } from "./research-review-preview"
+import { VerifyProposal, type VerifyProposalStart } from "./research-verify-proposal"
 import { FilterChips, LeadParts } from "./work-marks"
 
 const HOST_TYPES: Record<Kind, HostType> = {
@@ -106,6 +107,7 @@ export type ResearchStart =
   | LearnProposalStart
   | CompareProposalStart
   | ReviewStart
+  | VerifyProposalStart
   | "home"
   | "brief"
   | "scope"
@@ -196,6 +198,14 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
       start === "review-method")
   )
     return <ReviewPreview start={start} onBack={() => setBack(true)} />
+  if (
+    !back &&
+    (start === "verify-proposal" ||
+      start === "verify-evidence" ||
+      start === "verify-sources" ||
+      start === "verify-unchecked")
+  )
+    return <VerifyProposal start={start} onBack={() => setBack(true)} />
   return <ResearchBoard start={back ? "home" : start} />
 }
 
@@ -520,7 +530,7 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
                     sum={c.sum}
                     line={previewOf(m, c, Boolean(quizMade[m.id]))}
                     meta={`${tag(m)}${m.at} · ${c.nsrc} sources`}
-                    verdict={m.kind === "verify" ? (c.verdict ?? "Supported") : undefined}
+                    verdict={m.kind === "verify" ? c.verdict : undefined}
                     fresh={m.fresh}
                     onOpen={() => go(m.id)}
                   />

@@ -859,7 +859,6 @@ function made(m: Mission, bot: string): Content {
   const two = m.title.replace(/[?…]$/, "").split(/ or | vs\.? | versus /i)
   return {
     sum: `Here’s what ${bot} found about “${m.title}”, with every sentence tied to a source it read.`,
-    verdict: m.kind === "verify" ? "Supported" : undefined,
     funnel: m.kind === "review" ? "40 of 40 screened · 12 included · 12 read" : undefined,
     src: {
       s1: S("An overview of the topic", "wikipedia.org", "articles", "A short overview."),

@@ -64,6 +64,11 @@ interface BotCardProps {
   onClick?: () => void
 }
 
+/**
+ * The sidebar's and drawer's card for the bot whose hub this is. Its face moves as the bot works but
+ * wears no ring or arc: the header's face already carries this bot's state, so Roster is the one list
+ * that rings a face, since those are other bots (ADR 0305). The rail's face follows the same rule.
+ */
 export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardProps) {
   const away = bot.presence === "offline"
   return (
@@ -88,6 +93,7 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
           state={faceState(bot)}
           size={44}
           members={superAgent ? THREE : undefined}
+          cue={false}
         />
         <CountBadge count={others} className="absolute -top-1 -right-1.5" />
       </span>
@@ -858,7 +864,9 @@ export function Rail({
   onSearch?: () => void
 }) {
   const showMorePlaces = !!railMorePlaces?.length
-  const drawn = face ?? <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} />
+  const drawn = face ?? (
+    <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} cue={false} />
+  )
   const tile = (id: HubPlaceId, overflowPlace = false) => (
     <RailPlace key={id} id={id} bot={bot} current={current} line={lines[id]} editor={editor} overflowPlace={overflowPlace} onGo={onGo} />
   )
@@ -874,7 +882,10 @@ export function Rail({
           aria-expanded={!!faceOpen}
           aria-label={`${bot.name}. Switch bots`}
           onClick={onFace}
-          className={cn("mb-2 rounded-full", faceOpen && "ring-2 ring-(--hub)")}
+          className={cn(
+            "mb-2 grid size-12 place-items-center rounded-full",
+            faceOpen && "ring-2 ring-(--hub)",
+          )}
         >
           {drawn}
         </button>

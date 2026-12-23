@@ -172,6 +172,42 @@ export interface ReviewDetails extends ReviewAudit {
   fields: Record<string, PaperField>
 }
 
+/** Stored verification output: preserve the host's decision rather than counting evidence again. */
+type VerifyStance = Exclude<VerdictLabel, "partly_supported">
+export interface VerifyPart {
+  part: string
+  stance?: VerifyStance
+  direction?: "supports" | "refutes"
+  supporting?: number
+  refuting?: number
+  for: string[]
+  against: string[]
+}
+interface VerifyTag {
+  claim: string
+  part: string
+  stance: "supports" | "refutes" | "context"
+}
+export interface Verification {
+  restatement: string
+  original: string
+  terms: string[]
+  strictness?: Strictness
+  parts: (VerifyPart & { text: string })[]
+  independentSources?: number
+  uncheckedLeads?: number
+  checkedAt?: number
+  change: Seg[][]
+  searches?: { for: string[]; against: string[] }
+  findings: {
+    id: string
+    part?: string
+    lane?: "for" | "against"
+    stance?: VerifyTag["stance"]
+    judgedParts: string[]
+  }[]
+}
+
 /** What a finished mission came back with, in the shapes its page draws. */
 export interface Content {
   sum: string
@@ -196,6 +232,7 @@ export interface Content {
   /** A comparison in full, where the host decided it. */
   memo?: Memo
   verdict?: Verdict
+  verification?: Verification
   pro?: Seg[]
   con?: Seg[]
   funnel?: string
@@ -249,6 +286,8 @@ export interface HostClaim {
   confidence: "supported" | "uncertain"
   stance?: "supports" | "refutes" | "context"
   field?: PaperField
+  part?: string
+  lane?: "for" | "against"
 }
 
 export interface Choice {
@@ -314,7 +353,11 @@ interface Outputs {
   verdict?: {
     label: VerdictLabel
     why: string
-    parts: { part: string; for: string[]; against: string[] }[]
+    parts: VerifyPart[]
+    independentSources?: number
+    uncheckedLeads?: number
+    checkedAt?: number
+    tags?: VerifyTag[]
     change: Span[][]
   }
   review?: ReviewAudit & {
@@ -376,6 +419,7 @@ export interface HostMission {
   visit?: VisitBrief
   /** Each verification lane's claims so far, read from the ledger. */
   lanes?: { for: number; against: number }
+  searches?: { for: string[]; against: string[] }
   diagnostics?: {
     searches: number
     claims: number
@@ -395,7 +439,8 @@ const obj = (v: unknown): Raw | undefined =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : undefined
 const text = (v: unknown) => (typeof v === "string" ? v : "")
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0)
-const storedCount = (v: unknown) =>
+// A missing count is unknown, not zero. Older deliveries may not have all fields.
+const count = (v: unknown) =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : undefined
 const PAPER_SCREENS = ["found", "include", "unsure", "exclude", "unscreened"] as const
 const PAPER_LEVELS = ["full", "abstract", "metadata"] as const
@@ -513,7 +558,7 @@ function paperOf(s: Raw): PaperMeta {
     reason: text(s.screen_reason) || undefined,
     failedCriterion: text(s.screen_fails) || undefined,
     level: optionalPick(s.evidence_level, PAPER_LEVELS),
-    dropped: storedCount(s.dropped),
+    dropped: count(s.dropped),
   }
 }
 
@@ -527,7 +572,7 @@ function reviewMethodOf(v: unknown): ReviewMethod | undefined {
       toYear: num(m.to_year) > 0 ? num(m.to_year) : undefined,
       criteria: Array.isArray(m.criteria) ? strings(m.criteria) : undefined,
       queries: Array.isArray(m.queries) ? strings(m.queries) : undefined,
-      cap: storedCount(m.cap),
+      cap: count(m.cap),
       preprints: typeof m.preprints === "boolean" ? m.preprints : undefined,
     }
   )
@@ -538,16 +583,16 @@ function reviewFunnelOf(v: unknown): ReviewFunnel | undefined {
   if (!f) return undefined
   const excluded = obj(f.excluded)
   return {
-    found: storedCount(f.found),
-    duplicates: storedCount(f.duplicates),
-    screened: storedCount(f.screened),
-    included: storedCount(f.included),
-    unsure: storedCount(f.unsure),
-    unscreened: storedCount(f.unscreened),
+    found: count(f.found),
+    duplicates: count(f.duplicates),
+    screened: count(f.screened),
+    included: count(f.included),
+    unsure: count(f.unsure),
+    unscreened: count(f.unscreened),
     excluded:
       excluded &&
       Object.entries(excluded).flatMap(([reason, value]) => {
-        const n = storedCount(value)
+        const n = count(value)
         return n === undefined ? [] : [[reason, n] as [string, number]]
       }),
   }
@@ -625,9 +670,29 @@ function outputsOf(v: unknown): Outputs | undefined {
       why: text(said.why),
       parts: rows(said.parts).map((p) => ({
         part: text(p.part),
+        ...(LABELS.includes(p.stance as VerdictLabel) && p.stance !== "partly_supported"
+          ? { stance: p.stance as VerifyStance }
+          : {}),
+        ...(p.direction === "supports" || p.direction === "refutes"
+          ? { direction: p.direction }
+          : {}),
+        ...(count(p.supporting) !== undefined ? { supporting: count(p.supporting) } : {}),
+        ...(count(p.refuting) !== undefined ? { refuting: count(p.refuting) } : {}),
         for: strings(p.for),
         against: strings(p.against),
       })),
+      ...(count(said.sources) !== undefined ? { independentSources: count(said.sources) } : {}),
+      ...(count(said.leads) !== undefined ? { uncheckedLeads: count(said.leads) } : {}),
+      ...(num(verdict.checked_at) > 0 ? { checkedAt: num(verdict.checked_at) } : {}),
+      ...(Array.isArray(verdict.tags)
+        ? {
+            tags: rows(verdict.tags).flatMap((t): VerifyTag[] =>
+              t.stance === "supports" || t.stance === "refutes" || t.stance === "context"
+                ? [{ claim: text(t.claim), part: text(t.part), stance: t.stance }]
+                : [],
+            ),
+          }
+        : {}),
       change: spansOf(verdict.change),
     }
   const review = obj(o.review)
@@ -638,8 +703,8 @@ function outputsOf(v: unknown): Outputs | undefined {
         id: text(t.id) || `theme-${i + 1}`,
         title: text(t.title),
         claims: strings(t.claims),
-        papers: storedCount(t.papers),
-        full: storedCount(t.full),
+        papers: count(t.papers),
+        full: count(t.full),
         paragraphs: spansOf(t.paragraphs),
       })),
       gaps: spansOf(review.gaps),
@@ -649,11 +714,11 @@ function outputsOf(v: unknown): Outputs | undefined {
         read &&
         Object.fromEntries(
           PAPER_LEVELS.flatMap((level) => {
-            const n = storedCount(read[level])
+            const n = count(read[level])
             return n === undefined ? [] : [[level, n]]
           }),
         ),
-      dropped: storedCount(review.dropped),
+      dropped: count(review.dropped),
       disagreements: rows(review.disagreements).flatMap((d) =>
         text(d.a) && text(d.b)
           ? [{ a: text(d.a), b: text(d.b), theme: text(d.theme), about: text(d.about) }]
@@ -703,6 +768,7 @@ export function missionOf(v: unknown): HostMission | undefined {
   const type = pick(raw.type, TYPES, "learn")
   const ledger = obj(raw.ledger)
   const decision = obj(raw.decision)
+  const searches = obj(raw.searches)
   const funnel = obj(raw.funnel)
   const diag = obj(raw.diagnostics)
   const pending = obj(raw.pending)?.reason
@@ -718,6 +784,8 @@ export function missionOf(v: unknown): HostMission | undefined {
     ...(type === "literature" && optionalPick(c.field, PAPER_FIELDS)
       ? { field: optionalPick(c.field, PAPER_FIELDS) }
       : {}),
+    ...(text(c.part) ? { part: text(c.part) } : {}),
+    ...(c.lane === "for" || c.lane === "against" ? { lane: c.lane } : {}),
   }))
   const lanesOf = (lane: string) => rows(ledger?.claims).filter((c) => c.lane === lane).length
   return {
@@ -783,6 +851,9 @@ export function missionOf(v: unknown): HostMission | undefined {
     ...(type === "visit" ? { visit: visitOf(raw.visit) } : {}),
     ...(type === "verify" && ledger
       ? { lanes: { for: lanesOf("for"), against: lanesOf("against") } }
+      : {}),
+    ...(type === "verify" && searches
+      ? { searches: { for: strings(searches.for), against: strings(searches.against) } }
       : {}),
     ...(diag
       ? {
@@ -1141,6 +1212,30 @@ export function contentOf(m: HostMission, now: number): Content {
       ...base,
       sum: v.why,
       verdict: VERDICT_NAMES[v.label],
+      verification: {
+        restatement: m.restatement,
+        original: m.input,
+        terms: m.terms,
+        strictness: m.strictness,
+        parts: v.parts.map((p) => ({
+          ...p,
+          text: m.parts.find((part) => part.id === p.part)?.text ?? p.part,
+        })),
+        independentSources: v.independentSources,
+        uncheckedLeads: v.uncheckedLeads,
+        checkedAt: v.checkedAt,
+        change: parasOf(v.change),
+        searches: m.searches,
+        findings: ledger.claims.map((claim) => ({
+          id: claim.id,
+          part: claim.part,
+          lane: claim.lane,
+          stance: claim.stance,
+          judgedParts: [
+            ...new Set((v.tags ?? []).filter((t) => t.claim === claim.id).map((t) => t.part)),
+          ],
+        })),
+      },
       pro: side(v.parts.flatMap((p) => p.for)),
       con: side(v.parts.flatMap((p) => p.against)),
       secs: v.change.length ? [["What would change this", segsOf(v.change)]] : [],

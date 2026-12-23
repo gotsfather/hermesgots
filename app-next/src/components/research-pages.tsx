@@ -32,6 +32,7 @@ import { AskOnce, SheetRow } from "./sheets"
 import { LearnWorkspace } from "./research-learn-workspace"
 import { CompareWorkspace } from "./research-compare-workspace"
 import { ReviewWorkspace } from "./research-review-workspace"
+import { VerifyWorkspace } from "./research-verify-workspace"
 import { CompareMemo } from "./research-compare"
 import {
   ClaimChip,
@@ -130,6 +131,8 @@ export interface MissionView {
   learnWorkspace?: boolean
   /** Interactive Compare for a delivered scored memo; legacy and shared pages keep their format. */
   compareWorkspace?: boolean
+  /** Evidence-first Verify for a stored host verdict. Shared pages keep their existing reader. */
+  verifyWorkspace?: boolean
   keepDelivery?: boolean
   makingRequest?: boolean
   revision?: number
@@ -259,6 +262,8 @@ export function MissionPage({
     memo.rows.length > 0
 
   const showReview = isDone && !shared && m.kind === "review" && c.review
+  const showVerify =
+    isDone && !shared && view.verifyWorkspace && m.kind === "verify" && c.verification && c.verdict
 
   const depth =
     isDone && (m.kind === "learn" || m.kind === "compare")
@@ -327,9 +332,11 @@ export function MissionPage({
           learningGoal={
             showLearn
               ? m.goal
-              : showReview && c.review?.question !== m.title
-                ? c.review?.question
-                : undefined
+              : showVerify
+                ? c.verification?.restatement
+                : showReview && c.review?.question !== m.title
+                  ? c.review?.question
+                  : undefined
           }
           question={!isDone ? m.q : undefined}
         />
@@ -465,7 +472,21 @@ export function MissionPage({
             }}
           />
         )}
-        {isDone && !showLearn && !showCompare && !showReview && (
+        {showVerify && c.verification && c.verdict && (
+          <VerifyWorkspace
+            key={m.id}
+            content={c}
+            verification={c.verification}
+            verdict={c.verdict}
+            references={references}
+            onClaim={onClaim}
+            onSource={(id) => {
+              const source = c.src[id]
+              if (source) onSource(source)
+            }}
+          />
+        )}
+        {isDone && !showLearn && !showCompare && !showReview && !showVerify && (
           <div className={cn("grid items-start gap-6", side)}>
             <div className="flex min-w-0 flex-col gap-[18px]">
               {K.outs.length > 1 && (
@@ -498,7 +519,11 @@ export function MissionPage({
                 <>
                   {m.kind === "verify" && (
                     <div className="flex flex-col gap-3.5 rounded-[26px] bg-muted/50 p-[22px]">
-                      <VerdictPill verdict={c.verdict ?? "Supported"} big />
+                      {c.verdict ? (
+                        <VerdictPill verdict={c.verdict} big />
+                      ) : (
+                        <p className="font-semibold">No verdict recorded</p>
+                      )}
                       <p className={cn("leading-snug tracking-tight", sum)}>{c.sum}</p>
                       <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-2.5">
                         {(
@@ -934,6 +959,16 @@ export function Sheets({
             : c.review
               ? "Reading depth not recorded"
               : undefined
+    const verification = m.kind === "verify" ? c.verification : undefined
+    const countedFor =
+      verification?.parts.flatMap((part, i) =>
+        part.for.includes(claimId) ? [`Supports part ${i + 1}`] : [],
+      ) ?? []
+    const countedAgainst =
+      verification?.parts.flatMap((part, i) =>
+        part.against.includes(claimId) ? [`Refutes part ${i + 1}`] : [],
+      ) ?? []
+    const counted = [...countedFor, ...countedAgainst]
     return (
       <PageSheet
         title={`Claim ${claimId.replace("c", "")}`}
@@ -958,13 +993,17 @@ export function Sheets({
           )}
         </div>
         <p className="text-[13px] text-muted-foreground">
-          {used.length
-            ? `Used in “${used.join("”, “")}”`
-            : (c.gloss ?? []).some(([, , id]) => id === claimId)
-              ? "Used in the glossary"
-              : c.review
-                ? "Extracted from this paper"
-                : "Used in the answer"}
+          {verification
+            ? counted.length
+              ? counted.join(" · ")
+              : "Not counted toward the verdict"
+            : used.length
+              ? `Used in “${used.join("”, “")}”`
+              : (c.gloss ?? []).some(([, , id]) => id === claimId)
+                ? "Used in the glossary"
+                : c.review
+                  ? "Extracted from this paper"
+                  : "Used in the answer"}
         </p>
         {(src.url || !src.site.includes("/")) && src.site && (
           <PillButton
