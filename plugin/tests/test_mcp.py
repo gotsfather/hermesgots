@@ -235,6 +235,14 @@ def hermes(
         save_config({"mcp_servers": {other: entry(cfg) for other, cfg in store.items() if other != name}})
         return True
 
+    def _remove_mcp_server(name):
+        """Hermes's own config removal, which is all there is once it has no catalogue."""
+        if uninstalled is None:
+            raise AssertionError("the read must not remove a server")
+        uninstalled.append((write_scopes[-1] if write_scopes else None, name, None))
+        save_config({"mcp_servers": {other: entry(cfg) for other, cfg in store.items() if other != name}})
+        return True
+
     class _OAuthManager:
         """Hermes's own process-wide OAuth manager: the stored access, and the cached provider."""
 
@@ -292,6 +300,7 @@ def hermes(
 
     config = types.ModuleType("hermes_cli.mcp_config")
     config._get_mcp_servers = _get_mcp_servers
+    config._remove_mcp_server = _remove_mcp_server
     config._oauth_tokens_present = _oauth_tokens_present
 
     # The write's own modules: Hermes's config read/write and its config write scope, which is the
@@ -1157,6 +1166,32 @@ class McpRemoveTests(unittest.TestCase):
             saved[-1][1]["mcp_servers"]["kept"],
         )
 
+    def test_a_hermes_without_the_catalogue_removes_the_entry_itself(self):
+        """Hermes main dropped its catalogue, and a server still has to come off there."""
+        uninstalled, forgotten = [], []
+        stubs = hermes(
+            servers={"obsolete": {"command": "npx"}, "kept": {"command": "npx"}},
+            reconcile=[],
+            uninstalled=uninstalled,
+            forgotten=forgotten,
+        )
+        del stubs["hermes_cli.mcp_catalog"]
+        with mock.patch.dict(sys.modules, stubs):
+            self.assertIsNone(mcp.removable())
+            self.assertEqual([("kept", "on")], rows(mcp.remove("bot-a", "obsolete")))
+        self.assertEqual([("bot-a", "obsolete", None)], uninstalled)
+        self.assertEqual([("bot-a", "obsolete")], forgotten)
+
+    def test_a_built_in_hermes_main_moved_is_found_where_it_went(self):
+        stubs = hermes(servers={"old": {"command": "npx"}}, reconcile=[], uninstalled=[], forgotten=[])
+        stubs["tools.mcp.auth.coordinator"] = stubs.pop("tools.mcp_oauth_manager")
+        stubs["tools.mcp.schema"] = stubs.pop("tools.mcp_schema_cache")
+        for package in ("tools.mcp", "tools.mcp.auth"):
+            stubs[package] = types.ModuleType(package)
+        with mock.patch.dict(sys.modules, stubs):
+            self.assertIsNone(mcp.removable())
+            self.assertIsNone(mcp.tool_readable())
+
     def test_a_servers_stored_server_access_goes_with_it(self):
         """``hermes mcp remove`` drops the stored access too, so adding it again needs it granted."""
         forgotten, uninstalled = [], []
@@ -1266,7 +1301,6 @@ class McpRemoveTests(unittest.TestCase):
         """
         for missing in (
             "hermes_cli.config",
-            "hermes_cli.mcp_catalog",
             "hermes_cli.web_routers._common",
             "tools.mcp_oauth_manager",
             "tools.mcp_tool_discovery",
@@ -1466,6 +1500,7 @@ class McpFeatureGateTests(unittest.TestCase):
                 ("mcps_add", mcp.addable),
                 ("mcps_access", mcp.accessible),
                 ("mcps_config", mcp.configurable),
+                ("mcps_custom", mcp.customisable),
                 ("mcps_tools", mcp.tool_readable),
             ],
             list(mcp.FEATURES),
@@ -1527,7 +1562,7 @@ class McpFeatureGateTests(unittest.TestCase):
         plugin predates the removal gets a switch and no removal, rather than a removal whose every
         tap would be a 404.
         """
-        for missing in ("hermes_cli.mcp_catalog", "tools.mcp_oauth_manager"):
+        for missing in ("tools.mcp_oauth_manager",):
             with self.subTest(missing=missing):
                 stubs = hermes(servers={"srv": {"command": "npx"}}, reconcile=[])
                 stubs[missing] = None
@@ -2843,6 +2878,28 @@ class McpCustomTests(unittest.TestCase):
         self.assertEqual({"url": "https://mcp.ml.ink/mcp"}, stubs["hermes_cli.mcp_config"]._get_mcp_servers()["ink"])
         self.assertEqual([("ink", "on")], rows(found["servers"]))
         self.assertEqual(["bot-a"], stubs["hermes_cli.web_routers._common"].write_scopes)
+
+    def test_a_hermes_without_the_catalogue_still_takes_a_server_of_your_own(self):
+        stubs = hermes(reconcile=[])
+        del stubs["hermes_cli.mcp_catalog"]
+        with mock.patch.dict(sys.modules, stubs):
+            self.assertIn("mcps_custom", [name for name, gate in mcp.FEATURES if gate() is None])
+            found = mcp.custom("bot-a", {"name": "ink", "url": "https://mcp.ml.ink/mcp"})
+        self.assertEqual([("ink", "on")], rows(found["servers"]))
+
+    def test_a_block_from_the_registry_takes_the_next_free_name(self):
+        stubs = hermes(servers={"notion": {"command": "npx"}}, reconcile=[], env_writes=[])
+        with mock.patch.dict(sys.modules, stubs):
+            name = mcp.add_block(
+                "bot-a",
+                "notion",
+                {"url": "https://n.example/mcp", "headers": {"X-Key": "${NOTION_KEY}"}},
+                {"NOTION_KEY": "secret"},
+            )
+            held = mcp.blocks("bot-a")
+        self.assertEqual("notion-2", name)
+        self.assertEqual({"X-Key": "${NOTION_KEY}"}, held["notion-2"]["headers"])
+        self.assertEqual("secret", stubs["hermes_cli.config"].get_env_value("NOTION_KEY"))
 
     def test_a_stdio_server_is_added_with_its_values_in_the_environment(self):
         stubs = hermes(reconcile=[], env_writes=[])

@@ -1,0 +1,314 @@
+"""The marketplace (``market.py`` over ``market_sources.py``): what a listing says, and how an add goes.
+
+Hermes's own modules are stood in for by name through ``load``; no test reaches a source.
+"""
+
+import json
+import tempfile
+import time
+import types
+import unittest
+from contextlib import nullcontext
+from pathlib import Path
+from unittest import mock
+
+from plugin import market, market_kept, market_sources as sources
+from plugin.market_sources import MarketError
+
+
+def server(name="com.example/mcp", **more):
+    return {"name": name, "title": "Example", "description": "Does a thing. And another.", "version": "1.0.0", **more}
+
+
+def entry(server_, status="active"):
+    return {"server": server_, "_meta": {"io.modelcontextprotocol.registry/official": {"status": status}}}
+
+
+REMOTE = {"type": "streamable-http", "url": "https://mcp.example.com/mcp"}
+
+
+class Sources(unittest.TestCase):
+    def setUp(self):
+        sources.forget()
+        self.addCleanup(sources.forget)
+
+
+class ListingTests(Sources):
+    def test_one_skill_has_one_id_whichever_source_names_it(self):
+        self.assertEqual(sources.skill_key("anthropics/skills/skills/pdf"), "anthropics/skills/pdf")
+        self.assertEqual(sources.skill_key("skills-sh/anthropics/skills/pdf"), "anthropics/skills/pdf")
+        self.assertEqual(sources.skill_key("official/creative/pixel-art"), "official/creative/pixel-art")
+
+    def test_a_row_line_is_the_first_sentence_without_its_stop(self):
+        self.assertEqual(sources.one_line("Reads v1.2 files.  Then more."), "Reads v1.2 files")
+
+    def test_a_page_keeps_the_words_and_drops_pictures_html_and_the_heading(self):
+        source = "---\nname: x\n---\n# X\n\n<p align='center'>Hi</p>\n![a](https://t.example/p.png)\n\n```html\n<p>kept</p>\n```\n"
+        self.assertEqual(sources.page_text(source), "Hi\n\n```html\n<p>kept</p>\n```")
+
+    def test_a_lookalike_never_outranks_a_known_listing(self):
+        real = sources.kept_server("com.notion/mcp")
+        fake = sources.listing("mcp", "com.evil/notion", "Notion", "", "evil.com")
+        self.assertEqual(sources.rank([fake, real], "notion")[0]["id"], "mcp:com.notion/mcp")
+
+    def test_only_a_kept_listing_wears_a_brands_mark(self):
+        self.assertEqual(sources.kept_server("com.notion/mcp")["mark"], "notion")
+        self.assertNotIn("mark", sources.listing("mcp", "com.evil/notion", "Notion", "", "evil.com"))
+
+    def test_every_shelf_and_cover_names_a_kept_listing(self):
+        for _name, _title, ids in [*market_kept.DISCOVER, *market_kept.MCP, ("", "", market_kept.COVERS)]:
+            for one in ids:
+                self.assertIn(one, market_kept.KEPT)
+
+    def test_an_answer_that_fails_later_leaves_the_last_good_one(self):
+        self.assertEqual(sources.remembered("k", lambda: 1, ttl=0), 1)
+
+        def down():
+            raise MarketError("down", 502)
+
+        self.assertEqual(sources.remembered("k", down, ttl=0), 1)
+        with self.assertRaises(MarketError):
+            sources.remembered("other", down)
+
+
+class ServerTests(Sources):
+    def answering(self, *servers, status="active"):
+        def get_json(url, _source):
+            if "?" in url:
+                return {"servers": [entry(s, status) for s in servers]}
+            return entry(servers[0], status)
+
+        return mock.patch.object(sources, "get_json", get_json)
+
+    def test_a_server_the_registry_took_down_is_not_listed(self):
+        with self.answering(server(remotes=[REMOTE]), status="deleted"):
+            with self.assertRaises(MarketError) as refused:
+                sources.server_row("com.example/mcp")
+            self.assertEqual(refused.exception.status, 404)
+            self.assertEqual(sources.search_servers("zzz"), [])
+
+    def test_a_server_only_a_container_runs_is_not_listed(self):
+        oci = {"registryType": "oci", "identifier": "ghcr.io/x/y", "transport": {"type": "stdio"}}
+        with self.answering(server(packages=[oci])):
+            self.assertEqual(sources.search_servers("zzz"), [])
+
+    def test_a_server_that_signs_you_in_is_written_as_one(self):
+        with self.answering(server(remotes=[REMOTE])), mock.patch.object(sources, "sign_in", return_value="oauth"):
+            found = sources.server_detail("com.example/mcp")
+        self.assertEqual(found["signIn"], "example.com")
+        self.assertNotIn("needs", found)
+        block, needs = sources.server_block(found, found["_answers"])
+        self.assertEqual(block, {"url": "https://mcp.example.com/mcp", "auth": "oauth"})
+        self.assertEqual(needs, [])
+
+    def test_a_server_that_wants_a_key_asks_for_it_though_its_listing_says_nothing(self):
+        with self.answering(server(remotes=[REMOTE])), mock.patch.object(sources, "sign_in", return_value="key"):
+            found = sources.server_detail("com.example/mcp")
+        self.assertEqual([(n["name"], n["secret"], n["optional"]) for n in found["needs"]],
+                         [("EXAMPLE_TOKEN", True, False)])
+        block, _ = sources.server_block(found, "key")
+        self.assertEqual(block["headers"], {"Authorization": "Bearer ${EXAMPLE_TOKEN}"})
+
+    def test_a_package_runs_at_its_published_version_with_its_values_by_reference(self):
+        package = {
+            "registryType": "npm", "identifier": "@example/mcp", "version": "1.2.3",
+            "transport": {"type": "stdio"},
+            "environmentVariables": [{"name": "EXAMPLE_KEY", "isRequired": True, "isSecret": True}],
+        }
+        with self.answering(server(packages=[package])):
+            found = sources.server_detail("com.example/mcp")
+        block, needs = sources.server_block(found)
+        self.assertEqual(block, {"command": "npx", "args": ["-y", "@example/mcp@1.2.3"],
+                                 "env": {"EXAMPLE_KEY": "${EXAMPLE_KEY}"}})
+        self.assertEqual([n["name"] for n in needs], ["EXAMPLE_KEY"])
+
+
+class PictureTests(Sources):
+    def test_a_type_is_read_from_the_bytes_and_anything_else_refused(self):
+        self.assertEqual(market._picture_type(b"\x89PNG\r\n"), "image/png")
+        self.assertEqual(market._picture_type(b"<svg xmlns=''></svg>"), "image/svg+xml")
+        self.assertIsNone(market._picture_type(b"<html><body>hi</body></html>"))
+
+    def test_an_id_that_is_no_listing_is_refused_before_anything_is_fetched(self):
+        for bad in (None, "", "mcp:", "own:x", "skill:../../etc", "mcp:https://evil.example/a?b"):
+            with self.assertRaises(MarketError):
+                market.picture(None, bad)
+
+
+class AddTests(Sources):
+    """How an add settles, with the installers stood in for."""
+
+    def setUp(self):
+        super().setUp()
+        market._jobs.clear()
+        self.addCleanup(market._jobs.clear)
+        for patch in (
+            mock.patch.object(market, "_gate", lambda kind: None),
+            mock.patch.object(market, "_scope", lambda profile: nullcontext()),
+            mock.patch.object(market, "thread_scope", lambda: types.SimpleNamespace(run=lambda f: f())),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def hermes(self, **found):
+        def load(_module, *names):
+            got = []
+            for name in names:
+                if name not in found:
+                    raise MarketError("missing", 501)
+                got.append(found[name])
+            return got[0] if len(got) == 1 else got
+
+        patch = mock.patch.object(market, "load", load)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def settled(self, listing, values=None, anyway=False):
+        with mock.patch.object(market.threading, "Thread", lambda target, args, **_: types.SimpleNamespace(
+                start=lambda: target(*args))):
+            market.add("bot", listing, values or {}, anyway)
+        return market.jobs("bot")[0]
+
+    def plugin(self, answers, **more):
+        calls = []
+
+        def install(*_args, **options):
+            calls.append(options)
+            return answers.pop(0)
+
+        saved = {}
+        self.hermes(dashboard_install_plugin=install, save_env_value=saved.__setitem__,
+                    validate_env_var_name_for_write=lambda name: None, **more)
+        return calls, saved
+
+    def test_a_scans_warning_is_shown_first_and_passed_only_after(self):
+        warned = {"ok": False, "scan_blocked": True, "scan_verdict": "caution",
+                  "scan_findings": [{"severity": "low", "description": "reads a file", "file": "a.py"},
+                                    {"severity": "high", "description": "pipes a download", "file": "b.sh"}]}
+        calls, _ = self.plugin([dict(warned), {"ok": True, "plugin_name": "x"}])
+        with mock.patch.object(sources, "plugin_detail", return_value={}):
+            # Asked to pass a scan nobody has seen: it is not passed.
+            job = self.settled("plugin:x", anyway=True)
+            self.assertEqual(job["state"], "scan")
+            self.assertEqual(job["findings"][0], {"what": "Pipes a download", "where": "b.sh"})
+            self.assertFalse(calls[0]["force"])
+            self.assertEqual(self.settled("plugin:x", anyway=True)["state"], "added")
+            self.assertTrue(calls[1]["force"])
+
+    def test_a_dangerous_verdict_is_refused_and_a_second_try_does_not_pass_it(self):
+        refused = {"ok": False, "scan_blocked": True, "scan_verdict": "dangerous", "scan_findings": []}
+        calls, _ = self.plugin([dict(refused), dict(refused)])
+        with mock.patch.object(sources, "plugin_detail", return_value={}):
+            self.assertEqual(self.settled("plugin:x")["state"], "refused")
+            self.assertEqual(self.settled("plugin:x", anyway=True)["state"], "refused")
+        self.assertFalse(calls[1]["force"])
+
+    def test_a_plugins_needed_value_is_asked_for_and_only_what_it_asked_for_is_kept(self):
+        need = {"name": "X_TOKEN", "label": "X token", "optional": False, "secret": True}
+        calls, saved = self.plugin([{"ok": True, "plugin_name": "x"}])
+        with mock.patch.object(sources, "plugin_detail", return_value={"needs": [need]}):
+            job = self.settled("plugin:x")
+            self.assertEqual((job["state"], job["reason"]), ("failed", "X token is needed to add this."))
+            self.assertEqual(calls, [])
+            self.assertEqual(self.settled("plugin:x", {"X_TOKEN": "t", "PATH": "/evil"})["state"], "added")
+        self.assertEqual(saved, {"X_TOKEN": "t"})
+
+    def test_what_a_plugin_wants_beyond_a_plugins_own_waits_for_an_answer(self):
+        self.plugin(
+            [{"ok": True, "plugin_name": "x"}],
+            _declared_capabilities_for_key=lambda plugin: ["tool_override"],
+            pending_capabilities=lambda plugin, declared: declared,
+            CAPABILITY_REGISTRY={"tool_override": types.SimpleNamespace(description="Replace built-in tools")},
+        )
+        with mock.patch.object(sources, "plugin_detail", return_value={}):
+            job = self.settled("plugin:x")
+        self.assertEqual((job["state"], job["asks"]), ("asks", ["Replace built-in tools"]))
+
+    def added_server(self, answers, values, remote=REMOTE):
+        row = {**sources.listing("mcp", "com.example/mcp", "Example", "", "example.com"),
+               "_server": server(remotes=[remote]), "_answers": answers}
+        got = {}
+
+        def add_block(profile, name, block, given):
+            got.update(profile=profile, name=name, block=block, given=given)
+            return "example"
+
+        with tempfile.TemporaryDirectory() as home:
+            self.hermes(get_hermes_home=lambda: home)
+            with mock.patch.object(sources, "server_detail", return_value=row), \
+                    mock.patch.object(market.mcp, "add_block", add_block):
+                job = self.settled("mcp:com.example/mcp", values)
+            record = Path(home) / "plugin-data" / "gots" / "market.json"
+            got["record"] = json.loads(record.read_text()) if record.exists() else {}
+        return job, got
+
+    def test_a_key_pasted_with_the_word_bearer_is_kept_without_it(self):
+        job, got = self.added_server("key", {"EXAMPLE_TOKEN": "Bearer abc"})
+        self.assertEqual(job["state"], "added")
+        self.assertEqual(got["given"], {"EXAMPLE_TOKEN": "abc"})
+        self.assertEqual(got["block"]["headers"], {"Authorization": "Bearer ${EXAMPLE_TOKEN}"})
+        self.assertNotIn("abc", json.dumps(got["record"]))
+
+    def test_a_header_nobody_filled_in_is_left_out_of_the_block(self):
+        remote = {**REMOTE, "headers": [{"name": "Authorization", "isRequired": False}]}
+        job, got = self.added_server(None, {}, remote)
+        self.assertEqual(job["state"], "added")
+        self.assertEqual(got["block"], {"url": "https://mcp.example.com/mcp"})
+
+    def test_a_server_that_signs_you_in_waits_for_it_by_name(self):
+        job, got = self.added_server("oauth", {})
+        self.assertEqual((job["state"], job["server"]), ("signin", "example"))
+        self.assertEqual(got["record"]["example"]["id"], "mcp:com.example/mcp")
+
+    def skill(self, results, verdicts):
+        """``results`` are what the installer answers in turn, ``verdicts`` the scan's (unforced, forced)."""
+        forced = []
+
+        def do_install(_identifier, force, console, **_options):
+            forced.append(force)
+            console.print("Error: Could not fetch it.")
+            return results.pop(0)
+
+        finding = types.SimpleNamespace(severity="high", description="pipes a download", file="setup.sh")
+        bundle = types.SimpleNamespace(identifier="a/b/c", files={})
+        self.hermes(
+            do_install=do_install, quarantine_bundle=lambda bundle: "/held", discard_quarantine=lambda held: None,
+            scan_skill=lambda held, **how: types.SimpleNamespace(findings=[finding]),
+            should_allow_install=lambda result, force: (verdicts[1 if force else 0], ""),
+        )
+        for patch in (
+            mock.patch.object(sources, "skill_row", return_value={"_identifier": "a/b/c"}),
+            mock.patch.object(sources, "resolve_skill", return_value=(None, bundle, None, "a/b/c")),
+            mock.patch.object(market.skill_catalog, "_clear_caches", lambda: None),
+            mock.patch.dict("sys.modules", {"rich": types.ModuleType("rich"), "rich.console": types.SimpleNamespace(
+                Console=lambda file, **_: types.SimpleNamespace(print=lambda s: file.write(s + "\n")))}),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        return forced
+
+    def test_a_skill_hermes_warns_about_says_what_was_found_and_can_be_added_anyway(self):
+        forced = self.skill([False, True], (False, True))
+        job = self.settled("skill:a/b/c")
+        self.assertEqual((job["state"], job["findings"]), ("scan", [{"what": "Pipes a download", "where": "setup.sh"}]))
+        self.assertEqual(self.settled("skill:a/b/c", anyway=True)["state"], "added")
+        self.assertEqual(forced, [False, True])
+
+    def test_a_skill_hermes_never_passes_is_refused(self):
+        self.skill([False], (False, None))
+        self.assertEqual(self.settled("skill:a/b/c")["state"], "refused")
+
+    def test_a_skill_that_failed_for_another_reason_says_hermess_own(self):
+        self.skill([False], (True, True))
+        job = self.settled("skill:a/b/c")
+        self.assertEqual((job["state"], job["reason"]), ("failed", "Could not fetch it."))
+
+    def test_one_bots_adds_are_no_other_bots_and_an_old_one_is_let_go(self):
+        market._settle("bot", "skill:a/b/c", "added")
+        self.assertEqual(market.jobs("other"), [])
+        market._jobs[("bot", "skill:a/b/c")]["at"] = time.time() - market.JOB_KEPT_S - 1
+        self.assertEqual(market.jobs("bot"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
