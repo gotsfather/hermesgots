@@ -247,7 +247,7 @@ export function seedCanvas(store, name) {
 }
 
 export function createCanvasStore(host) {
-  const { transcripts, note, nextRowId } = host
+  const { transcripts, note, nextRowId, stopRun } = host
   const canvases = new Map()
   // The canvas a run's session edits, so a turn in a chat finds its canvas without walking them all.
   const bySession = new Map()
@@ -347,7 +347,7 @@ export function createCanvasStore(host) {
   // answers, so a client that renamed or pinned a canvas keeps the page it already draws.
   const record = (c) => ({ ...summary(c), can_undo: below(c) !== null })
 
-  return { canvases, bySession, summary, record, full, below, askedAt, say, note }
+  return { canvases, bySession, summary, record, full, below, askedAt, say, note, stopRun }
 }
 
 /**
@@ -415,6 +415,8 @@ function place(build, phase, at) {
 
 function openBuild(store, canvas, request) {
   if (!canvas.builds) return
+  // A turn already working on the canvas opened its build as it started, so its end carries on in it.
+  if (canvas.build) return
   const at = Date.now()
   const asked = Math.min(store.askedAt(canvas) ?? at, at)
   canvas.build = {
@@ -501,6 +503,19 @@ function writeVersion(store, canvas, words) {
   })
   if (canvas.versions.length > KEEP) canvas.versions.shift()
   if (canvas.builds) publishBuild(store, canvas, canvas.version, edited)
+}
+
+/**
+ * A turn starting in a canvas's own chat: the build opens now, as the plugin opens one when a request
+ * reaches the canvas, so a screen sees it working for as long as the turn runs, and Stop can end the
+ * run it names.
+ */
+export function startCanvasTurn(store, sessionId, words, runId) {
+  const canvas = store.bySession.get(sessionId)
+  if (!canvas?.builds) return
+  openBuild(store, canvas, words)
+  if (canvas.build) canvas.build.runId = runId
+  store.note("canvas", canvas.session_id)
 }
 
 /**
@@ -1089,6 +1104,8 @@ export async function handleCanvas(
       // The gap is what lets a wide screen draw version 0 — the Canvas icon over "Canvas is building…"
       // — before the page lands, with room for a phone to reach its chat's edit screen in the meantime.
       setTimeout(() => {
+        // A first build stopped before it wrote anything leaves the canvas with no page.
+        if (canvas.builds && !canvas.build) return
         writeVersion(store, canvas)
         noteEvent("canvas", canvas.session_id)
       }, 2500)
@@ -1178,12 +1195,13 @@ export async function handleCanvas(
     return true
   }
 
-  // A build's approve and stop (ADR 0170, G6). This mock holds no build lifecycle — a canvas it
-  // made keeps the one-session path, and its read answers no build — so both answer the plugin's
-  // own refusal for a canvas with no build open, in the shape the app reads one in.
+  // A build's approve and stop (ADR 0170, G6). Stop ends the working build with nothing published,
+  // as builds.py's `stop` does, and stops the run it names. This mock never makes a plan wait, so
+  // approve answers the plugin's refusal for a build whose plan isn't waiting.
   const build = /^\/api\/plugins\/gots\/canvases\/([^/]+)\/build\/(approve|stop)$/.exec(path)
   if (build) {
-    if (!canvases.has(decodeURIComponent(build[1]))) {
+    const canvas = canvases.get(decodeURIComponent(build[1]))
+    if (!canvas) {
       fail(404, "There is no such canvas.")
       return true
     }
@@ -1191,7 +1209,23 @@ export async function handleCanvas(
       fail(405, "A build's approve and stop are POSTs.")
       return true
     }
-    fail(409, "This canvas has no build open.")
+    const open = canvas.build
+    if (!open) {
+      fail(409, "This canvas has no build open.")
+      return true
+    }
+    if (build[2] === "approve") {
+      fail(409, "This build's plan isn't waiting for approval.")
+      return true
+    }
+    const at = Date.now()
+    place(open, "stopped", at)
+    open.steps.at(-1).end = at
+    canvas.build = null
+    canvas.buildRows.unshift({ ...workingRow(open), phase: "stopped", activity: null, at })
+    if (open.runId) store.stopRun?.(open.runId)
+    noteEvent("canvas", canvas.session_id)
+    json(res, 200, { object: "gots.canvas.build", build: { ...workingRow(open), phase: "stopped" } })
     return true
   }
 

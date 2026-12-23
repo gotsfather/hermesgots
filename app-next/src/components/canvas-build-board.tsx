@@ -19,6 +19,7 @@ import {
   StoreIcon,
   PencilIcon,
   RotateCcwIcon,
+  SquareIcon,
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react"
@@ -474,16 +475,28 @@ function HistoryList({ built }: { built: Built[] }) {
   )
 }
 
-/** The head of a run in the History pane: its version and line, Go back where it isn't live. */
+/** Ends a build still at work: nothing is published and the page stays as it was. */
+function StopPill() {
+  return (
+    <PillButton size={44}>
+      <SquareIcon aria-hidden className="size-3 fill-current" />
+      Stop
+    </PillButton>
+  )
+}
+
+/** The head of a run in the History pane: its version and line, Go back where it isn't live, Stop while it works. */
 function RunHead({
   title,
   sub,
   goBack,
+  stops,
   closes = true,
 }: {
   title: string
   sub: string
   goBack?: number
+  stops?: boolean
   closes?: boolean
 }) {
   return (
@@ -498,6 +511,7 @@ function RunHead({
           Go back
         </PillButton>
       )}
+      {stops && <StopPill />}
       {closes && (
         <button
           type="button"
@@ -724,7 +738,10 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
             <GhostPage phase={phase} />
           ) : (
             <div className="flex flex-col gap-4 p-4">
-              <PhaseBars phase={failed ? "check" : phase} />
+              <div className="flex items-center gap-3">
+                <PhaseBars phase={failed ? "check" : phase} className="flex-1" />
+                {!failed && phase !== "wait" && <StopPill />}
+              </div>
               {run}
             </div>
           )
@@ -733,7 +750,12 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
         pane={
           wide ? (
             <HistoryPane box={box}>
-              <RunHead title="Version 1" sub="Building" closes={false} />
+              <RunHead
+                title="Version 1"
+                sub="Building"
+                stops={!failed && phase !== "wait"}
+                closes={false}
+              />
               <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{run}</div>
             </HistoryPane>
           ) : undefined
@@ -830,7 +852,7 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
 
   const over =
     start === "change-run" ? (
-      <PageSheet title="Building" sub={CHANGE_ASK}>
+      <PageSheet title="Building" sub={CHANGE_ASK} foot={<StopPill />}>
         <RunView
           asks={[CHANGE_ASK]}
           phase="build"

@@ -40,6 +40,7 @@ import {
   PhaseBars,
   FirstBuild,
   RunHead,
+  StopBuild,
   type FabState,
 } from "@/components/canvas-history"
 import { BoardPicture, HostPicture } from "@/components/canvas-picture"
@@ -856,6 +857,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         }
       : undefined
 
+  // A plan that waits is stopped from its card; any other phase of a working build from its run.
+  const stopIt = record && working && working.phase !== "waiting" ? () => stop(record) : undefined
   const planCard =
     record && current?.build?.phase === "waiting" ? (
       <PlanCard
@@ -920,7 +923,10 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const firstRun =
     phone && working && !record?.version && connection && working.session ? (
       <div className="flex flex-col gap-4 overflow-y-auto p-4">
-        <PhaseBars phase={working.phase} />
+        <div className="flex items-center gap-3">
+          <PhaseBars phase={working.phase} className="flex-1" />
+          {stopIt && <StopBuild onStop={stopIt} busy={busy} />}
+        </div>
         <BuildRun bot={bot} connection={connection} session={working.session} working>
           {planCard}
         </BuildRun>
@@ -1031,6 +1037,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                 title={runTitle(run)}
                 sub={runSub(run)}
                 onGoBack={goBack(run)}
+                onStop={run.kind === "working" ? stopIt : undefined}
+                stopping={busy}
                 onClose={() => setRunId("")}
               />
               <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{runBody(run)}</div>
@@ -1197,6 +1205,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                   <RotateCcwIcon aria-hidden className="size-3.5" />
                   {`Go back to v${run.version}`}
                 </PillButton>
+              ) : run.kind === "working" && stopIt ? (
+                <StopBuild onStop={stopIt} busy={busy} />
               ) : undefined
             }
           >

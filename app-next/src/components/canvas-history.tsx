@@ -4,7 +4,14 @@
  * History list of builds, the pane it sits in beside the page from a tablet up, and a build's run,
  * read only, drawn as a code session's chat.
  */
-import { HistoryIcon, OctagonXIcon, PencilIcon, RotateCcwIcon, XIcon } from "lucide-react"
+import {
+  HistoryIcon,
+  OctagonXIcon,
+  PencilIcon,
+  RotateCcwIcon,
+  SquareIcon,
+  XIcon,
+} from "lucide-react"
 import { useEffect, useEffectEvent, useRef, type ReactNode } from "react"
 
 import type { Connection } from "@/chat-next/api"
@@ -300,16 +307,31 @@ export function HistoryHead({ onClose }: { onClose: () => void }) {
 }
 
 /** The head of a run: its version or ask, Go back where it isn't live, and the cross back. */
+/** Ends a build that is working: nothing is published, and the page stays the version it was. */
+export function StopBuild({ onStop, busy }: { onStop: () => void; busy?: boolean }) {
+  return (
+    <PillButton size={44} onClick={onStop} disabled={busy}>
+      <SquareIcon aria-hidden className="size-3 fill-current" />
+      Stop
+    </PillButton>
+  )
+}
+
 export function RunHead({
   title,
   sub,
   onGoBack,
+  onStop,
+  stopping,
   onClose,
   closeLabel = "Back to History",
 }: {
   title: string
   sub?: string
   onGoBack?: () => void
+  /** A build still working can be stopped from its run. */
+  onStop?: () => void
+  stopping?: boolean
   onClose?: () => void
   closeLabel?: string
 }) {
@@ -325,6 +347,7 @@ export function RunHead({
           Go back
         </PillButton>
       )}
+      {onStop && <StopBuild onStop={onStop} busy={stopping} />}
       {onClose && (
         <button
           type="button"
