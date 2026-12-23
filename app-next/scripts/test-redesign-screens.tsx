@@ -29,6 +29,7 @@ import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { HostsScreen } from "@/components/hosts-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
+import { MarketplaceScreen } from "@/components/marketplace-screen"
 import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
 import { ProjectsScreen } from "@/components/projects-screen"
@@ -58,6 +59,7 @@ import * as codeStories from "@/components/redesign-screen-code.stories"
 import * as headerStories from "@/components/redesign-screen-header.stories"
 import * as hostsStories from "@/components/redesign-screen-hosts.stories"
 import * as meetingsStories from "@/components/redesign-screen-meetings.stories"
+import * as marketplaceStories from "@/components/redesign-screen-marketplace.stories"
 import * as menuStories from "@/components/redesign-screen-menu.stories"
 import * as profileStories from "@/components/redesign-screen-profile.stories"
 import * as projectsStories from "@/components/redesign-screen-projects.stories"
@@ -99,6 +101,7 @@ const BOARDS: Board[] = [
   board("chat", (start) => <ChatScreen start={start} />, chatStories),
   board("threads", (start) => <ThreadsScreen start={start} />, threadsStories),
   board("profile", (start) => <ProfileScreen start={start} />, profileStories),
+  board("marketplace", (start) => <MarketplaceScreen start={start} />, marketplaceStories),
   board("menu", (start) => <MenuScreen start={start} />, menuStories),
   board("projects", (start) => <ProjectsScreen start={start} />, projectsStories),
   board("code", (start) => <CodeScreen start={start} />, codeStories),
@@ -428,6 +431,38 @@ const button = (name: string) =>
   ) ?? null
 
 const says = (words: string) => (document.body.textContent ?? "").includes(words)
+
+test("Marketplace installs to the selected scope and manages a simulated skill", async () => {
+  await mount(at("phone", <MarketplaceScreen start="discover" />), async () => {
+    await click(button("Explore Code reviewer"))
+    assert.ok(says("Only this bot"))
+    await click([...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent?.trim() === "Install") ?? null)
+    assert.ok(says("Code reviewer installed for Hermes."), "skill installs to Hermes")
+    await click(button("Installed"))
+    assert.ok(button("Manage Code reviewer"))
+    await click(button("Manage Code reviewer"))
+    await click(button("Disable"))
+    assert.ok(says("Disabled"))
+    await click(button("Choose bot"))
+    await click([...document.querySelectorAll("button")].find(b => b.textContent?.includes("Ledger") && b.textContent?.includes("Home server")) ?? null)
+    assert.ok(!button("Manage Code reviewer"), "a skill is not installed on another bot")
+    assert.ok(button("Manage Web reader"), "the host plugin is shared by bots on the host")
+  })
+})
+
+test("Marketplace distinguishes a credential prompt from an installation review", async () => {
+  await mount(at("phone", <MarketplaceScreen start="mcp-setup" />), async () => {
+    assert.ok(says("Connect GitHub"))
+    assert.ok(document.querySelector('input[type="password"]'))
+    const confirm = [...document.querySelectorAll("button")].find(b => b.textContent?.trim() === "Connect" && b.hasAttribute("disabled"))
+    assert.ok(confirm, "a missing token disables the confirmation")
+  })
+  await mount(at("desktop", <MarketplaceScreen start="plugin-detail" />), async () => {
+    assert.ok(says("Host installation"))
+    assert.ok(says("Runs code on your Hermes host"))
+    assert.ok(!document.querySelector('input[type="password"]'))
+  })
+})
 
 test("Canvas widget moments distinguish local rendering from legacy upgrade paths", async () => {
   await mount(at("phone", <CanvasScreen start="widget" />), async () => {
