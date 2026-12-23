@@ -59,7 +59,15 @@ import {
   useRoomNeeds,
 } from "@/lib/room"
 import { roomFileUrl, type RoomApproval as Approval, type RoomAsked } from "@/lib/room-host"
-import { answeringLine, memberLabel, nameList, type RoomMember, type RoomRow } from "@/lib/room-log"
+import {
+  answeringLine,
+  glanceLine,
+  memberLabel,
+  nameList,
+  type RoomGlance,
+  type RoomMember,
+  type RoomRow,
+} from "@/lib/room-log"
 import { seatedByAny } from "@/lib/room-seats"
 import { hostKey, seatingBots } from "@/lib/rooms"
 import { tell } from "@/lib/tell"
@@ -169,6 +177,7 @@ export function useRoomsPlace(
           title: room.title?.trim() || ROOM_NAME,
           faces: seated.flatMap((p) => faceById.get(p.id) ?? []),
           names: namesOf(membersOf(room)),
+          line: glanceLine(room.glance as RoomGlance | undefined, membersOf(room)),
           pinned: Boolean(room.pinned) && !room.archived,
           archived: Boolean(room.archived),
           needs: needsYou(room),

@@ -47,7 +47,8 @@ export const CHAT_FIELDS = [
 ] as const
 
 /** The fields a room's record may say; the rest of a room's row is this device's. */
-const ROOM_FIELDS = ["title", "createdAt", "updatedAt", "room"] as const
+// `glance` is the plugin's last look at the room for its row (ADR 0307); an older plugin sends none.
+const ROOM_FIELDS = ["title", "createdAt", "updatedAt", "room", "glance"] as const
 
 type Value = Record<string, unknown>
 

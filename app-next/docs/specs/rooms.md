@@ -18,7 +18,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 ### The list
 
 - **Rooms** · `list` · New in the app
-  Heading Rooms with a 44 px New room button, then Pinned and the rooms by recency: the member box, the title and the members' names in roster order.
+  Heading Rooms with a 44 px New room button, then Pinned and the rooms by recency: the member box, the title, and who is answering, else the last message, else the members' names in roster order.
 - **Rooms** · `list` · New in the app · desktop
   The same list with New room in words beside its icon.
 - **Loading rooms** · `loading` · New in the app
@@ -86,6 +86,8 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 ## Rules
 
 - A room seats 2 to 6 bots on one host, and its roster can't change after it is made.
-- The `@` button inserts a member's handle as text only. How the host treats your `@handle` is unchecked.
+- The `@` button inserts a member's handle. The Host answers a message that mentions members with only those members, one that mentions `@all` or `@everyone` or no one with every member (Hermes `gateway/hosted_room_discussion.py`, `resolve_mentions`, checked 2026-12-23).
+- A row's second line is the plugin's glance at the room (ADR 0307): "Ada is answering…" while a member works, else "Ada: …" or "You: …" for the last message, else the members' names. A plugin older than 0.162.0 sends no glance, so its rows name the members.
+- The question card waits on the Host declaring `room_member_questions`. Hermes main doesn't declare it (checked 2026-12-23), so the card draws nowhere yet.
 - The read mark is the newest host sequence this device drew, kept on the device.
-- Not drawn, because the host doesn't give it: the last message and who is answering on a list row (needs plugin work), a member's steps while it works, roster editing and a room picture (future).
+- Not drawn, because the host doesn't give it: a member's steps while it works, roster editing and a room picture (future).

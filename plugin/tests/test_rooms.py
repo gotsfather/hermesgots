@@ -1059,6 +1059,8 @@ class RoomInTheChatList(unittest.TestCase):
         # read's answer; a case that changes the Host's rooms starts from no answer at all.
         with rooms._projections_lock:
             rooms._projections.clear()
+        with rooms._glances_lock:
+            rooms._glances.clear()
 
     def asked(self, path, body=None, method=None):
         return asked_route(self, path, body=body, method=method)
@@ -1218,6 +1220,113 @@ class RoomInTheChatList(unittest.TestCase):
             chats.read(store.db_path(self.home))["room-1"], held, "the record the app posted is kept"
         )
         self.assertIsNone(chats.one(store.db_path(self.home), "room-1"), "and is still no chat")
+
+
+def said(seq, text, member=None, **payload):
+    """One message row of a room's log: the user's, or the member's named."""
+    actor = {"kind": "member", "id": member} if member else {"kind": "user", "id": "user"}
+    return {
+        "room_id": "room-1", "seq": seq, "event_id": f"e{seq}",
+        "kind": "message.member" if member else "message.user",
+        "actor": actor, "payload": {"text": text, **payload}, "created_at": 1_760_000_100.0,
+    }
+
+
+class RoomGlance(unittest.TestCase):
+    """What a room's row says between its reads: its last message and who is at work (ADR 0307)."""
+
+    setUp = RoomInTheChatList.setUp
+    asked = RoomInTheChatList.asked
+    chats = RoomInTheChatList.chats
+
+    def glanced(self, host):
+        with mock.patch.object(rooms, "PROJECTION_TTL", 0.0):
+            return self.chats(host=host)["room-1"]
+
+    def asks(self, host):
+        return [one["method"] for one in host.requests if one["method"] in ("groups.state", "groups.log")]
+
+    def test_a_room_that_moved_carries_its_last_message_and_who_is_at_work(self):
+        events = [said(1, "Split the checklist."), said(2, "I'll take   QA.\nToday.", "m2")]
+        host = Host(
+            listed=[{**ROOM, "latest_seq": 2}],
+            events=events,
+            driver_status={
+                "running": True, "working": True, "blocked": False, "counts": {},
+                "pending_actions": [], "member_activity": [{"member_id": "m1", "status": "running"}],
+                "peer_routes": [],
+            },
+        )
+        record = self.glanced(host)
+        self.assertEqual(
+            record["value"]["glance"],
+            {
+                "working": True,
+                "activity": [{"memberId": "m1", "status": "running"}],
+                "last": {"seq": 2, "text": "I'll take QA. Today.", "memberId": "m2"},
+            },
+            "the newest message as one line, whose it is, and who the Host has at work",
+        )
+        self.assertGreaterEqual(record["at"], 1_760_000_600_500, "the clock never goes back")
+        self.assertEqual(record["value"]["updatedAt"], 1_760_000_600_500, "the Host's own clock stays")
+
+    def test_the_users_own_message_names_no_member_and_files_count(self):
+        host = Host(
+            listed=[{**ROOM, "latest_seq": 1}],
+            events=[said(1, "", attachments=[
+                {"attachment_id": "a1", "kind": "image", "name": "a.png", "size": 3, "mime": "image/png"},
+            ])],
+        )
+        self.assertEqual(
+            self.glanced(host)["value"]["glance"]["last"],
+            {"seq": 1, "files": 1},
+            "a message of files is still the last one, and the user's own names nobody",
+        )
+
+    def test_a_room_at_rest_is_not_read_again(self):
+        host = Host(listed=[{**ROOM, "latest_seq": 1}], events=[said(1, "Hello")])
+        first = self.glanced(host)
+        self.assertEqual(self.asks(host), ["groups.state", "groups.log"])
+        second = self.glanced(host)
+        self.assertEqual(self.asks(host), ["groups.state", "groups.log"], "nothing moved, nothing read")
+        self.assertEqual(second, first, "the row says what it said")
+
+    def test_a_room_at_work_is_glanced_until_it_stops_and_its_clock_moves_when_it_does(self):
+        working = {
+            "running": True, "working": True, "blocked": False, "counts": {},
+            "pending_actions": [], "member_activity": [{"member_id": "m2", "status": "running"}],
+            "peer_routes": [],
+        }
+        host = Host(listed=[{**ROOM, "latest_seq": 1}], events=[said(1, "Go")], driver_status=working)
+        first = self.glanced(host)
+        self.assertTrue(first["value"]["glance"]["working"])
+        host.driver_status = {**working, "working": False, "member_activity": []}
+        later = self.glanced(host)
+        self.assertEqual(
+            self.asks(host), ["groups.state", "groups.log", "groups.state"],
+            "a room at work asks only who is at work, since its log didn't move",
+        )
+        self.assertFalse(later["value"]["glance"]["working"])
+        self.assertEqual(later["value"]["glance"]["last"], first["value"]["glance"]["last"])
+        self.assertGreaterEqual(later["at"], first["at"], "a change a device must merge moves the clock")
+        self.assertGreater(later["at"], 1_760_000_600_500)
+
+    def test_a_projection_reads_only_so_many_rooms(self):
+        many = [{**ROOM, "room_id": f"room-{n}", "latest_seq": 1} for n in range(rooms.GLANCE_READS + 2)]
+        host = Host(listed=many, events=[said(1, "Hi")])
+        with mock.patch.object(rooms, "PROJECTION_TTL", 0.0):
+            listed = self.chats(host=host)
+        glanced = [one for one in listed.values() if "glance" in (one.get("value") or {})]
+        self.assertEqual(len(glanced), rooms.GLANCE_READS, "the rest wait for the next projection")
+        with mock.patch.object(rooms, "PROJECTION_TTL", 0.0):
+            listed = self.chats(host=host)
+        self.assertTrue(all("glance" in listed[one]["value"] for one in chats_only(listed)))
+
+    def test_a_glance_that_fails_leaves_the_row_without_one(self):
+        host = Host(listed=[{**ROOM, "latest_seq": 1}], refuse="groups.state")
+        record = self.glanced(host)
+        self.assertNotIn("glance", record["value"])
+        self.assertEqual(record["value"]["title"], "Planning", "the room is still listed")
 
 
 class RoomMarks(unittest.TestCase):

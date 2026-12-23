@@ -3,6 +3,7 @@ import test from "node:test"
 
 import {
   answeringLine,
+  glanceLine,
   askingMember,
   foldRoom,
   memberLabel,
@@ -423,4 +424,21 @@ test("the answering line names who works, then who is next, then the room", () =
   assert.equal(answeringLine([], ["Di"], false), "Di is next…")
   assert.equal(answeringLine([], [], true), "The room is answering…")
   assert.equal(answeringLine([], [], false), undefined)
+})
+
+test("a row's line says who is answering, else the last message and whose it was", () => {
+  const working = { working: true, activity: [{ memberId: "m2", status: "running" }] }
+  assert.equal(glanceLine(working, members), "Coder is answering…")
+  assert.equal(glanceLine({ working: true, activity: [] }, members), "The room is answering…")
+  const last = (said) => ({ working: false, activity: [], last: { seq: 4, ...said } })
+  assert.equal(glanceLine(last({ text: "Done.", memberId: "m1" }), members), "Hermes: Done.")
+  assert.equal(glanceLine(last({ text: "Thanks" }), members), "You: Thanks")
+  assert.equal(glanceLine(last({ files: 2, memberId: "m3" }), members), "writer: 2 files")
+  assert.equal(glanceLine(last({ files: 1 }), members), "You: A file")
+  assert.equal(glanceLine(last({ text: "Hi", memberId: "gone" }), members), "A member: Hi")
+})
+
+test("a row with no glance, or a glance with nothing in it, keeps the members' names", () => {
+  assert.equal(glanceLine(undefined, members), undefined)
+  assert.equal(glanceLine({ working: false, activity: [] }, members), undefined)
 })

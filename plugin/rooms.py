@@ -135,6 +135,16 @@ WATCH_BUDGET = 8.0
 # settle or activity row can follow the reply that decides, so the window holds a room's longest
 # conversation without a word in it — three rounds of six members, each a reply or a settle.
 ASK_WINDOW = 64
+# What a room's row says between its reads — its last message and who is at work (ADR 0307) — is
+# read only for a room whose log moved since the last glance, or that was at work then, and at most
+# GLANCE_READS of those a projection, from the merge's own spare time: a list read never fans out
+# over rooms at rest. The last message is found in the log's newest GLANCE_WINDOW rows, and a row's
+# line is cut to GLANCE_CHARS, which is more than one row can draw.
+GLANCE_READS = 6
+GLANCE_WINDOW = 16
+GLANCE_CHARS = 160
+# Below this much of the merge's budget a glance waits for the next projection rather than risk it.
+GLANCE_SPARE = 0.5
 # A member's words addressed to the user, read exactly as the room's screen reads them
 # (`app/src/lib/room-log.ts`): a mention, not a name that merely begins with one.
 MENTION = re.compile(r"@user\b", re.IGNORECASE)
@@ -174,6 +184,11 @@ _questions_lock = threading.Lock()
 _projections: Dict[str, Projection] = {}
 _loads: Dict[str, threading.Lock] = {}
 _projections_lock = threading.Lock()
+
+# Each room's last glance, by home and room: the log sequence it read to, when its answer last
+# changed (the record's clock moves with it, so a device merges the change), and the answer.
+_glances: Dict[Tuple[str, str], Tuple[int, int, Dict[str, Any]]] = {}
+_glances_lock = threading.Lock()
 
 # The waits each room has announced, by home and room: a push is a wait the user hasn't been told
 # about, so a room is pushed only for an id it has never announced, and a room at rest forgets them.
@@ -1424,6 +1439,96 @@ def chat_record(room: Any) -> Optional[Dict[str, Any]]:
     }
 
 
+def _last_message(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The newest message in ``rows`` as a row draws it: one line of its words and whose they are.
+
+    A message of files and no words is still the last message, said by how many files it carries. A
+    member's message names the member; the user's names nobody, which is how a row says "You".
+    """
+    for row in reversed(rows):
+        if row["kind"] not in ("message.user", "message.member"):
+            continue
+        words = " ".join(str(row.get("text") or "").split())
+        files = len(row.get("attachments") or ())
+        if not words and not files:
+            continue
+        drawn: Dict[str, Any] = {"seq": row["seq"]}
+        if words:
+            drawn["text"] = words[:GLANCE_CHARS]
+        if files:
+            drawn["files"] = files
+        if row["kind"] == "message.member" and row.get("memberId"):
+            drawn["memberId"] = row["memberId"]
+        return drawn
+    return None
+
+
+def _glance(
+    room_id: str, reached: int, held: Optional[Dict[str, Any]], home: Any, deadline: float
+) -> Dict[str, Any]:
+    """One room as its row says it: who the Host has at work, and its last message.
+
+    The log is read only where it moved past what ``held`` read; a room that was only at work asks the
+    driver alone. A RoomError is the caller's: the row keeps the glance it had.
+    """
+    found = call("groups.state", {"room_id": room_id}, timeout=_spare(deadline), home=home)
+    driver = found.get("driver_status")
+    last = (held or {}).get("last")
+    if held is None or held.get("seq") != reached:
+        last = None
+        if reached > 0:
+            page = call(
+                "groups.log",
+                {"room_id": room_id, "since_seq": max(0, reached - GLANCE_WINDOW)},
+                timeout=_spare(deadline),
+                home=home,
+            )
+            rows = [one for one in (_event(raw) for raw in page.get("events") or ()) if one]
+            last = _last_message(rows)
+    return {
+        "seq": reached,
+        "working": isinstance(driver, dict) and driver.get("working") is True,
+        "activity": _activity(driver),
+        **({"last": last} if last else {}),
+    }
+
+
+def _glanced(
+    records: Dict[str, Dict[str, Any]], reached: Dict[str, int], home: Any, deadline: float
+) -> None:
+    """Lays each live room's glance on its record, reading the ones that moved (ADR 0307).
+
+    A glance that changed moves the record's clock to when it was seen, so a device whose copy has the
+    room's own clock still merges it: the Host's clock does not move when a member starts or stops.
+    """
+    key = str(home)
+    now = int(time.time() * 1000)
+    reads = 0
+    for room_id, record in records.items():
+        if record.get("deleted") or room_id not in reached:
+            continue
+        with _glances_lock:
+            kept = _glances.get((key, room_id))
+        held = kept[2] if kept else None
+        due = held is None or held.get("seq") != reached[room_id] or held.get("working")
+        if due and reads < GLANCE_READS and deadline - time.monotonic() > GLANCE_SPARE:
+            reads += 1
+            try:
+                fresh = _glance(room_id, reached[room_id], held, home, deadline)
+            except RoomError as error:
+                logger.debug("gots: no glance at room %s: %s", room_id, error)
+            else:
+                changed = kept is None or {**fresh, "seq": 0} != {**held, "seq": 0}
+                kept = (reached[room_id], now if changed else kept[1], fresh)
+                with _glances_lock:
+                    _glances[(key, room_id)] = kept
+        if kept is None:
+            continue
+        glance = {k: v for k, v in kept[2].items() if k != "seq"}
+        record["at"] = max(record["at"], kept[1])
+        record["value"]["glance"] = glance
+
+
 def _projected(timeout: float, home: Any) -> Tuple[Dict[str, Dict[str, Any]], float]:
     """The rooms this Host hosts, read now, and how long that answer is worth keeping.
 
@@ -1435,20 +1540,30 @@ def _projected(timeout: float, home: Any) -> Tuple[Dict[str, Dict[str, Any]], fl
     if found is None:
         return {}, PROJECTION_FAILURE_TTL
     records: Dict[str, Dict[str, Any]] = {}
+    reached: Dict[str, int] = {}
 
     def keep(room: Dict[str, Any]) -> None:
         record = chat_record(room)
         if record is not None:
             records[room["room_id"]] = record
+            seq = room.get("latest_seq")
+            if type(seq) is int and record.get("value") is not None:
+                reached[room["room_id"]] = seq
 
     try:
         # A disbanded room answers here only when it is asked for, and its record is the row's
         # deletion: a room the Host retired must leave the devices that merged it. The list is read
         # to its last page, so a room past the Host's first page still gets a row.
-        _each_room(home, deadline, keep, include_disbanded=True)
+        whole = _each_room(home, deadline, keep, include_disbanded=True)
     except RoomError as error:
         logger.debug("gots: no rooms to project into the chat list: %s", error)
         return {}, PROJECTION_FAILURE_TTL
+    if whole:
+        # A room the whole list no longer names live has no row to glance at any more.
+        with _glances_lock:
+            for one in [one for one in _glances if one[0] == str(home) and one[1] not in reached]:
+                _glances.pop(one, None)
+    _glanced(records, reached, home, deadline)
     return records, PROJECTION_TTL
 
 
