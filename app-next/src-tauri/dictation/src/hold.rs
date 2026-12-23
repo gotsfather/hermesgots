@@ -1,15 +1,25 @@
-//! When holding the dictation key is a take, as a rule apart from the keyboard it listens to.
+//! When pressing the dictation key is a take, as a rule apart from the keyboard it listens to.
 //!
-//! A take starts once the key has been held `START_AFTER` on its own, so a tap of Option or an
-//! Option-letter chord never opens the overlay; it ends when the key is let go. Any other key pressed
-//! while the key is held makes it a chord: a take already started is cancelled, since the person was
-//! typing a character rather than talking.
+//! Two ways to talk, told apart by how long the key stays down:
+//!
+//! - **Hold** (push to talk): the take starts once the key has been down `START_AFTER` and ends when it
+//!   is let go, if it was down `TAP_UNDER` or longer.
+//! - **Tap** (hands free): a press let go sooner starts a take, or keeps the one it started, that runs
+//!   with no key down. The next press of the key ends it, and so does Escape.
+//!
+//! Any other key pressed while the key is down makes it a chord: nothing starts, and a take already
+//! started is cancelled, since the person was typing a character rather than talking. Keys typed
+//! during a hands-free take are the person's own.
 
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
 pub const START_AFTER: Duration = Duration::from_millis(150);
+/// A press let go sooner than this is a tap, which leaves the take running hands free.
+pub const TAP_UNDER: Duration = Duration::from_millis(300);
+/// Escape's key code, which ends a take that runs hands free.
+pub const ESCAPE: i64 = 53;
 
 /// The keys a person holds, as the page recorded them: `KeyboardEvent.code` names, such as
 /// `AltRight`, or `ControlLeft` and `Space`. Some modifiers and at most one other key; a key on its
@@ -251,7 +261,9 @@ impl Matcher {
                     self.key_down = true;
                     self.swallowed = heard.swallow;
                 } else {
-                    if self.held {
+                    if keycode == ESCAPE && !repeat {
+                        heard.event = Some(Event::Escape);
+                    } else if self.held {
                         heard.event = Some(Event::Other);
                     }
                     return heard;
@@ -290,6 +302,8 @@ pub enum Event {
     Key { down: bool },
     /// Any other key went down.
     Other,
+    /// Escape went down, whatever else is held.
+    Escape,
     /// Time passed with nothing pressed.
     Tick,
 }
@@ -301,60 +315,118 @@ pub enum Action {
     Cancel,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    #[default]
+    Idle,
+    /// The key is down. `started` once the take has; `chord` once another key joined in.
+    Down {
+        at: Instant,
+        started: bool,
+        chord: bool,
+    },
+    /// A tap left the take running with no key down.
+    HandsFree,
+    /// A press ended a hands-free take; its release is nothing.
+    Ending,
+}
+
 #[derive(Debug, Default)]
 pub struct Hold {
-    down_at: Option<Instant>,
-    chord: bool,
-    started: bool,
+    phase: Phase,
 }
 
 impl Hold {
     pub const fn new() -> Self {
-        Self {
-            down_at: None,
-            chord: false,
-            started: false,
-        }
+        Self { phase: Phase::Idle }
     }
 
     pub fn on(&mut self, event: Event, now: Instant) -> Option<Action> {
-        match event {
-            Event::Key { down: true } => {
-                if self.down_at.is_none() {
-                    *self = Hold {
-                        down_at: Some(now),
-                        ..Hold::new()
-                    };
+        let (phase, action) = match (self.phase, event) {
+            (Phase::Idle, Event::Key { down: true }) => (
+                Phase::Down {
+                    at: now,
+                    started: false,
+                    chord: false,
+                },
+                None,
+            ),
+            (Phase::Down { at, started, chord }, Event::Key { down: false }) => {
+                if chord {
+                    (Phase::Idle, None)
+                } else if now.duration_since(at) < TAP_UNDER {
+                    (Phase::HandsFree, (!started).then_some(Action::Start))
+                } else {
+                    (Phase::Idle, started.then_some(Action::Stop))
                 }
-                None
             }
-            Event::Key { down: false } => {
-                let started = self.started;
-                *self = Hold::default();
-                started.then_some(Action::Stop)
+            (Phase::Down { at, started, .. }, Event::Other) => (
+                Phase::Down {
+                    at,
+                    started: false,
+                    chord: true,
+                },
+                started.then_some(Action::Cancel),
+            ),
+            (Phase::Down { started: true, .. }, Event::Escape) => {
+                (Phase::Ending, Some(Action::Stop))
             }
-            Event::Other => {
-                self.down_at?;
-                self.chord = true;
-                if self.started {
-                    self.started = false;
-                    return Some(Action::Cancel);
-                }
-                None
-            }
-            Event::Tick => {
-                let at = self.down_at?;
-                if !self.started && !self.chord && now.duration_since(at) >= START_AFTER {
-                    self.started = true;
-                    return Some(Action::Start);
-                }
-                None
-            }
-        }
+            (Phase::Down { at, .. }, Event::Escape) => (
+                Phase::Down {
+                    at,
+                    started: false,
+                    chord: true,
+                },
+                None,
+            ),
+            (
+                Phase::Down {
+                    at,
+                    started: false,
+                    chord: false,
+                },
+                Event::Tick,
+            ) if now.duration_since(at) >= START_AFTER => (
+                Phase::Down {
+                    at,
+                    started: true,
+                    chord: false,
+                },
+                Some(Action::Start),
+            ),
+            (Phase::HandsFree, Event::Key { down: true }) => (Phase::Ending, Some(Action::Stop)),
+            (Phase::HandsFree, Event::Escape) => (Phase::Idle, Some(Action::Stop)),
+            (Phase::Ending, Event::Key { down: false }) => (Phase::Idle, None),
+            (phase, _) => (phase, None),
+        };
+        self.phase = phase;
+        action
     }
 
+    /// Whether the key is down, so time passing can start a take.
     pub fn held(&self) -> bool {
-        self.down_at.is_some()
+        matches!(self.phase, Phase::Down { .. })
+    }
+
+    /// Whether Escape would end a take now, so the tap keeps it from the app in front.
+    pub fn escape_ends(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::HandsFree | Phase::Down { started: true, .. }
+        )
+    }
+
+    /// Whether a take may be running: the key is down, or a tap left one going.
+    pub fn active(&self) -> bool {
+        self.phase != Phase::Idle
+    }
+
+    /// The page ended a hands-free take itself (its longest take, or a refusal), so the next press
+    /// starts one rather than ending a take that is already gone.
+    pub fn take_over(&mut self) {
+        if self.phase == Phase::HandsFree {
+            self.phase = Phase::Idle;
+        }
     }
 }
 
@@ -381,12 +453,83 @@ mod tests {
     }
 
     #[test]
-    fn a_tap_is_nothing() {
+    fn a_tap_starts_a_take_hands_free_and_the_next_press_ends_it() {
         let base = Instant::now();
         let mut hold = Hold::default();
         hold.on(Event::Key { down: true }, base);
-        assert_eq!(hold.on(Event::Key { down: false }, at(80, base)), None);
-        assert_eq!(hold.on(Event::Tick, at(400, base)), None);
+        assert_eq!(
+            hold.on(Event::Key { down: false }, at(80, base)),
+            Some(Action::Start),
+            "a quick tap starts it on release"
+        );
+        assert!(!hold.held(), "no clock runs hands free");
+        assert_eq!(hold.on(Event::Tick, at(2000, base)), None);
+        assert_eq!(
+            hold.on(Event::Other, at(2100, base)),
+            None,
+            "typing is the person's own"
+        );
+        assert_eq!(
+            hold.on(Event::Key { down: true }, at(5000, base)),
+            Some(Action::Stop),
+            "the next press ends it at once"
+        );
+        assert_eq!(hold.on(Event::Tick, at(5400, base)), None);
+        assert_eq!(hold.on(Event::Key { down: false }, at(5600, base)), None);
+        hold.on(Event::Key { down: true }, at(6000, base));
+        assert_eq!(
+            hold.on(Event::Tick, at(6200, base)),
+            Some(Action::Start),
+            "and it is ready again"
+        );
+    }
+
+    #[test]
+    fn a_tap_after_the_take_started_keeps_it_running() {
+        let base = Instant::now();
+        let mut hold = Hold::default();
+        hold.on(Event::Key { down: true }, base);
+        assert_eq!(hold.on(Event::Tick, at(160, base)), Some(Action::Start));
+        assert_eq!(hold.on(Event::Key { down: false }, at(250, base)), None);
+        assert!(hold.escape_ends());
+        assert_eq!(hold.on(Event::Escape, at(3000, base)), Some(Action::Stop));
+        assert!(!hold.escape_ends(), "a later Escape is the app's");
+        assert!(!hold.active());
+        assert_eq!(hold.on(Event::Escape, at(3100, base)), None);
+    }
+
+    #[test]
+    fn escape_ends_a_held_take_and_its_release_is_nothing() {
+        let base = Instant::now();
+        let mut hold = Hold::default();
+        hold.on(Event::Key { down: true }, base);
+        hold.on(Event::Tick, at(160, base));
+        assert_eq!(hold.on(Event::Escape, at(900, base)), Some(Action::Stop));
+        assert_eq!(hold.on(Event::Key { down: false }, at(1200, base)), None);
+    }
+
+    #[test]
+    fn a_take_the_page_ended_leaves_the_next_press_to_start_one() {
+        let base = Instant::now();
+        let mut hold = Hold::default();
+        hold.on(Event::Key { down: true }, base);
+        hold.on(Event::Key { down: false }, at(80, base));
+        hold.take_over();
+        hold.on(Event::Key { down: true }, at(1000, base));
+        assert_eq!(hold.on(Event::Tick, at(1200, base)), Some(Action::Start));
+        hold.take_over();
+        assert!(hold.held(), "a held key is not the page's to end");
+    }
+
+    #[test]
+    fn escape_before_a_take_is_a_chord() {
+        let base = Instant::now();
+        let mut hold = Hold::default();
+        hold.on(Event::Key { down: true }, base);
+        assert!(!hold.escape_ends());
+        assert_eq!(hold.on(Event::Escape, at(50, base)), None);
+        assert_eq!(hold.on(Event::Tick, at(300, base)), None);
+        assert_eq!(hold.on(Event::Key { down: false }, at(400, base)), None);
     }
 
     #[test]
@@ -395,8 +538,12 @@ mod tests {
         let mut hold = Hold::default();
         hold.on(Event::Key { down: true }, base);
         hold.on(Event::Other, at(50, base));
-        assert_eq!(hold.on(Event::Tick, at(300, base)), None);
-        assert_eq!(hold.on(Event::Key { down: false }, at(400, base)), None);
+        assert_eq!(hold.on(Event::Tick, at(200, base)), None);
+        assert_eq!(
+            hold.on(Event::Key { down: false }, at(250, base)),
+            None,
+            "a chord let go quickly is no tap"
+        );
 
         hold.on(Event::Key { down: true }, at(1000, base));
         assert_eq!(hold.on(Event::Tick, at(1200, base)), Some(Action::Start));
@@ -470,6 +617,22 @@ mod tests {
     const RIGHT_OPTION: u64 = 0x40;
     const LEFT_OPTION: u64 = 0x20;
     const LEFT_CONTROL: u64 = 0x01;
+
+    #[test]
+    fn escape_is_heard_held_or_not() {
+        let combo = shortcut(&["AltRight"]).combo().unwrap();
+        let mut m = Matcher::default();
+        let escape = KeyEvent::Down {
+            keycode: ESCAPE,
+            repeat: false,
+        };
+        assert_eq!(m.on(&combo, escape, 0).event, Some(Event::Escape));
+        let repeat = KeyEvent::Down {
+            keycode: ESCAPE,
+            repeat: true,
+        };
+        assert_eq!(m.on(&combo, repeat, 0).event, None);
+    }
 
     #[test]
     fn a_modifier_alone_is_held_by_its_own_side() {

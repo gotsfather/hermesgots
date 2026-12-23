@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# What only a packaged Mac app can show, checked on every build of it (GitHub's macos.yml and
-# Codemagic's codemagic.yaml): the merged Info.plist, the signature, and LiteRT's dylibs.
+# What only a packaged Mac app can show, checked on every macos.yml build: the merged Info.plist, the
+# signature, and LiteRT's dylibs.
 set -euo pipefail
 
 BUNDLE="$(cd "$(dirname "$0")/.." && pwd)/src-tauri/target/universal-apple-darwin/release/bundle"
