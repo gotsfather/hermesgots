@@ -2,6 +2,10 @@ package dev.hermesgots
 
 import android.content.Context
 import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -40,10 +44,20 @@ class CanvasWidgetWorker(
         val targetFile = WidgetConfig.imageFile(applicationContext, appWidgetId)
 
         val encodedId = URLEncoder.encode(binding.canvasId, "UTF-8").replace("+", "%20")
+        // Independent local redraw work has no connected-network constraint. It only uses a known
+        // declarative snapshot while offline; the original connected worker still syncs on schedule.
+        if (inputData.getBoolean(KEY_LOCAL_ONLY, false)) {
+            if (connected(applicationContext) || binding.removed) return Result.success()
+            val saved=LocalWidgetCache.get(applicationContext,binding) ?: return Result.success()
+            return if (runCatching { LocalWidgetCache.render(applicationContext,binding,null,saved,size,mode) }.getOrDefault(false)) Result.success() else Result.retry()
+        }
+        val local = tryLocal(binding,encodedId,size,mode)
+        if (local != null) return local
         val endpoint = "${binding.botRoot}/canvases/$encodedId/widget/render?size=$size&mode=$mode"
 
         val connection = try {
             (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
                 requestMethod = "GET"
                 connectTimeout = CONNECT_MS
                 readTimeout = READ_MS
@@ -69,28 +83,17 @@ class CanvasWidgetWorker(
                 HttpURLConnection.HTTP_OK -> {
                     val contentLength = connection.contentLengthLong
                     if (contentLength > MAX_PNG_BYTES) return Result.failure()
-                    if (!streamToFile(connection, targetFile)) return Result.failure()
-                    val etag = connection.getHeaderField("ETag")?.trim()?.takeIf { it.isNotEmpty() }
-                    val updated = binding.withRemoved(false).copy(
-                        sizeClass = size,
-                        lastEtag = etag,
-                        lastMode = mode,
-                    )
-                    WidgetConfig.put(applicationContext, updated)
-                    CanvasWidgetProvider.renderWidget(applicationContext, appWidgetId, binding = updated)
+                    if (!stillCurrent(binding)) return Result.success()
+                    if (!streamToFile(connection,targetFile,binding,size,mode)) return Result.retry()
                     Result.success()
                 }
                 HttpURLConnection.HTTP_NOT_MODIFIED -> Result.success()
                 HttpURLConnection.HTTP_NOT_FOUND -> {
-                    // Keep periodic polling alive so a transient 404 (mid-deploy or restored canvas)
-                    // recovers automatically; only AppWidgetProvider.onDeleted cancels WorkManager.
-                    val marked = binding.withRemoved(true)
-                    WidgetConfig.put(applicationContext, marked)
-                    WidgetConfig.deleteImage(applicationContext, appWidgetId)
-                    CanvasWidgetProvider.renderWidget(applicationContext, appWidgetId, binding = marked)
+                    // Keep periodic polling alive for restoration but purge the removed image/source.
+                    clear(binding)
                     Result.success()
                 }
-                HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN -> Result.failure()
+                HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN -> { clear(binding); Result.failure() }
                 else -> if (code >= 500 || code == 429) Result.retry() else Result.failure()
             }
         } catch (_: IOException) {
@@ -100,9 +103,62 @@ class CanvasWidgetWorker(
         }
     }
 
-    private fun streamToFile(connection: HttpURLConnection, target: File): Boolean {
+    private fun stillCurrent(binding: WidgetConfig.Binding): Boolean {
+        val now=WidgetConfig.get(applicationContext,binding.appWidgetId)?:return false
+        return now.botId==binding.botId&&now.canvasId==binding.canvasId&&now.botRoot==binding.botRoot&&now.apiKey==binding.apiKey&&now.sizeClass==binding.sizeClass&&now.removed==binding.removed
+    }
+
+    private fun clear(binding: WidgetConfig.Binding) = synchronized(LocalWidgetCache) {
+        if(!stillCurrent(binding))return@synchronized
+        val updated=binding.withRemoved(true)
+        WidgetConfig.deleteImage(applicationContext,binding.appWidgetId)
+        WidgetConfig.put(applicationContext,updated)
+        CanvasWidgetProvider.renderWidget(applicationContext,binding.appWidgetId,binding=updated)
+    }
+
+    /** Null explicitly means this host/widget uses the original PNG renderer. */
+    private fun tryLocal(binding:WidgetConfig.Binding, encodedId:String,size:String,mode:String):Result? {
+        val saved=if(!binding.removed)LocalWidgetCache.get(applicationContext,binding)else null
+        fun retryLocal():Result? {
+            if(saved==null)return null
+            runCatching { LocalWidgetCache.render(applicationContext,binding,null,saved,size,mode) }
+            return Result.retry()
+        }
+        val connection=try {
+            (URL("${binding.botRoot}/canvases/$encodedId/widget/source").openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects=false;requestMethod="GET";connectTimeout=CONNECT_MS;readTimeout=READ_MS;useCaches=false
+                setRequestProperty("Accept","application/json")
+                if(binding.apiKey.isNotBlank())setRequestProperty("Authorization","Bearer ${binding.apiKey}")
+            }
+        }catch(_:Exception){return retryLocal()}
+        return try {
+            when(val code=connection.responseCode){
+                200->{
+                    if(connection.contentLengthLong>MAX_SOURCE_BYTES)return retryLocal()
+                    val bytes=ByteArrayOutputStream()
+                    connection.inputStream.use{input->val buffer=ByteArray(8192);var total=0L;while(true){val n=input.read(buffer);if(n<0)break;if(n==0)continue;total+=n;if(total>MAX_SOURCE_BYTES)return retryLocal();bytes.write(buffer,0,n)}}
+                    val body=JSONObject(bytes.toString("UTF-8")).optJSONObject("widget")?:return retryLocal()
+                    if(LocalWidgetModel.parse(body,binding.canvasId)==null){
+                        // A legacy or unsupported layout must keep its old background rendering route.
+                        if(stillCurrent(binding)){LocalWidgetCache.delete(applicationContext,binding.appWidgetId); WorkManager.getInstance(applicationContext).cancelUniqueWork(localName(binding.appWidgetId))}
+                        return null
+                    }
+                    if(!stillCurrent(binding))return Result.success()
+                    if(LocalWidgetCache.render(applicationContext,binding,body,null,size,mode)){
+                        scheduleLocal(applicationContext,binding.appWidgetId,binding.refreshMinutes)
+                        Result.success()
+                    }else retryLocal()?:Result.retry()
+                }
+                401,403->{clear(binding);Result.failure()}
+                404->{if(stillCurrent(binding))LocalWidgetCache.delete(applicationContext,binding.appWidgetId);null}
+                else->if(code>=500||code==429)retryLocal() else null
+            }
+        }catch(_:Exception){retryLocal()}finally{runCatching{connection.disconnect()}}
+    }
+
+    private fun streamToFile(connection: HttpURLConnection, target: File, binding:WidgetConfig.Binding,size:String,mode:String): Boolean {
         WidgetConfig.ensureImageDir(applicationContext)
-        val tmp = File(target.parentFile, "${target.name}.tmp")
+        val tmp = File.createTempFile("widget-${binding.appWidgetId}-", ".png", target.parentFile)
         var total = 0L
         try {
             connection.inputStream.use { input ->
@@ -124,25 +180,39 @@ class CanvasWidgetWorker(
                 runCatching { tmp.delete() }
                 return false
             }
-            if (!tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
-                runCatching { tmp.delete() }
+            return synchronized(LocalWidgetCache){
+                // Data and RemoteViews are committed against the same current binding. A stale
+                // worker (credential rotation, forget, resize or deletion) cannot repaint it.
+                if(!stillCurrent(binding) || !tmp.renameTo(target))return@synchronized false
+                val now=WidgetConfig.get(applicationContext,binding.appWidgetId)?:return@synchronized false
+                val etag=connection.getHeaderField("ETag")?.trim()?.takeIf{it.isNotEmpty()}
+                val updated=now.withRemoved(false).copy(sizeClass=size,lastEtag=etag,lastMode=mode)
+                WidgetConfig.put(applicationContext,updated)
+                CanvasWidgetProvider.renderWidget(applicationContext,binding.appWidgetId,binding=updated)
+                true
             }
-            return true
         } catch (error: IOException) {
             runCatching { tmp.delete() }
             throw error
-        }
+        } finally { tmp.delete() }
     }
 
     companion object {
         private const val KEY_WIDGET_ID = "appWidgetId"
+        private const val KEY_LOCAL_ONLY = "localOnly"
+        private const val MAX_SOURCE_BYTES = 8L * 1024 * 1024
         private const val CONNECT_MS = 15_000
         private const val READ_MS = 45_000
         private const val MAX_PNG_BYTES = 2L * 1024L * 1024L
 
         private fun periodicName(appWidgetId: Int) = "canvas-widget-$appWidgetId"
         private fun immediateName(appWidgetId: Int) = "canvas-widget-now-$appWidgetId"
+        private fun localName(appWidgetId:Int)="canvas-widget-local-$appWidgetId"
+        private fun localNowName(appWidgetId:Int)="canvas-widget-local-now-$appWidgetId"
+        private fun connected(context: Context):Boolean {
+            val manager=context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            return manager.getNetworkCapabilities(manager.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)==true
+        }
 
         fun currentMode(context: Context): String {
             val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
@@ -154,14 +224,15 @@ class CanvasWidgetWorker(
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
 
-        private fun inputFor(appWidgetId: Int): Data =
-            Data.Builder().putInt(KEY_WIDGET_ID, appWidgetId).build()
+        private fun inputFor(appWidgetId: Int,localOnly:Boolean=false): Data =
+            Data.Builder().putInt(KEY_WIDGET_ID, appWidgetId).putBoolean(KEY_LOCAL_ONLY,localOnly).build()
 
         fun schedulePeriodic(context: Context, appWidgetId: Int, refreshMinutes: Int) {
             val manager = WorkManager.getInstance(context)
             val clamped = WidgetRules.clampRefreshMinutes(refreshMinutes)
             if (clamped <= 0) {
                 manager.cancelUniqueWork(periodicName(appWidgetId))
+                manager.cancelUniqueWork(localName(appWidgetId))
                 return
             }
             val request = PeriodicWorkRequestBuilder<CanvasWidgetWorker>(
@@ -176,6 +247,17 @@ class CanvasWidgetWorker(
                 ExistingPeriodicWorkPolicy.UPDATE,
                 request,
             )
+            val binding=WidgetConfig.get(context,appWidgetId)
+            if(binding!=null&&LocalWidgetCache.get(context,binding)!=null)scheduleLocal(context,appWidgetId,clamped)
+        }
+
+        private fun scheduleLocal(context:Context,appWidgetId:Int,minutes:Int){
+            if(minutes<=0)return
+            // Only declarative widgets need this offline-only redraw. Legacy widgets keep the
+            // original single connected job, unchanged.
+            val local=PeriodicWorkRequestBuilder<CanvasWidgetWorker>(minutes.toLong(),TimeUnit.MINUTES)
+                .setInputData(inputFor(appWidgetId,true)).build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(localName(appWidgetId),ExistingPeriodicWorkPolicy.UPDATE,local)
         }
 
         fun enqueueNow(context: Context, appWidgetId: Int) {
@@ -183,17 +265,25 @@ class CanvasWidgetWorker(
                 .setConstraints(connectedConstraints())
                 .setInputData(inputFor(appWidgetId))
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
+            val manager=WorkManager.getInstance(context)
+            manager.enqueueUniqueWork(
                 immediateName(appWidgetId),
                 ExistingWorkPolicy.REPLACE,
                 request,
             )
+            val binding=WidgetConfig.get(context,appWidgetId)
+            if(binding!=null&&LocalWidgetCache.get(context,binding)!=null&&!connected(context)){
+                val local=OneTimeWorkRequestBuilder<CanvasWidgetWorker>().setInputData(inputFor(appWidgetId,true)).build()
+                manager.enqueueUniqueWork(localNowName(appWidgetId),ExistingWorkPolicy.REPLACE,local)
+            }
         }
 
         fun cancel(context: Context, appWidgetId: Int) {
             val manager = WorkManager.getInstance(context)
             manager.cancelUniqueWork(periodicName(appWidgetId))
             manager.cancelUniqueWork(immediateName(appWidgetId))
+            manager.cancelUniqueWork(localName(appWidgetId))
+            manager.cancelUniqueWork(localNowName(appWidgetId))
         }
     }
 }

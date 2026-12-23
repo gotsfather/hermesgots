@@ -1113,7 +1113,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # is the same shape for the mark its pinned row draws (#1065): the picker is
                     # offered where the record can keep one, and nowhere it would be refused.
                     *(
-                        ["canvas", "canvas_data", "canvas_vault", "canvas_mark"]
+                        ["canvas", "canvas_data", "canvas_vault", "canvas_mark", "canvas_widget_local"]
                         if canvases.ready() and openui.canvas_ready()
                         else []
                     ),
@@ -5800,6 +5800,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             }
         )
 
+    async def canvas_widget_source(request: "web.Request") -> "web.Response":
+        """Source and own-data snapshot for on-device rendering (no browser dependency)."""
+        return await canvas_answer(request, canvases.widget_payload, kind="gots.canvas.widget.source", key="widget")
+
     async def render_canvas_widget(request: "web.Request") -> "web.Response":
         """Renders or returns the cached PNG of a canvas's widget view, honoring If-None-Match."""
         denied = unauthorized(request)
@@ -6630,6 +6634,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/build/stop", stop_build)
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/call", call_canvas)
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/grants", grant_canvas)
+    app.router.add_get(f"{PREFIX}/canvases/{{canvas_id}}/widget/source", canvas_widget_source)
     app.router.add_get(f"{PREFIX}/canvases/{{canvas_id}}/widget/render", render_canvas_widget)
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/widget/refresh", refresh_canvas_widget)
     app.router.add_get(f"{PREFIX}/research/{{mission_id}}", get_research)

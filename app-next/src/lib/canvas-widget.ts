@@ -5,12 +5,15 @@
  * checks it against the plugin.
  */
 
+import { widgetLayoutOf } from "./widget-layout.ts"
 import { WIDGET_SIZES, type WidgetSize } from "./widget-sizes.ts"
 
 export interface CanvasWidgetMeta {
   sizes: WidgetSize[]
   defaultSize: WidgetSize
   refreshMinutes: number
+  /** True when the version includes a supported background-local layout. */
+  localLayout?: true
 }
 
 export const WIDGET_DEFAULT_SIZE: WidgetSize = "4x2"
@@ -56,7 +59,12 @@ export function widgetMetaOf(raw: unknown): CanvasWidgetMeta | undefined {
     (rawRefresh === 0 ||
       (rawRefresh >= WIDGET_MIN_REFRESH_MINUTES && rawRefresh <= WIDGET_MAX_REFRESH_MINUTES))
   const refreshMinutes = validRefresh ? rawRefresh : WIDGET_DEFAULT_REFRESH_MINUTES
-  return { sizes: resolvedSizes, defaultSize, refreshMinutes }
+  return {
+    sizes: resolvedSizes,
+    defaultSize,
+    refreshMinutes,
+    ...(widgetLayoutOf(record.layout) ? { localLayout: true as const } : {}),
+  }
 }
 
 /**

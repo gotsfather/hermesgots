@@ -91,6 +91,18 @@ export async function rememberMedia(
   await kept({ key, blob: bytes, type: bytes.type || read.type, size: bytes.size, at: Date.now() })
 }
 
+/** Keeps an authenticated image the caller already read; no second network request. */
+export async function rememberMediaBlob(server: string, path: string, blob: Blob) {
+  if (blob.size > KEPT_IMAGE_BYTES || !blob.type.startsWith("image/")) return
+  await kept({
+    key: mediaKey(server, path),
+    blob,
+    type: blob.type,
+    size: blob.size,
+    at: Date.now(),
+  })
+}
+
 /** Lets go of one picture — a copy that wouldn't draw is not worth drawing from again. */
 export async function forgetCached(server: string, path: string) {
   await db.mediaCache.delete(mediaKey(server, path))

@@ -106,13 +106,13 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Your widgets from every bot, in one grid.
 - Sizes 2×2, 4×2 and 4×4, as the widget allows.
 - Edit: take one off, move it one place earlier, or step through its sizes. Plus adds a new one.
-- The app draws the host’s pictures, so the board and the home screen match.
+- Prefer local widgets drawn from the versioned layout; HTML-only widgets use the sandbox locally where possible and keep the original gateway PNG fallback.
 
 ### What widgets do today
 
 - One widget per canvas, written by the bot.
-- The host draws it as a picture, light and dark.
-- Refresh every 15 minutes to a day, or by hand.
+- The app draws layout v1 from saved canvas documents in light and dark. Android renders the same layout into a bitmap; HTML-only widgets retain host-rasterized background refresh.
+- Refresh every 15 minutes to a day, or by hand. Local launcher widgets can redraw the last cached snapshot without connectivity; Android schedules background work inexactly. Saved/partial data is marked and no new host data is invented.
 - Read-only data and allowed tools only. Tap opens the canvas.
 - Android home screen only.
 

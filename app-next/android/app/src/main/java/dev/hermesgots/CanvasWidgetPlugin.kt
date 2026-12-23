@@ -99,6 +99,7 @@ class CanvasWidgetPlugin : Plugin() {
         val apiKey = call.getString("apiKey").orEmpty()
         val updated = WidgetConfig.updateBotCredentials(context, botId, botRoot, apiKey)
         for (appWidgetId in updated) {
+            CanvasWidgetProvider.renderWidget(context,appWidgetId)
             CanvasWidgetWorker.enqueueNow(context, appWidgetId)
         }
         call.resolve(JSObject().put("updated", updated.size))
@@ -117,10 +118,12 @@ class CanvasWidgetPlugin : Plugin() {
         } else {
             null
         }
+        val refreshNow=call.getBoolean("refreshNow",false)==true
         val updated = WidgetConfig.updateCanvasMeta(context, canvasId, title, refreshMinutes)
         for (binding in updated) {
             CanvasWidgetWorker.schedulePeriodic(context, binding.appWidgetId, binding.refreshMinutes)
             CanvasWidgetProvider.renderWidget(context, binding.appWidgetId, binding = binding)
+            if(refreshNow) CanvasWidgetWorker.enqueueNow(context,binding.appWidgetId)
         }
         call.resolve(JSObject().put("updated", updated.size))
     }
@@ -151,6 +154,16 @@ class CanvasWidgetPlugin : Plugin() {
             }
         }
         WidgetConfig.replaceBotCatalog(context, botId, entries)
+        val known=call.getArray("knownWidgetIds")
+        if(known!=null){
+            val ids=(0 until known.length()).map{known.optString(it)}.toSet()
+            synchronized(LocalWidgetCache){for(binding in WidgetConfig.all(context).filter { it.botId==botId && it.canvasId !in ids }){
+                WidgetConfig.deleteImage(context,binding.appWidgetId)
+                val updated=binding.withRemoved(true)
+                WidgetConfig.put(context,updated)
+                CanvasWidgetProvider.renderWidget(context,binding.appWidgetId,binding=updated)
+            }}
+        }
         call.resolve(JSObject().put("count", entries.size))
     }
 
@@ -158,6 +171,13 @@ class CanvasWidgetPlugin : Plugin() {
     fun removeBotCatalog(call: PluginCall) {
         val botId = call.getString("botId")?.trim().orEmpty()
         WidgetConfig.removeBotCatalog(context, botId)
+        synchronized(LocalWidgetCache){for (binding in WidgetConfig.all(context).filter { it.botId == botId }) {
+            CanvasWidgetWorker.cancel(context, binding.appWidgetId)
+            WidgetConfig.deleteImage(context, binding.appWidgetId)
+            val updated = binding.withRemoved(true).copy(apiKey = "")
+            WidgetConfig.put(context, updated)
+            CanvasWidgetProvider.renderWidget(context, binding.appWidgetId, binding = updated)
+        }}
         call.resolve()
     }
 }

@@ -383,6 +383,7 @@ export function WidgetSheet({
   onToggleBoard,
   native,
   onHome,
+  onUpgrade,
   onRefreshNow,
   onRemove,
   ask,
@@ -404,6 +405,8 @@ export function WidgetSheet({
   /** Whether this is the Android app, which can pin a home screen widget. */
   native: boolean
   onHome?: () => void
+  /** Explicit migration request; existing HTML remains available for compatibility. */
+  onUpgrade?: () => void
   onRefreshNow: () => void
   onRemove: () => void
   ask: string
@@ -477,9 +480,21 @@ export function WidgetSheet({
       />
       <SwitchRow title="On your board" on={onBoard} onChange={onToggleBoard} />
       {native ? (
-        <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
+        onHome ? (
+          <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            This widget needs a local layout before it can refresh on your home screen without
+            server rendering.
+          </p>
+        )
       ) : (
         <p className="text-sm text-muted-foreground">Home screen widgets are in the Android app.</p>
+      )}
+      {onUpgrade && (
+        <PillButton size={44} wide disabled={Boolean(canvas.build)} onClick={onUpgrade}>
+          Enable local background refresh
+        </PillButton>
       )}
       <p className="text-sm text-muted-foreground">
         Removing the widget is a change. The plan waits for your OK.

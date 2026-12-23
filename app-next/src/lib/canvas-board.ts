@@ -18,6 +18,8 @@ export interface BoardTile {
   sizes?: WidgetSize[]
   /** Its version and how often its widget is drawn again, as last read, for its picture's freshness. */
   version?: number
+  docsAt?: number
+  at?: number
   refresh?: number
 }
 
@@ -40,6 +42,8 @@ function read(): BoardTile[] {
                   size: t.size as WidgetSize,
                   ...(typeof t.title === "string" ? { title: t.title } : {}),
                   ...(typeof t.version === "number" ? { version: t.version } : {}),
+                  ...(typeof t.docsAt === "number" ? { docsAt: t.docsAt } : {}),
+                  ...(typeof t.at === "number" ? { at: t.at } : {}),
                   ...(typeof t.refresh === "number" ? { refresh: t.refresh } : {}),
                   ...(Array.isArray(t.sizes)
                     ? {
@@ -92,6 +96,8 @@ export function syncBoard(
     title: string
     archived: boolean
     version: number
+    docsAt?: number
+    at?: number
     widget: { sizes: WidgetSize[]; refreshMinutes: number } | null
   }[],
 ) {
@@ -111,11 +117,24 @@ export function syncBoard(
         size === t.size &&
         String(t.sizes) === String(sizes) &&
         t.version === c.version &&
+        t.docsAt === c.docsAt &&
+        t.at === c.at &&
         t.refresh === refresh
       )
         return [t]
       changed = true
-      return [{ ...t, title: c.title, sizes: [...sizes], size, version: c.version, refresh }]
+      return [
+        {
+          ...t,
+          title: c.title,
+          sizes: [...sizes],
+          size,
+          version: c.version,
+          ...(c.docsAt !== undefined ? { docsAt: c.docsAt } : {}),
+          ...(c.at !== undefined ? { at: c.at } : {}),
+          refresh,
+        },
+      ]
     })
     return changed ? next : was
   })
