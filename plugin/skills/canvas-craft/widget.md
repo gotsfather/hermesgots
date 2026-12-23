@@ -1,18 +1,60 @@
 # Home-screen widget view
 
-Any canvas may carry an optional **widget view** alongside its full page. The host renders it in
-headless Chromium at 2x scale into a cached PNG that Android's home screen displays; tapping the
-widget opens the full canvas.
+Any canvas may carry an optional **widget view** alongside its full page. Prefer the local layout
+format below: the app and Android launcher draw it on the device, refreshing its canvas-owned data
+without needing Chromium on Hermes. Keep the HTML equivalent for older Gots clients and for richer
+legacy designs. Tapping the widget opens the full canvas.
 
 ## Tools
 
-- `canvas_widget_write(html, sizes?, default_size?, refresh_minutes?)` — writes the widget document
+- `canvas_widget_write(html, sizes?, default_size?, refresh_minutes?, layout?)` — writes the widget document
   (under 128 KB, complete HTML document under the same sandbox rules as the main page).
-- `canvas_widget_edit(edits, sizes?, default_size?, refresh_minutes?)` — find-and-replace on the
+- `canvas_widget_edit(edits, sizes?, default_size?, refresh_minutes?, layout?)` — find-and-replace on the
   widget document.
 - `canvas_widget_read()` — reads the current widget draft (or live widget).
 - `canvas_widget_remove()` — removes the widget view from the next published version while keeping
   the main page.
+
+## Preferred: local layout version 1
+
+Supply a `layout` with the equivalent HTML when writing or editing a widget. The layout is a tiny,
+validated display grammar; it contains no JavaScript, URLs, markup, tool calls or remote resources.
+Use a short title, one accent (`blue`, `teal`, `green`, `amber`, `rose`, `violet`) and one to four
+blocks in priority order (2×2 shows the first, 4×2 the first two, 4×4 up to four). Example:
+
+```json
+{
+  "version": 1,
+  "title": "Habits",
+  "accent": "teal",
+  "blocks": [
+    {"type":"progress","label":"Today","value":{"op":"count","collection":"checkins","where":{"field":"date","today":true}},"total":4},
+    {"type":"metric","label":"All check-ins","value":{"op":"count","collection":"checkins"}},
+    {"type":"list","label":"Recent habits","collection":"checkins","field":"habit","limit":4},
+    {"type":"sparkline","label":"Minutes","collection":"checkins","field":"minutes","limit":12}
+  ]
+}
+```
+
+Text limits count UTF-16 code units consistently across the host, web and Android.
+
+- `metric`: `label`, `value` (literal text/number/boolean or binding), optional `suffix`.
+- `progress`: `label`, numeric `value` and `total` (literal or binding); ratio capped at 100%.
+- `text`: `label`, `value` (literal or binding).
+- `sparkline`: `label`, `collection`, numeric `field`, optional `where`, `limit` (1–24). Newest
+  documents by write time, plotted oldest to newest; write-time order is **not** an event-date sort.
+- `list`: `label`, `collection`, scalar `field`, optional `where`, `limit` (1–5); newest first.
+- A value binding is `{op, collection, field?, where?}`: `count` counts documents; `sum` and
+  `average` take genuine numerical fields; `latest` reads the most recently written document's
+  field. `where` is `{field, equals}` for literal equality or `{field, today:true}` for a field
+  containing the device's local `YYYY-MM-DD`. Missing or partial data shows as unavailable, not zero.
+
+Use the canvas's **actual** collection and field names, never placeholder values. Only the canvas's
+own saved documents are available offline. Widgets depending on host reads or MCP tools can keep
+HTML-only and the original host PNG background renderer. No new local model is required. If a widget
+is edited, submit the complete updated layout with the HTML; omitting it reverts to HTML-only so a
+stale declarative layout cannot contradict the edited HTML. All versions, restores, exports and
+Gallery installs retain the layout with the widget's version.
 
 ## Glanceable surface rules
 

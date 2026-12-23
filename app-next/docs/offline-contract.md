@@ -27,7 +27,7 @@ with no row fails the gates.
 | Item | Contract | What it means |
 | --- | --- | --- |
 | `chat` | cached | A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you. |
-| `canvas` | cached | A visited canvas keeps its HTML, data rows and widget images on the device and answers data reads from them, while writes are refused (ADR 0293, step 7). |
+| `canvas` | cached | The device board opens from saved widget source, data and legacy images even when the canvas list is unavailable. The full canvas page and writes still need its host. |
 | `research` | cached | A mission's last answer from its host is kept, so the list and a visited mission open with the host away (step 5). |
 | `meetings` | cached | The meeting list and a visited meeting's notes are kept; its recording is online-only, since audio is no part of the device copy (step 5). |
 | `shelf` | cached | The shelf's rows and a visited text or markdown document are kept; a saved video or audio clip is online-only (step 5). |
@@ -59,6 +59,7 @@ with no row fails the gates.
 | `src/lib/bubble.ts` | local | The phone keeps the last block the page wrote it, so a Bubble take starts without the page; the takes it hears are logged to the host when one answers. |
 | `src/lib/canvas-copy.ts` | cached | A canvas's collections are swept into a copy the page reads from; the copy moves onto the device so a visited canvas opens without its host (ADR 0293, step 7). |
 | `src/lib/canvas-host.ts` | cached | The list, a version and a build keep their last answer; a change is a write and is refused with the host away (step 7). |
+| `src/lib/widget-source.ts` | cached | Widget source and relevant documents are kept per credential; local rendering uses the saved snapshot when the host is away and marks unavailable or partial data honestly. |
 | `src/lib/chat-sync.ts` | local | The chat list is this device's rows, merged with each host's list when one answers; the merged copy stands when none does. |
 | `src/lib/dictations-host.ts` | cached | History's rows keep their last answer, so the page opens with the host away (step 5). |
 | `src/lib/host-agents.ts` | cached | Peers, external agents and the mention roster keep their last answer (step 5). |

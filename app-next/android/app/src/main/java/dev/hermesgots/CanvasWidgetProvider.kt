@@ -58,11 +58,11 @@ class CanvasWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
-        for (appWidgetId in appWidgetIds) {
+        synchronized(LocalWidgetCache) { for (appWidgetId in appWidgetIds) {
             CanvasWidgetWorker.cancel(context, appWidgetId)
             WidgetConfig.deleteImage(context, appWidgetId)
             WidgetConfig.remove(context, appWidgetId)
-        }
+        } }
     }
 
     companion object {

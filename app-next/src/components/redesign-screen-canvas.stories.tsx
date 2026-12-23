@@ -49,9 +49,12 @@ export const Standalone: Story = {
 export const Widget: Story = {
   name: "Its widget",
   tags: ["works-today"],
-  render: () => (
+  render: (_, context) => (
     <Screen>
-      <CanvasScreen start="widget" />
+      <CanvasScreen
+        start="widget"
+        appearanceMode={context?.globals.mode === "dark" ? "dark" : "light"}
+      />
     </Screen>
   ),
 }
@@ -202,6 +205,58 @@ export const Everyone: Story = {
   render: () => (
     <Screen>
       <CanvasScreen start="everyone" />
+    </Screen>
+  ),
+}
+
+export const LocalUpgrade: Story = {
+  name: "Upgrade a widget",
+  tags: ["works-today"],
+  render: (_, context) => (
+    <Screen>
+      <CanvasScreen
+        start="widgetlegacy"
+        appearanceMode={context?.globals.mode === "dark" ? "dark" : "light"}
+      />
+    </Screen>
+  ),
+}
+
+export const WidgetMissingLayout: Story = {
+  name: "Local layout needed",
+  tags: ["works-today"],
+  render: (_, context) => (
+    <Screen>
+      <CanvasScreen
+        start="widgetmissing"
+        appearanceMode={context?.globals.mode === "dark" ? "dark" : "light"}
+      />
+    </Screen>
+  ),
+}
+
+export const CachedLoading: Story = {
+  name: "Saved board while reading",
+  tags: ["works-today"],
+  render: (_, context) => (
+    <Screen>
+      <CanvasScreen
+        start="cachedloading"
+        appearanceMode={context?.globals.mode === "dark" ? "dark" : "light"}
+      />
+    </Screen>
+  ),
+}
+
+export const CachedAway: Story = {
+  name: "Saved board while away",
+  tags: ["works-today"],
+  render: (_, context) => (
+    <Screen>
+      <CanvasScreen
+        start="cachedaway"
+        appearanceMode={context?.globals.mode === "dark" ? "dark" : "light"}
+      />
     </Screen>
   ),
 }

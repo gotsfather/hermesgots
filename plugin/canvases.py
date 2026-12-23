@@ -69,6 +69,7 @@ from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tu
 
 from . import (
     canvas_docs,
+    widget_layout,
     chats,
     cleanup,
     events,
@@ -590,11 +591,18 @@ def _widget_meta(raw: Any, *, strict: bool) -> Dict[str, Any]:
     else:
         refresh_minutes = WIDGET_DEFAULT_REFRESH_MINUTES
 
-    return {
+    result = {
         "sizes": sizes,
         "default_size": default_size,
         "refresh_minutes": refresh_minutes,
     }
+    if raw.get("layout") is not None:
+        try:
+            result["layout"] = widget_layout.validate(raw["layout"])
+        except (ValueError, TypeError, OverflowError) as error:
+            if strict:
+                raise CanvasError(str(error)) from None
+    return result
 
 
 def check_widget_meta(raw: Any) -> Dict[str, Any]:
@@ -1216,6 +1224,44 @@ def widget_source(path: Path, canvas_id: str) -> Optional[Dict[str, Any]]:
             "widget_html": version.get("widget_html"),
             "widget_meta": version.get("widget_meta"),
         }
+
+
+def widget_payload(path: Path, canvas_id: str) -> Dict[str, Any]:
+    """One version-consistent widget source and bounded own-data snapshot, without Chromium."""
+    if not canvas_id or not path.exists():
+        raise CanvasError("There is no such canvas.", 404)
+    with _reading(path) as conn:
+        found = _record(conn, canvas_id)
+        if found is None:
+            raise CanvasError("There is no such canvas.", 404)
+        version = _version(conn, canvas_id, found["version"])
+        if not version or not version.get("widget_html"):
+            raise CanvasError("This canvas has no widget.", 404, "no_widget")
+        layout = version["widget_meta"].get("layout")
+        if layout is None:
+            total = conn.execute("SELECT COUNT(*) FROM canvas_docs WHERE canvas_id = ?", (canvas_id,)).fetchone()[0]
+            rows = canvas_docs.upto(conn, canvas_id, LEGACY_DATA_BYTES)
+            partial = len(rows) < total
+        else:
+            # Declarative widgets get only the document fields they name. Even a count-only
+            # widget needs no document values; large unrelated columns do not make it partial.
+            rows, used, partial = [], 0, False
+            for collection, names in sorted(widget_layout.fields(layout).items()):
+                for row in canvas_docs.each(conn, canvas_id, collection):
+                    doc = row["doc"] if isinstance(row["doc"], dict) else {}
+                    projected = {**row, "doc": {field: doc[field] for field in sorted(names) if field in doc}}
+                    cost = len(json.dumps(projected, ensure_ascii=False).encode("utf-8")) + 1
+                    if used + cost > LEGACY_DATA_BYTES:
+                        partial = True
+                        break
+                    rows.append(projected)
+                    used += cost
+                if partial:
+                    break
+        return {"id": canvas_id, "version": found["version"], "at": found["at"],
+                "docs_at": found["docs_at"], "foreign": found["foreign"],
+                "html": version["widget_html"], "widget": version["widget_meta"],
+                "documents": rows, "partial": partial}
 
 
 def widget_snapshot(path: Path, canvas_id: str) -> Tuple[Dict[str, List[Dict[str, Any]]], bool]:
@@ -3294,6 +3340,11 @@ _WIDGET_META_PROPS = {
         "enum": list(WIDGET_SIZES),
         "description": "Preferred default widget size (must be included in sizes; defaults to 4x2).",
     },
+    "layout": {
+        "type": "object",
+        "description": ("Preferred version 1 local widget layout (see gots:canvas-craft/widget.md). "
+                        "Include a complete layout when writing/editing widget HTML; omit it for HTML-only legacy rendering."),
+    },
     "refresh_minutes": {
         "type": "integer",
         "description": (
@@ -3848,7 +3899,9 @@ def _widget_meta_from_args(
 ) -> Dict[str, Any]:
     """Merges any widget metadata fields provided in tool ``args`` over ``base`` and validates."""
     merged: Dict[str, Any] = dict(base) if base else {}
-    for key in ("sizes", "default_size", "refresh_minutes"):
+    # HTML is edited independently. Only a layout supplied with this edit remains valid.
+    merged.pop("layout", None)
+    for key in ("sizes", "default_size", "refresh_minutes", "layout"):
         if key in args and args[key] is not None:
             merged[key] = args[key]
     return check_widget_meta(merged if merged else None)

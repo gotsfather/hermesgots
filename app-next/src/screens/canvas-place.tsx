@@ -45,6 +45,7 @@ import {
 import { BoardPicture, HostPicture } from "@/components/canvas-picture"
 import {
   CanvasHome,
+  CanvasCachedBoard,
   EmptySlot,
   CanvasStartSheet,
   GallerySheet,
@@ -110,7 +111,6 @@ import {
   makeCanvas,
   readBuilds,
   readCanvas,
-  refreshWidget,
   restoreVersion,
   stopBuild,
   type CanvasChanges,
@@ -120,6 +120,7 @@ import {
   type HostPage,
 } from "@/lib/canvas-host"
 import { canvasView, historyOf, isWorking, type HistoryRow } from "@/lib/canvas-view"
+import { forgetWidgetSource } from "@/lib/widget-source"
 import {
   WIDGET_CREATE_PROMPT,
   WIDGET_DEFAULT_REFRESH_MINUTES,
@@ -219,8 +220,19 @@ export const CANVAS_CHOICES = [
 ]
 
 export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
-  const { onScreen, open, onOpen, onOther, bots, backTo, onBack, onSearch, homeRow, standalone, lineup } =
-    options
+  const {
+    onScreen,
+    open,
+    onOpen,
+    onOther,
+    bots,
+    backTo,
+    onBack,
+    onSearch,
+    homeRow,
+    standalone,
+    lineup,
+  } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -233,15 +245,25 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const info = usePluginInfo(onScreen ? host : undefined)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const offered = has(F.canvas)
+  const localWidgets = has(F.localWidgets)
+  const rasterWidgets = has(F.widgets)
+  const widgetsOffered = localWidgets || rasterWidgets
   const now = useMinute()
   /** Until when the list is read at a build's pace, since a change was just sent. */
   const [hurryUntil, setHurryUntil] = useState(0)
-  const read = useCanvases(host, onScreen && offered, open, hurryUntil, {
-    id: bot.id,
-    name: bot.name,
-    baseUrl: baseUrl ?? "",
-    apiKey: apiKey ?? "",
-  })
+  const read = useCanvases(
+    host,
+    onScreen && offered,
+    open,
+    hurryUntil,
+    {
+      id: bot.id,
+      name: bot.name,
+      baseUrl: baseUrl ?? "",
+      apiKey: apiKey ?? "",
+    },
+    rasterWidgets,
+  )
   const board = useBoard()
   const { resolvedTheme } = useTheme()
   const theme: CanvasMode = resolvedTheme === "dark" ? "dark" : "light"
@@ -515,6 +537,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     host &&
     void write(async () => {
       await deleteCanvas(host, c.id)
+      await forgetWidgetSource(host, c.id).catch(() => {})
       read.drop(c.id)
       setBoard((all) => all.filter((t) => !sameTile(t, { bot: bot.id, id: c.id })))
       setSheet("")
@@ -612,6 +635,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
               title: c.title,
               sizes: [...w.sizes],
               version: c.version,
+              docsAt: c.docsAt,
+              at: c.at,
               refresh: w.refreshMinutes,
             },
           ]
@@ -673,7 +698,11 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         count={board.length}
         editing={editing}
         onEdit={() => setEditing((e) => !e)}
-        onAdd={has(F.widgets) && !lineup ? () => setSheet("newwidget") : undefined}
+        onAdd={
+          widgetsOffered && read.list && !read.failed && !lineup
+            ? () => setSheet("newwidget")
+            : undefined
+        }
       />
       {board.length ? (
         <div className={cn(phone && "-mx-4 -mt-3 overflow-x-auto px-4 pt-3 pb-1")}>
@@ -731,57 +760,56 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       homeTitle
     )
   const canvasCard = (c: CanvasView) => {
-        const h = list.find((x) => x.id === c.id)
-        return (
-          <CanvasCard
-            key={c.id}
-            canvas={c}
-            face={lineup}
-            coin={bot}
-            art={
-              h?.image ? (
-                <img alt="" src={h.image} className="absolute inset-0 size-full object-cover" />
-              ) : (
-                <CanvasMark mark={c.mark} hue={c.hue} size={48} className="opacity-80" />
-              )
-            }
-            onOpen={() => onOpen(c.id)}
-          />
-        )
+    const h = list.find((x) => x.id === c.id)
+    return (
+      <CanvasCard
+        key={c.id}
+        canvas={c}
+        face={lineup}
+        coin={bot}
+        art={
+          h?.image ? (
+            <img alt="" src={h.image} className="absolute inset-0 size-full object-cover" />
+          ) : (
+            <CanvasMark mark={c.mark} hue={c.hue} size={48} className="opacity-80" />
+          )
+        }
+        onOpen={() => onOpen(c.id)}
+      />
+    )
   }
-  const home = missing ? (
-    <div
-      className={cn(
-        "flex flex-col gap-6",
-        phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
-      )}
-    >
-      {heading}
-      {missing}
-    </div>
-  ) : (
-    <CanvasHome
-      inHub
-      homeRow={homeRow}
-      onBack={onBack}
-      backTo={backTo}
-      onSearch={onSearch}
-      title="Canvas"
-      loading={loading}
-      botName={bot.name}
-      lead={lead}
-      board={boardView}
-      filter={filter}
-      onFilter={setFilter}
-      counts={{
-        building: mine.filter((c) => c.build && !c.archived).length,
-        archived: mine.filter((c) => c.archived).length,
-      }}
-      cards={shown.map(canvasCard)}
-      empty={!mine.length}
-      onGallery={has(F.gallery) ? openGallery : undefined}
-    />
-  )
+  // The device-owned board remains available even when the canvas list is not.
+  const home =
+    missing || (loading && board.length > 0) ? (
+      <CanvasCachedBoard
+        heading={heading}
+        board={board.length > 0 ? boardView : undefined}
+        note={missing ?? "Reading canvases…"}
+        inHub
+      />
+    ) : (
+      <CanvasHome
+        inHub
+        homeRow={homeRow}
+        onBack={onBack}
+        backTo={backTo}
+        onSearch={onSearch}
+        title="Canvas"
+        loading={loading}
+        botName={bot.name}
+        lead={lead}
+        board={boardView}
+        filter={filter}
+        onFilter={setFilter}
+        counts={{
+          building: mine.filter((c) => c.build && !c.archived).length,
+          archived: mine.filter((c) => c.archived).length,
+        }}
+        cards={shown.map(canvasCard)}
+        empty={!mine.length}
+        onGallery={has(F.gallery) ? openGallery : undefined}
+      />
+    )
 
   // --- one canvas ---------------------------------------------------------------------------
   const history = page
@@ -924,7 +952,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             historyOpen={phone ? historySheet : paneOpen}
             backLabel={backTo}
             onBack={() => onOpen(undefined)}
-            onWidget={has(F.widgets) ? () => setSheet("widget") : undefined}
+            onWidget={widgetsOffered ? () => setSheet("widget") : undefined}
             onHistory={() => (phone ? setHistorySheet(true) : setPaneChoice(!paneOpen))}
             onMore={(button) => {
               menuFrom.current = button
@@ -1044,6 +1072,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     }
   })
   const native = canPinCanvasWidget()
+  const canPinWidget =
+    native && Boolean(record?.widget && (rasterWidgets || record.widget.localLayout))
   const settingsOf = record &&
     current && {
       canvas: current,
@@ -1073,7 +1103,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                     id={record.id}
                     size={widgetSize}
                     mode={mode}
-                    stamp={pictureStamp(record.version, record.widget?.refreshMinutes, now, stamp)}
+                    stamp={`${pictureStamp(record.version, record.widget?.refreshMinutes, now, stamp)}:${record.docsAt}:${record.at}`}
+                    refreshNow={stamp}
                     title={record.title}
                   />
                 </WidgetFace>
@@ -1088,10 +1119,24 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             onBoard={onBoard(record.id)}
             onToggleBoard={(on) => toggleBoard(record, on)}
             native={native}
-            onHome={() => pin(record, widgetSize)}
+            onHome={canPinWidget ? () => pin(record, widgetSize) : undefined}
+            onUpgrade={
+              localWidgets && record.widget && !record.widget.localLayout
+                ? () =>
+                    void write(async () => {
+                      await askChange(
+                        host,
+                        record,
+                        "Keep this widget and its data. Add a version 1 declarative local widget layout following the canvas-craft widget guide, with equivalent HTML for older clients. Preserve the existing useful information and background refresh interval.",
+                      )
+                      setSheet("")
+                      setHurryUntil(Date.now() + HURRY_MS)
+                    })
+                : undefined
+            }
             onRefreshNow={() =>
               void write(async () => {
-                await refreshWidget(host, record.id)
+                await syncCanvasWidgetConfig(record.id, { refreshNow: true })
                 setStamp((n) => n + 1)
               })
             }
@@ -1164,7 +1209,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             canvas={current}
             anchor={menuFrom}
             settings={Boolean(settingsOf && hasSettings(settingsOf))}
-            onWidget={has(F.widgets) ? () => setSheet("widget") : undefined}
+            onWidget={widgetsOffered ? () => setSheet("widget") : undefined}
             onPin={() => {
               setSheet("")
               patch(record, { pinned: !record.pinned })
@@ -1179,7 +1224,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                 : undefined
             }
             onHome={
-              native
+              canPinWidget
                 ? () => {
                     setSheet("")
                     pin(record, widgetSize)
@@ -1379,19 +1424,36 @@ const toldWidget = new Map<string, string>()
  * and refresh, so a change made on another device reaches them too. Only what changed since the
  * last round crosses the bridge.
  */
-function tellLauncher(owner: WidgetBot, list: HostCanvas[]) {
+function tellLauncher(owner: WidgetBot, list: HostCanvas[], raster: boolean) {
   const widgets = list.filter((c) => c.widget)
-  const picker = JSON.stringify([owner, widgets.map((c) => [c.id, c.title, c.archived, c.widget])])
+  const available = widgets.filter((c) => raster || c.widget?.localLayout)
+  const allIds = new Set(widgets.map((c) => c.id))
+  for (const key of toldWidget.keys()) {
+    if (key.startsWith(`${owner.id}:`) && !allIds.has(key.slice(owner.id.length + 1))) {
+      void forgetWidgetSource(owner, key.slice(owner.id.length + 1)).catch(() => {})
+      toldWidget.delete(key)
+    }
+  }
+  const picker = JSON.stringify([
+    owner,
+    available.map((c) => [c.id, c.title, c.archived, c.widget]),
+    [...allIds],
+  ])
   if (toldPicker.get(owner.id) !== picker) {
     toldPicker.set(owner.id, picker)
-    void syncCanvasWidgetCatalog(owner, list)
+    void syncCanvasWidgetCatalog(owner, available, [...allIds])
   }
   for (const c of widgets) {
     const refreshMinutes = c.widget!.refreshMinutes
-    const said = `${c.title}\n${refreshMinutes}`
-    if (toldWidget.get(c.id) === said) continue
-    toldWidget.set(c.id, said)
-    void syncCanvasWidgetConfig(c.id, { title: c.title, refreshMinutes })
+    const said = `${c.title}\n${refreshMinutes}\n${c.version}\n${c.docsAt}\n${c.at}`
+    const key = `${owner.id}:${c.id}`
+    if (toldWidget.get(key) === said) continue
+    toldWidget.set(key, said)
+    void syncCanvasWidgetConfig(c.id, {
+      title: c.title,
+      refreshMinutes,
+      refreshNow: refreshMinutes > 0,
+    })
   }
 }
 
@@ -1424,6 +1486,7 @@ function useCanvases(
   /** Until when to read at a build's pace whatever the list says: a change was just sent. */
   hurryUntil: number,
   owner: WidgetBot,
+  raster: boolean,
 ) {
   const { held, set, reread } = useHostList<HostCanvas, Opened>(host, heldByHost, {
     onScreen,
@@ -1435,7 +1498,7 @@ function useCanvases(
       const signal = AbortSignal.any([stop, AbortSignal.timeout(READ_TIMEOUT_MS)])
       const list = await listCanvases(h, signal)
       syncBoard(owner.id, list)
-      tellLauncher(owner, list)
+      tellLauncher(owner, list, raster)
       const record = open ? list.find((c) => c.id === open) : undefined
       const opened = record
         ? await readOpened(h, record, was?.details[record.id], signal).catch(() => undefined)

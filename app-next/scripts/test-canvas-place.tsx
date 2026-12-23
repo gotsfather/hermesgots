@@ -7,6 +7,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
+import { keepAnswer } from "@/lib/host-answers"
+import { widgetAuthKey, widgetSourceOf } from "@/lib/widget-source"
 import { setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
 import { pictureStamp } from "@/lib/canvas-widget"
 import { canvasOf, pageOf } from "@/lib/canvas-host"
@@ -725,4 +727,134 @@ test("Canvas's heading is the shared home title while loading, loaded and missin
   }
   for (const state of ["loading", "missing", "loaded"])
     assert.deepEqual(seen[state], HOME_HEADING, `${state} Canvas draws the shared heading`)
+})
+
+test("a host without Chromium offers local widgets and the real board renders data, not a server PNG", async () => {
+  let requested = 0,
+    raster = 0
+  setBoard(() => [{ bot: "p1", id: "c1", size: "4x2", title: "Plant log" }])
+  try {
+    await onCanvas(
+      "local-widgets",
+      ["canvas", "canvas_builds", "canvas_widget_local"],
+      async () => {
+        await until(
+          () => Boolean(find("[data-local-widget] svg")),
+          "local widget drew on the board",
+        )
+        assert.match(find("[data-local-widget]")?.textContent ?? "", /Batches.*2/)
+        assert.equal(raster, 0)
+        assert.ok(requested > 0)
+        assert.ok(
+          [...document.querySelectorAll('section[aria-label="Your board"] button')].some(
+            (b) => b.textContent?.trim() === "Widget",
+          ),
+        )
+      },
+      [RECORD],
+      {
+        extra: (path) => {
+          if (path.includes("/widget/render")) {
+            raster++
+            return new Response(null, { status: 503 })
+          }
+          if (path.endsWith("/widget/source")) {
+            requested++
+            return new Response(
+              JSON.stringify({
+                widget: {
+                  id: "c1",
+                  version: 3,
+                  html: "<!doctype html><html lang=en><head></head><body></body></html>",
+                  foreign: false,
+                  docs_at: 1,
+                  partial: false,
+                  documents: [
+                    { collection: "plants", id: "a", at: 1, doc: { name: "Rose" } },
+                    { collection: "plants", id: "b", at: 2, doc: { name: "Mint" } },
+                  ],
+                  widget: {
+                    layout: {
+                      version: 1,
+                      title: "Plants",
+                      accent: "teal",
+                      blocks: [
+                        {
+                          type: "metric",
+                          label: "Batches",
+                          value: { op: "count", collection: "plants" },
+                        },
+                      ],
+                    },
+                  },
+                },
+              }),
+            )
+          }
+          return undefined
+        },
+      },
+    )
+  } finally {
+    setBoard(() => [])
+  }
+})
+
+test("the device board remains available on a cold Canvas list failure", async () => {
+  const owner = profile("canvas-list-unreachable")
+  const saved = widgetSourceOf(
+    {
+      id: "c1",
+      version: 3,
+      html: "<!doctype html><html lang=en><head></head><body></body></html>",
+      foreign: false,
+      docs_at: 1,
+      partial: false,
+      documents: [{ collection: "plants", id: "a", at: 1, doc: { name: "Rose" } }],
+      widget: {
+        layout: {
+          version: 1,
+          title: "Plants",
+          accent: "teal",
+          blocks: [
+            { type: "metric", label: "Batches", value: { op: "count", collection: "plants" } },
+          ],
+        },
+      },
+    },
+    "c1",
+  )
+  assert.ok(saved)
+  await keepAnswer(owner.baseUrl, "canvas-widget-source", await widgetAuthKey(owner, "c1"), saved)
+  setBoard(() => [{ bot: "p1", id: "c1", size: "4x2", title: "Plant log" }])
+  try {
+    await onCanvas(
+      "canvas-list-unreachable",
+      ["canvas", "canvas_widget_local"],
+      async () => {
+        await until(
+          () => Boolean(find("[data-local-widget]")?.textContent?.includes("Saved data")),
+          "the board draws the saved widget with the host away",
+        )
+        assert.match(find("[data-local-widget]")?.textContent ?? "", /Batches1/)
+        assert.match(main(), /Couldn’t reach/)
+        assert.ok(
+          ![...document.querySelectorAll('section[aria-label="Your board"] button')].some(
+            (b) => b.textContent?.trim() === "Widget",
+          ),
+        )
+      },
+      [RECORD],
+      {
+        extra: (path) => {
+          if (path === "/canvases" || path.endsWith("/widget/source"))
+            throw new TypeError("Host unreachable")
+          return undefined
+        },
+      },
+    )
+  } finally {
+    setBoard(() => [])
+    await db.hostAnswers.clear()
+  }
 })
