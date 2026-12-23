@@ -210,7 +210,7 @@ export function ItemPage({
       <article className="flex flex-col gap-6 pt-3">
         {item.cover && <Cover item={item} />}
         <header className="flex items-center gap-4">
-          <ItemIcon item={item} size={64} />
+          {!item.cover && <ItemIcon item={item} size={64} />}
           {name}
         </header>
         <p className="text-[17px] leading-snug">{item.does}.</p>
@@ -225,7 +225,7 @@ export function ItemPage({
         <BackButton to="Marketplace" onClick={onBack} />
       </div>
       <header className="flex items-center gap-5">
-        <ItemIcon item={item} size={80} />
+        {!item.cover && <ItemIcon item={item} size={80} />}
         {name}
         <AddAction bot={bot} state={state} onAdd={onAdd} />
       </header>

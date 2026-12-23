@@ -110,13 +110,13 @@ export function AddButton({
 }
 
 /**
- * One listing on the page: its picture, then two lines, its name and what it does. Under a cover the
- * picture is bigger and what it does may take a second line. Nothing else goes on a row.
+ * One listing on the page: its picture, then two lines, its name and what it does. Under its
+ * cover, which is its picture, it has no other, and what it does may take a second line.
  */
 export function MarketRow({
   item,
   mixed,
-  big,
+  covered,
   state,
   onOpen,
   onAdd,
@@ -124,22 +124,23 @@ export function MarketRow({
   item: MarketItem
   /** The list holds more than one kind, so the name is followed by which this is. */
   mixed?: boolean
-  big?: boolean
+  /** It stands under its cover. */
+  covered?: boolean
   state: AddState
   onOpen: () => void
   onAdd: () => void
 }) {
   return (
-    <div className={cn("-mr-1 -ml-2 flex min-w-0 gap-1", big ? "items-start" : "items-center")}>
+    <div className={cn("-mr-1 -ml-2 flex min-w-0 gap-1", covered ? "items-start" : "items-center")}>
       <button
         type="button"
         onClick={onOpen}
         className={cn(
           "flex min-h-15 min-w-0 flex-1 gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent",
-          big ? "items-start" : "items-center",
+          covered ? "items-start" : "items-center",
         )}
       >
-        <ItemIcon item={item} size={big ? 60 : 44} />
+        {!covered && <ItemIcon item={item} size={44} />}
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-medium">{item.name}</span>
@@ -151,17 +152,14 @@ export function MarketRow({
           <span
             className={cn(
               "text-sm leading-snug text-muted-foreground",
-              big ? "line-clamp-2" : "block truncate",
+              covered ? "line-clamp-2" : "block truncate",
             )}
           >
             {item.does}
           </span>
         </span>
       </button>
-      {/* Beside a bigger picture, level with its middle however many lines the words take. */}
-      <span className={cn("flex", big && "mt-4")}>
-        <AddButton item={item} state={state} onAdd={onAdd} />
-      </span>
+      <AddButton item={item} state={state} onAdd={onAdd} />
     </div>
   )
 }

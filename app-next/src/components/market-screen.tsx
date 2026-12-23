@@ -152,12 +152,12 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
   }
   const own = (first = "") => setSheet({ on: "own", first })
 
-  const rows = (mixed: boolean, big?: boolean) => (item: MarketItem) => (
+  const rows = (mixed: boolean, covered?: boolean) => (item: MarketItem) => (
     <MarketRow
       key={item.id}
       item={item}
       mixed={mixed}
-      big={big}
+      covered={covered}
       state={stateOf(item)}
       onOpen={() => open({ on: "item", item })}
       onAdd={() => add(item)}

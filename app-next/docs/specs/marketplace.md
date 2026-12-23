@@ -95,10 +95,10 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 
 ## Measures
 
-- Rows stand on the page with no card, border or rule. A row is two lines and 60 px: a 44 px picture, the name, one line of what it does, and a 44 px Add target round a 36 px circle. Where kinds mix, the kind follows the name in small muted words. Under a cover the picture is 60 px and what it does may take two lines, so three in all. Publisher and installs are on the listing's page, never on a row.
+- Rows stand on the page with no card, border or rule. A row is two lines and 60 px: a 44 px picture, the name, one line of what it does, and a 44 px Add target round a 36 px circle. Where kinds mix, the kind follows the name in small muted words. Under its cover a listing has no other picture, there or on its page, and what it does may take two lines, so three in all. Publisher and installs are on the listing's page, never on a row.
 - Rows take columns by the width they have, not the device: one, two from 640 px, three from 1000 px. A shelf shows four rows in one column and six in more.
 - The page is up to 1080 px wide. A listing's page is up to 960 px: words up to 672 px beside a 240 px rail. What's added is a 672 px column.
-- A picture is 44 px in a row, 60 px under a cover, 64 px at the top of a phone's page and 80 px on a wide one. Covers are 2:1, as the catalogue draws them.
+- A picture is 44 px in a row, 64 px at the top of a phone's page and 80 px on a wide one. Covers are 2:1, as the catalogue draws them.
 
 ## Pictures
 
