@@ -13,10 +13,16 @@ packs densely so small faces fill the gaps cards leave. Tapping a face opens the
 does. A canvas asked for with the start box's Widget is marked to wear its widget once it lands.
 
 The choice is kept on this device under the old board's storage key, so the widgets a device had on
-its board become the canvases that wear their widget, at the same size. The board's order and its
-arranging mode are dropped: the list's order is the canvases' own (pinned first). New widget, whose
-only door was the board, goes with it; a widget for an existing canvas is asked for in its widget
-sheet, and a new one from the start box.
+its board become the canvases that wear their widget, at the same size. New widget, whose only
+door was the board, goes with it; a widget for an existing canvas is asked for in its widget sheet,
+and a new one from the start box.
+
+The grid is the board. Holding any tile starts arranging it: tiles wiggle, a drag moves the one
+held, a face's corner handle drags it bigger or smaller among its widget's sizes, and Done ends it.
+The order is kept on this device (`canvas-order`, `bot/id` keys); a canvas not placed yet stands
+first so a new one is seen, and pinning puts a canvas first in the order rather than keeping a
+separate pinned group the reader could not drag past. A card stays 4×2; it is made small by
+showing it as its widget.
 
 One bot's Canvas shows only its own canvases' faces. Every bot's widgets side by side is Lineup's
 Canvas, where each card and face carries its bot's coin. Before, a single bot's board also drew
