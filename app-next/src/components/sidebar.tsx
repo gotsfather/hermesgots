@@ -268,7 +268,19 @@ export function ThreadGroups({
                 )}
               >
                 {superAgent && r.bot ? (
-                  <CoinFace coin={botById(r.bot)} size={28} />
+                  // The bot's face says whose it is; the badge on its corner says what kind it is.
+                  <span className="relative inline-flex size-7 shrink-0">
+                    <CoinFace coin={botById(r.bot)} size={28} />
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute -right-1.5 -bottom-1.5 inline-flex size-4 items-center justify-center rounded-full ring-2 ring-sidebar",
+                        r.tone === "info" ? "bg-info text-background" : "bg-foreground text-background",
+                      )}
+                    >
+                      <r.icon className="size-2.5" />
+                    </span>
+                  </span>
                 ) : (
                   <span
                     className={cn(

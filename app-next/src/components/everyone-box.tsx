@@ -144,6 +144,16 @@ const RINGS = [
   { r: 192, n: 7 },
 ]
 
+/** How far out the fan reaches with this many faces in it. */
+function outerRadius(n: number) {
+  let left = n
+  for (const ring of RINGS) {
+    if (left <= ring.n) return ring.r
+    left -= ring.n
+  }
+  return RINGS[RINGS.length - 1].r
+}
+
 /** Where the i-th bot of the fan stands, from the send button's centre. */
 function fanAt(i: number) {
   let at = i
@@ -204,8 +214,23 @@ function SendFace({
   return (
     <span className="relative inline-flex size-11 shrink-0">
       {holding && first && (
-        <span className="absolute top-1/2 right-14 z-30 -translate-y-1/2 rounded-full bg-foreground px-3 py-1 text-xs font-semibold whitespace-nowrap text-background">
+        // Above the fan's outer ring, clear of every face.
+        <span
+          style={{ bottom: `${outerRadius(fan.length + (more ? 1 : 0)) + 52}px` }}
+          className="absolute right-0 z-40 rounded-full bg-foreground px-3 py-1 text-xs font-semibold whitespace-nowrap text-background"
+        >
           Send to…
+        </span>
+      )}
+      {holding && over && fan.includes(over) && (
+        // The name over every face, so no coin drawn later covers it.
+        <span
+          style={{
+            transform: `translate(calc(${fanAt(fan.indexOf(over)).x}px - 50% + 22px), ${fanAt(fan.indexOf(over)).y - 38}px)`,
+          }}
+          className="pointer-events-none absolute top-0 left-0 z-40 rounded-full bg-foreground px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-background"
+        >
+          {over.name}
         </span>
       )}
       {holding &&
@@ -221,11 +246,6 @@ function SendFace({
               style={{ transform: `translate(${x}px, ${y}px)` }}
               className="absolute inset-0 z-20 inline-flex items-center justify-center"
             >
-              {lit && (
-                <span className="absolute -top-8 rounded-full bg-foreground px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-background">
-                  {b.name}
-                </span>
-              )}
               <span
                 className={cn(
                   "inline-flex rounded-full bg-background shadow-md ring-2 transition-transform",
