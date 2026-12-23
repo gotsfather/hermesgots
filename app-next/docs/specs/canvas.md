@@ -30,7 +30,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Standalone** · `standalone` · Works today · phone
   Opened from its home-screen shortcut, the page is the whole screen: no head, no list, edge to edge.
 - **Its widget** · `widget` · Works today · phone
-  The widget on a 4×4 grid of home screen cells: drag its corner and it snaps to 2×2, 4×2 or 4×4. Refresh, on the board and home screen sit in one card under it.
+  The widget on a 4×4 home screen grid drawn in lines: drag its corner and it snaps to 2×2, 4×2 or 4×4. Refresh and on the board under it, then its actions as list rows.
 - **Upgrade a widget** · `widgetlegacy` · Works today · phone
   A legacy HTML widget can keep its gateway PNG refresh or request a new local layout.
 - **Local layout needed** · `widgetmissing` · Works today · phone
@@ -113,14 +113,16 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### The widget sheet
 
-- The widget stands on a home screen's grid of cells, at the top left, drawn at its size.
+- The widget stands on a home screen's grid, drawn as hairlines down the middle of the gaps between
+  cells, at the top left, drawn at its size.
 - Drag the corner: a frame follows the finger and the widget snaps to the nearest of 2×2, 4×2 and
   4×4, drawn at that size as it goes. There is no tall 2×4. A tap on a cell sizes it to reach it,
   and the corner takes the arrow keys.
 - A size the widget isn't made for is drawn faded inside a dashed frame, with Not made yet beside
   the size and a line saying to ask for it in Change it.
-- Light or dark is one icon button over the grid. Refresh, On your board and Add to home screen are
-  one card under it; Refresh now and Remove widget stay at the sheet's foot.
+- Light or dark is one icon button over the grid. Under a divider, Refresh and On your board; under
+  another, the actions as Material 3 list rows with icons: Add to home screen, Refresh now and Remove
+  widget, the last in the destructive colour. No buttons pinned at the foot.
 
 ### The board
 

@@ -16,12 +16,15 @@ const CELL = 77
 const GAP = 16
 const STEP = CELL + GAP
 const SIDE = 4 * CELL + 3 * GAP
+/** The grid's lines run down the middle of the gaps, so the frame stands half a gap outside. */
+const O = GAP / 2
+const BOX = SIDE + GAP
 
 const px = (cells: number) => cells * CELL + (cells - 1) * GAP
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
 /**
- * A widget on a home screen's grid of cells, sized by dragging its corner: the frame follows the
+ * A widget on a home screen's grid, drawn as lines between its cells, sized by dragging its corner: the frame follows the
  * finger and the widget snaps to the nearest size it comes in, drawn at that size as it goes. A
  * tap on a cell sizes it to reach that cell, and the corner takes the arrow keys. Shown in the
  * widget sheet, which draws `children` for whatever size is under the finger.
@@ -45,7 +48,7 @@ export function WidgetResizeGrid({
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    const fit = () => setScale(Math.min(1, el.clientWidth / SIDE))
+    const fit = () => setScale(Math.min(1, el.clientWidth / BOX))
     fit()
     const watch = new ResizeObserver(fit)
     watch.observe(el)
@@ -60,8 +63,8 @@ export function WidgetResizeGrid({
   const pointAt = (e: PointerEvent) => {
     const r = e.currentTarget.parentElement!.parentElement!.getBoundingClientRect()
     return {
-      w: clamp((e.clientX - r.left) / scale, CELL * 0.6, SIDE),
-      h: clamp((e.clientY - r.top) / scale, CELL * 0.6, SIDE),
+      w: clamp((e.clientX - r.left) / scale - O, CELL * 0.6, SIDE),
+      h: clamp((e.clientY - r.top) / scale - O, CELL * 0.6, SIDE),
     }
   }
   const onDown = (e: PointerEvent<HTMLButtonElement>) => {
@@ -93,16 +96,44 @@ export function WidgetResizeGrid({
   }
 
   return (
-    <div ref={box} className="w-full">
-      <div className="relative mx-auto" style={{ width: SIDE * scale, height: SIDE * scale }}>
+    <div ref={box} className="w-full select-none">
+      <div className="relative mx-auto" style={{ width: BOX * scale, height: BOX * scale }}>
         <div
           className="absolute top-0 left-0 origin-top-left"
-          style={{ width: SIDE, height: SIDE, transform: `scale(${scale})` }}
+          style={{ width: BOX, height: BOX, transform: `scale(${scale})` }}
         >
+          <svg
+            aria-hidden
+            className="pointer-events-none absolute inset-0 text-border"
+            width={BOX}
+            height={BOX}
+          >
+            <rect
+              x={0.5}
+              y={0.5}
+              width={BOX - 1}
+              height={BOX - 1}
+              rx={30}
+              fill="none"
+              stroke="currentColor"
+            />
+            {[1, 2, 3].map((i) => (
+              <g key={i} stroke="currentColor">
+                <line x1={i * STEP + O} x2={i * STEP + O} y1={0} y2={BOX} />
+                <line y1={i * STEP + O} y2={i * STEP + O} x1={0} x2={BOX} />
+              </g>
+            ))}
+          </svg>
+          {drag && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute top-0 left-0 rounded-[30px] bg-primary/10"
+              style={{ width: px(cols) + GAP, height: px(rows) + GAP }}
+            />
+          )}
           {Array.from({ length: 16 }, (_, i) => {
             const c = i % 4,
               r = Math.floor(i / 4)
-            const under = c < cols && r < rows
             return (
               <button
                 key={i}
@@ -114,18 +145,20 @@ export function WidgetResizeGrid({
                   const next = nearestWidgetSize(c + 1, r + 1)
                   if (next !== size) onSize(next)
                 }}
-                className={cn(
-                  "absolute rounded-[22px] transition-colors motion-reduce:transition-none",
-                  drag && under ? "bg-primary/15" : "bg-foreground/[0.06]",
-                )}
-                style={{ left: c * STEP, top: r * STEP, width: CELL, height: CELL }}
+                className="absolute"
+                style={{
+                  left: c * STEP,
+                  top: r * STEP,
+                  width: STEP,
+                  height: STEP,
+                }}
               />
             )
           })}
           <div
             data-widget-size={live}
             className={cn(
-              "pointer-events-none absolute top-0 left-0 overflow-hidden rounded-[26px] transition-[width,height,opacity] duration-200 motion-reduce:transition-none",
+              "pointer-events-none absolute top-2 left-2 overflow-hidden rounded-[26px] transition-[width,height,opacity] duration-200 motion-reduce:transition-none",
               missing && "opacity-60",
             )}
             style={{ width: px(cols), height: px(rows) }}
@@ -135,20 +168,20 @@ export function WidgetResizeGrid({
           {missing && (
             <span
               aria-hidden
-              className="pointer-events-none absolute top-0 left-0 rounded-[26px] border-2 border-dashed border-muted-foreground/60 transition-[width,height] duration-200 motion-reduce:transition-none"
+              className="pointer-events-none absolute top-2 left-2 rounded-[26px] border-2 border-dashed border-muted-foreground/60 transition-[width,height] duration-200 motion-reduce:transition-none"
               style={{ width: px(cols), height: px(rows) }}
             />
           )}
           {drag && (
             <span
               aria-hidden
-              className="pointer-events-none absolute top-0 left-0 rounded-[26px] border-2 border-primary"
+              className="pointer-events-none absolute top-2 left-2 rounded-[26px] border-2 border-primary"
               style={{ width: drag.w, height: drag.h }}
             />
           )}
           <span
             className="absolute"
-            style={{ left: (drag?.w ?? px(cols)) - 30, top: (drag?.h ?? px(rows)) - 30 }}
+            style={{ left: O + (drag?.w ?? px(cols)) - 30, top: O + (drag?.h ?? px(rows)) - 30 }}
           >
             <button
               type="button"

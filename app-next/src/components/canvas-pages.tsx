@@ -8,12 +8,14 @@ import {
   ArchiveRestoreIcon,
   DownloadIcon,
   FrameIcon,
+  HardDriveDownloadIcon,
   HousePlusIcon,
   ImportIcon,
   MoonIcon,
   PaperclipIcon,
   PinIcon,
   PinOffIcon,
+  RefreshCwIcon,
   SlidersHorizontalIcon,
   SmartphoneIcon,
   StoreIcon,
@@ -444,110 +446,94 @@ export function WidgetSheet({
   const missing = !w.sizes.includes(size)
   const dark = mode === "dark"
   return (
-    <PageSheet
-      title="Widget"
-      sub={canvas.title}
-      onClose={onClose}
-      foot={
-        <div className="grid grid-cols-2 gap-2">
-          <PillButton size={44} wide onClick={onRefreshNow}>
-            Refresh now
-          </PillButton>
-          <PillButton size={44} danger wide onClick={onRemove}>
-            Remove widget
-          </PillButton>
-        </div>
-      }
-    >
-      <div className="flex flex-col gap-3 rounded-[26px] bg-muted/60 p-3">
-        <div className="flex items-center gap-2 pl-2">
-          <span className="flex-1 text-[15px] font-semibold tabular-nums" aria-live="polite">
-            {sizeWords(size)}
-            {missing && (
-              <span className="ml-2 text-sm font-normal text-muted-foreground">Not made yet</span>
-            )}
-          </span>
-          <button
-            type="button"
-            aria-label={dark ? "Preview in light" : "Preview in dark"}
-            onClick={() => onMode(dark ? "light" : "dark")}
-            className="inline-flex size-11 items-center justify-center rounded-full bg-background hover:bg-accent"
-          >
-            {dark ? (
-              <SunIcon aria-hidden className="size-5" />
-            ) : (
-              <MoonIcon aria-hidden className="size-5" />
-            )}
-          </button>
-        </div>
-        <WidgetResizeGrid size={size} made={w.sizes} onSize={onSize}>
-          {(at) => preview?.(at)}
-        </WidgetResizeGrid>
+    <PageSheet title="Widget" sub={canvas.title} onClose={onClose}>
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-[15px] font-semibold tabular-nums" aria-live="polite">
+          {sizeWords(size)}
+          {missing && (
+            <span className="ml-2 text-sm font-normal text-muted-foreground">Not made yet</span>
+          )}
+        </span>
+        <button
+          type="button"
+          aria-label={dark ? "Preview in light" : "Preview in dark"}
+          onClick={() => onMode(dark ? "light" : "dark")}
+          className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
+        >
+          {dark ? (
+            <SunIcon aria-hidden className="size-5" />
+          ) : (
+            <MoonIcon aria-hidden className="size-5" />
+          )}
+        </button>
       </div>
+      <WidgetResizeGrid size={size} made={w.sizes} onSize={onSize}>
+        {(at) => preview?.(at)}
+      </WidgetResizeGrid>
       {missing && (
         <p className="text-sm text-muted-foreground">Ask for {sizeWords(size)} in Change it.</p>
       )}
-      <div className="flex flex-col gap-1 rounded-[26px] bg-muted/60 p-2">
-        <div className="flex flex-col gap-2 px-2 pt-2 pb-1">
-          <span className="text-sm font-medium">Refresh</span>
-          <div
-            role="radiogroup"
-            aria-label="Refresh"
-            className="-mx-2 flex [scrollbar-width:none] gap-2 overflow-x-auto px-2 pb-1"
-          >
-            {[
-              ...REFRESH.map((r) => ({ key: r.minutes, name: r.name })),
-              // A pace the host set that isn't one of these still shows as chosen.
-              ...(REFRESH.some((r) => r.minutes === refresh)
-                ? []
-                : [
-                    {
-                      key: refresh,
-                      name: refreshWords(refresh).replace(/^./, (c) => c.toUpperCase()),
-                    },
-                  ]),
-            ].map((it) => (
-              <button
-                key={it.key}
-                type="button"
-                role="radio"
-                aria-checked={it.key === refresh}
-                onClick={() => onRefresh(it.key)}
-                className={cn(
-                  "inline-flex h-10 shrink-0 items-center rounded-full px-4 text-sm font-medium whitespace-nowrap",
-                  it.key === refresh
-                    ? "bg-foreground text-background"
-                    : "bg-background hover:bg-accent",
-                )}
-              >
-                {it.name}
-              </button>
-            ))}
-          </div>
+      <div className="flex flex-col gap-2 border-t pt-4">
+        <span className="text-sm font-medium">Refresh</span>
+        <div
+          role="radiogroup"
+          aria-label="Refresh"
+          className="-mx-5 flex [scrollbar-width:none] gap-2 overflow-x-auto px-5 pb-1"
+        >
+          {[
+            ...REFRESH.map((r) => ({ key: r.minutes, name: r.name })),
+            // A pace the host set that isn't one of these still shows as chosen.
+            ...(REFRESH.some((r) => r.minutes === refresh)
+              ? []
+              : [
+                  {
+                    key: refresh,
+                    name: refreshWords(refresh).replace(/^./, (c) => c.toUpperCase()),
+                  },
+                ]),
+          ].map((it) => (
+            <button
+              key={it.key}
+              type="button"
+              role="radio"
+              aria-checked={it.key === refresh}
+              onClick={() => onRefresh(it.key)}
+              className={cn(
+                "inline-flex h-10 shrink-0 items-center rounded-full px-4 text-sm font-medium whitespace-nowrap",
+                it.key === refresh ? "bg-foreground text-background" : "bg-muted hover:bg-accent",
+              )}
+            >
+              {it.name}
+            </button>
+          ))}
         </div>
-        <div className="px-2">
-          <SwitchRow title="On your board" on={onBoard} onChange={onToggleBoard} />
-        </div>
+        <SwitchRow title="On your board" on={onBoard} onChange={onToggleBoard} />
+      </div>
+      <div className="-mx-2 flex flex-col border-t pt-2">
         {native ? (
           onHome ? (
             <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
           ) : (
-            <p className="px-2 pb-2 text-sm text-muted-foreground">
+            <p className="px-2 py-2 text-sm text-muted-foreground">
               This widget needs a local layout before it can refresh on your home screen without
               server rendering.
             </p>
           )
         ) : (
-          <p className="px-2 pb-2 text-sm text-muted-foreground">
+          <p className="px-2 py-2 text-sm text-muted-foreground">
             Home screen widgets are in the Android app.
           </p>
         )}
+        {onUpgrade && (
+          <SheetRow
+            icon={HardDriveDownloadIcon}
+            title="Enable local background refresh"
+            onClick={canvas.build ? undefined : onUpgrade}
+          />
+        )}
+        <SheetRow icon={RefreshCwIcon} title="Refresh now" onClick={onRefreshNow} />
+        <SheetRow icon={Trash2Icon} title="Remove widget" danger onClick={onRemove} />
       </div>
-      {onUpgrade && (
-        <PillButton size={44} wide disabled={Boolean(canvas.build)} onClick={onUpgrade}>
-          Enable local background refresh
-        </PillButton>
-      )}
     </PageSheet>
   )
 }
