@@ -527,7 +527,6 @@ export function useCodeSession(
       </Presence>
       {archiveFor === row.id && !archived && (
         <CodeArchiveConfirm
-          title={title}
           onArchive={() => void archive()}
           onCancel={() => setArchiveFor(undefined)}
         />

@@ -399,7 +399,6 @@ export function ThreadMenuRows({
       <SheetRow
         icon={ArchiveIcon}
         title={row.archived ? "Unarchive" : "Archive"}
-        danger={Boolean(code && !row.archived)}
         onClick={!row.archived && code ? code.archive : onArchive}
       />
       <SheetRow icon={Trash2Icon} title="Delete" danger onClick={onDelete} />

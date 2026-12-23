@@ -619,7 +619,6 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
           )}
           {s && archiving && (
             <CodeArchiveConfirm
-              title={s.title}
               onArchive={() => {
                 setSessions((all) => all.filter((one) => one.id !== s.id))
                 setOpen(null)

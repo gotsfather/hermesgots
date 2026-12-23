@@ -63,7 +63,7 @@ unlike its line here fails the tests.
 - **Session options** · `session-menu` · New in the app · desktop
   The session's three-dot menu offers Resolve and Archive directly. Resolve moves the session to Done and keeps its branches and pull requests.
 - **Archive a session** · `archive` · New in the app · desktop
-  Archive asks once before closing open pull requests, deleting pushed branches and removing project copies. Copies with uncommitted or unpushed work are kept, along with the conversation.
+  Archive uses the normal menu colour and a short, standard confirmation before closing open pull requests, deleting pushed branches and removing project copies. Copies with uncommitted or unpushed work are kept, along with the conversation.
 
 ### Empty, and later
 
