@@ -1473,6 +1473,7 @@ test("a tap on the face opens its profile: files and models as the host offers, 
   // Its own host and key, so no earlier test's unanswered /info stands in for this one.
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://profile.invalid/v1", apiKey: "own" },
+    { ...profile("hidden", "Hidden twin", 2), disabled: true, face: defaultFace("p1") },
   ])
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -1525,6 +1526,9 @@ test("a tap on the face opens its profile: files and models as the host offers, 
         assert.ok(find('[role="radiogroup"][aria-label="Eyes"]'), "the face maker opens")
         const save = [...document.querySelectorAll("button")].find((b) => b.textContent === "Save")
         assert.ok(save?.hasAttribute("disabled"), "Save waits for a change")
+        assert.match(document.body.textContent ?? "", /Hidden twin already looks like this/, "the maker sees a hidden bot's coin")
+        await click([...document.querySelectorAll("button")].find(b => b.textContent?.trim() === "Shuffle") ?? null)
+        assert.doesNotMatch(document.body.textContent ?? "", /Hidden twin already looks like this/, "shuffle avoids the hidden twin")
       },
     )
   } finally {

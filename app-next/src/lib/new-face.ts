@@ -1,6 +1,15 @@
 /** Allocate new faces against their actual drawn types, not raw hue numbers or rotations. */
 import { accentKeyFor, HUES } from "./face-colours.ts"
-import { defaultFace, EYES, FINISHES, LOBES, READY_FACES, readyFace, type Face } from "./face.ts"
+import {
+  defaultFace,
+  EYES,
+  FINISHES,
+  LOBES,
+  READY_FACES,
+  readyFace,
+  hashId,
+  type Face,
+} from "./face.ts"
 
 /**
  * Two hues can map to the same drawn accent (Ember and Red, for example). Rotating an outline
@@ -15,12 +24,6 @@ export function faceType(face: Face): string {
     face.lobes,
     face.finish === "neon" ? "solid" : face.tone,
   ].join(":")
-}
-
-function hashId(id: string): number {
-  let hash = 0
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  return hash
 }
 
 /** The finite choices offered by the maker, excluding changes that have no visible effect. */

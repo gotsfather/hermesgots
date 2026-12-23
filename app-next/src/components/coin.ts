@@ -2,7 +2,7 @@
  * The Coin: every bot's face in the redesign, drawn from five numbers rather than a picture. A lobed
  * disc in the bot's colour carries one of 24 signs, so two bots that share a colour still read apart
  * by their edge and their sign. The same numbers give the bot's hub its accent, which is why the
- * colours live here and not in the theme: they are the bots' own fixed palettes, the one place
+ * colours live in lib/face-colours.ts and not in the theme: they are the bots' own fixed palettes, the one place
  * AGENTS.md lets a colour sit outside the tokens.
  *
  * Light and dark are both written out as custom properties, and `HUB_CLASS` picks one by the `.dark`

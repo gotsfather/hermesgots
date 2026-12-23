@@ -7,7 +7,7 @@ import App from "@/App"
 import { LinkHostForm } from "@/components/link-host-form"
 import { SettingsPage } from "@/screens/settings-place"
 import { db, type Profile } from "@/lib/db"
-import { readyFace } from "@/lib/face"
+import { defaultFace, READY_FACES, readyFace, sameFace } from "@/lib/face"
 import { click, find, mount, settle } from "./component-kit"
 
 const profile = (id: string, name: string): Profile => ({
@@ -397,4 +397,38 @@ test("settings has a hosts page listing every linked host and marking the sync s
     globalThis.fetch = realFetch
     await clearDevice()
   }
+})
+
+
+test("onboarding disables ready coins used by visible and hidden bots and picks an unused one", async () => {
+  await clearDevice()
+  localStorage.setItem("gots-next:sync-server", JSON.stringify({ url: "https://sync.example", key: "sync-key", group: "group-1" }))
+  localStorage.setItem("gots-next:legacy-import-done", "1")
+  const heldDefault = defaultFace("p1")
+  const usedIndex = READY_FACES.findIndex((f) => sameFace(f, heldDefault))
+  const visibleIndex = (usedIndex + 1) % READY_FACES.length
+  await db.profiles.bulkPut([
+    profile("p1", "Hermes"),
+    { ...profile("z-hidden", "Hidden"), disabled: true, face: heldDefault },
+    { ...profile("z-visible", "Visible"), face: readyFace(visibleIndex), createdAt: 2 },
+  ])
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async () => new Response(null, { status: 404 })) as typeof fetch
+  try {
+    await mount(<MemoryRouter initialEntries={["/"]}><App /></MemoryRouter>, async () => {
+      await until(() => (document.body.textContent ?? "").includes("Hermes is here"), "first bot announced")
+      await click([...document.querySelectorAll("button")].find(b => b.textContent?.trim() === "Next") ?? null)
+      await until(() => (document.body.textContent ?? "").includes("Make it yours"), "face picker shown")
+      for (const index of [usedIndex, visibleIndex]) {
+        const name = READY_FACES[index].name
+        const occupied = find(`button[role="radio"][aria-label="${name} (already used)"]`)
+        assert.ok(occupied?.hasAttribute("disabled"), `${name} is occupied`)
+        assert.equal(occupied?.getAttribute("aria-checked"), "false")
+      }
+      const selected = find('div[aria-label="Face"] button[aria-checked="true"]')
+      assert.ok(selected && !selected.hasAttribute("disabled"), "default is a free face")
+      assert.notEqual(selected.getAttribute("aria-label"), READY_FACES[usedIndex].name)
+      assert.notEqual(selected.getAttribute("aria-label"), READY_FACES[visibleIndex].name)
+    })
+  } finally { globalThis.fetch = realFetch; await clearDevice() }
 })

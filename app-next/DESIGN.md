@@ -556,7 +556,7 @@ either palette beside the one in use.
 ### Bot colours
 
 A bot's colour is the one colour that sits outside the tokens. It comes from its coin's hue, mapped
-to Catppuccin's accents in `src/components/coin.ts` from `src/lib/catppuccin.ts`: each favourite
+to Catppuccin's accents in `src/lib/face-colours.ts` from `src/lib/catppuccin.ts`: each favourite
 hue has a Latte accent for the light and its Mocha twin for the dark, and any other hue takes the
 nearest accent on the palette. Leaf, which sits between the palette's green and yellow, is the one
 mixed swatch (four fifths Green, one fifth Yellow). `hubStyle` and `HUB_CLASS` in
