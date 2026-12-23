@@ -30,7 +30,6 @@ import { Switch } from "@/components/ui/switch"
 import type { CanvasMode } from "@/lib/canvas-document"
 import {
   MARKS,
-  REFRESH,
   WIDGET_IDEAS,
   CANVAS_WIDGET_IDEAS,
   refreshWords,
@@ -46,6 +45,7 @@ import { OptionsMenu } from "./options-menu"
 import { PageSheet, PageTitle, PageTopBar, PhoneTop, PillButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { BottomSheet, SheetRow } from "./sheets"
+import { RefreshStepper } from "./refresh-stepper"
 import { WidgetResizeGrid } from "./widget-resize-grid"
 import { FilterChips, LeadParts, type Tone } from "./work-marks"
 
@@ -369,8 +369,7 @@ export function CanvasStartSheet({
 
 /**
  * A canvas's widget. With one: the widget on a home screen's grid, sized by dragging its corner, a
- * light or dark switch over it, then how often it's drawn, whether it's on your board and the home
- * screen in one card, with Refresh now and Remove pinned at the foot. Without one: say what it
+ * light or dark switch over it, then how often it's drawn on a stepper, and its actions as list rows. Without one: say what it
  * should show, and the bot adds it like any change.
  */
 export function WidgetSheet({
@@ -382,8 +381,6 @@ export function WidgetSheet({
   onMode,
   refresh,
   onRefresh,
-  onBoard,
-  onToggleBoard,
   native,
   onHome,
   onUpgrade,
@@ -403,8 +400,6 @@ export function WidgetSheet({
   onMode: (m: CanvasMode) => void
   refresh: number
   onRefresh: (minutes: number) => void
-  onBoard: boolean
-  onToggleBoard: (on: boolean) => void
   /** Whether this is the Android app, which can pin a home screen widget. */
   native: boolean
   onHome?: () => void
@@ -448,11 +443,8 @@ export function WidgetSheet({
   return (
     <PageSheet title="Widget" sub={canvas.title} onClose={onClose}>
       <div className="flex items-center gap-2">
-        <span className="flex-1 text-[15px] font-semibold tabular-nums" aria-live="polite">
-          {sizeWords(size)}
-          {missing && (
-            <span className="ml-2 text-sm font-normal text-muted-foreground">Not made yet</span>
-          )}
+        <span className="flex-1 text-sm text-muted-foreground" aria-live="polite">
+          {missing && "Not made yet"}
         </span>
         <button
           type="button"
@@ -473,41 +465,8 @@ export function WidgetSheet({
       {missing && (
         <p className="text-sm text-muted-foreground">Ask for {sizeWords(size)} in Change it.</p>
       )}
-      <div className="flex flex-col gap-2 border-t pt-4">
-        <span className="text-sm font-medium">Refresh</span>
-        <div
-          role="radiogroup"
-          aria-label="Refresh"
-          className="-mx-5 flex [scrollbar-width:none] gap-2 overflow-x-auto px-5 pb-1"
-        >
-          {[
-            ...REFRESH.map((r) => ({ key: r.minutes, name: r.name })),
-            // A pace the host set that isn't one of these still shows as chosen.
-            ...(REFRESH.some((r) => r.minutes === refresh)
-              ? []
-              : [
-                  {
-                    key: refresh,
-                    name: refreshWords(refresh).replace(/^./, (c) => c.toUpperCase()),
-                  },
-                ]),
-          ].map((it) => (
-            <button
-              key={it.key}
-              type="button"
-              role="radio"
-              aria-checked={it.key === refresh}
-              onClick={() => onRefresh(it.key)}
-              className={cn(
-                "inline-flex h-10 shrink-0 items-center rounded-full px-4 text-sm font-medium whitespace-nowrap",
-                it.key === refresh ? "bg-foreground text-background" : "bg-muted hover:bg-accent",
-              )}
-            >
-              {it.name}
-            </button>
-          ))}
-        </div>
-        <SwitchRow title="On your board" on={onBoard} onChange={onToggleBoard} />
+      <div className="border-t pt-4">
+        <RefreshStepper minutes={refresh} onChange={onRefresh} />
       </div>
       <div className="-mx-2 flex flex-col border-t pt-2">
         {native ? (

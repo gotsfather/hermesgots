@@ -211,84 +211,86 @@ export function Previewer(props: PreviewerProps) {
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className={cn("flex min-h-0 flex-1 flex-col", !file.loading && "m-loaded")}>
-      {file.loading ? (
-        view === "image" || view === "diagram" ? (
-          <Middle>
-            <PreviewSkeleton name={file.name} view={view} />
-          </Middle>
-        ) : (
-          <PreviewSkeleton name={file.name} view={view} />
-        )
-      ) : file.failed ? (
-        <Middle>
-          <p className="max-w-72 text-center text-[15px] text-muted-foreground">{file.failed}</p>
-          {props.onRetry && (
-            <button
-              type="button"
-              onClick={props.onRetry}
-              className="h-11 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
-            >
-              Try again
-            </button>
+          {file.loading ? (
+            view === "image" || view === "diagram" ? (
+              <Middle>
+                <PreviewSkeleton name={file.name} view={view} />
+              </Middle>
+            ) : (
+              <PreviewSkeleton name={file.name} view={view} />
+            )
+          ) : file.failed ? (
+            <Middle>
+              <p className="max-w-72 text-center text-[15px] text-muted-foreground">
+                {file.failed}
+              </p>
+              {props.onRetry && (
+                <button
+                  type="button"
+                  onClick={props.onRetry}
+                  className="h-11 rounded-full bg-muted px-5 font-medium whitespace-nowrap hover:bg-accent"
+                >
+                  Try again
+                </button>
+              )}
+            </Middle>
+          ) : view === "image" ? (
+            <Picture
+              file={file}
+              files={files}
+              index={index}
+              others={props.others}
+              onIndex={(next) => next !== index && props.onIndex(next)}
+              onPainted={props.onPainted}
+              onShape={(w, h) => setMeasured({ key: file.key, w, h })}
+            />
+          ) : view === "diagram" ? (
+            <DiagramBody file={file} />
+          ) : view === "note" ? (
+            <NoteBody
+              file={file}
+              tab={writing ? "write" : "read"}
+              onTab={props.onSave ? setNote : undefined}
+              words={words}
+              onWords={setDraft}
+              split={writing && device === "desktop"}
+            />
+          ) : view === "video" ? (
+            <Middle>
+              <video
+                controls
+                playsInline
+                src={file.src}
+                aria-label={file.name}
+                className="max-h-full max-w-full rounded-[18px] bg-muted"
+              />
+            </Middle>
+          ) : view === "audio" ? (
+            <Middle>
+              <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
+                <MusicIcon aria-hidden className="size-8 text-muted-foreground" />
+              </span>
+              <audio controls src={file.src} aria-label={file.name} className="w-full max-w-80" />
+            </Middle>
+          ) : view === "page" ? (
+            <div className="min-h-0 flex-1 px-4 pb-3">
+              <iframe
+                title={file.name}
+                sandbox="allow-scripts"
+                srcDoc={previewerPage(file.text ?? "", file.folder)}
+                className="size-full rounded-[18px] bg-background ring-1 ring-border"
+              />
+            </div>
+          ) : (
+            <Middle>
+              <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
+                <FileIcon aria-hidden className="size-8 text-muted-foreground" />
+              </span>
+              <p className="text-center text-[15px] text-muted-foreground">
+                The app can’t show this kind of file.
+              </p>
+            </Middle>
           )}
-        </Middle>
-      ) : view === "image" ? (
-        <Picture
-          file={file}
-          files={files}
-          index={index}
-          others={props.others}
-          onIndex={(next) => next !== index && props.onIndex(next)}
-          onPainted={props.onPainted}
-          onShape={(w, h) => setMeasured({ key: file.key, w, h })}
-        />
-      ) : view === "diagram" ? (
-        <DiagramBody file={file} />
-      ) : view === "note" ? (
-        <NoteBody
-          file={file}
-          tab={writing ? "write" : "read"}
-          onTab={props.onSave ? setNote : undefined}
-          words={words}
-          onWords={setDraft}
-          split={writing && device === "desktop"}
-        />
-      ) : view === "video" ? (
-        <Middle>
-          <video
-            controls
-            playsInline
-            src={file.src}
-            aria-label={file.name}
-            className="max-h-full max-w-full rounded-[18px] bg-muted"
-          />
-        </Middle>
-      ) : view === "audio" ? (
-        <Middle>
-          <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
-            <MusicIcon aria-hidden className="size-8 text-muted-foreground" />
-          </span>
-          <audio controls src={file.src} aria-label={file.name} className="w-full max-w-80" />
-        </Middle>
-      ) : view === "page" ? (
-        <div className="min-h-0 flex-1 px-4 pb-3">
-          <iframe
-            title={file.name}
-            sandbox="allow-scripts"
-            srcDoc={previewerPage(file.text ?? "", file.folder)}
-            className="size-full rounded-[18px] bg-background ring-1 ring-border"
-          />
-        </div>
-      ) : (
-        <Middle>
-          <span className="inline-flex size-20 items-center justify-center rounded-3xl bg-muted">
-            <FileIcon aria-hidden className="size-8 text-muted-foreground" />
-          </span>
-          <p className="text-center text-[15px] text-muted-foreground">
-            The app can’t show this kind of file.
-          </p>
-        </Middle>
-      )}
         </div>
       </div>
       {writing ? (
@@ -418,12 +420,7 @@ export function PanelFrame({
       data-closing={closing || undefined}
       className="pointer-events-none absolute inset-0 z-30 flex justify-end overflow-clip pt-[var(--safe-top)]"
     >
-      <Dialog.Root
-        open={open}
-        modal={false}
-        disablePointerDismissal
-        onOpenChange={onOpenChange}
-      >
+      <Dialog.Root open={open} modal={false} disablePointerDismissal onOpenChange={onOpenChange}>
         <Dialog.Portal
           container={frameHost}
           keepMounted
@@ -783,7 +780,7 @@ function Picture({
       <ul
         ref={strip}
         aria-label={others}
-        className="relative flex shrink-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="relative flex shrink-0 snap-x snap-mandatory [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain [&::-webkit-scrollbar]:hidden"
       >
         {files.map((one, at) => {
           const view = viewOf(one)
@@ -937,7 +934,9 @@ function Source({
     <div
       className={cn(
         "flex min-h-0 min-w-0 flex-1 rounded-2xl bg-muted font-code leading-6",
-        wrap ? "overflow-x-hidden overflow-y-auto overscroll-contain" : "overflow-auto overscroll-contain",
+        wrap
+          ? "overflow-x-hidden overflow-y-auto overscroll-contain"
+          : "overflow-auto overscroll-contain",
       )}
     >
       {!wrap && (

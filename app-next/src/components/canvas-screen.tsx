@@ -397,14 +397,6 @@ export function CanvasScreen({
     setSheet("")
     say(`${botName(byId(newOn) ?? SEED[0])} is planning the widget`)
   }
-  const onBoard = (id: string) => board.some((t) => t.id === id)
-  const toggleBoard = (c: Seeded, on: boolean) => {
-    if (!c.widget) return
-    const w = c.widget
-    setBoard((all) =>
-      on ? [...all, { id: c.id, size: w.size }] : all.filter((t) => t.id !== c.id),
-    )
-  }
   const cycle = (t: SeedTile) => {
     const sizes = byId(t.id)?.widget?.sizes ?? [t.size]
     const next = sizes[(sizes.indexOf(t.size) + 1) % sizes.length] ?? t.size
@@ -646,8 +638,6 @@ export function CanvasScreen({
             const w = sheetC.widget
             if (w) patch(sheetC.id, { widget: { ...w, refresh: minutes } })
           }}
-          onBoard={onBoard(sheetC.id)}
-          onToggleBoard={(on) => toggleBoard(sheetC, on)}
           native={start === "widget" || start === "widgetlegacy" || start === "widgetmissing"}
           onHome={
             start === "widget" || start === "widgetlegacy"

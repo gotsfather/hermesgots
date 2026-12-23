@@ -4,14 +4,7 @@
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import {
-  HowItWent,
-  MeetingCard,
-  MomentSection,
-  Tally,
-  TodoRow,
-  WorkCard,
-} from "./meeting-parts"
+import { HowItWent, MeetingCard, MomentSection, Tally, TodoRow, WorkCard } from "./meeting-parts"
 import { MEETINGS_SEED, lenWords } from "./meetings-data"
 
 const meta = {

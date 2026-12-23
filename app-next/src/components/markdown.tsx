@@ -106,10 +106,7 @@ const BUBBLE_PARTS: Components = {
   p: ({ children }) => <p>{children}</p>,
   code: ({ children, className }) => (
     <code
-      className={cn(
-        "rounded-md bg-background px-1 py-0.5 font-code text-[0.875em]",
-        className,
-      )}
+      className={cn("rounded-md bg-background px-1 py-0.5 font-code text-[0.875em]", className)}
     >
       {children}
     </code>

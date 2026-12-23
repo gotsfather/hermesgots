@@ -188,7 +188,5 @@ export const Merged: Story = {
 
 export const Plain: Story = {
   name: "Resolved, or nothing to show",
-  render: () => (
-    <EveryWidth value={null} />
-  ),
+  render: () => <EveryWidth value={null} />,
 }

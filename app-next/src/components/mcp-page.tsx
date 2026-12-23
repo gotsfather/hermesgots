@@ -76,8 +76,7 @@ export function McpPage({
   const [sheet, setSheet] = useState<Sheet>()
   const close = () => setSheet(undefined)
 
-  if (servers.read.state === "reading")
-    return <ToolsSkeleton label={`Reading ${name}’s tools…`} />
+  if (servers.read.state === "reading") return <ToolsSkeleton label={`Reading ${name}’s tools…`} />
   if (servers.read.state === "failed")
     return (
       <Banner action={<Retry onRetry={async () => servers.again()} />}>{servers.read.said}</Banner>
@@ -262,7 +261,11 @@ function ServerSheet({
 /** The Catalogue sheet's search and server rows while its list reads. */
 function CatalogueSkeleton({ label }: { label: string }) {
   return (
-    <div role="status" data-skeleton="catalogue" className="m-skeleton flex min-h-0 flex-1 flex-col gap-2">
+    <div
+      role="status"
+      data-skeleton="catalogue"
+      className="m-skeleton flex min-h-0 flex-1 flex-col gap-2"
+    >
       <span className="sr-only">{label}</span>
       <div
         aria-hidden
@@ -310,9 +313,7 @@ function CatalogueSheet({
   return (
     <BottomSheet label="Add a server" onClose={onClose} className="max-h-[90dvh]">
       <SheetHead title="Add a server" sub="From Hermes’s Catalogue" onClose={onClose} />
-      {entries.read.state === "reading" && (
-        <CatalogueSkeleton label="Reading the Catalogue…" />
-      )}
+      {entries.read.state === "reading" && <CatalogueSkeleton label="Reading the Catalogue…" />}
       {entries.read.state === "failed" && (
         <Banner action={<Retry onRetry={async () => entries.again()} />}>
           {entries.read.said}

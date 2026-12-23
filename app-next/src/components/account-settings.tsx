@@ -96,7 +96,7 @@ export function SignInSettings() {
                     target="_blank"
                     rel="noreferrer"
                     aria-label="Open the community leaderboard"
-                    className="inline-flex size-11 -my-2.5 -ml-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="-my-2.5 -ml-4 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     <LinkIcon className="size-4" aria-hidden />
                   </a>
@@ -110,7 +110,7 @@ export function SignInSettings() {
                 key={provider}
                 type="button"
                 onClick={() => signIn(provider)}
-                className="flex h-11 items-center justify-center gap-2.5 rounded-full bg-card px-4 text-sm font-medium whitespace-nowrap text-foreground ring-1 ring-border ring-inset transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="flex h-11 items-center justify-center gap-2.5 rounded-full bg-card px-4 text-sm font-medium whitespace-nowrap text-foreground ring-1 ring-border transition-colors ring-inset hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {provider === "google" ? <GoogleMark /> : <GitHubMark />}
                 {LABELS[provider]}
@@ -183,9 +183,7 @@ export function AccountSettings() {
           )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-semibold">{name || email}</p>
-            {name && email && (
-              <p className="truncate text-[13px] text-muted-foreground">{email}</p>
-            )}
+            {name && email && <p className="truncate text-[13px] text-muted-foreground">{email}</p>}
           </div>
         </div>
         <SettingsRow
@@ -206,8 +204,8 @@ export function AccountSettings() {
               month: "short",
               year: "numeric",
             })}{" "}
-            can’t be opened here — the key that seals them never left that device. Forgetting
-            them deletes the server’s copy.
+            can’t be opened here — the key that seals them never left that device. Forgetting them
+            deletes the server’s copy.
           </p>
           <button
             type="button"

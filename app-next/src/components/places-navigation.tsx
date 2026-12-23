@@ -208,7 +208,9 @@ export function PlacesDock({
           data-more-active={moreActive || undefined}
           aria-label={[
             label,
-            !editor && moreActive && current ? `${lines[current]?.name ?? hubPlace(current).name} is open` : "",
+            !editor && moreActive && current
+              ? `${lines[current]?.name ?? hubPlace(current).name} is open`
+              : "",
             !moreOpen && urgent.length ? `${urgent.length} places need attention` : "",
           ]
             .filter(Boolean)

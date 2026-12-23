@@ -85,9 +85,7 @@ export const Diagram = memo(function Diagram({ source }: { source: string }) {
       </CodeFrame>
       {drawing.kind === "drawn" ? (
         <Presence>
-          {open && (
-            <DiagramPreview svg={drawing.svg} id={id} onClose={() => setOpen(false)} />
-          )}
+          {open && <DiagramPreview svg={drawing.svg} id={id} onClose={() => setOpen(false)} />}
         </Presence>
       ) : null}
     </>
@@ -139,9 +137,7 @@ export function DiagramPreview({
 const renamed = (svg: string, id: string) => svg.split(id).join(`${id}-preview`)
 
 type Drawing =
-  | { kind: "waiting" }
-  | { kind: "drawn"; svg: string }
-  | { kind: "failed"; line: string }
+  { kind: "waiting" } | { kind: "drawn"; svg: string } | { kind: "failed"; line: string }
 
 const WAITING: Drawing = { kind: "waiting" }
 

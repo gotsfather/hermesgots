@@ -41,10 +41,7 @@ export function RepoList({
     (a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path),
   )
   return (
-    <ul
-      aria-label="Repositories"
-      className="flex w-full flex-col items-center gap-2"
-    >
+    <ul aria-label="Repositories" className="flex w-full flex-col items-center gap-2">
       {sorted.map((repo) => {
         const on = chosen.has(repo.path)
         return (
@@ -93,8 +90,9 @@ export function StartEmpty({
         <h1 className="m-0 text-2xl font-semibold tracking-[-0.02em]">{greeting()}</h1>
         <p className="m-0 max-w-[290px] text-base text-muted-foreground">{failed ?? LINE}</p>
       </div>
-      {repos && onToggle && <RepoList repos={repos} selected={selected ?? []} onToggle={onToggle} />}
+      {repos && onToggle && (
+        <RepoList repos={repos} selected={selected ?? []} onToggle={onToggle} />
+      )}
     </div>
   )
 }
-

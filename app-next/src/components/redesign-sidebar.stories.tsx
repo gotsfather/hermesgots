@@ -40,21 +40,37 @@ export const CardSuperAgent: Story = { render: () => <BotCard bot={hermes} super
 export const Search: Story = { render: () => <SearchAnywhere bot={hermes} /> }
 export const Foot: Story = { render: () => <SidebarFoot /> }
 export const FootNewMenu: Story = {
-  render: () => <DeviceProvider device="desktop"><SidebarFoot /></DeviceProvider>,
+  render: () => (
+    <DeviceProvider device="desktop">
+      <SidebarFoot />
+    </DeviceProvider>
+  ),
   play: async ({ canvasElement }) => {
     canvasElement.querySelector<HTMLElement>('[aria-label="New thread or code session"]')?.click()
   },
 }
 export const FootNewSheet: Story = {
-  render: () => <DeviceProvider device="phone"><SidebarFoot /></DeviceProvider>,
+  render: () => (
+    <DeviceProvider device="phone">
+      <SidebarFoot />
+    </DeviceProvider>
+  ),
   play: FootNewMenu.play,
 }
 export const RailNewMenu: Story = {
-  render: () => <DeviceProvider device="tablet"><SidebarFoot /></DeviceProvider>,
+  render: () => (
+    <DeviceProvider device="tablet">
+      <SidebarFoot />
+    </DeviceProvider>
+  ),
   play: FootNewMenu.play,
 }
 export const Places: Story = {
-  render: () => <DeviceProvider device="desktop"><PlacesDemo /></DeviceProvider>,
+  render: () => (
+    <DeviceProvider device="desktop">
+      <PlacesDemo />
+    </DeviceProvider>
+  ),
 }
 export const PlacesOffline: Story = {
   render: () => <PlaceList current="chat" lines={AWAY_LINES} />,
@@ -85,7 +101,12 @@ function PhoneDockDemo() {
 }
 function PlacesDemo() {
   const [place, setPlace] = useState<HubPlaceId>("chat")
-  const chrome = usePlacesChrome({ current: place, lines: PLACE_LINES, onGo: setPlace, scope: hermes.id })
+  const chrome = usePlacesChrome({
+    current: place,
+    lines: PLACE_LINES,
+    onGo: setPlace,
+    scope: hermes.id,
+  })
   return <PlaceList {...chrome.list} />
 }
 

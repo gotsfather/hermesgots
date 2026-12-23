@@ -83,7 +83,10 @@ export function FloatingHeader({
           >
             <MenuIcon />
           </FloatButton>
-          <CountBadge count={waiting + unread} className="pointer-events-none absolute -top-1 -right-1" />
+          <CountBadge
+            count={waiting + unread}
+            className="pointer-events-none absolute -top-1 -right-1"
+          />
         </span>
         <div className="flex flex-col items-center">
           <FaceButton

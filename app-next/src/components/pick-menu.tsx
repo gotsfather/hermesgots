@@ -60,10 +60,7 @@ export function PickMenu<T extends PickItem>({
       aria-label={label}
       className="max-h-64 overflow-hidden rounded-3xl bg-popover shadow-lg ring-1 ring-border"
     >
-      <div
-        data-slot="pick-menu-scroll"
-        className="flex max-h-64 flex-col overflow-y-auto p-1.5"
-      >
+      <div data-slot="pick-menu-scroll" className="flex max-h-64 flex-col overflow-y-auto p-1.5">
         <p className="px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">{label}</p>
         {items.length === 0 && note && (
           <p className="px-2 pb-2 text-sm text-muted-foreground">{note}</p>

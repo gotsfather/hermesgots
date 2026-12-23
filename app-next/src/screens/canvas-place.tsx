@@ -620,29 +620,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     )
   }
 
-  const onBoard = (id: string) => board.some((t) => sameTile(t, { bot: bot.id, id }))
-  const toggleBoard = (c: HostCanvas, on: boolean) => {
-    const w = c.widget
-    if (!w) return
-    setBoard((all) =>
-      on
-        ? [
-            ...all.filter((t) => !sameTile(t, { bot: bot.id, id: c.id })),
-            {
-              bot: bot.id,
-              id: c.id,
-              size: w.defaultSize,
-              title: c.title,
-              sizes: [...w.sizes],
-              version: c.version,
-              docsAt: c.docsAt,
-              at: c.at,
-              refresh: w.refreshMinutes,
-            },
-          ]
-        : all.filter((t) => !sameTile(t, { bot: bot.id, id: c.id })),
-    )
-  }
   const cycle = (t: BoardTile) => {
     const sizes = t.sizes?.length ? t.sizes : [t.size]
     const next = sizes[(sizes.indexOf(t.size) + 1) % sizes.length] ?? t.size
@@ -1118,8 +1095,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             onMode={setMode}
             refresh={current.widget?.refresh ?? WIDGET_DEFAULT_REFRESH_MINUTES}
             onRefresh={(minutes) => patch(record, { widget_refresh_minutes: minutes })}
-            onBoard={onBoard(record.id)}
-            onToggleBoard={(on) => toggleBoard(record, on)}
             native={native}
             onHome={canPinWidget ? () => pin(record, widgetSize) : undefined}
             onUpgrade={

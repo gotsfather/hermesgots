@@ -161,9 +161,7 @@ export function BlockActions({
   thread?: string
   onThread?: (quote: string) => void
 }) {
-  return (
-    <Actions id={id} text={text} at={at} thread={thread} onThread={onThread} side="start" />
-  )
+  return <Actions id={id} text={text} at={at} thread={thread} onThread={onThread} side="start" />
 }
 
 /** Your own message ends on the same row reversed: its age, Read it aloud and Copy. */

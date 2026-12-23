@@ -172,7 +172,13 @@ export const Empty: Story = {
   name: "An empty lane",
   render: () => (
     <div className="w-[300px]">
-      <LaneColumn name={LANES[0].name} dot={LANES[0].dot} tone={LANES[0].tone} count={0} empty={LANES[0].empty}>
+      <LaneColumn
+        name={LANES[0].name}
+        dot={LANES[0].dot}
+        tone={LANES[0].tone}
+        count={0}
+        empty={LANES[0].empty}
+      >
         {null}
       </LaneColumn>
     </div>

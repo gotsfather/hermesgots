@@ -27,7 +27,14 @@ interface ThreadRowProps {
 
 const KIND_WORD = { chat: "Chat", room: "Room", session: "Coding session" }
 
-export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold, bot = t.bot }: ThreadRowProps) {
+export function ThreadRow({
+  thread: t,
+  selecting,
+  picked,
+  onOpen,
+  onHold,
+  bot = t.bot,
+}: ThreadRowProps) {
   // The finger that held is still down: the click its lift makes is no tap. A right-click or the menu
   // key makes no click, so only a finger's hold sets this, and every new press starts clear.
   const held = useRef(false)

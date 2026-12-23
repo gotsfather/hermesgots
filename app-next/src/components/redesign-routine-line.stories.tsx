@@ -51,13 +51,23 @@ function EveryState() {
       <State label="Earlier this week">
         <RoutineMessage
           text="Nothing changed since Friday. Two pull requests still wait on your review."
-          routine={{ name: "Morning brief", when: "Mon 7:00", runId: "run-brief-mon", onOpen: noop }}
+          routine={{
+            name: "Morning brief",
+            when: "Mon 7:00",
+            runId: "run-brief-mon",
+            onOpen: noop,
+          }}
         />
       </State>
       <State label="Older">
         <RoutineMessage
           text="Returns from Lisbon start at €86 on Tuesday and €94 on Wednesday."
-          routine={{ name: "Lisbon fares", when: "3 Dec, 7:00", runId: "run-fares-3", onOpen: noop }}
+          routine={{
+            name: "Lisbon fares",
+            when: "3 Dec, 7:00",
+            runId: "run-fares-3",
+            onOpen: noop,
+          }}
         />
       </State>
       <State label="Long answer">

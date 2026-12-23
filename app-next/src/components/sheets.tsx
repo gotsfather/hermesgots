@@ -88,7 +88,9 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
                   className,
                 )}
               >
-                <OverlayFrameContext.Provider value={frame}>{children}</OverlayFrameContext.Provider>
+                <OverlayFrameContext.Provider value={frame}>
+                  {children}
+                </OverlayFrameContext.Provider>
               </Dialog.Popup>
             </Dialog.Viewport>
           </Dialog.Portal>
@@ -123,7 +125,9 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
                   className,
                 )}
               >
-                <OverlayFrameContext.Provider value={frame}>{children}</OverlayFrameContext.Provider>
+                <OverlayFrameContext.Provider value={frame}>
+                  {children}
+                </OverlayFrameContext.Provider>
               </Drawer.Popup>
             </Drawer.Viewport>
           </Drawer.Portal>
@@ -326,7 +330,7 @@ export function PlusSheet({
           />
           <p
             aria-live="polite"
-            className="flex max-[379px]:min-h-9 items-start justify-center gap-2 px-2 text-center text-[13px] leading-[18px] text-muted-foreground"
+            className="flex items-start justify-center gap-2 px-2 text-center text-[13px] leading-[18px] text-muted-foreground max-[379px]:min-h-9"
           >
             <ModeLineIcon mode={shown} />
             {MODE_LINES[shown]}
@@ -416,10 +420,7 @@ export function ProjectSheet({
               )}
             </>
           ) : (
-            <DropdownMenuItem
-              disabled
-              className="text-muted-foreground data-disabled:opacity-100"
-            >
+            <DropdownMenuItem disabled className="text-muted-foreground data-disabled:opacity-100">
               <Spinner className="size-4" /> Reading projects…
             </DropdownMenuItem>
           )}

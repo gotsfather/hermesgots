@@ -58,10 +58,7 @@ export function Skeleton({
       ) : (
         <div aria-hidden className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: count }, (_, i) => (
-            <div
-              key={i}
-              className="flex min-w-0 flex-col gap-2 rounded-3xl bg-card p-4"
-            >
+            <div key={i} className="flex min-w-0 flex-col gap-2 rounded-3xl bg-card p-4">
               <span data-skeleton-block className="m-skeleton-block h-20 w-full rounded-2xl" />
               <span data-skeleton-block className="m-skeleton-block h-3.5 w-2/3 rounded-full" />
               <span data-skeleton-block className="m-skeleton-block h-3 w-2/5 rounded-full" />

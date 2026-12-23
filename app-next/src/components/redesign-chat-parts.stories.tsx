@@ -198,7 +198,13 @@ const WORK: ActivityWork = {
   summary: "Read 2 files · 3s",
   sub: "4 steps",
   steps: [
-    { kind: "command", t: "Ran a command", input: "tail -n 20 backup.log", output: ["done 03:12 ok"], exit: 0 },
+    {
+      kind: "command",
+      t: "Ran a command",
+      input: "tail -n 20 backup.log",
+      output: ["done 03:12 ok"],
+      exit: 0,
+    },
     { kind: "read", t: "Read backup.log" },
     { kind: "search", t: "Searched code", items: ["rotate"] },
     { kind: "edit", t: "Edited rotate.py", added: 3, removed: 2 },
@@ -243,9 +249,7 @@ export const ActivitySheet: Story = {
 
 /** The live status pill under the coin while a simple chat works: the line and a chevron, no spinner. */
 export const LiveStatus: Story = {
-  render: () => (
-    <LiveActivityPill line="Running a command" onOpen={() => undefined} />
-  ),
+  render: () => <LiveActivityPill line="Running a command" onOpen={() => undefined} />,
 }
 
 /** The same pill while the bot is idle: the bot's name as a plain label, with no chevron. */
@@ -258,9 +262,15 @@ export const SideThreadCards: Story = {
   render: () => (
     <>
       <LaunchCard card={{ key: "a", title: "Plan my Lisbon weekend", working: true }} />
-      <LaunchCard card={{ key: "b", id: "c1", title: "Compare car insurance quotes", working: true }} />
-      <LaunchCard card={{ key: "c", id: "c2", title: "Find a dentist near work", working: false }} />
-      <LaunchCard card={{ key: "d", id: "c3", title: "Sort the Q4 receipts", working: false, failed: true }} />
+      <LaunchCard
+        card={{ key: "b", id: "c1", title: "Compare car insurance quotes", working: true }}
+      />
+      <LaunchCard
+        card={{ key: "c", id: "c2", title: "Find a dentist near work", working: false }}
+      />
+      <LaunchCard
+        card={{ key: "d", id: "c3", title: "Sort the Q4 receipts", working: false, failed: true }}
+      />
     </>
   ),
 }

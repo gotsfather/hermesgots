@@ -32,7 +32,7 @@ export function PhoneMenuDrawer({
               render={<aside aria-label="Menu" />}
               aria-modal="true"
               initialFocus={true}
-              className="m-drawer relative flex h-full w-[85%] max-w-80 flex-col bg-sidebar pt-[var(--safe-top)] pb-[var(--safe-bottom)] shadow-xl outline-none transition-transform duration-[var(--dur-short4)] ease-[var(--ease-emphasized-decelerate)] data-swiping:transition-none [transform:translateX(var(--drawer-swipe-movement-x))]"
+              className="m-drawer relative flex h-full w-[85%] max-w-80 [transform:translateX(var(--drawer-swipe-movement-x))] flex-col bg-sidebar pt-[var(--safe-top)] pb-[var(--safe-bottom)] shadow-xl transition-transform duration-[var(--dur-short4)] ease-[var(--ease-emphasized-decelerate)] outline-none data-swiping:transition-none"
             >
               <OverlayFrameContext.Provider value={host}>{children}</OverlayFrameContext.Provider>
             </Drawer.Popup>

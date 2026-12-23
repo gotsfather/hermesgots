@@ -101,11 +101,7 @@ const PANELS: { label: string; list: ReactNode }[] = [
   },
   {
     label: "All steps done",
-    list: (
-      <WorkList
-        steps={STEPS.map((step) => ({ ...step, kind: "done" as const }))}
-      />
-    ),
+    list: <WorkList steps={STEPS.map((step) => ({ ...step, kind: "done" as const }))} />,
   },
   {
     label: "Changes, sub-agents and Library",
