@@ -1160,10 +1160,6 @@ class MediaTakeTest(TakeCase):
             self.assertIsNone(dictation.local_decoder())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class LiveTakeTests(TakeCase):
     def live_wire(self, provider="openai", transcript="Hello there."):
         state = {"ready": True, "provider": {"name": provider, "cloud": True}}
@@ -1183,8 +1179,7 @@ class LiveTakeTests(TakeCase):
             self.assertEqual(dictation.stream_frame("p", "live", 0, bytes(3200)), {"index": 0, "text": "Hello"})
             with self.assertRaises(dictation.DictationError):
                 dictation.stream_frame("other", "live", 1, bytes(3200))
-            with self.assertRaises(dictation.DictationError):
-                dictation.stream_frame("p", "live", 2, bytes(3200))
+            self.assertTrue(dictation.holds_a_take(), "another profile cannot release this take")
             result = dictation.stream_finish("p", "live", 1, level="none")
             self.assertEqual(result["heard"], "Hello there.")
             self.assertEqual(result["text"], "Hello there.")
@@ -1221,3 +1216,56 @@ class LiveTakeTests(TakeCase):
             self.assertFalse(dictation.holds_a_take())
             dictation.upload("p", "backup", 0, b"whole take")
             session.cancel.assert_called()
+
+
+    def test_silence_hallucination_never_lands_or_is_cleaned_as_spoken(self):
+        state, wire, session = self.live_wire(transcript="Thank you.")
+        with media_host(provider="openai"), mock.patch.object(dictation, "info", return_value=state), \
+             mock.patch.object(dictation, "_live_config", return_value=(wire, {}, "openai")):
+            dictation.stream_start("p", "live", "openai")
+            dictation.stream_frame("p", "live", 0, bytes(3200))
+            result = dictation.stream_finish("p", "live", 1, level="none")
+            self.assertEqual(result["heard"], "")
+            self.assertEqual(result["text"], "")
+            self.assertFalse(dictation.holds_a_take())
+
+    def test_refused_frame_or_finish_releases_without_client_delete(self):
+        state, wire, session = self.live_wire()
+        with mock.patch.object(dictation, "info", return_value=state), \
+             mock.patch.object(dictation, "_live_config", return_value=(wire, {}, "openai")):
+            for n, refusal in enumerate((
+                lambda: dictation.stream_frame("p", "live-0", 2, bytes(3200)),
+                lambda: dictation.stream_frame("p", "live-1", 1, bytes(3)),
+                lambda: dictation.stream_finish("p", "live-2", 2, level="none"),
+            )):
+                with self.subTest(n=n):
+                    take = f"live-{n}"
+                    dictation.stream_start("p", take, "openai")
+                    dictation.stream_frame("p", take, 0, bytes(3200))
+                    with self.assertRaises(dictation.DictationError):
+                        refusal()
+                    self.assertFalse(dictation.holds_a_take(), "no DELETE needed")
+                    with self.assertRaisesRegex(dictation.DictationError, "cancelled"):
+                        dictation.stream_start("p", take, "openai")
+                    backup = f"backup-{n}"
+                    dictation.upload("p", backup, 0, b"whole take")
+                    dictation.cancel("p", backup)
+            self.assertTrue(session.cancel.called)
+
+
+    def test_abort_malformed_request_only_releases_its_own_live_take(self):
+        state, wire, _ = self.live_wire()
+        with mock.patch.object(dictation, "info", return_value=state), \
+             mock.patch.object(dictation, "_live_config", return_value=(wire, {}, "openai")):
+            dictation.stream_start("p", "live", "openai")
+            dictation.abort_live("other", "live")
+            self.assertTrue(dictation.holds_a_take())
+            dictation.abort_live("p", "live")
+            self.assertFalse(dictation.holds_a_take())
+            dictation.upload("p", "backup", 0, b"whole take")
+            dictation.abort_live("p", "backup")
+            self.assertTrue(dictation.holds_a_take())
+
+
+if __name__ == "__main__":
+    unittest.main()

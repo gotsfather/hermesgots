@@ -4539,6 +4539,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             else:
                 body = await json_body(request)
                 if body is None:
+                    if action == "finish":
+                        await asyncio.to_thread(dictation.abort_live, path, take)
                     return _error(web, "Body must be a JSON object", 400)
                 if action == "start":
                     result = await asyncio.to_thread(dictation.stream_start, path, take, body.get("provider"))
@@ -4555,6 +4557,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except dictation.DictationError as error:
             return _error(web, str(error), error.status)
         except web.HTTPRequestEntityTooLarge:
+            if action in ("frame", "finish"):
+                await asyncio.to_thread(dictation.abort_live, path, take)
             return _error(web, "The live audio frame is too long.", 413)
         except Exception:
             logger.warning("gots: live dictation failed", exc_info=True)

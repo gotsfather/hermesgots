@@ -1144,33 +1144,48 @@ def stream_start(profile: Optional[Any], take_id: str, expected_provider: str) -
         raise
 
 
+def abort_live(profile: Optional[Any], take_id: str) -> None:
+    """Release a malformed live request without touching an upload or an already-finishing take."""
+    key = (str(profile or ""), str(take_id))
+    with _takes_lock:
+        take = _takes.get(key)
+        if take is not None and take.live is not None and not take.live_finishing:
+            cancel(profile, take_id)
+
+
 def stream_frame(profile: Optional[Any], take_id: str, index: int, pcm: bytes) -> Dict[str, Any]:
     """Feed a sequential raw PCM frame, answer the latest full partial snapshot."""
-    if not pcm or len(pcm) % 2 or len(pcm) > LIVE_FRAME_BYTES:
-        raise DictationError("The live audio frame is invalid.", 400)
     key = (str(profile or ""), str(take_id))
     with _takes_lock:
         _expire()
         take = _takes.get(key)
         if take is None or take.live is None or take.live_finishing:
             raise DictationError("This live take has ended.", 409)
-        if isinstance(index, bool) or index != take.live_index:
-            raise DictationError("A live audio frame arrived out of order.", 409)
-        if take.live_bytes + len(pcm) > LIVE_MAX_BYTES:
-            raise DictationError("The live take is too long.", 413)
-        # Limit the upstream thread's backlog as well as total duration. The SDK's queue is not
-        # bounded; if it is stuck the client will fall back to its retained recording.
-        pending = getattr(take.live, "_audio", None)
-        done = getattr(take.live, "_done", None)
-        if isinstance(done, threading.Event) and done.is_set():
-            raise DictationError("The live transcription session ended early.", 502)
-        if isinstance(pending, queue.Queue) and pending.qsize() >= 40:
-            raise DictationError("The live transcription connection is too slow.", 503)
-        take.live.push_audio(pcm)
-        take.live_bytes += len(pcm)
-        take.live_index += 1
-        take.touched = time.monotonic()
-        return {"index": index, "text": str(take.live.partial_transcript() or "")}
+        # Once a frame is refused the sequence is no longer whole. Release the slot on the host
+        # rather than relying on a best-effort client DELETE before its complete-file fallback.
+        try:
+            if not pcm or len(pcm) % 2 or len(pcm) > LIVE_FRAME_BYTES:
+                raise DictationError("The live audio frame is invalid.", 400)
+            if isinstance(index, bool) or not isinstance(index, int) or index != take.live_index:
+                raise DictationError("A live audio frame arrived out of order.", 409)
+            if take.live_bytes + len(pcm) > LIVE_MAX_BYTES:
+                raise DictationError("The live take is too long.", 413)
+            # Limit the upstream thread's backlog as well as total duration. The SDK's queue is not
+            # bounded; if it is stuck the client will fall back to its retained recording.
+            pending = getattr(take.live, "_audio", None)
+            done = getattr(take.live, "_done", None)
+            if isinstance(done, threading.Event) and done.is_set():
+                raise DictationError("The live transcription session ended early.", 502)
+            if isinstance(pending, queue.Queue) and pending.qsize() >= 40:
+                raise DictationError("The live transcription connection is too slow.", 503)
+            take.live.push_audio(pcm)
+            take.live_bytes += len(pcm)
+            take.live_index += 1
+            take.touched = time.monotonic()
+            return {"index": index, "text": str(take.live.partial_transcript() or "")}
+        except Exception:
+            cancel(profile, take_id)
+            raise
 
 
 def stream_finish(
@@ -1187,6 +1202,7 @@ def stream_finish(
         if take is None or take.live is None or take.live_finishing:
             raise DictationError("This live take has ended.", 409)
         if isinstance(count, bool) or not isinstance(count, int) or count != take.live_index:
+            cancel(profile, take_id)
             raise DictationError("Some live audio did not reach the host.", 409)
         take.live_finishing = True
         take.touched = time.monotonic()
@@ -1195,7 +1211,7 @@ def stream_finish(
         if not result.get("success") or result.get("provider") != take.provider:
             # Vendor errors can include credentials or URLs. The UI can safely use its fallback.
             raise DictationError("Live transcription failed.", 502)
-        heard = str(result.get("transcript") or "").strip()
+        heard = _landed(result)
         with _takes_lock:
             if _takes.get(key) is not take:
                 raise DictationError("This take was cancelled.", 409)
