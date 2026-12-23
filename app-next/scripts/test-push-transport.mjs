@@ -105,6 +105,26 @@ test("signing out resets Firebase to ntfy and revokes its tokens", () => {
   assert.match(session, /stopFirebaseOnSignOut\(false\)/, "sign-out runs the local Firebase reset")
 })
 
+test("a phone that left ntfy asks the hosts that missed it again until each answers", () => {
+  const leave = body("leaveNtfy")
+  assert.ok(leave, "leaveNtfy is in push.ts")
+  assert.match(leave, /unregisterNtfy\(bot, fcm\.device\)/, "each bot is told this phone left")
+  assert.match(leave, /missed\.push\(connectionKey\(bot\)\)/, "a host that is away is kept")
+  assert.match(leave, /saveSettings\(\{ ntfyLeaving: missed\.length \? missed : undefined \}\)/)
+  assert.match(body("disableNtfy"), /await leaveNtfy\(\)/, "turning ntfy off leaves every bot")
+  const sync = body("syncNtfy")
+  const off = sync.indexOf('!== "ntfy")')
+  const retry = sync.indexOf("await leaveNtfy(ntfyLeaving)")
+  assert.ok(off >= 0 && retry > off, "a sync off ntfy asks the missed hosts again")
+  const enable = body("enableNtfy")
+  const failed = enable.indexOf("if (!taken)")
+  const cleared = enable.indexOf("saveSettings({ ntfyLeaving: undefined })")
+  assert.ok(
+    failed >= 0 && cleared > failed,
+    "the missed list is cleared only once a host took the phone",
+  )
+})
+
 test("a cold launch reruns the native pass when sign-in lands", () => {
   const push = read("push.ts")
   const native = push.match(/function startNative\(\)[\s\S]*?\n\}/)?.[0] ?? ""

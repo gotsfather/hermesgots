@@ -32,7 +32,11 @@ no configuration, and nothing wires one to the other.
   (`Settings.ntfyOn`). The topic Hermes listens on (`NTFY_TOPIC`) is refused, since Hermes reads
   what lands there as messages to the agent and would be handed its own notifications. The
   categories a topic carries are one list for every phone on it, and the "app is open, say nothing"
-  rule holds a publish back only while *every* phone that chose ntfy has the app open.
+  rule holds a publish back only while *every* phone that chose ntfy has the app open. A topic no
+  phone chose publishes nothing (changed 2026-12-23): a phone that picks Firebase leaves the topic,
+  but its ntfy app stays subscribed, so publishing anyway told it on both. A host that is away when a
+  phone leaves keeps it, so the app keeps the bots it missed (`Settings.ntfyLeaving`) and asks them
+  again on each sync.
 - *Auth*: a token is **optional** (changed 2026-12-21). The original decision required one before
   anything is published, though Hermes's own platform treats `NTFY_TOKEN` as optional. A
   self-hosted server that allows anonymous publish has no token to set, so a topic alone is a whole
