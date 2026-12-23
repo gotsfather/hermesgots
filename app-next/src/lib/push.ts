@@ -1145,7 +1145,7 @@ async function enableNtfy(): Promise<PushPermission> {
   const settings = await getSettings()
   // One device, one transport: a token Firebase still holds for this phone is taken back first.
   if (settings.fcm?.on) await disableNative()
-  await saveSettings({ ntfyOn: true, ntfyLeaving: undefined })
+  await saveSettings({ ntfyOn: true })
   toldNtfy.clear()
   const { taken, configured, refused } = await syncNtfy()
   if (!taken) {
@@ -1158,6 +1158,8 @@ async function enableNtfy(): Promise<PushPermission> {
         : "Set up ntfy for a bot first: add its topic on its ntfy page",
     )
   }
+  // Only once a host took this phone: a failed switch leaves the missed leaves to be asked again.
+  await saveSettings({ ntfyLeaving: undefined })
   ntfyChanged()
   // The plugin holds a publish back while the app is open, which it learns from the stream.
   reconnectLive()

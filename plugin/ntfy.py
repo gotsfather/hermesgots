@@ -436,8 +436,8 @@ def deliver(
 ) -> Optional[int]:
     """Publishes the news if this profile has a target that asked for its category and a phone that
     chose ntfy. A topic reaches every phone subscribed to it, so it is held back while every device
-    that chose ntfy has the app open, and while none does: a phone that picked Firebase leaves the
-    topic, but its ntfy app stays subscribed, and publishing to a topic nobody chose told it twice.
+    that chose ntfy has the app open, and while no device has chosen ntfy: a phone that picked
+    Firebase leaves the topic, but its ntfy app stays subscribed, so a publish would still reach it.
     Answers the server's status, or None when nothing was sent."""
     held = target(path)
     if not held or not wants(held, category):
