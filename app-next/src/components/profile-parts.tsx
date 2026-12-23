@@ -56,64 +56,67 @@ export function ProfileTop({
           </button>
         )}
       </span>
-      {/* The name stays centred with the pencil just to its right; renaming, the pencil turns into
-          Save and Cancel takes the name's other side. Both rows stand 48 px, so nothing moves. */}
-      {renaming ? (
-        <form
-          className="grid w-full max-w-sm grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-1"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (draftName) onSave?.()
-          }}
-        >
-          <button
-            type="button"
-            aria-label="Cancel"
-            onClick={onCancel}
-            className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-          >
-            <XIcon className="size-5" />
-          </button>
-          <input
-            aria-label="Bot name"
-            autoFocus
-            value={draft ?? bot.name}
-            onChange={(e) => onDraft?.(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") onCancel?.()
+      <div className="flex w-full flex-col items-center gap-1">
+        {/* The name stays centred with the pencil just to its right; renaming, the pencil turns into
+          Save and Cancel takes the name's other side. The name's row stands as tall as its text, so
+          the host reads as its second line: the 44 px presses spill over the row, not into it. */}
+        {renaming ? (
+          <form
+            className="-mt-1.5 mb-1 grid w-full max-w-sm grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-1"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (draftName) onSave?.()
             }}
-            className="h-12 min-w-0 rounded-2xl bg-muted px-4 text-center text-xl font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-          <button
-            type="submit"
-            aria-label="Save name"
-            disabled={!draftName}
-            className="inline-flex size-11 items-center justify-center rounded-full bg-(--hub) text-primary-foreground disabled:opacity-50"
           >
-            <CheckIcon className="size-5" />
-          </button>
-        </form>
-      ) : (
-        <div className="grid h-12 w-full grid-cols-[minmax(44px,1fr)_minmax(0,max-content)_minmax(44px,1fr)] items-center gap-1">
-          <h2 className="col-start-2 truncate text-[26px] leading-tight font-semibold">
-            {bot.name}
-          </h2>
-          {onRename && (
             <button
               type="button"
-              aria-label={`Rename ${bot.name}`}
-              onClick={onRename}
-              className="inline-flex size-11 items-center justify-center justify-self-start rounded-full text-muted-foreground hover:bg-accent"
+              aria-label="Cancel"
+              onClick={onCancel}
+              className="inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
             >
-              <PencilIcon className="size-4" />
+              <XIcon className="size-5" />
             </button>
-          )}
-        </div>
-      )}
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <StatusDot presence={bot.presence} size={8} className="ring-0" />
-        {bot.host}
-      </p>
+            <input
+              aria-label="Bot name"
+              autoFocus
+              value={draft ?? bot.name}
+              onChange={(e) => onDraft?.(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") onCancel?.()
+              }}
+              className="h-11 min-w-0 rounded-2xl bg-muted px-4 text-center text-xl font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <button
+              type="submit"
+              aria-label="Save name"
+              disabled={!draftName}
+              className="inline-flex size-11 items-center justify-center rounded-full bg-(--hub) text-primary-foreground disabled:opacity-50"
+            >
+              <CheckIcon className="size-5" />
+            </button>
+          </form>
+        ) : (
+          <div className="grid w-full grid-cols-[minmax(44px,1fr)_minmax(0,max-content)_minmax(44px,1fr)] items-center gap-1">
+            <h2 className="col-start-2 truncate text-[26px] leading-tight font-semibold">
+              {bot.name}
+            </h2>
+            {onRename && (
+              <button
+                type="button"
+                aria-label={`Rename ${bot.name}`}
+                onClick={onRename}
+                className="-my-1.5 inline-flex size-11 items-center justify-center justify-self-start rounded-full text-muted-foreground hover:bg-accent"
+              >
+                <PencilIcon className="size-4" />
+              </button>
+            )}
+          </div>
+        )}
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <StatusDot presence={bot.presence} size={8} className="ring-0" />
+          {bot.host}
+        </p>
+      </div>
     </div>
   )
 }
