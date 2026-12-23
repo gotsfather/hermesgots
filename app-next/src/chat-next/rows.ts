@@ -4,6 +4,7 @@
  * helper it set to work. A turn's row ids come from its place in the thread, so they hold from one
  * read to the next.
  */
+import { HANDOFF_TOOL, handOffOf } from "../lib/browse.ts"
 import type { ToolEvent, Unsent } from "../lib/db.ts"
 import { formatThoughtSpan, thinkingLabel, type ReasoningRun } from "../lib/thinking.ts"
 import { activityOf, kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
@@ -89,6 +90,8 @@ export type ChatRow =
   | { k: "helper"; id: string; t: string; sub: string; agent?: string; working?: boolean }
   /** A clarify call that has a result: the Receipt card drawn after its work block. */
   | { k: "asked"; id: string; call: ToolCall }
+  /** The bot asked you to take a tab of your Chrome over; `open` until the chat has moved on. */
+  | { k: "stuck"; id: string; tab: number; message: string; open: boolean }
   /** The host compacted the conversation here; the rows above are summarised in what follows. */
   | { k: "compaction"; id: string }
   /**
@@ -340,6 +343,12 @@ export function chatRows({
             const block = flush()
             if (block) rows.push({ k: "asked", id: `${block.id}-asked-${call.id}`, call })
           }
+          const handOff = call.name === HANDOFF_TOOL ? handOffOf(call.result) : undefined
+          if (handOff) {
+            const block = flush()
+            if (block)
+              rows.push({ k: "stuck", id: `${block.id}-stuck-${call.id}`, ...handOff, open: true })
+          }
         })
         if (halted && index === lastTools && open.block) open.block.stopped = true
         const helpers = turnCards[index] ?? []
@@ -400,7 +409,7 @@ export function chatRows({
       t: item.text,
       ...(item.pending ? { pending: true } : {}),
     })
-  return keepDividers(rows)
+  return keepDividers(settleStuck(rows))
 }
 
 /** The routine line of a routine turn, matched to its run where the host's runs name one. */
@@ -440,13 +449,28 @@ function routineLineOf(
   }
 }
 
+/** Only the newest hand-off is still open, and only until you say something or give the tab back. */
+function settleStuck(rows: ChatRow[]): ChatRow[] {
+  let settled = false
+  return rows
+    .toReversed()
+    .map((row) => {
+      if (row.k === "me" || row.k === "queued") settled = true
+      if (row.k !== "stuck") return row
+      const open = !settled
+      settled = true
+      return { ...row, open }
+    })
+    .toReversed()
+}
+
 /**
  * A compaction divider stands between two drawn messages, and one stands in a gap. A divider with
  * nothing drawn above or below it is dropped; two in one gap keep the first.
  */
 function keepDividers(rows: ChatRow[]): ChatRow[] {
   const side = (row: ChatRow) =>
-    row.k === "me" || row.k === "bot" || row.k === "work" || row.k === "asked"
+    row.k === "me" || row.k === "bot" || row.k === "work" || row.k === "asked" || row.k === "stuck"
   const before: number[] = []
   let last = -1
   rows.forEach((row, at) => {

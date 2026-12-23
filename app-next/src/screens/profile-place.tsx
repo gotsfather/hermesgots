@@ -41,6 +41,7 @@ import { WebBrowserPage } from "@/components/web-browser-page"
 import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
+import { BrowseTabPage, OpenTabsHere } from "@/components/browse-page"
 import { Presence } from "@/components/presence"
 import { Previewer } from "@/components/previewer"
 import {
@@ -63,6 +64,7 @@ import {
 import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { renameBot } from "@/lib/bots"
+import { BROWSE_FEATURE, SETUP_PROMPT } from "@/lib/browse"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import {
   db,
@@ -164,10 +166,15 @@ export interface ProfilePlaceOptions {
   backTo?: string
   /** Opens one of those pages, or leaves it for the profile. */
   onSettings: (page: ProfileSubpage | undefined) => void
+  /** The tab of your Chrome its own page shows. */
+  browserTab?: number
+  onBrowserTab: (tab: number) => void
   onBack: () => void
   onThreads: () => void
   /** Opens one of the bot's routines, from the Upcoming tab. */
   onRoutine: (id: string) => void
+  /** Opens a new chat with these words in its box, unsent. */
+  onNewChat: (words: string) => void
   /** Moves to another bot before this one is deleted. */
   onLeave: (next: Bot) => Promise<void> | void
 }
@@ -176,6 +183,7 @@ export interface ProfilePlaceOptions {
 export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOptions) {
   const { onScreen, tab, counts, jobs, onTab, onBack, onThreads, onRoutine, onLeave } = options
   const { settings, onSettings } = options
+  const setUpBrowse = () => options.onNewChat(SETUP_PROMPT)
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const baseUrl = onScreen ? profile?.baseUrl : undefined
   const apiKey = onScreen ? profile?.apiKey : undefined
@@ -387,7 +395,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
 
   const page = settings && host && subpageOffered(settings, has) ? settings : undefined
   const parent = page ? subpageBack(page) : undefined
-  const body = page ? (
+  // A tab of your Chrome covers the whole app, so it is drawn over the hub rather than in its page.
+  const body = page === "browserTab" ? null : page ? (
     <ProfileFrame
       name={name}
       back={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
@@ -399,7 +408,14 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       ) : page === "tools" ? (
         <McpPage key={bot.id} name={name} host={host!} has={has} />
       ) : page === "webBrowser" ? (
-        <WebBrowserPage key={bot.id} id={bot.id} name={name} host={host!} />
+        <WebBrowserPage
+          key={bot.id}
+          id={bot.id}
+          name={name}
+          host={host!}
+          browses={has(BROWSE_FEATURE)}
+          onSetUp={setUpBrowse}
+        />
       ) : page === "providers" ? (
         <ProvidersPage
           key={bot.id}
@@ -617,7 +633,27 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         )
       )}
       {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
-      {tab === "browser" && <BrowserTab name={name} host={host} info={info} has={has} />}
+      {tab === "browser" &&
+        (host && has(BROWSE_FEATURE) ? (
+          <OpenTabsHere
+            key={bot.id}
+            name={name}
+            host={host}
+            onOpen={options.onBrowserTab}
+            onSetUp={setUpBrowse}
+            visits={(state) => (
+              <BrowserTab
+                name={name}
+                host={host}
+                info={state === "reading" ? undefined : info}
+                has={has}
+                bare={state === "setup"}
+              />
+            )}
+          />
+        ) : (
+          <BrowserTab name={name} host={host} info={info} has={has} />
+        ))}
       </div>
     </ProfileFrame>
   )
@@ -625,6 +661,15 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const close = () => setSheet(undefined)
   const over = (
     <>
+      {page === "browserTab" && (
+        <BrowseTabPage
+          key={`${bot.id}:${options.browserTab}`}
+          name={name}
+          host={host!}
+          tab={options.browserTab}
+          onClose={() => onSettings(undefined)}
+        />
+      )}
       <Presence>
         {sheet?.kind === "more" && (
           <OptionsMenu label={`More for ${name}`} title={name} anchor={menuFrom} onClose={close}>

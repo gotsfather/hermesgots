@@ -3,6 +3,7 @@
  * Advanced settings listing them and the host's own Hermes settings pages. Each has a segment in the address
  * (`profile/skills`, `profile/terminal`), a title for its bar and the plugin feature it needs.
  */
+import { BROWSE_FEATURE } from "@/lib/browse"
 import { CONFIG_TAB_IDS, CONFIG_TABS, configTabAt, type ConfigTab } from "@/lib/host-config"
 import { LLM_PROVIDERS } from "@/lib/llm-providers"
 import { MCP_FEATURES } from "@/lib/mcp-host"
@@ -17,6 +18,7 @@ const OWN_PAGES = {
   skills: { segment: "skills", title: "Skills", feature: SKILL_FEATURES.list },
   tools: { segment: "tools", title: "Tools", feature: MCP_FEATURES.list },
   webBrowser: { segment: "web-browser", title: "Browser", feature: WEBBRIDGE_FEATURE },
+  browserTab: { segment: "browser-tab", title: "Your Chrome", feature: BROWSE_FEATURE },
   providers: { segment: "providers", title: "Providers", feature: LLM_PROVIDERS },
   ntfy: { segment: "ntfy", title: "ntfy", feature: NTFY_FEATURE },
 } as const
@@ -52,6 +54,12 @@ export function subpageOffered(page: ProfileSubpage, has: (feature: string) => b
     return has(NTFY_FEATURE) || CONFIG_TAB_IDS.some((one) => has(CONFIG_TABS[one].feature))
   if (page === "providers") return has(LLM_PROVIDERS) || has(STT_KEYS)
   return has(isOwnPage(page) ? OWN_PAGES[page].feature : CONFIG_TABS[page].feature)
+}
+
+/** The tab a browser tab's address names (`profile/browser-tab?tab=12`). */
+export function browserTabAt(search: string) {
+  const tab = new URLSearchParams(search).get("tab")
+  return tab && /^\d+$/.test(tab) ? Number(tab) : undefined
 }
 
 /** The page a segment of the address names, if any. */

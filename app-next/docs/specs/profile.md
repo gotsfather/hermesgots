@@ -61,6 +61,12 @@ unlike its line here fails the tests.
   Skeleton rows while the host’s routines are read, then the rows fade in.
 - **Browser** · `browser` · New in the app
   One row per time it opened the browser, newest first, as today. New: the button that opens its browser.
+- **Open tabs** · `tabs` · New in the app
+  For a bot that uses your Chrome through browse: the tabs it opened and the ones you lent it, over its visits. One it is stuck in comes first with what it needs. A press opens the tab; the cross closes one the bot opened.
+- **A tab it is stuck in** · `tab` · New in the app
+  The tab over the whole app: one bar with Close, In-app browser, Take over and …, then what the bot needs, then the page to every edge, whole, in the shape the bot sees it. A press on In-app browser turns the bar into the address with back, forward and reload; from 1024px the address stands in the bar in its place. I’m done, in …, sends the bot on when you did it at your computer.
+- **A tab you took over** · `taken` · New in the app
+  The page takes the size of your screen, so a phone gets the site’s phone layout. Tap, drag and type in it while the bot stays out of that tab. The typing line shows once a tap lands in a field, or from …, and a password field hides what you type. Hand back gives the page its window’s size again and sends on every chat that was waiting for it.
 - **No browser on this host** · `nobrowser` · Works today
   Today’s sentence when the host can’t show a browser. The host’s other answers have their own sentences too.
 - **One of its files** · `file` · Works today
@@ -100,6 +106,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Who it is: Soul, User and Memory as loose tiles with no caption, each with “Not written yet” or the date it changed.
 - Models: Model, Fallback model and Speech to text — the model its takes are heard on, through the
   same model chooser, over the host’s own speech providers and their catalogues, Local first.
+- Browser, from What it can use: which browser it browses with. Your Chrome is reached through browse,
+  whose state shows; where it isn’t installed or paired, Ask (its name) to set up opens a chat with the setup
+  written in its box, unsent, and Learn more under it opens browse’s GitHub page. The Browser tab then has one button, Set up a browser, which opens the same
+  chat, over any past visits. Kimi WebBridge shows only with Developer’s switch on, or for a bot already on it.
 - What it can use, Dictation and Providers: Skills, Tools and Browser as single-line rows; Providers lists
   the model and speech-to-text providers it holds, then the plus-icon row Add new provider.
 - Notifications, then Everything else: Advanced settings, Show in Gots and Delete.

@@ -57,6 +57,8 @@ unlike its line here fails the tests.
   A clarify call is answered: its card shows the question, every choice, the pick and any own words.
 - **Question between work rows** · `askedwork` · New in the app
   The receipt card stands where its call was: the work before it stays above, and the work the answer set off draws below in its own block.
+- **Stuck in Chrome** · `stuck` · New in the app
+  The bot meets something only you can do in a tab of your Chrome, such as a sign-in. Its card says what, and Open tab goes to that tab; your devices are told as for a question. Once the chat moves on the card stays, without its button.
 - **Talking while it works** · `busytype` · Works today
   Next goes to the host’s queue; Right now is today’s steer. Both exist; the choice on the box edge is new layout only.
 - **The + button** · `plus` · Works today

@@ -87,6 +87,7 @@ with no row fails the gates.
 | `src/lib/stt-host.ts` | cached | A provider's masked key and address keep their last answer; writing one is refused (step 5). |
 | `src/lib/sync-server.ts` | local | The six documents are merged into rows this device keeps; a pass that cannot reach the server leaves them as they are. |
 | `src/lib/thread-marks.ts` | local | A pin, mute, rename, archive or delete is written here first and travels to the host afterwards. |
+| `src/lib/browse-host.ts` | online-only | The tabs open in your Chrome and a picture of one: both are only true now, and driving a page needs the host. |
 | `src/lib/webbridge-host.ts` | cached | The WebBridge setting keeps the host's last answer in place of the separate local-storage copy it kept before (step 5). |
 | `src/chat-next/api.ts` | cached | The chat's own reads: the newest page of a transcript, an older page, the archive, and the run a turn is following. The chat store keeps the rows the chat and code session drivers read, so a visited chat opens without its host; the sub-agent and routine callers still need their step 6 copy. |
 | `src/chat-next/attach.ts` | online-only | A file a message is sent with goes up to the host before the turn starts, so a send with an attachment has nothing to keep and no host to save it on. |

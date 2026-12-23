@@ -31,6 +31,7 @@ import {
 } from "@/components/chat-parts"
 import { ActivityReveal, type ActivityWork } from "@/components/activity-rail"
 import { AskedCard } from "@/components/asked-card"
+import { StuckCard } from "@/components/browse-parts"
 import { receiptOf } from "@/lib/clarify-receipt"
 import { StartEmpty } from "@/components/start-empty"
 import { ChatSkeleton } from "@/components/chat-skeleton"
@@ -74,6 +75,7 @@ export function ChatLog({
   onOpenFile,
   onOpenMedia,
   onOpenRoutine,
+  onOpenBrowserTab,
   host,
   cards,
   onOpenThread,
@@ -104,6 +106,8 @@ export function ChatLog({
   onOpenMedia?: (path: string) => void
   /** Opens a routine's run, else the routine's own page. */
   onOpenRoutine?: (target: { runId?: string; jobId?: string }) => void
+  /** Opens the tab of your Chrome a stuck bot asked you to take over. */
+  onOpenBrowserTab?: (tab: number) => void
   /** The bot's host, which signs the files a reply names. */
   host?: HostConnection
   /** Side threads started from Main chat, each a card under the message that started it. */
@@ -544,6 +548,15 @@ export function ChatLog({
             const model = receiptOf(row.call)
             return model ? <AskedCard key={row.id} bot={bot} model={model} /> : null
           }
+          case "stuck":
+            return (
+              <StuckCard
+                key={row.id}
+                bot={bot}
+                message={row.message}
+                onOpen={row.open && onOpenBrowserTab ? () => onOpenBrowserTab(row.tab) : undefined}
+              />
+            )
           case "queued": {
             const id = row.id.slice(2)
             return (

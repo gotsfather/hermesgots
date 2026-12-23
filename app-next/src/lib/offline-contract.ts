@@ -344,6 +344,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A pin, mute, rename, archive or delete is written here first and travels to the host afterwards.",
   },
   {
+    item: "src/lib/browse-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "The tabs open in your Chrome and a picture of one: both are only true now, and driving a page needs the host.",
+  },
+  {
     item: "src/lib/webbridge-host.ts",
     kind: "host-read",
     contract: "cached",

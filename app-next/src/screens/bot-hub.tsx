@@ -70,7 +70,7 @@ import { useCanvasPlace } from "./canvas-place"
 import { useResearchPlace } from "./research-place"
 import { useShelfPlace } from "./shelf-place"
 import { useCodeSession } from "./code-session"
-import { subpageAt, subpageSegment, subpageTitle } from "@/lib/profile-subpages"
+import { browserTabAt, subpageAt, subpageSegment, subpageTitle } from "@/lib/profile-subpages"
 import { SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
 import { usePlaceOrder, useWidePlacesMore } from "@/lib/use-place-order"
@@ -343,9 +343,16 @@ function BotHubFor({
       const segment = runId ? `run/${encodeURIComponent(runId)}` : jobId ? encodeURIComponent(jobId) : undefined
       if (segment) turnPage(() => navigate(`${botPath(bot.id, "routines")}/${segment}`), "forward")
     },
+    onBrowserTab: (tab) => openBrowserTab(tab),
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
   })
+  /** One tab of your Chrome, over the chat or the profile that named it. */
+  const openBrowserTab = (tab: number) =>
+    turnPage(
+      () => navigate(`${botPath(bot.id, "profile")}/${subpageSegment("browserTab")}?tab=${tab}`),
+      "forward",
+    )
   /** `replace` hands the current screen's place to the thread, as the blank New code session's first send does. */
   const openThread = (
     id: string,
@@ -566,6 +573,8 @@ function BotHubFor({
         { replace: true },
       ),
     settings: page === "profile" ? subpageAt(thread) : undefined,
+    browserTab: browserTabAt(location.search),
+    onBrowserTab: openBrowserTab,
     backTo,
     onSettings: (next) => {
       if (next) {
@@ -580,6 +589,7 @@ function BotHubFor({
     },
     onBack: () => morphPage(back, "back"),
     onThreads: () => go("threads"),
+    onNewChat: (words) => openThread("new", { quote: words }),
     onRoutine: (id) => {
       changePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), "forward", 1)
     },
