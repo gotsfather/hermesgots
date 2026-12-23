@@ -115,7 +115,15 @@ async function seed() {
     profile("p3", "Ledger", "ledger"),
   ])
   await db.conversations.bulkPut([
-    room("r1", "Launch checklist"),
+    {
+      ...room("r1", "Launch checklist"),
+      // The plugin's last look at the room, which its row says (ADR 0307).
+      glance: {
+        working: false,
+        activity: [],
+        last: { text: "I'll take QA.", memberId: "m2" },
+      },
+    },
     // A room that seats other bots is not this bot's.
     room("r2", "Budget", [
       { memberId: "m3", profile: "scout", handle: "scout", displayName: "Scout" },
@@ -147,7 +155,12 @@ test("Rooms lists the rooms that seat this bot, with their members, and New room
     await mount(at("/bot/p1/rooms"), async () => {
       await until(() => (find("main")?.textContent ?? "").includes("Launch checklist"), "listed")
       const page = find("main")?.textContent ?? ""
-      assert.match(page, /Hermes, Scout/, "the members' names in roster order")
+      assert.match(page, /Scout: I'll take QA\./, "the row says the last message and whose it was")
+      assert.match(
+        find('button[aria-label^="Room, Launch checklist"]')?.getAttribute("aria-label") ?? "",
+        /Hermes, Scout/,
+        "and still names its members in roster order",
+      )
       assert.doesNotMatch(page, /Budget/, "a room without this bot is not listed")
       assert.ok(find('button[aria-label="New room"]'), "the host can make a room")
     })

@@ -68,6 +68,7 @@ const ROOMS: RoomItem[] = [
     title: "Launch checklist",
     faces: [courier, scout, hermes],
     names: "Courier, Scout, Hermes",
+    line: "Courier is answering…",
     pinned: true,
     group: "Today",
   },
@@ -76,6 +77,7 @@ const ROOMS: RoomItem[] = [
     title: "Chat room",
     faces: [hermes, ledger],
     names: "Hermes, Ledger",
+    line: "Ledger: The March numbers are in the sheet.",
     group: "Today",
   },
   {
@@ -83,6 +85,7 @@ const ROOMS: RoomItem[] = [
     title: "Weekly review",
     faces: [courier, scout, hermes, ledger, tutor],
     names: "Courier, Scout, Hermes, Ledger, Tutor",
+    line: "You: Let's keep it to the three launch risks.",
     group: "Yesterday",
   },
   {
