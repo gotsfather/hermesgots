@@ -43,7 +43,7 @@ CONF
   "$OPENSSL" req -x509 -newkey rsa:2048 -sha256 -days 7300 -nodes \
     -keyout "$dir/key.pem" -out "$dir/cert.pem" -config "$dir/cert.conf" 2>/dev/null
   "$OPENSSL" pkcs12 -export -inkey "$dir/key.pem" -in "$dir/cert.pem" -name "$NAME" \
-    "${P12_CIPHERS[@]}" -out "$dir/gots-signing.p12" -passout "pass:$password"
+    ${P12_CIPHERS[@]+"${P12_CIPHERS[@]}"} -out "$dir/gots-signing.p12" -passout "pass:$password"
   rm -f "$dir/key.pem" "$dir/cert.conf"
 }
 
