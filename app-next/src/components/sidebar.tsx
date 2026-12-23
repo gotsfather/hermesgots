@@ -30,7 +30,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { useClosing } from "@/lib/motion"
-import { THREE, botById, faceState, type Bot } from "./bots"
+import { BOTS, THREE, botById, faceState, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
@@ -101,7 +101,7 @@ export function BotCard({ bot, others = 0, superAgent, open, onClick }: BotCardP
         <span className="block truncate font-semibold">{superAgent ? "Everyone" : bot.name}</span>
         <span className="block truncate text-xs text-muted-foreground">
           {superAgent
-            ? "Hermes, Scout and Courier together"
+            ? `${BOTS.length} bots on ${new Set(BOTS.map((b) => b.host)).size} hosts`
             : `${bot.host} · ${bot.news ? `${bot.news} unread` : away ? "offline" : "online"}`}
         </span>
       </span>

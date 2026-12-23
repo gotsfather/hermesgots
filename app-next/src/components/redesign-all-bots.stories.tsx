@@ -1,18 +1,16 @@
 /**
- * Everyone, the precursor to a super agent: every bot's threads, code and canvases in the screens
- * that exist. Options for review, A to C for how a row says whose it is and 1 to 3 for how a new
- * thread says whose it will be; Code, New project and Canvas show the recommended pair in place.
+ * Everyone, the precursor to a super agent: every bot's chats, threads, code and canvases in the
+ * screens that exist. A row wears its bot's face, and the send button is the bot it goes to.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import {
-  EveryoneBlankStart,
   EveryoneCanvas,
+  EveryoneChats,
   EveryoneCode,
   EveryoneNewProject,
   EveryoneThreads,
 } from "./all-bots-board"
-import { EveryoneBox } from "./everyone-box"
 import { SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
@@ -24,257 +22,175 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const RimFace: Story = {
-  name: "4 · Face on the rim",
+const WORDS = "Book the car in for its service"
+
+export const Chats: Story = {
+  name: "Chat · Every bot’s main chat",
   render: () => (
     <Screen>
-      <EveryoneBox idea="rim" />
+      <EveryoneChats />
     </Screen>
   ),
 }
 
-export const RimFaceOpen: Story = {
-  name: "4 · Face on the rim, the fan out",
+export const ChatsPlaces: Story = {
+  name: "Chat · Everyone’s own places, arranging",
   render: () => (
     <Screen>
-      <EveryoneBox idea="rim" open />
+      <EveryoneChats places="edit" />
     </Screen>
   ),
 }
 
-export const SendFace: Story = {
-  name: "5 · Send to a face",
+export const ChatsAway: Story = {
+  name: "Chat · Every host offline",
   render: () => (
     <Screen>
-      <EveryoneBox idea="send" typed="Book the car in for its service" />
+      <EveryoneChats away />
     </Screen>
   ),
 }
 
-export const SendFaceHeld: Story = {
-  name: "5 · Send to a face, held",
+export const Threads: Story = {
+  name: "Threads · Send to a face",
   render: () => (
     <Screen>
-      <EveryoneBox idea="send" open typed="Book the car in for its service" />
+      <EveryoneThreads start={{ typed: WORDS }} />
     </Screen>
   ),
 }
 
-export const SendFaceFirst: Story = {
-  name: "5 · Send to a face, no bot picked yet",
+export const ThreadsHeld: Story = {
+  name: "Threads · Held: the fan",
   render: () => (
     <Screen>
-      <EveryoneBox idea="send" first typed="Book the car in for its service" />
+      <EveryoneThreads count={5} start={{ typed: WORDS, fan: "send", over: "ledger" }} />
     </Screen>
   ),
 }
 
-export const SendFaceFirstTapped: Story = {
-  name: "5 · Send to a face, first send opens the fan",
+export const ThreadsFirst: Story = {
+  name: "Threads · No bot picked yet",
   render: () => (
     <Screen>
-      <EveryoneBox idea="send" first open count={6} typed="Book the car in for its service" />
+      <EveryoneThreads first start={{ typed: WORDS }} />
     </Screen>
   ),
 }
 
-export const SendFaceTen: Story = {
-  name: "5 · Send to a face, held, 10 bots",
+export const ThreadsFirstTapped: Story = {
+  name: "Threads · No bot picked yet, first tap",
   render: () => (
     <Screen>
-      <EveryoneBox idea="send" open count={10} typed="Book the car in for its service" />
+      <EveryoneThreads first count={6} start={{ typed: WORDS, fan: "send" }} />
     </Screen>
   ),
 }
 
-export const SendFaceTwelve: Story = {
-  name: "5 · Send to a face, held, 12 bots",
+export const ThreadsMore: Story = {
+  name: "Threads · 13 bots: recent ones and +5",
   render: () => (
     <Screen>
-      <EveryoneBox idea="send" open count={12} typed="Book the car in for its service" />
+      <EveryoneThreads count={13} start={{ typed: WORDS, fan: "send" }} />
     </Screen>
   ),
 }
 
-export const SendFaceTwelveCapped: Story = {
-  name: "5 · Send to a face, held, 12 bots, 7 recent and the rest",
+export const ThreadsWhole: Story = {
+  name: "Threads · 13 bots, +5 opened",
   render: () => (
     <Screen>
-      <EveryoneBox idea="send" open count={12} capped={7} typed="Book the car in for its service" />
+      <EveryoneThreads count={13} start={{ typed: WORDS, fan: "whole" }} />
     </Screen>
   ),
 }
 
-export const SendFaceHostAway: Story = {
-  name: "5 · A host offline: its bots grey",
+export const ThreadsThinking: Story = {
+  name: "Threads · Beside the thinking control",
   render: () => (
     <Screen>
-      <EveryoneBox idea="send" away="Laptop" typed="Book the car in for its service" />
+      <EveryoneThreads thinking />
     </Screen>
   ),
 }
 
-export const SendFaceHostAwayHeld: Story = {
-  name: "5 · A host offline, finger on its bot",
+export const ThreadsHostAway: Story = {
+  name: "Threads · A host offline",
   render: () => (
     <Screen>
-      <EveryoneBox
-        idea="send"
-        open
-        count={7}
-        away="Laptop"
-        overId="scout"
-        typed="Book the car in for its service"
-      />
+      <EveryoneThreads away="Laptop" start={{ typed: WORDS }} />
     </Screen>
   ),
 }
 
-export const SendFacePickedAway: Story = {
-  name: "5 · The picked bot offline",
+export const ThreadsHostAwayHeld: Story = {
+  name: "Threads · A host offline, finger on its bot",
   render: () => (
     <Screen>
-      <EveryoneBox
-        idea="send"
-        away="Laptop"
-        picked="scout"
-        typed="Book the car in for its service"
-      />
+      <EveryoneThreads away="Laptop" start={{ typed: WORDS, fan: "send", over: "scout" }} />
     </Screen>
   ),
 }
 
-export const WhoAndWhat: Story = {
-  name: "6 · Who and with what, one pill",
+export const ThreadsPickedAway: Story = {
+  name: "Threads · The picked bot offline",
   render: () => (
     <Screen>
-      <EveryoneBox idea="pair" />
+      <EveryoneThreads away="Laptop" picked="scout" start={{ typed: WORDS }} />
     </Screen>
   ),
 }
 
-export const WhoAndWhatOpen: Story = {
-  name: "6 · Who and with what, open",
+export const ThreadsAllAway: Story = {
+  name: "Threads · Every host offline",
   render: () => (
     <Screen>
-      <EveryoneBox idea="pair" open />
+      <EveryoneThreads away start={{ typed: WORDS }} />
     </Screen>
   ),
 }
 
-export const MarkFace: Story = {
-  name: "A · Whose: face on the row",
+export const Mic: Story = {
+  name: "Mic · The picked bot’s host hears",
   render: () => (
     <Screen>
-      <EveryoneThreads mark="face" />
+      <EveryoneThreads start={{ talking: true }} />
     </Screen>
   ),
 }
 
-export const MarkName: Story = {
-  name: "B · Whose: name on the line",
+export const MicFirst: Story = {
+  name: "Mic · No bot picked yet: who hears",
   render: () => (
     <Screen>
-      <EveryoneThreads mark="name" />
+      <EveryoneThreads first count={6} start={{ fan: "talk" }} />
     </Screen>
   ),
 }
 
-export const MarkGroup: Story = {
-  name: "C · Whose: grouped by bot",
+export const MicLocal: Story = {
+  name: "Mic · Local Transcription, no bot picked",
   render: () => (
     <Screen>
-      <EveryoneThreads mark="group" />
+      <EveryoneThreads first local start={{ talking: true }} />
     </Screen>
   ),
 }
 
-export const PickChip: Story = {
-  name: "1 · New: bot chip in the box",
+export const MicLocalHeld: Story = {
+  name: "Mic · Local Transcription, then who to send to",
   render: () => (
     <Screen>
-      <EveryoneThreads mark="face" pick="chip" />
+      <EveryoneThreads first local count={6} start={{ talking: true, fan: "send" }} />
     </Screen>
   ),
 }
 
-export const PickChipOpen: Story = {
-  name: "1 · New: bot chip, picking",
+export const Code: Story = {
+  name: "Code · The project’s only bot",
   render: () => (
     <Screen>
-      <EveryoneThreads mark="face" pick="chip" menu />
-    </Screen>
-  ),
-}
-
-export const PickChipModel: Story = {
-  name: "1 · New: face chip beside the model pill",
-  render: () => (
-    <Screen>
-      <EveryoneThreads mark="face" pick="chip" pills="model" />
-    </Screen>
-  ),
-}
-
-export const PickChipModelOpen: Story = {
-  name: "1 · New: face chip, picking",
-  render: () => (
-    <Screen>
-      <EveryoneThreads mark="face" pick="chip" pills="model" menu />
-    </Screen>
-  ),
-}
-
-export const PickChipThinking: Story = {
-  name: "1 · New: face chip beside the thinking chip",
-  render: () => (
-    <Screen>
-      <EveryoneThreads mark="face" pick="chip" pills="thinking" />
-    </Screen>
-  ),
-}
-
-export const PickBlank: Story = {
-  name: "2 · New: faces on the blank start",
-  render: () => (
-    <Screen>
-      <EveryoneBlankStart />
-    </Screen>
-  ),
-}
-
-export const PickBlankMore: Story = {
-  name: "2 · New: blank start, every bot",
-  render: () => (
-    <Screen>
-      <EveryoneBlankStart more />
-    </Screen>
-  ),
-}
-
-export const PickMention: Story = {
-  name: "3 · New: @ a bot, picking",
-  render: () => (
-    <Screen>
-      <EveryoneThreads mark="face" pick="mention" typed="@" />
-    </Screen>
-  ),
-}
-
-export const PickMentioned: Story = {
-  name: "3 · New: @ a bot, picked",
-  render: () => (
-    <Screen>
-      <EveryoneThreads mark="face" pick="mention" typed="@Scout what's left on the gift list?" />
-    </Screen>
-  ),
-}
-
-export const CodeProject: Story = {
-  name: "Code · The project names the bot",
-  render: () => (
-    <Screen>
-      <EveryoneCode start="picked" />
+      <EveryoneCode />
     </Screen>
   ),
 }
@@ -283,25 +199,16 @@ export const CodeProjects: Story = {
   name: "Code · Picking a project",
   render: () => (
     <Screen>
-      <EveryoneCode start="menu" />
+      <EveryoneCode menu />
     </Screen>
   ),
 }
 
 export const CodeTwoBots: Story = {
-  name: "Code · A project with two bots",
+  name: "Code · A project with two bots, held",
   render: () => (
     <Screen>
-      <EveryoneCode start="two" />
-    </Screen>
-  ),
-}
-
-export const CodeTwoBotsPicking: Story = {
-  name: "Code · Two bots, picking",
-  render: () => (
-    <Screen>
-      <EveryoneCode start="two-menu" />
+      <EveryoneCode project="recipes" start={{ typed: "Add a servings slider", fan: "send" }} />
     </Screen>
   ),
 }
@@ -325,7 +232,7 @@ export const NewProjectPicking: Story = {
 }
 
 export const Canvas: Story = {
-  name: "Canvas · Bot chip beside Page and Widget",
+  name: "Canvas · Send to a face",
   render: () => (
     <Screen>
       <EveryoneCanvas />
@@ -333,11 +240,11 @@ export const Canvas: Story = {
   ),
 }
 
-export const CanvasPicking: Story = {
-  name: "Canvas · Picking the bot",
+export const CanvasHeld: Story = {
+  name: "Canvas · Held",
   render: () => (
     <Screen>
-      <EveryoneCanvas menu />
+      <EveryoneCanvas start={{ typed: "A packing list for Porto", fan: "send" }} />
     </Screen>
   ),
 }

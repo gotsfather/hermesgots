@@ -21,23 +21,13 @@ interface ThreadRowProps {
   onOpen?: (thread: Thread) => void
   /** A hold (450 ms), a right-click or the menu key: starts selecting with this row. */
   onHold?: (thread: Thread) => void
-  /** Whose thread it is, in a list that mixes every bot's. */
+  /** Whose thread it is, in a list that mixes every bot's: its face takes the kind's mark's place. */
   bot?: Bot
-  /** How the row says whose it is: its face in place of the kind's mark, or its name on the line. */
-  mark?: "face" | "name"
 }
 
 const KIND_WORD = { chat: "Chat", room: "Room", session: "Coding session" }
 
-export function ThreadRow({
-  thread: t,
-  selecting,
-  picked,
-  onOpen,
-  onHold,
-  bot,
-  mark,
-}: ThreadRowProps) {
+export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold, bot }: ThreadRowProps) {
   // The finger that held is still down: the click its lift makes is no tap. A right-click or the menu
   // key makes no click, so only a finger's hold sets this, and every new press starts clear.
   const held = useRef(false)
@@ -50,8 +40,7 @@ export function ThreadRow({
   )
   const waiting = t.state === "waiting"
   const line = waiting && t.reason ? t.reason : t.line
-  const named = bot && mark === "name"
-  const label = `${bot ? `${bot.name}’s ` : ""}${KIND_WORD[t.kind]}, ${t.title}. ${line}.${t.unread ? " Unread." : ""} Hold to select.`
+  const label = `${bot && bot.name !== t.title ? `${bot.name}’s ` : ""}${KIND_WORD[t.kind]}, ${t.title}. ${line}.${t.unread ? " Unread." : ""} Hold to select.`
   return (
     <button
       type="button"
@@ -87,9 +76,13 @@ export function ThreadRow({
           {picked && <CheckIcon className="size-4" />}
         </span>
       )}
-      {bot && mark === "face" ? (
+      {bot ? (
         <span aria-hidden className="relative inline-flex size-11 shrink-0">
-          <CoinFace coin={bot} size={44} state={bot.presence === "offline" ? "offline" : undefined} />
+          <CoinFace
+            coin={bot}
+            size={44}
+            state={bot.presence === "offline" ? "offline" : undefined}
+          />
           <Cue thread={t} />
         </span>
       ) : (
@@ -111,13 +104,6 @@ export function ThreadRow({
             waiting ? "font-medium text-info" : "text-muted-foreground",
           )}
         >
-          {named && (
-            <>
-              <CoinFace coin={bot} size={16} className="shrink-0" />
-              <span className="shrink-0 font-semibold text-foreground">{bot.name}</span>
-              <span aria-hidden>·</span>
-            </>
-          )}
           <span className="truncate">{line}</span>
         </span>
         {(t.project || t.pr) && (
