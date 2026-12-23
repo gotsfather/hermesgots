@@ -67,12 +67,12 @@ hermes gots link --url https://your-host.example \
   --origin https://your-site.example
 ```
 
-It asks for the address your phone reaches this host at when `--url` is not given, and saves it. It writes whichever of these the profile's `.env` is missing — adding the app's own origins (`https://app.hermesgots.dev` and `https://localhost`) plus each repeatable `--origin` value — and turns Gots on as a delivery platform:
+It asks for the address your phone reaches this host at when `--url` is not given, and saves it. It writes whichever of these the profile's `.env` is missing — adding the app's own origins (`https://app.hermesgots.dev`, `https://localhost` and the Mac app's `tauri://localhost`) plus each repeatable `--origin` value — and turns Gots on as a delivery platform:
 
 ```bash
 API_SERVER_ENABLED=true
 API_SERVER_KEY=<64 characters>
-API_SERVER_CORS_ORIGINS=https://app.hermesgots.dev,https://localhost,https://your-site.example
+API_SERVER_CORS_ORIGINS=https://app.hermesgots.dev,https://localhost,tauri://localhost,https://your-site.example
 ```
 
 If you would rather write them by hand, `API_SERVER_KEY` is any 64-character string — `openssl rand -hex 32` makes one — and the app sends it as its bearer token. Keep the origin list exact: scheme and host, no trailing slash. `--yes` accepts the defaults.

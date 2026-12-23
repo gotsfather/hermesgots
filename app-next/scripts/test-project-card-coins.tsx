@@ -5,6 +5,7 @@ import test from "node:test"
 import { BOTS } from "@/components/bots"
 import { ProjectCard } from "@/components/project-parts"
 import { PROJECTS_ON_HOST } from "@/components/projects-data"
+import { momentWords } from "@/lib/format"
 
 import { click, find, mount } from "./component-kit"
 
@@ -18,9 +19,14 @@ const card = () => find("[data-project-card]")!
 
 test("shared project coins at the bottom preserve the whole roster, timestamp and card action", async () => {
   let opened = false
+  const at = Date.UTC(2026, 11, 23, 12, 6, 0)
+  const timed = {
+    ...project,
+    lastTime: { short: "6m ago", full: "6 minutes ago", at },
+  }
   await mount(
     <ProjectCard
-      project={project}
+      project={timed}
       agentBots={bots}
       onOpen={() => {
         opened = true
@@ -37,7 +43,10 @@ test("shared project coins at the bottom preserve the whole roster, timestamp an
       assert.ok(find("[data-project-age]")?.classList.contains("shrink-0"))
       assert.ok(find("[data-project-latest]")?.classList.contains("truncate"))
       const desc = card().getAttribute("aria-describedby")
-      assert.equal(document.getElementById(desc!)?.textContent, `${project.last} · 6 minutes ago`)
+      const full = `${project.last} · 6 minutes ago (${momentWords(at)})`
+      assert.equal(document.getElementById(desc!)?.textContent, full)
+      assert.equal(find("[data-project-last]")?.getAttribute("title"), full)
+      assert.equal(find("[data-project-age]")?.getAttribute("datetime"), "2026-12-23T12:06:00.000Z")
       await click(card())
       assert.equal(opened, true)
     },

@@ -325,8 +325,7 @@ test("a project's board draws no Merge even where the host offers session_merge"
       assert.match(needs, /Roster on tablet1\/3Updated Dec 2026/)
       assert.doesNotMatch(main(), /\bMerge\b/, "no Merge act anywhere on the board")
       assert.equal(
-        [...document.querySelectorAll("button")].filter((b) => b.textContent?.includes("Merge"))
-          .length,
+        [...document.querySelectorAll("button")].filter((b) => b.textContent?.includes("Merge")).length,
         0,
       )
       assert.equal(wrote.filter((w) => w.url.endsWith("/merge")).length, 0)

@@ -55,7 +55,8 @@ export async function localTakeSetup(
   switchedOn: () => Promise<boolean> = localTranscriptionOn,
 ): Promise<{ local: boolean; problem?: string }> {
   if (!(await switchedOn())) return { local: false }
-  if (!bridge.available()) return { local: true, problem: "Local transcription isn’t available here." }
+  if (!bridge.available())
+    return { local: true, problem: "Local transcription isn’t available here." }
   const state = await bridge.state()
   if (!chosenModelId(state)) return { local: true, problem: "Choose a transcription model first." }
   return { local: true }
@@ -99,7 +100,7 @@ export class LocalTake {
 
   /** Asks for the mic and starts listening; throws when the mic can't be had. */
   async start() {
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
         echoCancellation: true,
@@ -107,6 +108,11 @@ export class LocalTake {
         autoGainControl: true,
       },
     })
+    if (this.stopped || this.cancelled) {
+      for (const track of stream.getTracks()) track.stop()
+      return
+    }
+    this.stream = stream
     let audio: AudioContext | undefined
     try {
       try {
@@ -114,8 +120,12 @@ export class LocalTake {
       } catch {
         audio = new AudioContext()
       }
-      await audio.resume().catch(() => {})
       this.audio = audio
+      await audio.resume().catch(() => {})
+      if (this.stopped || this.cancelled) {
+        await this.stopCapture()
+        return
+      }
       this.resampler = resamplerFor(audio.sampleRate)
       const source = audio.createMediaStreamSource(this.stream)
       const processor = audio.createScriptProcessor(4096, 1, 1)
@@ -193,6 +203,7 @@ export class LocalTake {
   private async ask(piece: Piece) {
     if (piece.text !== undefined || this.cancelled) return
     const answer = await this.bridge.transcribe(base64Of(wavBytes(piece.samples)))
+    if (this.cancelled) return
     piece.text = typeof answer?.text === "string" ? answer.text : ""
     this.emit()
   }
@@ -236,10 +247,12 @@ export class LocalTake {
       this.cut()
     }
     await this.work
+    if (this.cancelled) return NO_TAKE
     for (const piece of this.pieces) {
       if (piece.text !== undefined) continue
       await this.ask(piece)
     }
+    if (this.cancelled) return NO_TAKE
     this.emit()
     const heard = this.pieces
       .map((piece) => (piece.text ?? "").trim())
@@ -293,6 +306,8 @@ export class LocalTake {
     this.held = 0
     this.quiet = 0
     this.pieces = []
+    // The device model may still have one request in flight. Never overlap it with a new take.
+    await this.work
     if (this.lastWords) {
       this.lastWords = ""
       this.onWords?.([])

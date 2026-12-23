@@ -66,6 +66,16 @@ function CardsStory() {
         <ProjectCard project={PROJECTS_ON_HOST.homelab} onOpen={() => setOpened("Homelab")} />
         <ProjectCard
           project={{
+            ...PROJECTS_ON_HOST.website,
+            id: "solo-owner",
+            name: "Solo build",
+            ...roster(pair.slice(1)),
+          }}
+          agentBots={pair.slice(1)}
+          onOpen={() => setOpened("Solo build")}
+        />
+        <ProjectCard
+          project={{
             ...PROJECTS_ON_HOST.recipes,
             id: "empty",
             name: "New notes",
@@ -162,13 +172,7 @@ export const Empty: Story = {
   name: "An empty lane",
   render: () => (
     <div className="w-[300px]">
-      <LaneColumn
-        name={LANES[0].name}
-        dot={LANES[0].dot}
-        tone={LANES[0].tone}
-        count={0}
-        empty={LANES[0].empty}
-      >
+      <LaneColumn name={LANES[0].name} dot={LANES[0].dot} tone={LANES[0].tone} count={0} empty={LANES[0].empty}>
         {null}
       </LaneColumn>
     </div>

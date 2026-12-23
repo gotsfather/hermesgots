@@ -112,3 +112,133 @@ test("a take the host refused fails with the host's own sentence", async () => {
   await take.start()
   await assert.rejects(take.finish(), { message: "This bot is already hearing a take." })
 })
+test("stopping before microphone permission answers never creates an orphan recording", async () => {
+  const calls: string[] = []
+  device((url) => {
+    calls.push(url)
+    return json({})
+  })
+  let permit!: (stream: unknown) => void
+  let stopped = 0
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: {
+      getUserMedia: () =>
+        new Promise((resolve) => {
+          permit = resolve
+        }),
+    },
+  })
+  const take = new Take(connection)
+  const starting = take.start()
+  assert.equal((await take.finish()).text, "")
+  permit({
+    getTracks: () => [
+      {
+        stop() {
+          stopped++
+        },
+      },
+    ],
+  })
+  await starting
+  assert.equal(stopped, 1)
+  assert.equal(calls.filter((url) => url.includes("/piece?")).length, 0)
+  device((url) => (url.endsWith("/confirm") ? json({ text: "new take" }) : json({})))
+  const next = new Take(connection)
+  await next.start()
+  assert.equal((await next.finish()).text, "new take")
+})
+
+test("cancel does not upload the recorder's final piece, and releases before a new take", async () => {
+  const calls: string[] = []
+  device((url) => {
+    calls.push(url)
+    return json({ text: "new take" })
+  })
+  const first = new Take(connection)
+  await first.start()
+  await first.cancel()
+  assert.equal(calls.filter((url) => url.includes("/piece?")).length, 0)
+  const next = new Take(connection)
+  await next.start()
+  assert.equal((await next.finish()).text, "new take")
+  assert.equal(calls.filter((url) => url.includes("/piece?")).length, 1)
+})
+
+const originalAudio = globalThis.AudioContext
+afterEach(() => {
+  globalThis.AudioContext = originalAudio
+})
+
+function liveAudio() {
+  const processors: Array<{ onaudioprocess?: (event: unknown) => void }> = []
+  class FakeContext {
+    sampleRate = 16000
+    destination = {}
+    createMediaStreamSource() {
+      return { connect() {}, disconnect() {} }
+    }
+    createScriptProcessor() {
+      const node = { connect() {}, disconnect() {}, onaudioprocess: undefined }
+      processors.push(node)
+      return node
+    }
+    createAnalyser() {
+      return { fftSize: 512, getByteTimeDomainData() {} }
+    }
+    async resume() {}
+    async close() {}
+  }
+  globalThis.AudioContext = FakeContext as unknown as typeof AudioContext
+  return () => {
+    for (const node of processors)
+      node.onaudioprocess?.({
+        inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) },
+      })
+  }
+}
+
+for (const fail of [false, true]) {
+  test(`live cloud take ${fail ? "falls back once to retained audio" : "lands actual final transcript without file upload"}`, async () => {
+    const calls: string[] = []
+    const feed = liveAudio()
+    device((url) => {
+      calls.push(url)
+      if (url.endsWith("/live/start")) return json({ provider: "openai" })
+      if (url.includes("/live/frame?"))
+        return fail ? json({ error: "lost" }, 502) : json({ index: 0, text: "hello partial" })
+      if (url.endsWith("/live/finish"))
+        return json({
+          text: "Hello final.",
+          heard: "hello final",
+          provider: "openai",
+          model: "gpt-live-transcribe",
+          ms: 250,
+          cleaned: true,
+          level: "light",
+        })
+      if (url.endsWith("/info"))
+        return json({ dictation: { ready: true, provider: { name: "openai" } } })
+      if (url.endsWith("/confirm"))
+        return json({ text: "Backup final.", provider: "openai", model: "whisper-1" })
+      return json({})
+    })
+    const words: string[][] = []
+    const states: boolean[] = []
+    const take = new Take(connection, undefined, undefined, {
+      provider: "openai",
+      onWords: (v) => words.push(v),
+      onLive: (v) => states.push(v),
+    })
+    await take.start()
+    feed()
+    const result = await take.finish()
+    assert.equal(result.text, fail ? "Backup final." : "Hello final.")
+    assert.equal(result.model, fail ? "whisper-1" : "gpt-live-transcribe")
+    assert.equal(calls.filter((url) => url.includes("/piece?")).length, fail ? 1 : 0)
+    if (!fail) assert.deepEqual(words, [["hello", "partial"]])
+    assert.equal(states.includes(true), true)
+    assert.equal(states.includes(false), fail)
+  })
+}

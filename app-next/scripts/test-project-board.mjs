@@ -381,10 +381,7 @@ test("a card says when it last moved and marks finished work done, while issues 
       session({ id: "run", at: NOW - DAY, running: true }),
       session({ id: "merged", prs: [pr({ state: "merged", mergedAt: NOW - 2 * DAY })] }),
     ],
-    issues: {
-      ready: [{ repo: "o/r", number: 231, title: "Dark mode", url: "u", blockers: [] }],
-      blocked: [],
-    },
+    issues: { ready: [{ repo: "o/r", number: 231, title: "Dark mode", url: "u", blockers: [] }], blocked: [] },
     now: NOW,
     when,
     botName: "Hermes",

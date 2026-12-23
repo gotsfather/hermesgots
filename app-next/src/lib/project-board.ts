@@ -9,7 +9,7 @@
 
 import { daysBefore } from "./days.ts"
 import { dateWords, timeWords } from "./format.ts"
-import { sinceWords } from "./since.ts"
+import { sinceAgeWords } from "./since.ts"
 
 export type ProjectStatus = "ready" | "cloning" | "failed"
 export type FolderStatus = "queued" | "cloning" | "done" | "failed" | "removing"
@@ -726,17 +726,7 @@ export interface ProjectActivityTime {
 
 function projectTime(at: number | undefined, now: number): ProjectActivityTime | undefined {
   if (!at || at < 0 || !Number.isFinite(new Date(at).getTime())) return
-  const short = sinceWords(at, now)
-  if (short === "now") return { short, full: "just now", at }
-  const elapsed = Math.max(0, now - at)
-  const [unit, ms] =
-    elapsed < 3_600_000
-      ? (["minute", 60_000] as const)
-      : elapsed < 86_400_000
-        ? (["hour", 3_600_000] as const)
-        : (["day", 86_400_000] as const)
-  const amount = Math.floor(elapsed / ms)
-  return { short, full: `${amount} ${unit}${amount === 1 ? "" : "s"} ago`, at }
+  return { ...sinceAgeWords(at, now), at }
 }
 
 /** A project card's last line: newest news and its real age, or when it was last worked on. */
