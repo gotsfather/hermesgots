@@ -319,6 +319,19 @@ class Deliver(Env):
         self.assertEqual(ntfy.deliver(self.path, "question", "chat_input", "gots-1"), 200)
         self.assertEqual(len(self.sent), 1)
 
+    def test_a_topic_no_phone_chose_is_not_published_to(self):
+        """A phone that picks Firebase leaves the topic, but its ntfy app is still subscribed to it."""
+        ntfy.set_target(self.path, {**TARGET, "categories": ["chat_input"]})
+        ntfy.remove(self.path, "phone-1")
+        self.assertIsNone(ntfy.deliver(self.path, "question", "chat_input", "gots-1"))
+        self.assertEqual(self.sent, [])
+        self.assertFalse(push.reachable(self.path), "a topic nobody chose tells nobody")
+
+    def test_a_topic_set_without_a_phone_is_not_published_to(self):
+        ntfy.set_target(self.path, {"topic": "gots-Zk3"})
+        self.assertIsNone(ntfy.deliver(self.path, "question", "chat_input", "gots-1"))
+        self.assertEqual(self.sent, [])
+
     def test_a_topic_is_held_back_only_while_every_phone_on_it_has_the_app_open(self):
         ntfy.set_target(self.path, {**TARGET, "categories": ["chat_input"]})
         ntfy.set_target(self.path, {**TARGET, "device": "phone-2"})

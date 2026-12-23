@@ -1095,11 +1095,14 @@ const ntfyChanged = () => ntfyListeners.forEach((listen) => listen())
  * all three.
  */
 async function syncNtfy() {
-  const { ntfyOn, pushCategories, meetings } = await getSettings()
+  const { ntfyOn, pushCategories, meetings, ntfyLeaving } = await getSettings()
   let taken = 0
   let configured = 0
   let refused: unknown
-  if (!ntfyOn || (await currentTransport()) !== "ntfy") return { taken, configured, refused }
+  if (!ntfyOn || (await currentTransport()) !== "ntfy") {
+    if (ntfyLeaving?.length) await leaveNtfy(ntfyLeaving)
+    return { taken, configured, refused }
+  }
   const device = await nativeDevice()
   const categories = wantedCategories(pushCategories).filter((id) =>
     reachableCategories(meetings).some((category) => category.id === id),
@@ -1142,7 +1145,7 @@ async function enableNtfy(): Promise<PushPermission> {
   const settings = await getSettings()
   // One device, one transport: a token Firebase still holds for this phone is taken back first.
   if (settings.fcm?.on) await disableNative()
-  await saveSettings({ ntfyOn: true })
+  await saveSettings({ ntfyOn: true, ntfyLeaving: undefined })
   toldNtfy.clear()
   const { taken, configured, refused } = await syncNtfy()
   if (!taken) {
@@ -1162,16 +1165,31 @@ async function enableNtfy(): Promise<PushPermission> {
 }
 
 async function disableNtfy() {
-  const { fcm } = await getSettings()
   await saveSettings({ ntfyOn: false })
   toldNtfy.clear()
-  if (fcm?.device)
-    await Promise.all(
-      (await listEnabledProfiles())
-        .filter(hasServer)
-        .map((bot) => unregisterNtfy(bot, fcm.device).catch(() => undefined)),
-    )
+  await leaveNtfy()
   ntfyChanged()
+}
+
+/**
+ * Takes this phone off each bot's topic — every enabled bot's, or the ones a leave missed. A host
+ * that is away keeps the phone among its ntfy devices, which tells the registry to skip it, so a
+ * phone moved to Firebase would hear only ntfy: the bots it missed are kept and asked again on the
+ * next sync until each has answered.
+ */
+async function leaveNtfy(only?: string[]) {
+  const { fcm } = await getSettings()
+  if (!fcm?.device) return
+  const bots = (await listEnabledProfiles())
+    .filter(hasServer)
+    .filter((bot) => !only || only.includes(connectionKey(bot)))
+  const missed: string[] = []
+  await Promise.all(
+    bots.map((bot) =>
+      unregisterNtfy(bot, fcm.device).catch(() => void missed.push(connectionKey(bot))),
+    ),
+  )
+  await saveSettings({ ntfyLeaving: missed.length ? missed : undefined })
 }
 
 /** The three values a bot's ntfy target holds, each written on its own. */

@@ -17,9 +17,10 @@ that topic would hand the agent its own notifications, and a topic equal to it i
 
 The target follows the bot to every phone: a phone that joins reads where to publish from the host,
 never from itself, and the categories it wants are one list for every phone on the topic. The devices
-that chose ntfy are kept beside it, for two things — the registry is told to skip them, so a Firebase
-token still on file can't deliver the same news twice, and a publish is held back while every one of
-them has the app on screen.
+that chose ntfy are kept beside it, for three things — the registry is told to skip them, so a Firebase
+token still on file can't deliver the same news twice, a publish is held back while every one of
+them has the app on screen, and nothing is published while none is left, so a topic set up and then
+left for Firebase falls quiet.
 
 ntfy's Android app has a channel per *priority*, not per category, so a category's switch has nothing
 on the phone to stand on: the list the app sent is enforced here, before anything is published, and
@@ -433,16 +434,18 @@ def deliver(
     notice: Optional[Notice] = None,
     on_screen: Optional[List[str]] = None,
 ) -> Optional[int]:
-    """Publishes the news if this profile has a target that asked for its category. A topic reaches
-    every phone subscribed to it, so it is held back only while every device that chose ntfy has the
-    app open. Answers the server's status, or None when nothing was sent."""
+    """Publishes the news if this profile has a target that asked for its category and a phone that
+    chose ntfy. A topic reaches every phone subscribed to it, so it is held back while every device
+    that chose ntfy has the app open, and while none does: a phone that picked Firebase leaves the
+    topic, but its ntfy app stays subscribed, and publishing to a topic nobody chose told it twice.
+    Answers the server's status, or None when nothing was sent."""
     held = target(path)
     if not held or not wants(held, category):
         return None
     from .push import bot as bot_of, notification_picture, web as web_of
 
     chosen = [d for d in held.get("devices") or [] if isinstance(d, str)]
-    if chosen and all(device in (on_screen or []) for device in chosen):
+    if all(device in (on_screen or []) for device in chosen):
         return None
     # The notice already carries the bot whose picture it wears; the store answers for a caller
     # that handed one without it. A face the new app sent draws its coin; otherwise the new app
