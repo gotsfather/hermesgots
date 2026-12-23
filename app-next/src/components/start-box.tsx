@@ -23,6 +23,7 @@ import {
   type RefObject,
 } from "react"
 
+import { type Draft, useDraftWords } from "@/lib/draft"
 import { keyboardClick } from "@/lib/keyboard-click"
 import { cn } from "@/lib/utils"
 import { ComposerBox, PromptForm, type FieldMark } from "./composer"
@@ -561,4 +562,17 @@ export function StartButton({
       {children}
     </button>
   )
+}
+
+/** The start box over a `Draft`: it draws the words, so a key draws the box and nothing above it. */
+export function DraftStartBox({
+  draft,
+  marksFor,
+  ...props
+}: Omit<StartBoxProps, "text" | "marks"> & {
+  draft: Draft
+  marksFor: (words: string) => FieldMark[]
+}) {
+  const text = useDraftWords(draft)
+  return <StartBox {...props} text={text} marks={marksFor(text)} />
 }
