@@ -1199,14 +1199,17 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             title={runTitle(run)}
             sub={runSub(run)}
             onClose={() => setRunId(undefined)}
+            action={
+              run.kind === "working" && stopIt ? (
+                <StopBuild onStop={stopIt} busy={busy} />
+              ) : undefined
+            }
             foot={
               goBack(run) ? (
                 <PillButton size={44} onClick={goBack(run)}>
                   <RotateCcwIcon aria-hidden className="size-3.5" />
                   {`Go back to v${run.version}`}
                 </PillButton>
-              ) : run.kind === "working" && stopIt ? (
-                <StopBuild onStop={stopIt} busy={busy} />
               ) : undefined
             }
           >

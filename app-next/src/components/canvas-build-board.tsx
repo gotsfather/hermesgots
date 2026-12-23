@@ -852,7 +852,7 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
 
   const over =
     start === "change-run" ? (
-      <PageSheet title="Building" sub={CHANGE_ASK} foot={<StopPill />}>
+      <PageSheet title="Building" sub={CHANGE_ASK} action={<StopPill />}>
         <RunView
           asks={[CHANGE_ASK]}
           phase="build"

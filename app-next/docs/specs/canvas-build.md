@@ -41,7 +41,7 @@ Each moment is one Screens story, in the order a reader meets them.
 - **10 The change runs** · `changing` · New in the app · phone
   The box folds back. The page stays live and the edit button carries the build's progress.
 - **11 Watch it work** · `change-run` · New in the app · phone
-  The button opens the run, read only, as a code session draws it, with Stop at its foot.
+  The button opens the run, read only, as a code session draws it, with Stop beside its close.
 - **12 Its plan waits** · `change-wait` · New in the app · phone
   A plan that waits marks the button and opens its run at the plan, with Approve and Stop.
 - **13 Version 5** · `change-live` · New in the app · phone
@@ -86,7 +86,7 @@ Each moment is one Screens story, in the order a reader meets them.
 - On a phone the run opens as a sheet; from a tablet up it takes the History pane's place, with a
   cross back to the list, as a sub-agent's chat does in Code.
 - A run still working is drawn live. A plan that waits sits at its foot with Approve and Stop.
-- A run still working has Stop: at the foot of its sheet on a phone, beside the phases of a first
+- A run still working has Stop: beside the close of its sheet on a phone, beside the phases of a first
   build there, and in its header in the History pane. Stopping ends the build and its run on the
   host; nothing is published, the page stays the version it was, and the toast says Stopped.
 - A run behind a version that isn't live has Go back. Going back makes a new version.

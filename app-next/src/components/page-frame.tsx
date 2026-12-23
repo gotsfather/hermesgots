@@ -93,14 +93,10 @@ export function PageFrame({
           </SidebarFrame>
         )}
         {device === "tablet" && (
-          <Rail
-            bot={bot}
-            {...chrome.list}
-            face={superAgent ? RAIL_NAME : undefined}
-          />
+          <Rail bot={bot} {...chrome.list} face={superAgent ? RAIL_NAME : undefined} />
         )}
         {column}
-          {over}
+        {over}
       </HubScope>
     </PlacesPushFrame>
   )
@@ -301,7 +297,10 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
 export function FootSlot({ className, children }: { className?: string; children: ReactNode }) {
   const device = useDevice()
   return (
-    <div data-foot-slot className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}>
+    <div
+      data-foot-slot
+      className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}
+    >
       <div className="pointer-events-auto mx-auto max-w-[720px]">{children}</div>
     </div>
   )
@@ -316,6 +315,7 @@ export function PageSheet({
   sub,
   subMono,
   onClose,
+  action,
   foot,
   flush,
   children,
@@ -325,6 +325,8 @@ export function PageSheet({
   /** Draw the subtitle in the code face, as a project and branch are. */
   subMono?: boolean
   onClose?: () => void
+  /** One button beside the close, for what acts on the whole sheet, as a run's Stop does. */
+  action?: ReactNode
   /** Buttons that stay under the content while it scrolls. */
   foot?: ReactNode
   /** Let the content carry its own side padding, as the work list does. */
@@ -340,6 +342,7 @@ export function PageSheet({
             <p className={cn("text-sm text-muted-foreground", subMono && "font-mono")}>{sub}</p>
           )}
         </div>
+        {action}
         <button
           type="button"
           aria-label="Close"
