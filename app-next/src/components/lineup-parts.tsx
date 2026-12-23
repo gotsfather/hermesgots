@@ -4,8 +4,19 @@ import { useMemo, type ReactNode } from "react"
 import { useRecentBots } from "@/lib/hub-bots"
 import { fanOrder, pickBot, usePicks } from "@/lib/layout-choice"
 import type { Bot } from "./bots"
+import type { Slots } from "./lineup-gather"
 import type { FaceChoice } from "./use-send-face"
 import { LeadParts, type Tone } from "./work-marks"
+
+/** What Lineup hands each of its places. */
+export interface LineupPlaceProps {
+  bots: Bot[]
+  /** The page's title in its bar, with the menu and search beside it on a phone. */
+  top: (title: ReactNode) => ReactNode
+  slots: Slots
+  /** Opens something of one bot's, in that bot's own screens. */
+  openIn: (bot: string, path: string, state?: unknown) => void
+}
 
 /** The bots a box can send to, the last picked first, and the one it points at now. */
 // oxlint-disable-next-line react/only-export-components

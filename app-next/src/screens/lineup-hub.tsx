@@ -5,12 +5,18 @@
  * `/bot/<id>/…`, which wears that bot's colours, and Back returns here.
  */
 import { PlusIcon } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type ComponentType, type ReactNode } from "react"
 import { useLocation, useParams } from "react-router"
 
 import type { Bot } from "@/components/bots"
 import { Hub } from "@/components/hub"
-import { LineupPage, LineupSub, liveParts, useFaceChoice } from "@/components/lineup-parts"
+import {
+  LineupPage,
+  LineupSub,
+  liveParts,
+  useFaceChoice,
+  type LineupPlaceProps,
+} from "@/components/lineup-parts"
 import { Mark, Redirect } from "@/components/mark"
 import { PageTitle, PhoneTop } from "@/components/page-frame"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
@@ -44,11 +50,19 @@ import {
 import { useLineupWork, type LineupWork } from "@/lib/use-lineup-work"
 import { usePlaceOrder, useWidePlacesMore } from "@/lib/use-place-order"
 import { useLineupCode } from "./lineup-code"
+import { LineupResearch } from "./lineup-research"
+import { LineupRoutines } from "./lineup-routines"
 import { NewBotSheet } from "./new-bot-sheet"
 import { SettingsPage } from "./settings-place"
 import { UnbuiltPage } from "./unbuilt-page"
 
 type Page = HubPlaceId | "search" | "settings"
+
+/** The places that gather every bot's own board (`components/lineup-gather.tsx`). */
+const GATHERED: Partial<Record<Page, ComponentType<LineupPlaceProps>>> = {
+  routines: LineupRoutines,
+  research: LineupResearch,
+}
 
 const botPath = (id: string, page = "chat") => `/bot/${encodeURIComponent(id)}/${page}`
 
@@ -121,6 +135,8 @@ function LineupFor({
   const [wideMoreOpen, saveWideMoreOpen] = useWidePlacesMore()
   const [drawer, setDrawer] = useState(false)
   const [newBot, setNewBot] = useState(false)
+  const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null)
+  const [overSlot, setOverSlot] = useState<HTMLElement | null>(null)
   const focus = (location.state as Opened | null)?.focus === true
 
   /** Runs a page change with its move, unless the phone's menu covers it. */
@@ -245,6 +261,10 @@ function LineupFor({
   }
   const lines = useMemo(() => lineupLines(work.rows, work.mains, work.jobs), [work])
 
+  // The other places gather every bot's board into one page, which fills the hub's own slots.
+  const Gathered = GATHERED[page]
+  const slots = { dock: dockSlot, over: overSlot }
+
   const shown =
     page === "chat"
       ? { body: mains }
@@ -270,7 +290,13 @@ function LineupFor({
                   />
                 ),
               }
-            : { body: <UnbuiltPage page={page} /> }
+            : Gathered
+              ? {
+                  body: <Gathered key={page} bots={bots} top={top} slots={slots} openIn={openIn} />,
+                  dock: <div ref={setDockSlot} />,
+                  wide: "scroll" as const,
+                }
+              : { body: <UnbuiltPage page={page} /> }
 
   return (
     <Hub
@@ -294,8 +320,10 @@ function LineupFor({
       onNewCode={newCode}
       onSettings={() => go("settings")}
       dock={"dock" in shown ? shown.dock : undefined}
+      wide={"wide" in shown ? shown.wide : undefined}
       over={
         <>
+          <div ref={setOverSlot} className="contents" />
           {"over" in shown ? shown.over : undefined}
           {code.readers}
           <Presence>

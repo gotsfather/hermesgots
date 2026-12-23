@@ -27,6 +27,7 @@ import {
 } from "react"
 
 import type { Bot } from "@/components/bots"
+import type { Part } from "@/components/lineup-gather"
 import { ActivityRail, type ActivityWork } from "@/components/activity-rail"
 import { CoinFace } from "@/components/coin-face"
 import { AskBox, PageSheet, PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
@@ -75,6 +76,7 @@ import {
   type HostRoutine,
   type HostRun,
   type Kind,
+  type Planned,
 } from "@/lib/routine-plan"
 import { jobsOwner, shareJobs } from "@/lib/routines-today"
 import {
@@ -111,6 +113,29 @@ export interface RoutinesPlaceOptions {
   onSearch: () => void
   /** The routines home sits in the page row, under the hub's own header on a phone. */
   homeRow?: boolean
+  /** Lineup shows this bot's routines among every bot's, so each names its bot. */
+  lineup?: { chip: "all" | Kind }
+}
+
+/** This bot's routines for Lineup's page, which draws every bot's together. */
+export interface RoutinesBoard {
+  /** The host can be asked for a routine. */
+  able: boolean
+  /** The list was read, or it can't be. */
+  settled: boolean
+  count: number
+  fails: Part[]
+  /** What runs next: large if no other bot's runs sooner, a row like the rest otherwise. */
+  hero?: { at: number; name: string; big: ReactNode; row: Part }
+  asking: Part[]
+  running: Part[]
+  today: Part[]
+  later: Part[]
+  paused: Part[]
+  over: ReactNode
+  /** Asks for a routine; `failed` puts the words back where the host never took them. */
+  ask: (words: string, failed: () => void) => void
+  form: () => void
 }
 
 /** How often the host is asked again while a routine runs or one is being set up. */
@@ -118,7 +143,8 @@ const BUSY_MS = 5_000
 /** How long a routine you started stays shown as running before its host says so. */
 const STARTED_MS = 2 * 60_000
 
-const CHIPS: { key: "all" | Kind; name: string }[] = [
+// oxlint-disable-next-line react/only-export-components
+export const ROUTINE_CHIPS: { key: "all" | Kind; name: string }[] = [
   { key: "all", name: "All" },
   { key: "daily", name: "Daily" },
   { key: "weekly", name: "Weekly" },
@@ -142,7 +168,10 @@ interface Asking {
 }
 
 export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
-  const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onBack, onSearch, backTo, homeRow } = options
+  const { onScreen, open, openRun, onOpenRun, onOpen, onThread, onAsk, onBack, onSearch, backTo, homeRow, lineup } = options
+  /** Lineup's rows are every bot's, so each says whose it is. */
+  const tag = lineup ? `${bot.name} · ` : ""
+  const coin = lineup && bot
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -183,7 +212,8 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   }
   const standing = (r: HostRoutine) => (isStarted(r) ? "running" : standingOf(r, runs[r.id]))
 
-  const [chip, setChip] = useState<"all" | Kind>("all")
+  const [ownChip, setChip] = useState<"all" | Kind>("all")
+  const chip = lineup?.chip ?? ownChip
   const menuFrom = useRef<HTMLElement | null>(null)
   const [sheet, setSheet] = useState<Sheet>("")
 
@@ -258,7 +288,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     )
 
   /** Asks the bot for a routine in plain words, in a new chat of its own, and follows it. */
-  const ask = async (words: string) => {
+  const ask = async (words: string, failed = () => setText(words)) => {
     if (!profile || !connection) return
     const driver = new ChatDriver(bot.id, connection, null)
     const id = `${Date.now()}`
@@ -269,7 +299,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     if (!(await driver.send(`Set up a routine: ${words}`))) {
       driver.close()
       setAsking((all) => all.filter((a) => a.id !== id))
-      setText(words)
+      failed()
       tell(`Couldn’t reach ${bot.host}`)
       return
     }
@@ -358,45 +388,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     />
   )
 
-  const home = (
-    <div
-      className={cn(
-        "flex flex-col gap-6",
-        phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
-      )}
-    >
-      {phone && !homeRow ? (
-        <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
-          {title}
-        </PageTopBar>
-      ) : (
-        title
-      )}
-      {read.failed && !routines && (
-        <div>
-          <PillButton size={44} onClick={read.reread}>
-            Try again
-          </PillButton>
-        </div>
-      )}
-      {!empty && routines && routines.length > 1 && (
-        <FilterChips label="How often" items={CHIPS} value={chip} onChange={setChip} />
-      )}
-      {empty && (
-        <EmptyState icon={<CalendarClockIcon />} className="pt-16">
-          Nothing runs on its own yet. Ask {bot.name} for a routine below, like a morning brief.
-        </EmptyState>
-      )}
-      {plan.fails.length > 0 && (
-        <section aria-label="Needs you" className="flex flex-col gap-3">
-          <SectionHead
-            name="Needs you"
-            dot="bg-destructive"
-            tone="danger"
-            count={plan.fails.length}
-          />
-          <div className={cn("grid gap-3", device === "desktop" ? "grid-cols-2" : "grid-cols-1")}>
-            {plan.fails.map((r) => {
+  const failCard = (r: HostRoutine) => {
               const n = streakOf(r, runsOf(r))
               const strip = stripOf(runsOf(r), 12)
               const bad = strip.filter((x) => x === "fail").length
@@ -405,7 +397,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
                 <FailCard
                   key={r.id}
                   name={r.name}
-                  sched={words(r)}
+                  sched={tag + words(r)}
                   why={failWords(n, r.lastStatus === "delivery_failed")}
                   error={r.lastError}
                   strip={strip}
@@ -418,13 +410,8 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
                   ]}
                 />
               )
-            })}
-          </div>
-        </section>
-      )}
-      {plan.hero &&
-        (() => {
-          const { routine: r, next } = plan.hero
+  }
+  const heroCard = ({ routine: r, next }: Planned) => {
           const done = finished(r)
           const last = done.at(-1)
           const good = lastGood(r)
@@ -436,7 +423,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               day={dayOf(next!, now)}
               clock={clockOf(next!)}
               soon={inWords(next!, now)}
-              sched={wordsOf(r)}
+              sched={tag + wordsOf(r)}
               saidWhen={
                 at
                   ? `What it said ${dayLow(at, now)} at ${clockOf(at)}`
@@ -471,13 +458,13 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               ]}
             />
           )
-        })()}
-      <List name="Setting up" dot="bg-info" tone="info" rows={asking}>
-        {(a) => (
+  }
+  const askingRow = (a: Asking) => (
           <RoutineRow
             key={a.id}
             spin={!a.answered}
             day={a.answered ? "In a chat" : "Setting up"}
+            coin={coin}
             name={a.words}
             fresh
             sub={
@@ -490,53 +477,105 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               if (chat) onThread(chat)
             }}
           />
-        )}
-      </List>
-      <List name="Running now" dot={GREEN_FILL} tone="green" rows={plan.running}>
-        {(r) => (
+  )
+  const runningRow = (r: HostRoutine) => (
           <RoutineRow
             key={r.id}
             spin
             day="Running"
+            coin={coin}
             name={r.name}
             sub={words(r)}
             onOpen={() => onOpen(r.id)}
           />
-        )}
-      </List>
-      {(
-        [
-          ["Later today", plan.today],
-          ["Coming up", plan.later],
-        ] as const
-      ).map(([name, rows]) => (
-        <List key={name} name={name} dot="bg-foreground/70" rows={rows}>
-          {({ routine: r, next }) => (
+  )
+  const planRow = ({ routine: r, next }: Planned) => (
             <RoutineRow
               key={r.id}
               clock={next !== undefined ? clockOf(next) : undefined}
               day={next !== undefined ? dayOf(next, now) : "Not planned"}
-              name={r.name}
+              coin={coin}
+            name={r.name}
               sub={words(r)}
               strip={!phone && finished(r).length ? stripOf(runsOf(r), 8) : undefined}
               onOpen={() => onOpen(r.id)}
             />
-          )}
-        </List>
-      ))}
-      <List name="Paused" dot="bg-muted-foreground/50" rows={plan.paused}>
-        {(r) => (
+  )
+  const pausedRow = (r: HostRoutine) => (
           <RoutineRow
             key={r.id}
             day="Paused"
+            coin={coin}
             name={r.name}
             sub={words(r)}
             faded
             onOpen={() => onOpen(r.id)}
             acts={[{ t: "Resume", label: `Resume ${r.name}`, go: () => void resume(r) }]}
           />
-        )}
-      </List>
+  )
+
+  const home = (
+    <div
+      className={cn(
+        "flex flex-col gap-6",
+        phone ? "pb-6" : "mx-auto w-full max-w-[1120px] px-7 pt-7 pb-8",
+      )}
+    >
+      {phone && !homeRow ? (
+        <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
+          {title}
+        </PageTopBar>
+      ) : (
+        title
+      )}
+      {read.failed && !routines && (
+        <div>
+          <PillButton size={44} onClick={read.reread}>
+            Try again
+          </PillButton>
+        </div>
+      )}
+      {!empty && routines && routines.length > 1 && (
+        <FilterChips label="How often" items={ROUTINE_CHIPS} value={chip} onChange={setChip} />
+      )}
+      {empty && (
+        <EmptyState icon={<CalendarClockIcon />} className="pt-16">
+          Nothing runs on its own yet. Ask {bot.name} for a routine below, like a morning brief.
+        </EmptyState>
+      )}
+      {plan.fails.length > 0 && (
+        <section aria-label="Needs you" className="flex flex-col gap-3">
+          <SectionHead
+            name="Needs you"
+            dot="bg-destructive"
+            tone="danger"
+            count={plan.fails.length}
+          />
+          <div className={cn("grid gap-3", device === "desktop" ? "grid-cols-2" : "grid-cols-1")}>
+            {plan.fails.map(failCard)}
+          </div>
+        </section>
+      )}
+      {plan.hero && heroCard(plan.hero)}
+      <RoutineList name="Setting up" dot="bg-info" tone="info" rows={asking}>
+        {askingRow}
+      </RoutineList>
+      <RoutineList name="Running now" dot={GREEN_FILL} tone="green" rows={plan.running}>
+        {runningRow}
+      </RoutineList>
+      {(
+        [
+          ["Later today", plan.today],
+          ["Coming up", plan.later],
+        ] as const
+      ).map(([name, rows]) => (
+        <RoutineList key={name} name={name} dot="bg-foreground/70" rows={rows}>
+          {planRow}
+        </RoutineList>
+      ))}
+      <RoutineList name="Paused" dot="bg-muted-foreground/50" rows={plan.paused}>
+        {pausedRow}
+      </RoutineList>
       {noPlugin && routines && routines.length > 0 && (
         <p className="text-sm text-muted-foreground">
           Update the Gots plugin on {bot.host} to see each routine’s runs.
@@ -716,6 +755,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
           key={sheetFor}
           editing={sheetFor === "edit"}
           bot={bot.name}
+          made={lineup && sheetFor === "new" ? bot.name : undefined}
           initial={sheetFor === "edit" && current ? formOf(current) : newForm()}
           skills={skills}
           keepName={current && landingOf(current).to === "other" ? current.deliver : undefined}
@@ -830,7 +870,33 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       />
     ) : undefined
 
-  return { head: runHead, body, over, dock, aside: runAside, wide: "scroll" as const }
+  const board = (): RoutinesBoard => {
+    const part = (r: HostRoutine, at: number, node: ReactNode): Part => ({ key: r.id, at, node })
+    const planned = (one: Planned) =>
+      part(one.routine, one.next ?? Number.MAX_SAFE_INTEGER, planRow(one))
+    return {
+      able: Boolean(host),
+      settled: Boolean(routines) || read.failed,
+      count: routines?.length ?? 0,
+      fails: plan.fails.map((r) => part(r, r.lastRunAt ?? 0, failCard(r))),
+      hero: plan.hero && {
+        at: plan.hero.next ?? Number.MAX_SAFE_INTEGER,
+        name: plan.hero.routine.name,
+        big: heroCard(plan.hero),
+        row: planned(plan.hero),
+      },
+      asking: asking.map((a) => ({ key: a.id, at: Number(a.id), node: askingRow(a) })),
+      running: plan.running.map((r) => part(r, r.lastRunAt ?? 0, runningRow(r))),
+      today: plan.today.map(planned),
+      later: plan.later.map(planned),
+      paused: plan.paused.map((r) => part(r, 0, pausedRow(r))),
+      over,
+      ask: (words, failed) => void ask(words, failed),
+      form: () => setSheet("new"),
+    }
+  }
+
+  return { board, head: runHead, body, over, dock, aside: runAside, wide: "scroll" as const }
 }
 
 /** A run picked from the list or the strip: the list counts the finished runs, oldest first. */
@@ -1007,7 +1073,7 @@ function useAskings(asking: Asking[]): Record<string, "working" | "done"> {
 }
 
 // oxlint-disable-next-line react/only-export-components
-function List<T>({
+export function RoutineList<T>({
   name,
   dot,
   tone,
