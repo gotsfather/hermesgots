@@ -60,6 +60,51 @@ export const SendFaceHeld: Story = {
   ),
 }
 
+export const SendFaceFirst: Story = {
+  name: "5 · Send to a face, no bot picked yet",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="send" first typed="Book the car in for its service" />
+    </Screen>
+  ),
+}
+
+export const SendFaceFirstTapped: Story = {
+  name: "5 · Send to a face, first send opens the fan",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="send" first open count={6} typed="Book the car in for its service" />
+    </Screen>
+  ),
+}
+
+export const SendFaceTen: Story = {
+  name: "5 · Send to a face, held, 10 bots",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="send" open count={10} typed="Book the car in for its service" />
+    </Screen>
+  ),
+}
+
+export const SendFaceTwelve: Story = {
+  name: "5 · Send to a face, held, 12 bots",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="send" open count={12} typed="Book the car in for its service" />
+    </Screen>
+  ),
+}
+
+export const SendFaceTwelveCapped: Story = {
+  name: "5 · Send to a face, held, 12 bots, 7 recent and the rest",
+  render: () => (
+    <Screen>
+      <EveryoneBox idea="send" open count={12} capped={7} typed="Book the car in for its service" />
+    </Screen>
+  ),
+}
+
 export const WhoAndWhat: Story = {
   name: "6 · Who and with what, one pill",
   render: () => (

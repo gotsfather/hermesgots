@@ -134,32 +134,83 @@ function RimBox({ open: startOpen, typed }: { open?: boolean; typed?: string }) 
 // Send to a face
 // ---------------------------------------------------------------------------------------------
 
-/** Where each recent bot stands in the arc over the send button, a quarter circle up and left. */
-function arcAt(i: number, n: number, r: number) {
-  const a = Math.PI / 2 + (i / Math.max(1, n - 1)) * (Math.PI / 2)
-  return { x: Math.cos(a) * r, y: -Math.sin(a) * r }
+/**
+ * The rings a held send button fans its bots into: a quarter circle up and left of it, the nearest
+ * ring holding the most recent bots, each ring further out holding more. Three rings hold fifteen.
+ */
+const RINGS = [
+  { r: 80, n: 3 },
+  { r: 136, n: 5 },
+  { r: 192, n: 7 },
+]
+
+/** Where the i-th bot of the fan stands, from the send button's centre. */
+function fanAt(i: number) {
+  let at = i
+  for (const ring of RINGS) {
+    if (at < ring.n) {
+      // Each ring sits a little inside the quarter, so no face crowds the screen's edge or the box.
+      const from = Math.PI / 2 + 0.06
+      const span = Math.PI / 2 - 0.3
+      const a = from + (ring.n === 1 ? 0 : (at / (ring.n - 1)) * span)
+      return { x: Math.cos(a) * ring.r, y: -Math.sin(a) * ring.r }
+    }
+    at -= ring.n
+  }
+  return { x: 0, y: 0 }
 }
+
+const FAN_ORDER = [
+  "scout",
+  "courier",
+  "chef",
+  "ledger",
+  "homelab",
+  "inbox",
+  "atlas",
+  "tutor",
+  "coder",
+  "scribe",
+  "planner",
+  "garage",
+  "lens",
+  "sentry",
+]
 
 function SendFace({
   bot,
   typed,
   holding,
   over,
+  fan,
+  first,
+  more,
   onPick,
 }: {
-  bot: Bot
+  /** The fan ends on Every bot, which opens the whole list. */
+  more?: number
+  /** The bot a tap sends to; none before the reader has ever picked one. */
+  bot?: Bot
   typed: boolean
   holding?: boolean
   /** The bot under the finger while held. */
   over?: Bot
+  /** The bots the fan offers, nearest first. */
+  fan: Bot[]
+  /** Opened by a tap on a plain Send, so the fan says what it is for. */
+  first?: boolean
   onPick: (bot: Bot) => void
 }) {
-  const fan = [botById("scout"), botById("courier"), botById("chef"), botById("ledger")]
   return (
     <span className="relative inline-flex size-11 shrink-0">
+      {holding && first && (
+        <span className="absolute top-1/2 right-14 z-30 -translate-y-1/2 rounded-full bg-foreground px-3 py-1 text-xs font-semibold whitespace-nowrap text-background">
+          Send to…
+        </span>
+      )}
       {holding &&
         fan.map((b, i) => {
-          const { x, y } = arcAt(i, fan.length, 92)
+          const { x, y } = fanAt(i)
           const lit = over?.id === b.id
           return (
             <button
@@ -171,7 +222,7 @@ function SendFace({
               className="absolute inset-0 z-20 inline-flex items-center justify-center"
             >
               {lit && (
-                <span className="absolute -top-7 rounded-full bg-foreground px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-background">
+                <span className="absolute -top-8 rounded-full bg-foreground px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-background">
                   {b.name}
                 </span>
               )}
@@ -186,45 +237,90 @@ function SendFace({
             </button>
           )
         })}
-      <button
-        type="submit"
-        aria-label={`Send to ${bot.name}. Hold for another bot`}
-        className={cn(
-          "relative inline-flex size-11 items-center justify-center rounded-full transition-opacity",
-          !typed && !holding && "opacity-60 grayscale",
-        )}
-      >
-        <CoinFace coin={bot} size={44} cue={false} />
-        {typed && (
-          <span className="absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full bg-foreground text-background ring-2 ring-muted">
-            <ArrowUpIcon className="size-3" />
+      {holding && more !== undefined && (
+        <button
+          type="button"
+          aria-label={`Every bot, ${more} more`}
+          style={{
+            transform: `translate(${fanAt(fan.length).x}px, ${fanAt(fan.length).y}px)`,
+          }}
+          className="absolute inset-0 z-20 inline-flex items-center justify-center"
+        >
+          <span className="inline-flex size-10 items-center justify-center rounded-full bg-background text-xs font-semibold shadow-md ring-2 ring-background">
+            +{more}
           </span>
-        )}
-      </button>
+        </button>
+      )}
+      {bot ? (
+        <button
+          type="submit"
+          aria-label={`Send to ${bot.name}. Hold for another bot`}
+          className={cn(
+            "relative inline-flex size-11 items-center justify-center rounded-full transition-opacity",
+            !typed && !holding && "opacity-60 grayscale",
+          )}
+        >
+          <CoinFace coin={bot} size={44} cue={false} />
+          {typed && (
+            <span className="absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full bg-foreground text-background ring-2 ring-muted">
+              <ArrowUpIcon className="size-3" />
+            </span>
+          )}
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label="Send to…"
+          aria-expanded={holding}
+          className={cn(
+            "inline-flex size-11 items-center justify-center rounded-full",
+            typed ? "bg-foreground text-background" : "bg-muted-foreground/25 text-background",
+          )}
+        >
+          <ArrowUpIcon className="size-5" />
+        </button>
+      )}
     </span>
   )
 }
 
-function SendBox({ holding, typed }: { holding?: boolean; typed?: string }) {
-  const [bot, setBot] = useState<Bot>(RECENT[0])
+function SendBox({
+  holding,
+  typed,
+  count = 4,
+  first,
+  capped,
+}: {
+  /** The fan holds the most recent bots only, ending on Every bot. */
+  capped?: number
+  holding?: boolean
+  typed?: string
+  /** How many bots the fan holds. */
+  count?: number
+  /** No bot picked here yet: Send is plain, and a tap opens the fan. */
+  first?: boolean
+}) {
+  const [bot, setBot] = useState<Bot | undefined>(first ? undefined : RECENT[0])
   const [text, setText] = useState(typed ?? "")
+  const fan = FAN_ORDER.slice(0, capped ? Math.min(capped, count) : count).map(botById)
+  const scope = bot ?? RECENT[0]
   return (
-    <HubScope bot={bot} className="relative">
+    <HubScope bot={scope} className="relative">
       {holding && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 -top-40 bottom-0 z-10 bg-linear-to-t from-background/60 via-background/40 to-transparent"
+          className="pointer-events-none absolute inset-x-0 -top-64 bottom-0 z-10 bg-linear-to-t from-background/80 via-background/60 to-transparent"
         />
       )}
       <StartBox
         value="thread"
         text={text}
         onText={setText}
-        placeholder={`Start a new thread with ${bot.name}`}
+        placeholder={bot ? `Start a new thread with ${bot.name}` : "Start a new thread"}
         before={
           <>
             <Plus />
-            <Pills bot={bot} />
+            <Pills bot={scope} />
           </>
         }
         after={(t) => (
@@ -232,7 +328,10 @@ function SendBox({ holding, typed }: { holding?: boolean; typed?: string }) {
             bot={bot}
             typed={t}
             holding={holding}
-            over={holding ? botById("scout") : undefined}
+            first={first}
+            fan={fan}
+            more={capped && count > capped ? count - capped : undefined}
+            over={holding && !first ? fan[Math.min(3, fan.length - 1)] : undefined}
             onPick={setBot}
           />
         )}
@@ -447,15 +546,25 @@ export function EveryoneBox({
   idea,
   open,
   typed,
+  count,
+  first,
+  capped,
 }: {
+  /** The fan holds this many recent bots and ends on Every bot. */
+  capped?: number
   idea: BoxIdea
+  /** How many bots the send button's fan holds. */
+  count?: number
+  /** No bot picked yet: the send button is plain. */
+  first?: boolean
   /** The idea's picker is open: the rim's fan, the send button held, the pair's card. */
   open?: boolean
   typed?: string
 }) {
   let box: ReactNode
   if (idea === "rim") box = <RimBox open={open} typed={typed} />
-  else if (idea === "send") box = <SendBox holding={open} typed={typed} />
+  else if (idea === "send")
+    box = <SendBox holding={open} typed={typed} count={count} first={first} capped={capped} />
   else box = <PairBox open={open} />
   return (
     <EveryoneFrame
