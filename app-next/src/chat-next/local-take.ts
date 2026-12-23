@@ -9,6 +9,7 @@
  */
 import { bubbleState } from "@/lib/bubble"
 import { isDesktop } from "@/lib/desktop"
+import { holdLocal, liveHoldBridge } from "@/lib/desktop-dictation"
 import { getSettings } from "@/lib/device-settings"
 import { smartCleanupShown } from "@/lib/developer-settings"
 import { chosenCleanup, chosenModelId, localModel } from "@/lib/local-model"
@@ -42,11 +43,15 @@ const STREAM_GAP_SAMPLES = Math.round(0.22 * LOCAL_RATE)
 const STREAM_QUIET_RMS = 0.015
 
 /**
- * Whether Settings' Local Transcription switch is on for this device. The Mac app has no host route
- * to choose between: choosing a model in Settings › Dictation is what turns its composer local.
+ * Whether Settings' Local Transcription switch is on for this device: the phone's Bubble keeps it,
+ * and the Mac's Hold to dictate card, which also answers for its composer.
  */
 export async function localTranscriptionOn(): Promise<boolean> {
-  if (isDesktop()) return Boolean(chosenModelId(await liveLocalModelBridge.state()))
+  if (isDesktop()) {
+    const models = await liveLocalModelBridge.state()
+    const settings = await liveHoldBridge.settings().catch(() => undefined)
+    return holdLocal(settings, models)
+  }
   const state = await bubbleState()
   return state?.localTranscription === true
 }

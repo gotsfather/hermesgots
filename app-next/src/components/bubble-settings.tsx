@@ -7,17 +7,11 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { DictationHistory } from "@/components/dictation-history"
-import {
-  BotBubbleSheet,
-  BubbleCard,
-  type BubblePickBot,
-  type BubblePickHost,
-} from "@/components/bubble-card"
+import { BotBubbleSheet, BubbleCard, type BubblePickBot } from "@/components/bubble-card"
 import { HoldSettingsCard } from "@/components/hold-settings"
 import { Presence } from "@/components/presence"
 import { isDesktop } from "@/lib/desktop"
-import { hostLabel } from "@/lib/bots"
-import { readBubbleSpeechLine } from "@/lib/bubble"
+import { pickHosts, useSpeechLines } from "@/components/bubble-pick"
 import { LocalModelSheet } from "@/components/local-model-sheet"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 import { chosenModelId, cleanupName, localModel } from "@/lib/local-model"
@@ -26,7 +20,7 @@ import { useSmartCleanupShown } from "@/lib/use-developer-settings"
 import { liveBubbleBridge, type BubbleBridge } from "@/lib/bubble-bridge"
 import { hasBubbleHost } from "@/lib/bubble-config"
 import { firstMissing, type BubbleGrant, type BubbleState } from "@/lib/bubble-setup"
-import { db, type Profile } from "@/lib/db"
+import { db } from "@/lib/db"
 import { getBubbleProfile } from "@/lib/device-settings"
 import { faceOf } from "@/lib/face"
 import { tell } from "@/lib/tell"
@@ -37,43 +31,6 @@ const REFUSED: Record<BubbleGrant, string> = {
   overlay: "Without drawing over other apps there is no Bubble to tap.",
   accessibility: "Without the accessibility service the Bubble cannot type, so there is no Bubble.",
   battery: "Allow the Bubble to run in the background.",
-}
-
-/** What each bot hears with, read from its host only when the picker opens. */
-function useSpeechLines(bots: Profile[], on: boolean) {
-  const [lines, setLines] = useState<Record<string, string>>({})
-  const key = bots.map((bot) => `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}`).join("\u0000")
-  const readAll = useEffectEvent(() =>
-    Promise.all(bots.map(async (bot) => [bot.id, await readBubbleSpeechLine(bot)] as const)),
-  )
-  useEffect(() => {
-    if (!on || !key) return
-    let live = true
-    void readAll().then((found) => {
-      if (live) setLines(Object.fromEntries(found))
-    })
-    return () => {
-      live = false
-    }
-  }, [on, key])
-  return lines
-}
-
-function pickHosts(bots: Profile[], lines: Record<string, string>): BubblePickHost[] {
-  const byHost = new Map<string, BubblePickBot[]>()
-  const sorted = [...bots].sort((a, b) => a.name.localeCompare(b.name))
-  for (const bot of sorted) {
-    const host = hostLabel(bot.baseUrl)
-    const list = byHost.get(host) ?? []
-    list.push({
-      id: bot.id,
-      name: bot.name,
-      face: faceOf(bot.face, bot.id),
-      speech: lines[bot.id] ?? "Checking…",
-    })
-    byHost.set(host, list)
-  }
-  return [...byHost].map(([name, list]) => ({ name, bots: list }))
 }
 
 export function DictationSection({

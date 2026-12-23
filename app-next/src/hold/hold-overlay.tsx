@@ -1,9 +1,11 @@
 /**
  * What the Mac app draws at the bottom of the screen while the dictation key is held, and the take
  * behind it. The shell says when the key went down (`start`), up (`stop`) or into a chord (`cancel`);
- * this records with the same `LocalTake` the composer uses — pieces cut at pauses, heard by the Mac's
- * model as the person talks, tidied by Smart cleanup once at the end — hands the words to the shell to
- * copy and paste, and logs the take to History as a composer take that the device heard.
+ * this records with the same takes the composer uses — with Local Transcription on, a `LocalTake`
+ * whose pieces are cut at pauses, heard by the Mac's model (Fluid Speech Pro or Apple Speech) as the
+ * person talks and tidied by Smart cleanup once at the end; off, a hosted `Take` that the chosen bot's
+ * host hears, as the phone's Bubble does — hands the words to the shell to copy and paste, and logs
+ * the take to History.
  *
  * Two looks, chosen in Settings: the Dune view, the mound and the words as they are heard, or a
  * compact bar with the level and the clock, like a hosted take's.
@@ -11,7 +13,8 @@
 import { listen } from "@tauri-apps/api/event"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { micError, NO_TAKE } from "@/chat-next/take"
+import { readDictation, type Connection } from "@/chat-next/api"
+import { micError, NO_TAKE, Take } from "@/chat-next/take"
 import { LocalTake, localTakeSetup } from "@/chat-next/local-take"
 import { HoldOverlayView, type HoldPhase, type HoldTarget } from "@/components/hold-overlay-view"
 import {
@@ -20,8 +23,9 @@ import {
   type HoldLook,
   type HoldSettings,
 } from "@/lib/desktop-dictation"
+import { getBubbleProfile } from "@/lib/device-settings"
 import { liveLocalModelBridge } from "@/lib/local-model-bridge"
-import { logTake } from "@/lib/log-take"
+import { logTake, type TakeChat } from "@/lib/log-take"
 
 /** A take stops by itself here, as the phone's Bubble does. */
 const LONGEST_TAKE_MS = 10 * 60 * 1000
@@ -47,7 +51,9 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
   const [levels, setLevels] = useState<number[]>()
   const [startedAt, setStartedAt] = useState<number>()
   const [note, setNote] = useState<string>()
-  const take = useRef<LocalTake | undefined>(undefined)
+  const take = useRef<LocalTake | Take | undefined>(undefined)
+  /** The bot whose host hears a hosted take, which its History row is logged to; none when local. */
+  const heardBy = useRef<TakeChat | undefined>(undefined)
   /** Set while a take is being set up, finished or shown: a new press waits for it to end. */
   const busy = useRef(false)
   /** Set from a press until its take records or is refused: the only time a release waits. */
@@ -88,13 +94,18 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
     const mine = press.current
     clearTimeout(longest.current)
     setPhase("writing")
+    const chat = heardBy.current
     let result = NO_TAKE
+    let failure: string | undefined
     try {
       result = await current.finish()
     } catch (error) {
       console.debug("[gots] finishing a held take", error)
+      // A host says why it couldn't hear the take; that sentence is worth more than "nothing".
+      if (error instanceof Error && error.message) failure = error.message
     }
     if (press.current !== mine) return
+    if (failure) return say(failure, PROBLEM_MS)
     if (!result.text.trim()) return say("Didn’t hear anything", OUTCOME_MS)
     let delivered = { copied: false, pasted: false }
     try {
@@ -103,7 +114,7 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
       console.debug("[gots] handing a held take over", error)
     }
     if (press.current !== mine) return
-    logTake(result, true).catch((error: unknown) =>
+    logTake(result, current instanceof LocalTake, chat).catch((error: unknown) =>
       console.debug("[gots] logging a held take", error),
     )
     say(
@@ -128,10 +139,34 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
     try {
       const setup = await localTakeSetup()
       if (press.current !== mine) return
-      // On the Mac the switch is a chosen model, so a take that isn't local has no model to hear it.
-      if (!setup.local || setup.problem)
-        return say(setup.problem ?? "Choose a transcription model first.", PROBLEM_MS)
-      const next = new LocalTake(liveLocalModelBridge, setLevels, setWords, setPhase)
+      if (setup.problem) return say(setup.problem, PROBLEM_MS)
+      let next: LocalTake | Take
+      if (setup.local) {
+        heardBy.current = undefined
+        next = new LocalTake(liveLocalModelBridge, setLevels, setWords, setPhase)
+      } else {
+        // Local Transcription is off: the bot chosen in Settings hears it, through its host.
+        const bot = await getBubbleProfile()
+        if (press.current !== mine) return
+        if (!bot) return say("Link a bot first.", PROBLEM_MS)
+        const link: Connection = { server: bot.baseUrl, key: bot.apiKey }
+        const can = await readDictation(link).catch(() => undefined)
+        if (press.current !== mine) return
+        if (!can?.ready)
+          return say(
+            can?.reason ?? `${bot.name}’s host can’t turn speech into words yet.`,
+            PROBLEM_MS,
+          )
+        heardBy.current = { botId: bot.id, host: { baseUrl: bot.baseUrl, apiKey: bot.apiKey } }
+        next = new Take(
+          link,
+          can.waitMs,
+          setLevels,
+          can.live
+            ? { provider: can.live.provider, onWords: setWords, onLive: () => {} }
+            : undefined,
+        )
+      }
       try {
         await next.start()
       } catch (error) {

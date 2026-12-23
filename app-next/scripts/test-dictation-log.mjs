@@ -139,7 +139,10 @@ test("the composer and the Mac's held key write a take through the rule", () => 
     /profileId: takeLogProfile\(heardOnDevice, log, \{ id: said\.botId \}\)/,
     "the row names the log it went to",
   )
-  const composer = readFileSync(new URL("../src/screens/use-voice-take.tsx", import.meta.url), "utf8")
+  const composer = readFileSync(
+    new URL("../src/screens/use-voice-take.tsx", import.meta.url),
+    "utf8",
+  )
   assert.match(composer, /logTake\(result, heardOnPhone, \{ botId, host \}\)/)
   assert.match(
     composer,
@@ -147,5 +150,11 @@ test("the composer and the Mac's held key write a take through the rule", () => 
     "the take's own kind is the flag, not a provider a host could also report",
   )
   const overlay = readFileSync(new URL("../src/hold/hold-overlay.tsx", import.meta.url), "utf8")
-  assert.match(overlay, /logTake\(result, true\)/, "a held take has no chat, so it falls back")
+  // A take the Mac heard has no chat, so it falls back; a hosted one is logged under its bot.
+  assert.match(
+    overlay,
+    /logTake\(result, current instanceof LocalTake, chat\)/,
+    "the take's own kind is the flag",
+  )
+  assert.match(overlay, /heardBy\.current = undefined\n\s*next = new LocalTake\(/)
 })
