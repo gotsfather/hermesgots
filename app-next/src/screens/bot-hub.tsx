@@ -341,8 +341,15 @@ function BotHubFor({
    * other place's hook on each draw, so opening one chat (from Lineup, a fresh hub each time) ran all
    * eleven. Once drawn, a place stays, so it keeps what it holds when you come back.
    */
-  const [visited, setVisited] = useState<ReadonlySet<Page>>(() => new Set([page]))
-  if (!visited.has(page)) setVisited(new Set([...visited, page]))
+  const [visited, setVisited] = useState<{ bot: string; pages: ReadonlySet<Page> }>(() => ({
+    bot: bot.id,
+    pages: new Set([page]),
+  }))
+  // Another bot starts from its own first visits, not from the last bot's.
+  if (visited.bot !== bot.id) setVisited({ bot: bot.id, pages: new Set([page]) })
+  else if (!visited.pages.has(page)) setVisited({ bot: bot.id, pages: new Set([...visited.pages, page]) })
+  /** Whether the hosted place on screen has a box: one without (Profile, a detail) draws no foot. */
+  const [hostedDock, setHostedDock] = useState(false)
   const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null)
   const [overSlot, setOverSlot] = useState<HTMLElement | null>(null)
   const slots = { dock: dockSlot, over: overSlot }
@@ -1077,7 +1084,7 @@ function BotHubFor({
           routinesPage.dock
         ) : page === "rooms" ? (
           roomsPage.dock
-        ) : isHosted(page) ? (
+        ) : isHosted(page) && hostedDock ? (
           // A hosted place puts its box here itself.
           <div ref={setDockSlot} />
         ) : undefined
@@ -1195,39 +1202,42 @@ function BotHubFor({
         <UnbuiltPage page={page} />
       )}
       {/* In one order, so a place that's drawn keeps its spot, and its state, as others join it. */}
-      {visited.has("profile") && (
+      {visited.pages.has("profile") && (
         <Place
           useRun={useProfileRun}
           shown={page === "profile"}
           slots={slots}
+          onDock={setHostedDock}
           onRun={(r) => {
             profileTabBody.current = r.tabBody
           }}
         />
       )}
-      {visited.has("projects") && (
-        <Place useRun={useProjectsRun} shown={page === "projects"} slots={slots} />
+      {visited.pages.has("projects") && (
+        <Place useRun={useProjectsRun} shown={page === "projects"} slots={slots} onDock={setHostedDock} />
       )}
-      {visited.has("code") && <Place useRun={useCodeRun} shown={page === "code"} slots={slots} />}
-      {visited.has("meetings") && (
-        <Place useRun={useMeetingsRun} shown={page === "meetings"} slots={slots} />
+      {visited.pages.has("code") && <Place useRun={useCodeRun} shown={page === "code"} slots={slots} onDock={setHostedDock} />}
+      {visited.pages.has("meetings") && (
+        <Place useRun={useMeetingsRun} shown={page === "meetings"} slots={slots} onDock={setHostedDock} />
       )}
-      {visited.has("research") && (
-        <Place useRun={useResearchRun} shown={page === "research"} slots={slots} />
+      {visited.pages.has("research") && (
+        <Place useRun={useResearchRun} shown={page === "research"} slots={slots} onDock={setHostedDock} />
       )}
-      {visited.has("canvas") && (
+      {visited.pages.has("canvas") && (
         <Place
           useRun={useCanvasRun}
           shown={page === "canvas"}
           slots={slots}
+          onDock={setHostedDock}
           onRun={(r) => setCanvasWide(r.wide)}
         />
       )}
-      {visited.has("shelf") && (
+      {visited.pages.has("shelf") && (
         <Place
           useRun={useShelfRun}
           shown={page === "shelf"}
           slots={slots}
+          onDock={setHostedDock}
           onRun={(r) => setShelfUnread(r.unread)}
         />
       )}
@@ -1319,15 +1329,22 @@ function Place<R extends PlaceRun>({
   shown,
   inline,
   slots,
+  onDock,
   onRun,
 }: {
   useRun: () => R
   shown: boolean
   inline?: boolean
   slots: Slots
+  /** Told, while the place is the page, whether it has a box for the hub's foot. */
+  onDock?: (has: boolean) => void
   onRun?: (run: R) => void
 }) {
   const run = useRun()
+  const hasDock = run.dock !== undefined && run.dock !== null && run.dock !== false
+  useLayoutEffect(() => {
+    if (shown) onDock?.(hasDock)
+  }, [shown, hasDock, onDock])
   useLayoutEffect(() => {
     onRun?.(run)
   })

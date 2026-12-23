@@ -23,3 +23,10 @@ proves the counter counts.
 
 This doesn't make the hub draw less for anything else. A change to hub state (the drawer, Roster, search)
 still runs all eleven places. Giving each place its own component is the next step.
+
+**2026-12-23: the next step, in part.** Profile, Projects, Code, Meetings, Research, Canvas and Shelf now
+run in a `Place` part of their own (`bot-hub.tsx`) from their first visit to a bot's hub, so a hub draw
+no longer runs the places not yet visited. Chat, Threads, Routines and Rooms still run on every draw.
+Routines and Rooms hand the hub a header, an aside or a lane. A start box's words moved out of the page
+the same way (`DraftStartBox` in `start-box.tsx`, held by `scripts/test-start-box-keystrokes.tsx`),
+and `scripts/test-hub-places.tsx` holds a place to its first visit.

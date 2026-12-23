@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import type { Connection } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
-import { Draft, useDraftWith, useDraftWords } from "@/lib/draft"
+import { Draft, useDraftWith } from "@/lib/draft"
 import { db, updateProfile, type ModelChoice } from "@/lib/db"
 import type { Mention } from "@/lib/mention-marker"
 import { storedPick, withRecent } from "@/lib/model-pick"
@@ -17,14 +17,14 @@ import { usePicks } from "@/screens/use-picks"
 import { useVoiceTake } from "@/screens/use-voice-take"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
-import { COMPOSER_CONTROLS_PAD, EdgeNote, type FieldMark } from "./composer"
+import { COMPOSER_CONTROLS_PAD, EdgeNote } from "./composer"
 import { ModelChooser, ModelPill } from "./model-picker"
 import { ModeBadge } from "./mode-badge"
 import { PickMenu } from "./pick-menu"
 import { usePickKeys } from "./use-pick-keys"
 import { Presence } from "./presence"
 import { BottomSheet, PlusSheet, ProjectSheet } from "./sheets"
-import { StartBox, StartSend, type StartBoxProps } from "./start-box"
+import { DraftStartBox, StartBox, StartSend } from "./start-box"
 import { ThinkingPicker } from "./thinking-chip"
 import { useSendFace, type FaceChoice, type FanFor } from "./use-send-face"
 
@@ -560,17 +560,4 @@ export function useThreadStart({
     </>
   )
   return { dock, over }
-}
-
-/** The start box over a `Draft`: it draws the words, so a key draws the box and nothing above it. */
-function DraftStartBox({
-  draft,
-  marksFor,
-  ...props
-}: Omit<StartBoxProps, "text" | "marks"> & {
-  draft: Draft
-  marksFor: (words: string) => FieldMark[]
-}) {
-  const text = useDraftWords(draft)
-  return <StartBox {...props} text={text} marks={marksFor(text)} />
 }
