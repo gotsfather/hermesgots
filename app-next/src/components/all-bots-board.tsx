@@ -34,6 +34,9 @@ import { StartBox, StartSend } from "./start-box"
 import { ThreadRow } from "./thread-row"
 import { THREADS, dateGroup, type Thread } from "./threads-data"
 import { LeadParts } from "./work-marks"
+import { ModelPill } from "./model-picker"
+import { ThinkingPicker } from "./thinking-chip"
+import type { Thinking } from "@/lib/thinking-level"
 
 /** How a row in a mixed list says whose it is. */
 export type BotMark = "face" | "name" | "group"
@@ -69,6 +72,14 @@ const ROWS = THREADS.filter((t) => t.kind === "chat" && WHO[t.id] && !t.archived
 /** The last three bots a thread was started with here: the box's default is the first. */
 const RECENT = [hermes, botById("scout"), botById("courier")]
 
+/** Each bot's default model: picking a bot puts its own back in the pill. */
+const MODEL: Record<string, { model: string; provider: string; providerName: string }> = {
+  hermes: { model: "claude-opus-5-5", provider: "anthropic", providerName: "Anthropic" },
+  scout: { model: "gemini-3-pro", provider: "google", providerName: "Google" },
+  courier: { model: "deepseek-v3.2", provider: "deepseek", providerName: "DeepSeek" },
+}
+const modelOf = (b: Bot) => MODEL[b.id] ?? MODEL.courier
+
 /** A bot's projects, by the bot: a project with two bots is listed under each. */
 const PROJECTS: { id: string; name: string; bots: string[] }[] = [
   { id: "gots", name: "Gots app", bots: ["hermes"] },
@@ -91,11 +102,30 @@ export function BotChip({
   bot,
   open,
   onClick,
+  compact,
 }: {
   bot: Bot
   open?: boolean
   onClick?: () => void
+  /** The face alone, where the model or thinking pill stands beside it. */
+  compact?: boolean
 }) {
+  if (compact)
+    return (
+      <button
+        type="button"
+        aria-label={`Bot: ${bot.name}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={onClick}
+        className={cn(
+          "mr-0.5 -ml-1.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent",
+          open && "bg-accent",
+        )}
+      >
+        <CoinFace coin={bot} size={28} cue={false} />
+      </button>
+    )
   return (
     <button
       type="button"
@@ -274,7 +304,10 @@ export function EveryoneThreads({
   pick = "chip",
   menu = false,
   typed,
+  pills,
 }: {
+  /** The pill the box already holds beside +: the model pill, or the thinking chip. */
+  pills?: "model" | "thinking"
   mark?: BotMark
   pick?: BotPickWay
   /** The bot menu is open over the box. */
@@ -285,6 +318,7 @@ export function EveryoneThreads({
   const [bot, setBot] = useState<Bot>(hermes)
   const [open, setOpen] = useState(menu)
   const [text, setText] = useState(typed ?? "")
+  const [level, setLevel] = useState<Thinking>("medium")
   const list =
     mark === "group" ? (
       <div className="flex flex-col gap-4">
@@ -353,7 +387,19 @@ export function EveryoneThreads({
         before={
           <>
             <Plus />
-            {pick === "chip" && <BotChip bot={bot} open={open} onClick={() => setOpen(!open)} />}
+            {pick === "chip" && (
+              <BotChip bot={bot} open={open} compact={!!pills} onClick={() => setOpen(!open)} />
+            )}
+            {pills === "model" && (
+              <span className="mr-1 flex min-w-0 shrink items-center">
+                <ModelPill {...modelOf(bot)} open={false} onClick={() => {}} />
+              </span>
+            )}
+            {pills === "thinking" && (
+              <span className="mr-1 flex shrink-0 items-center">
+                <ThinkingPicker level={level} onPick={setLevel} />
+              </span>
+            )}
           </>
         }
         onTalk={() => {}}

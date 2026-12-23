@@ -68,6 +68,33 @@ export const PickChipOpen: Story = {
   ),
 }
 
+export const PickChipModel: Story = {
+  name: "1 · New: face chip beside the model pill",
+  render: () => (
+    <Screen>
+      <EveryoneThreads mark="face" pick="chip" pills="model" />
+    </Screen>
+  ),
+}
+
+export const PickChipModelOpen: Story = {
+  name: "1 · New: face chip, picking",
+  render: () => (
+    <Screen>
+      <EveryoneThreads mark="face" pick="chip" pills="model" menu />
+    </Screen>
+  ),
+}
+
+export const PickChipThinking: Story = {
+  name: "1 · New: face chip beside the thinking chip",
+  render: () => (
+    <Screen>
+      <EveryoneThreads mark="face" pick="chip" pills="thinking" />
+    </Screen>
+  ),
+}
+
 export const PickBlank: Story = {
   name: "2 · New: faces on the blank start",
   render: () => (
