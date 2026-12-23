@@ -37,6 +37,7 @@ on:
       - "app-next/src/hold/**"
       - "app-next/src/lib/desktop*.ts"
       - "app-next/scripts/fetch-litert.mjs"
+      - "app-next/scripts/build-apple-speech.mjs"
       - "app-next/scripts/mac-updates.mjs"
       - "app-next/scripts/mac-signing.sh"
       - "app-next/scripts/check-mac-bundle.sh"
@@ -102,6 +103,11 @@ jobs:
         working-directory: app-next
         run: pnpm desktop:litert
 
+      # Apple Speech's helper, built from Swift on this Mac, which the bundle's `externalBin` carries.
+      - name: Build Apple Speech's helper
+        working-directory: app-next
+        run: pnpm desktop:speech
+
       # One certificate signs every build, so a Mac keeps its Accessibility and Input Monitoring
       # grants across updates; an ad hoc signature changes each build and macOS forgets them.
       - name: The signing certificate
@@ -132,7 +138,8 @@ jobs:
           fi
           pnpm exec tauri build --target universal-apple-darwin --config "$RUNNER_TEMP/updater.json"
 
-      # The packaged plist, the signature and LiteRT's dylibs: what no test on Linux can see.
+      # The packaged plist, the signature, LiteRT's dylibs and Apple Speech's helper: what no test on
+      # Linux can see.
       - name: Check the bundle
         run: app-next/scripts/check-mac-bundle.sh
 

@@ -6,6 +6,8 @@ pub const SPEECH_REPO: &str = "litert-community/fluid-speech-pro";
 pub const SMART_REPO: &str = "Coot-AI/coot-scribe-0.8b";
 pub const REVISION: &str = "main";
 pub const SMART_ID: &str = "smart";
+/// Apple Speech: macOS's own model, which the system downloads and keeps (`apple.rs`).
+pub const APPLE_ID: &str = "apple";
 pub const CLEANUP_CONTEXT_SIZE: u32 = 4096;
 pub const CLEANUP_MIN_TOKENS: usize = 64;
 pub const CLEANUP_MAX_TOKENS: usize = 2048;
@@ -104,7 +106,20 @@ pub const MODELS: &[Model] = &[
     },
 ];
 
+/// Apple Speech has no files of ours: the system downloads its model and keeps it. It is not in
+/// `MODELS`, which is the phone's catalogue file for file; the store lists it only where it runs.
+pub const APPLE: Model = Model {
+    id: APPLE_ID,
+    kind: Kind::Speech,
+    title: "Apple Speech",
+    files: &[],
+    encoder: None,
+};
+
 pub fn model(id: &str) -> Option<&'static Model> {
+    if id == APPLE_ID {
+        return Some(&APPLE);
+    }
     MODELS.iter().find(|one| one.id == id)
 }
 

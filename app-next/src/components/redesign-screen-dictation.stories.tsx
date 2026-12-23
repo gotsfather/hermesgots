@@ -185,3 +185,23 @@ export const HoldCompact: Story = {
     </Screen>
   ),
 }
+
+export const HoldBot: Story = {
+  name: "Hold to dictate, a bot hears it",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-bot" />
+    </Screen>
+  ),
+}
+
+export const HoldApple: Story = {
+  name: "Hold to dictate, Apple Speech",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-apple" />
+    </Screen>
+  ),
+}

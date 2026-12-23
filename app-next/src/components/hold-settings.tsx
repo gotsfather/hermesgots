@@ -1,24 +1,31 @@
 /**
  * Settings › Dictation in the Mac app: the Hold to dictate card wired to the shell, the model sheet
- * the phone uses, and the Key sheet that records a shortcut. macOS's permissions are read again
+ * and the Bot sheet the phone uses, and the Key sheet that records a shortcut. macOS's permissions are read again
  * whenever the window comes back to the front, which is when one can have been given in System
  * Settings.
  */
+import { useLiveQuery } from "dexie-react-hooks"
 import { useCallback, useEffect, useState } from "react"
 
+import { BotBubbleSheet } from "@/components/bubble-card"
+import { pickHosts, useSpeechLines } from "@/components/bubble-pick"
 import { HoldCard, HoldKeyRecorder } from "@/components/hold-card"
 import { LocalModelSheet } from "@/components/local-model-sheet"
 import { Presence } from "@/components/presence"
+import { hasBubbleHost } from "@/lib/bubble-config"
+import { db } from "@/lib/db"
 import {
   DEFAULT_HOLD,
+  holdLocal,
   liveHoldBridge,
   type DesktopAvailability,
   type HoldBridge,
   type HoldPermissions,
   type HoldSettings,
 } from "@/lib/desktop-dictation"
-import { chosenModelId, cleanupName, localModel } from "@/lib/local-model"
+import { chosenModelId, cleanupRowValue, modelRowValue } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
+import { getBubbleProfile, setBubbleProfile } from "@/lib/device-settings"
 import { tell } from "@/lib/tell"
 import { useLocalModels } from "@/lib/use-local-models"
 import { useSmartCleanupShown } from "@/lib/use-developer-settings"
@@ -44,6 +51,12 @@ export function HoldSettingsCard({
   const [busy, setBusy] = useState(false)
   const models = useLocalModels(modelBridge)
   const smartOn = useSmartCleanupShown() === true
+  const [pickingBot, setPickingBot] = useState(false)
+  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  // The phone's Bubble bot: one pick per device, which the Mac's held key reads too.
+  const heardBy = useLiveQuery(getBubbleProfile, [])
+  const bots = (profiles ?? []).filter((bot) => !bot.disabled && hasBubbleHost(bot))
+  const lines = useSpeechLines(bots, pickingBot)
 
   const refresh = useCallback(async () => {
     try {
@@ -98,12 +111,18 @@ export function HoldSettingsCard({
       ? (availability.problem ?? "Local transcription isn’t available on this Mac.")
       : undefined
   const selected = chosenModelId(models.state)
-  const modelName = (selected && localModel(selected)?.title) || "Not selected"
+  const modelName = modelRowValue(models.state, models.pending)
+  // A Mac that can run no model of its own has its takes heard by a bot's host, whatever was saved.
+  const local = !problem && holdLocal(settings, models.state)
 
   const toggle = async (on: boolean) => {
-    if (on && !selected) {
+    if (on && local && !selected && !models.pending.speech) {
       models.setPicking(true)
       tell.error("Choose a transcription model first.")
+      return
+    }
+    if (on && !local && !heardBy) {
+      tell.error("Link a bot first.")
       return
     }
     if (on && permissions && !permissions.inputMonitoring) void bridge.request("inputMonitoring")
@@ -116,8 +135,10 @@ export function HoldSettingsCard({
         settings={settings}
         permissions={permissions}
         problem={problem}
+        localTranscription={local}
+        botName={heardBy?.name}
         modelName={modelName}
-        cleanupName={cleanupName(models.state, smartOn)}
+        cleanupName={cleanupRowValue(models.state, smartOn, models.pending)}
         smartCleanup={smartOn}
         busy={busy}
         onToggle={(on) => void toggle(on)}
@@ -126,7 +147,22 @@ export function HoldSettingsCard({
         onLook={(look) => void save({ ...settings, look })}
         onPickModel={() => models.setPicking(true)}
         onPickCleanup={() => models.setPicking(true)}
+        onLocalTranscription={(on) => void save({ ...settings, localTranscription: on })}
+        onPickBot={() => setPickingBot(true)}
       />
+      <Presence>
+        {pickingBot && (
+          <BotBubbleSheet
+            hosts={pickHosts(bots, lines)}
+            chosenId={heardBy?.id}
+            onPick={(picked) => {
+              setPickingBot(false)
+              void setBubbleProfile(picked.id)
+            }}
+            onClose={() => setPickingBot(false)}
+          />
+        )}
+      </Presence>
       <Presence>
         {recordingKey && (
           <HoldKeyRecorder
@@ -144,6 +180,7 @@ export function HoldSettingsCard({
         {models.picking && (
           <LocalModelSheet
             state={models.state}
+            pending={models.pending}
             smartCleanup={smartOn}
             busy={models.busy}
             onPick={(id) => void models.choose(id)}
