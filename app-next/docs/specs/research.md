@@ -48,12 +48,12 @@ unlike its line here fails the tests.
 - **A shared link** · `shared` · Future · phone
   The same page with no app around it: a strip saying where it came from and how long the link lasts, the title and its facts, the answer, the sources and Made with Gots. Links still open today’s share page until the new app has its own.
 - **Verify a claim** · `verify` · New in the app · tablet
-  The verdict in one word, then what speaks for it and against it. The verdict labels are today’s; the for and against layout is new.
+  TL;DR has a compact, toned verdict tag on the right, with its reason, independent source counts and unchecked leads below. The confirmed restatement is the subtitle. Each checked part pairs its stored stance tag with for/against independent-source counts in one row (wrapping only when needed); the counts convey direction without a separate lean label; tapping it filters Evidence to that part. What would change the verdict and the two search trails follow.
 
 ### Two more kinds
 
-- **Visit a place** · `visit` · Works today · desktop
-  Before: a short plan and flattened sections for places, food and where to stay.
+- **Visit a place** · `visit` · New in the app · desktop
+  A destination guide with the host's credited cover, confirmed location and travel month, diet preferences, TL;DR from the stored glance and photographic doors into See, Eat and Stay. Missing images do not generate fake pictures. City information and history remain in the guide.
 - **Literature review** · `review` · Works today · desktop
   Today’s funnel line on top: how many were screened, included and read.
 
@@ -102,19 +102,15 @@ unlike its line here fails the tests.
 
 ### Verify a claim workspace
 
-- **Verify proposal — verdict** · `verify-proposal` · New in the app · phone
-  TL;DR has a compact, toned verdict tag on the right, with its reason, independent source counts and unchecked leads below. The confirmed restatement is the subtitle. Each checked part pairs its stored stance tag with for/against independent-source counts in one row (wrapping only when needed); the counts convey direction without a separate lean label; tapping it filters Evidence to that part. What would change the verdict and the two search trails follow.
-- **Verify proposal — evidence** · `verify-evidence` · New in the app · desktop
+- **Verify — evidence** · `verify-evidence` · New in the app · desktop
   Filter by all parts or a single part. Supports and Refutes are the host-counted evidence, not the lane a researcher used; other findings are explicitly not counted. Every finding opens the recorded claim and its passage, with the unchecked warning preserved.
-- **Verify proposal — sources** · `verify-sources` · New in the app · phone
+- **Verify — sources** · `verify-sources` · New in the app · phone
   Sources and recorded Versions are in a full-width Sources tab on a phone and the sidebar on larger devices. Open a source to inspect its findings. Inline reference chips are off by default and toggle in Mission options.
-- **Verify proposal — unchecked evidence** · `verify-unchecked` · New in the app · phone
-  A stored Can't tell verdict with zero independent sources and one unchecked lead, rather than a falsely confident answer. No client-side rejudgment or new host requests; the sample uses the host's actual output shape. The same workspace reads delivered Verify missions in the app. Older output without a stored verdict and public shared links retain their existing reader; a missing verdict is never shown as Supported. The old Verify story is retained as a before comparison.
+- **Verify — unchecked evidence** · `verify-unchecked` · New in the app · phone
+  A stored Can't tell verdict with zero independent sources and one unchecked lead, rather than a falsely confident answer. No client-side rejudgment or new host requests; the sample uses the host's actual output shape. The same workspace reads delivered Verify missions in the app. Older output without a stored verdict and public shared links retain their existing reader; a missing verdict is never shown as Supported. The Storybook examples use the actual mission page and claim sheets, with fictional ledger entries.
 
 ### Visit workspace
 
-- **Visit — Overview** · `visit-overview` · New in the app · phone
-  A destination guide with the host's credited cover, confirmed location and travel month, diet preferences, TL;DR from the stored glance and photographic doors into See, Eat and Stay. Missing images do not generate fake pictures. City information and history remain in the guide.
 - **Visit — See** · `visit-see` · New in the app · desktop
   Image-led cards with tags, practical facts and unconfirmed status. Search by name, area or tag and separate in-city sights from day trips. Show map requests a part's coordinates only on an explicit press on a host with research_visit_points, then displays saved pins and opens the same detail as the cards. Old hosts and missing points still have the usable list and an Open in Maps search. No third-party tiles before Show map.
 - **Visit — Eat** · `visit-eat` · New in the app · phone

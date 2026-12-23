@@ -60,7 +60,7 @@ import {
 } from "./research-data"
 import { LearnProposal, type LearnProposalStart } from "./research-learn-proposal"
 import { CompareProposal, type CompareProposalStart } from "./research-compare-proposal"
-import { VerifyProposal, type VerifyProposalStart } from "./research-verify-proposal"
+import { VerifyPreview, type VerifyStart } from "./research-verify-preview"
 import { VisitPreview, type VisitStart } from "./research-visit-preview"
 import { FilterChips, LeadParts } from "./work-marks"
 
@@ -106,7 +106,7 @@ const hostOf = (m: Mission): HostMission =>
 export type ResearchStart =
   | LearnProposalStart
   | CompareProposalStart
-  | VerifyProposalStart
+  | VerifyStart
   | VisitStart
   | "home"
   | "brief"
@@ -115,7 +115,6 @@ export type ResearchStart =
   | "guide"
   | "quiz"
   | "compare"
-  | "verify"
   | "review"
   | "claim"
   | "share"
@@ -192,19 +191,15 @@ export function ResearchScreen({ start = "home" }: { start?: ResearchStart }) {
     return <CompareProposal start={start} onBack={() => setBack(true)} />
   if (
     !back &&
-    (start === "verify-proposal" ||
+    (start === "verify" ||
       start === "verify-evidence" ||
       start === "verify-sources" ||
       start === "verify-unchecked")
   )
-    return <VerifyProposal start={start} onBack={() => setBack(true)} />
+    return <VerifyPreview start={start} onBack={() => setBack(true)} />
   if (
     !back &&
-    (start === "visit" ||
-      start === "visit-overview" ||
-      start === "visit-see" ||
-      start === "visit-eat" ||
-      start === "visit-stay")
+    (start === "visit" || start === "visit-see" || start === "visit-eat" || start === "visit-stay")
   )
     return <VisitPreview start={start} onBack={() => setBack(true)} />
   return <ResearchBoard start={back ? "home" : start} />

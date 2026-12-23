@@ -43,6 +43,7 @@ import { PreviewerScreen } from "@/components/previewer-screen"
 import { ShelfScreen } from "@/components/shelf-screen"
 import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
 import { RoutinesScreen } from "@/components/routines-screen"
+import { RoomsScreen } from "@/components/rooms-screen"
 import { Screen } from "@/components/screen-story"
 import { ThreadsScreen } from "@/components/threads-screen"
 import { BOTS } from "@/components/bots"
@@ -66,6 +67,7 @@ import * as canvasBuildStories from "@/components/redesign-screen-canvas-build.s
 import * as previewerStories from "@/components/redesign-screen-previewer.stories"
 import * as shelfStories from "@/components/redesign-screen-shelf.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
+import * as roomsStories from "@/components/redesign-screen-rooms.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
 import { absent, click, leave as playedOut, missing, mount, pressDown } from "./component-kit.tsx"
@@ -109,6 +111,7 @@ const BOARDS: Board[] = [
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
   board("hosts", (start) => <HostsScreen start={start} />, hostsStories),
+  board("rooms", (start) => <RoomsScreen start={start} />, roomsStories),
 ]
 
 test("every screen spec belongs to a screen these tests draw", () => {
@@ -885,7 +888,8 @@ test("Compare workspace shows exclusions, missing scores and all-out states with
 
 test("Verify verdict keeps host counts, opens a part's evidence and preserves unchecked leads", async () => {
   for (const device of DEVICES) {
-    await mount(at(device, <ResearchScreen start="verify-proposal" />), async () => {
+    forgetResearchReferences()
+    await mount(at(device, <ResearchScreen start="verify" />), async () => {
       const tabs = document.querySelector('[aria-label="Verification workspace"]')
       assert.equal(tabs?.querySelectorAll('[role="tab"]').length, device === "phone" ? 3 : 2)
       assert.equal(tabs?.classList.contains("w-full"), device === "phone")
@@ -927,7 +931,7 @@ test("Verify verdict keeps host counts, opens a part's evidence and preserves un
         b.textContent?.includes("A phone owner"),
       )
       await click(lead ?? null)
-      assert.match(document.body.textContent ?? "", /Not checked · not counted/)
+      assert.match(document.body.textContent ?? "", /Not counted toward the verdict/)
       assert.match(document.body.textContent ?? "", /couldn’t be read again/)
       await click(document.querySelector('[aria-label="Close"]'))
       await click(button("All parts"))

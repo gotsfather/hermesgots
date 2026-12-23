@@ -7,9 +7,9 @@
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useState } from "react"
-import { Navigate, useLocation } from "react-router"
+import { useLocation } from "react-router"
 
-import { Mark } from "@/components/mark"
+import { Mark, Redirect } from "@/components/mark"
 import { syncChats } from "@/lib/chat-sync"
 import { db, type Conversation } from "@/lib/db"
 import { openingBot, useHubBots, useRecentBots } from "@/lib/hub-bots"
@@ -26,9 +26,13 @@ const PAGES: Record<string, string> = {
   canvas: "canvas",
 }
 
-/** Where a chat opens: its bot's Chat where it is the Main, else the thread itself. */
-function chatPath(chat: { id: string; profileId: string; main?: unknown }) {
+/**
+ * Where a chat opens: its bot's Chat where it is the Main, a room in Rooms (a room's push and its old
+ * `/c/<id>` name the Host's room id), else the thread itself.
+ */
+function chatPath(chat: { id: string; profileId: string; main?: unknown; room?: unknown }) {
   const bot = `/bot/${encodeURIComponent(chat.profileId)}`
+  if (chat.room) return `${bot}/rooms/${encodeURIComponent(chat.id)}`
   return chat.main ? `${bot}/chat` : `${bot}/threads/${encodeURIComponent(chat.id)}`
 }
 
@@ -116,15 +120,15 @@ function RoutineRunLink({ runId }: { runId: string }) {
   }, [profiles, hint, runId, key])
   if (hint) {
     return (
-      <Navigate
+      <Redirect
         to={`/bot/${encodeURIComponent(hint)}/routines/run/${encodeURIComponent(runId)}`}
         replace
       />
     )
   }
   if (found?.key !== key || found.to === undefined) return <Mark />
-  if (found.to === null) return <Navigate to="/routines" replace />
-  return <Navigate to={found.to} replace />
+  if (found.to === null) return <Redirect to="/routines" replace />
+  return <Redirect to={found.to} replace />
 }
 
 export function LegacyLink() {
@@ -140,11 +144,13 @@ export function LegacyLink() {
   if (runLink) return <RoutineRunLink runId={runLink} />
   if (kind) {
     if (chat === undefined) return <Mark />
-    if (chat) return <Navigate to={chatPath(chat)} replace />
+    if (chat) return <Redirect to={chatPath(chat)} replace />
   }
   if (!loaded) return <Mark />
   const bot = openingBot(bots, recent)
-  if (!bot) return <Navigate to="/" replace />
+  if (!bot) return <Redirect to="/" replace />
   const page = PAGES[head] ?? "chat"
-  return <Navigate to={`/bot/${encodeURIComponent(bot.id)}/${page}`} replace />
+  // `/rooms/<id>` and `/rooms/new` keep their room on the bot this device was in last.
+  const room = head === "rooms" && second ? `/${encodeURIComponent(decoded(second) ?? second)}` : ""
+  return <Redirect to={`/bot/${encodeURIComponent(bot.id)}/${page}${room}`} replace />
 }

@@ -182,7 +182,8 @@ class Ntfy(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.env["NTFY_TOKEN"] = "tk_abc"
         ntfy.set_target(
-            self.path, {"topic": "gots-Zk3", "categories": ["chat_input", "chat_run_done"]}
+            self.path,
+            {"topic": "gots-Zk3", "device": "phone-1", "categories": ["chat_input", "chat_run_done"]},
         )
         self.cleared = []
         clearing = mock.patch.object(

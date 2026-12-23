@@ -9,8 +9,8 @@ import { ResearchSegments, SideCard } from "./research-parts"
 import { GREEN_SOFT, GREEN_TEXT } from "./work-marks"
 import { useDevice } from "./responsive"
 
-type Mode = "Verdict" | "Evidence" | "Sources"
-const modes: Mode[] = ["Verdict", "Evidence", "Sources"]
+export type VerifyMode = "Verdict" | "Evidence" | "Sources"
+const modes: VerifyMode[] = ["Verdict", "Evidence", "Sources"]
 const stanceNames: Record<NonNullable<VerifyPart["stance"]>, Verdict> = {
   supported: "Supported",
   refuted: "Refuted",
@@ -304,7 +304,7 @@ export function VerifyWorkspace({
   content: Content
   verification: Verification
   verdict: Verdict
-  initialMode?: Mode
+  initialMode?: VerifyMode
   references?: boolean
   onClaim: (id: string) => void
   onSource?: (id: string) => void
@@ -312,7 +312,7 @@ export function VerifyWorkspace({
   const device = useDevice()
   const phone = device === "phone"
   const tabsRef = useRef<HTMLDivElement>(null)
-  const [selected, setSelected] = useState<Mode>(initialMode)
+  const [selected, setSelected] = useState<VerifyMode>(initialMode)
   const [partId, setPartId] = useState("")
   const mode = !phone && selected === "Sources" ? "Verdict" : selected
   const parts = verification.parts

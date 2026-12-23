@@ -18,6 +18,7 @@ import { HubScope } from "./hub-scope"
 export type HostsStart =
   | "host"
   | "host-api"
+  | "plugin-update"
   | "empty"
   | "peer-add"
   | "peer-edit"
@@ -214,6 +215,11 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
             bots={bots}
             peers={peers}
             agents={agents}
+            plugin={
+              start === "plugin-update"
+                ? { version: "0.161.0", latest: "0.162.0" }
+                : { version: "0.162.0", latest: "0.162.0" }
+            }
             apiAgentsShown={apiAgentsShown}
             onToggleBot={(id, shown) =>
               setBots((prev) => prev.map((b) => (b.id === id ? { ...b, shown } : b)))

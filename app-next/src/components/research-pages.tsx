@@ -31,7 +31,7 @@ import { useDevice } from "./responsive"
 import { AskOnce, SheetRow } from "./sheets"
 import { LearnWorkspace } from "./research-learn-workspace"
 import { CompareWorkspace } from "./research-compare-workspace"
-import { VerifyWorkspace } from "./research-verify-workspace"
+import { VerifyWorkspace, type VerifyMode } from "./research-verify-workspace"
 import { VisitWorkspace, type VisitMode } from "./research-visit-workspace"
 import type { VisitPart } from "@/lib/research-plan"
 import { CompareMemo } from "./research-compare"
@@ -134,6 +134,7 @@ export interface MissionView {
   compareWorkspace?: boolean
   /** Evidence-first Verify for a stored host verdict. Shared pages keep their existing reader. */
   verifyWorkspace?: boolean
+  verifyMode?: VerifyMode
   visitMode?: VisitMode
   locatingParts?: VisitPart[]
   keepDelivery?: boolean
@@ -454,6 +455,7 @@ export function MissionPage({
             key={m.id}
             content={c}
             verification={c.verification}
+            initialMode={view.verifyMode}
             verdict={c.verdict}
             references={references}
             onClaim={onClaim}

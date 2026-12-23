@@ -30,12 +30,14 @@ const FETCHES = /(^|[^.\w])fetch\s*\(/
 /** The seam itself, which defines the call rather than making one. */
 const THE_SEAM = "src/lib/net-watch.ts"
 /** Files whose `fetch` is not a bot's host being asked: the site's own functions, the app's own
- *  origin, a picture's signed address, a host's address being tried before it is linked. */
+ *  origin, a picture's signed address, a host's address being tried before it is linked, the
+ *  plugin manifest published on GitHub. */
 const NOT_A_HOST_READ = new Set([
   "src/lib/account.ts",
   "src/lib/legacy-netlify.ts",
   "src/lib/media-cache.ts",
   "src/lib/model-catalog.ts",
+  "src/lib/plugin-release.ts",
   "src/lib/share.ts",
   "src/screens/host-detail-place.tsx",
 ])

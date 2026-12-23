@@ -1,16 +1,10 @@
-/** Storybook sample shaped exactly like the stored host output; no host writes or new checks. */
-import { useRef, useState } from "react"
-import { contentOf, missionOf } from "@/lib/research-plan"
+/** The stored Verify examples rendered by the actual delivered mission page. */
+import { cardOf, contentOf, missionOf } from "@/lib/research-plan"
 import { BOTS } from "./bots"
-import { BackButton, PageFrame, PageSheet } from "./page-frame"
-import { MoreButton, OptionsMenu } from "./options-menu"
-import { ResearchReferencesRow } from "./research-references-row"
-import { MissionFacts, MissionHeading, SideCard } from "./research-parts"
-import { VerifyWorkspace } from "./research-verify-workspace"
 import { CONTENT } from "./research-data"
+import { DeliveredResearchStory } from "./research-delivered-story"
 
-export type VerifyProposalStart =
-  "verify-proposal" | "verify-evidence" | "verify-sources" | "verify-unchecked"
+export type VerifyStart = "verify" | "verify-evidence" | "verify-sources" | "verify-unchecked"
 
 const seed = CONTENT.r3!
 const date = Date.UTC(2026, 11, 10, 12)
@@ -213,107 +207,22 @@ function sample(unchecked = false) {
   return { mission, content }
 }
 
-export function VerifyProposal({
-  start,
-  onBack,
-}: {
-  start: VerifyProposalStart
-  onBack: () => void
-}) {
-  const [references, setReferences] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [claim, setClaim] = useState("")
-  const menu = useRef<HTMLElement | null>(null)
+export function VerifyPreview({ start, onBack }: { start: VerifyStart; onBack: () => void }) {
   const { mission, content } = sample(start === "verify-unchecked")
-  const picked = content.cl[claim]
-  const source = picked && content.src[picked[1]]
   return (
-    <PageFrame
-      place="research"
-      bot={BOTS[0]}
-      over={
-        picked ? (
-          <PageSheet
-            title={`Claim ${claim.slice(1)}`}
-            sub={picked[3] ? "Not checked · not counted" : "Checked on its page"}
-            onClose={() => setClaim("")}
-          >
-            <p className="text-lg font-semibold">{picked[0]}</p>
-            <SideCard>
-              <p className="font-semibold">{source?.t ?? "Source no longer kept"}</p>
-              <p className="text-sm text-muted-foreground">{source?.site}</p>
-              {picked[2] ? (
-                <blockquote className="border-l-2 border-border pl-3 leading-relaxed">
-                  {picked[2]}
-                </blockquote>
-              ) : (
-                <p className="text-sm text-muted-foreground">No passage retained.</p>
-              )}
-              {picked[3] && (
-                <p className="text-sm text-warning-ink">
-                  Its original page couldn’t be read again to check it. This finding did not count
-                  toward the verdict.
-                </p>
-              )}
-            </SideCard>
-          </PageSheet>
-        ) : menuOpen ? (
-          <OptionsMenu
-            label="Mission options"
-            title={mission.title}
-            anchor={menu}
-            onClose={() => setMenuOpen(false)}
-          >
-            <ResearchReferencesRow
-              checked={references}
-              onToggle={() => {
-                setReferences((v) => !v)
-                setMenuOpen(false)
-              }}
-            />
-          </OptionsMenu>
-        ) : null
-      }
-    >
-      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-5 p-4 lg:px-7 lg:py-7">
-        <header className="flex items-center gap-3">
-          <BackButton to="Research" onClick={onBack} />
-          <span className="flex-1" aria-hidden />
-          <MoreButton
-            label="Mission options"
-            onOpen={(button) => {
-              menu.current = button
-              setMenuOpen(true)
-            }}
-          />
-        </header>
-        <MissionHeading
-          kind="verify"
-          title={mission.title}
-          learningGoal={mission.restatement}
-          facts={
-            <MissionFacts
-              botName={BOTS[0].name}
-              when="Dec 10"
-              evidence={{ sources: content.nsrc, claims: content.nclaims }}
-            />
-          }
-        />
-        <VerifyWorkspace
-          content={content}
-          verification={content.verification!}
-          verdict={content.verdict!}
-          references={references}
-          onClaim={setClaim}
-          initialMode={
-            start === "verify-evidence"
-              ? "Evidence"
-              : start === "verify-sources"
-                ? "Sources"
-                : "Verdict"
-          }
-        />
-      </div>
-    </PageFrame>
+    <DeliveredResearchStory
+      mission={cardOf(mission, BOTS[0].id, date)}
+      content={content}
+      mode={{
+        verifyWorkspace: true,
+        verifyMode:
+          start === "verify-evidence"
+            ? "Evidence"
+            : start === "verify-sources"
+              ? "Sources"
+              : "Verdict",
+      }}
+      onBack={onBack}
+    />
   )
 }

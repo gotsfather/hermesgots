@@ -7,6 +7,7 @@ import { removeCanvasWidgetBot, syncCanvasWidgetBot } from "@/lib/canvas-widget-
 import type { HeldForm } from "@/lib/clarify-form"
 import type { LiveTurn, MessageStats, SentSteer, Unsent } from "@/lib/chat-records"
 import type { Face } from "@/lib/face"
+import type { RoomEvent } from "@/lib/room-log"
 import { mediaKeyPrefix } from "@/lib/media-key"
 import type { ReasoningRun } from "@/lib/thinking"
 import type { FailureDetail } from "@/lib/turn-failure"
@@ -210,6 +211,15 @@ export interface SessionState {
   clarifyForm?: HeldForm
 }
 
+/**
+ * One row of a room's log as this device read it (ADR 0116): the row the plugin handed over and the
+ * room it belongs to. The Host's sequence is the key's second part, so a read merges by sequence.
+ */
+export type RoomLogRow = RoomEvent & { roomId: string }
+
+/** How many of a room's rows a device keeps: the page a reader scrolls, not the room's history. */
+export const ROOM_LOG_ROWS = 500
+
 export const db = new Dexie(DB_NAME) as Dexie & {
   settings: EntityTable<Setting, "key">
   profiles: EntityTable<Profile, "id">
@@ -223,6 +233,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   hostAnswers: EntityTable<HostAnswer, "key">
   sessionRows: Table<SessionRow, [string, string, number]>
   sessionStates: EntityTable<SessionState, "session">
+  roomLog: Table<RoomLogRow, [string, number]>
 }
 
 db.version(1).stores({ settings: "key" })
@@ -284,6 +295,10 @@ db.version(10).stores({
   sessionRows: "[session+set+id], [session+set+pos]",
   sessionStates: "session",
 })
+
+// A room's log as this device read it, so a visited room opens with its host away (ADR 0116).
+// Nothing already stored moves: the upgrade adds the table and no more.
+db.version(11).stores({ roomLog: "[roomId+seq], roomId" })
 
 db.conversations.hook("creating", (_primKey, obj) => {
   if (obj.room) obj._isRoom = 1
