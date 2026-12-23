@@ -1324,6 +1324,67 @@
   opacity: 1;
 }
 
+/* A place's start opened from the box at the foot of its list, and Back to the list: the box is
+ * the one thing that persists (`hub-box`), gliding from its place over the row of places down to
+ * the foot or back, while the header, the row and the page fade behind it, the new page arriving
+ * as the old one goes so no frame shows neither. A start's chip row above the box travels with it.
+ * The sidebar holds still. */
+:root[data-morph="box"] [data-slot="composer-box"] {
+  view-transition-name: hub-box;
+}
+:root[data-morph="box"] [data-start-row] {
+  view-transition-name: hub-box-row;
+}
+:root[data-morph="box"] aside[aria-label="Sidebar"] {
+  view-transition-name: hub-side;
+}
+:root[data-morph="box"] .m-head,
+:root[data-morph="box"] .m-page,
+:root[data-morph="box"] .m-foot {
+  view-transition-name: none;
+}
+:root[data-morph="box"]::view-transition-old(root) {
+  animation: m-fade-out var(--dur-short3) var(--ease-standard-accelerate) both;
+}
+:root[data-morph="box"]::view-transition-new(root) {
+  animation: m-fade-in var(--dur-short4) var(--ease-emphasized-decelerate) var(--dur-short2) both;
+}
+:root[data-morph="box"]::view-transition-group(hub-box),
+:root[data-morph="box"]::view-transition-group(hub-box-row),
+:root[data-morph="box"]::view-transition-group(hub-box-words) {
+  animation-duration: var(--dur-medium2);
+  animation-timing-function: var(--ease-standard);
+}
+/* The two boxes are one surface: their controls cross as one while the group carries the shape,
+ * and the words ride above them on their own (`hub-box-words`), fading through, the old out before
+ * the new come in, so two placeholders never overlap. Each is drawn at its own size from the top,
+ * never stretched to the other's. */
+:root[data-morph="box"] [data-slot="composer-box"] [data-slot="composer-field"] {
+  view-transition-name: hub-box-words;
+}
+:root[data-morph="box"]::view-transition-old(hub-box-words) {
+  animation: m-fade-out var(--dur-short2) var(--ease-standard-accelerate) both;
+}
+:root[data-morph="box"]::view-transition-new(hub-box-words) {
+  animation: m-fade-in var(--dur-short4) var(--ease-standard-decelerate) var(--dur-short2) both;
+}
+:root[data-morph="box"]::view-transition-old(hub-box),
+:root[data-morph="box"]::view-transition-new(hub-box),
+:root[data-morph="box"]::view-transition-old(hub-box-words),
+:root[data-morph="box"]::view-transition-new(hub-box-words),
+:root[data-morph="box"]::view-transition-old(hub-box-row),
+:root[data-morph="box"]::view-transition-new(hub-box-row) {
+  inline-size: auto;
+}
+:root[data-morph="box"]::view-transition-group(hub-side),
+:root[data-morph="box"]::view-transition-old(hub-side),
+:root[data-morph="box"]::view-transition-new(hub-side) {
+  animation: none;
+}
+:root[data-morph="box"]::view-transition-old(hub-side) {
+  opacity: 0;
+}
+
 /* The choice and target chips of StartBox: the row slides a choice away while its label fades
  * out first, and widens a chip's room before its label fades in, so text never sits clipped in a
  * half-width pill. */

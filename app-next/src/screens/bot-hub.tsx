@@ -51,7 +51,7 @@ import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import { useBotsActivity } from "@/lib/bot-activity"
 import type { ModelChoice, Profile } from "@/lib/db"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
-import { morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
+import { morphBox, morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
@@ -266,32 +266,32 @@ function BotHubFor({
   const slidBot = sliding ? bots.find((b) => b.id === sliding) : undefined
   const [drawer, setDrawer] = useState(false)
   /**
-   * Changes the page with its M3 pattern unless the phone's menu covers the move. A transitioning
-   * page is drawn over everything while it moves, so a menu sliding in or out at the same time
-   * showed the page through it: with the menu over it, the page just changes underneath.
+   * Runs a page change with its move unless the phone's menu covers it. A transitioning page is
+   * drawn over everything while it moves, so a menu sliding in or out at the same time showed the
+   * page through it: with the menu over it, the page just changes underneath.
    */
+  const moved = (
+    move: (change: () => void | Promise<void>) => void,
+    change: () => void | Promise<void>,
+    still = drawer,
+  ) => {
+    const go = () => (still ? change() : move(change))
+    const leaving = leaveOverlays()
+    if (leaving) void leaving.then(go)
+    else go()
+  }
+  /** Changes the page with its M3 pattern. */
   const turnPage = (
     change: () => void | Promise<void>,
     pattern: PagePattern,
     dir: 1 | -1 = 1,
     still = drawer,
-  ) => {
-    const run = () => (still ? change() : changePage(change, pattern, dir))
-    const leaving = leaveOverlays()
-    if (leaving) void leaving.then(run)
-    else run()
-  }
-  /** Opens or leaves the profile with the bot face's container transform unless the menu covers it. */
-  const morphPage = (
-    change: () => void | Promise<void>,
-    dir: "forward" | "back",
-    still = drawer,
-  ) => {
-    const run = () => (still ? change() : morphFace(change, dir))
-    const leaving = leaveOverlays()
-    if (leaving) void leaving.then(run)
-    else run()
-  }
+  ) => moved((c) => changePage(c, pattern, dir), change, still)
+  /** Opens or leaves the profile with the bot face's container transform. */
+  const morphPage = (change: () => void | Promise<void>, dir: "forward" | "back", still = drawer) =>
+    moved((c) => morphFace(c, dir), change, still)
+  /** Opens a place's start from its list's box, the box gliding down into it. */
+  const boxPage = (change: () => void | Promise<void>) => moved(morphBox, change)
   /** New bot's sheet, with the name a search that found nothing offered. */
   const [newBot, setNewBot] = useState<{ name?: string }>()
   const pointerDown = useRef(false)
@@ -358,11 +358,15 @@ function BotHubFor({
     id: string,
     state?: NewThread,
     replace = false,
-    how: "forward" | "coin" = "forward",
+    how: "forward" | "coin" | "box" = "forward",
   ) => {
     setDrawer(false)
     if (id !== "new") void markRead(id)
     const to = threadPath(bot.id, id)
+    if (how === "box") {
+      boxPage(() => navigate(to, replace ? { state, replace: true } : { state }))
+      return
+    }
     if (how === "coin") {
       // The first send of a new code session: the start's coin flies into the header it creates.
       const run = () => morphCoin(() => navigate(to, replace ? { state, replace: true } : { state }))
@@ -419,6 +423,8 @@ function BotHubFor({
                       : {}),
                   }
                 : undefined,
+              false,
+              "box",
             )
         : undefined,
     // A thread deleted from its own menu leaves its screen for the list.
@@ -473,8 +479,7 @@ function BotHubFor({
       // The blank New code session page is the new session's composer, not a screen to return to.
       openThread("new", state, newCode, newCode ? "coin" : "forward")
     },
-    onNewSession: () =>
-      turnPage(() => navigate(`${botPath(bot.id, "code")}/new`), "forward", 1),
+    onNewSession: () => boxPage(() => navigate(`${botPath(bot.id, "code")}/new`)),
     onProjects: () => go("projects"),
     onBack: () => backPage("top"),
     backTo,
@@ -826,7 +831,9 @@ function BotHubFor({
 
   const head =
     newCode || blankNew ? (
-      <StartBack phone={device === "phone"} backTo={backTo} onBack={leaveThread} />
+      // Back is a plain history step: the pop picks its move from where it lands, the box gliding
+      // up only onto the list it came from (`popMotionFor`), so header and system Back agree.
+      <StartBack phone={device === "phone"} backTo={backTo} onBack={() => void back()} />
     ) : opens !== undefined && !blankNew ? (
       <ThreadBar
         bot={bot}

@@ -22,6 +22,7 @@ import {
 
 import { type Draft, useDraftWords } from "@/lib/draft"
 import { pastedFiles } from "@/lib/attachment-caps"
+import { afterPageMoves } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { ModeBadge } from "./mode-badge"
@@ -145,6 +146,7 @@ export function PromptForm({
   onSend,
   onEscape,
   onFieldFocus,
+  noKeyboard,
   autoFocus,
   label,
   ariaLabel,
@@ -168,6 +170,11 @@ export function PromptForm({
   onEscape?: (typed: boolean) => void
   /** The words field took focus. */
   onFieldFocus?: () => void
+  /**
+   * Focusing the field raises no on-screen keyboard: a box that only opens the start, whose own
+   * field raises it once the page has moved.
+   */
+  noKeyboard?: boolean
   /** Puts the cursor in the words field when the form appears. */
   autoFocus?: boolean
   label: string
@@ -250,8 +257,10 @@ export function PromptForm({
     if (!el) return
     syncWrap(el)
   }, [value, multiline, syncWrap])
+  // Waits out a page change under way, so a phone's keyboard rising never cuts its motion short.
   useEffect(() => {
-    if (autoFocus) box.current?.focus()
+    if (!autoFocus) return
+    return afterPageMoves(() => box.current?.focus())
   }, [autoFocus])
   // A box drawn wider or narrower wraps its words afresh, so it fits them again.
   useLayoutEffect(() => {
@@ -291,6 +300,7 @@ export function PromptForm({
               value={value}
               onChange={(e) => onChange?.(e.target.value)}
               onFocus={onFieldFocus}
+              inputMode={noKeyboard ? "none" : undefined}
               onPaste={pasted}
               onScroll={(e) => {
                 if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop
