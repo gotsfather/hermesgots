@@ -1,7 +1,7 @@
 # The Mac app
 
 A Tauri 2 window around `app-next`'s web build. The decision and what it does not carry are
-[ADR 0291](../adr/0291-a-mac-app-is-a-tauri-shell-around-the-web-build.md); this file is how it is
+[ADR 0308](../adr/0308-a-mac-app-is-a-tauri-shell-around-the-web-build.md); this file is how it is
 built, and what to check when the window opens and reaches nothing.
 
 Paths here are relative to `app-next/`, like the rest of the app's docs.
@@ -42,7 +42,7 @@ that needs a *Mac* native call is a new line in `desktop.ts` and a command in `s
 
 ## When the window reaches nothing
 
-Three separate refusals, in this order:
+Four separate refusals, in this order:
 
 1. **App Transport Security refused the request.** The bundle's `Info.plist` carries
    `NSAppTransportSecurity.NSAllowsArbitraryLoadsInWebContent` — the web view's own exemption, merged in
@@ -51,10 +51,14 @@ Three separate refusals, in this order:
    it. Do not "fix" this with `NSAllowsArbitraryLoads` (from macOS 10.12 on it is ignored once any
    narrower key is present) or `NSAllowsLocalNetworking` (unqualified, `.local` and IP addresses only,
    so a `host.tailnet.ts.net` host stays blocked) — `scripts/test-desktop-config.mjs` refuses both.
-2. **The host does not allow the page's origin.** The page inside the shell is `tauri://localhost`,
+2. **WebKit refused it as mixed content.** `tauri://localhost` is a secure origin, so a plain
+   `http://` host that WebKit does not count as a local address — a MagicDNS name, and a Tailscale
+   `100.x` address on older WebKit — is refused before the request leaves, whatever the plist says
+   (ADR 0308). Give that host HTTPS (Tailscale Serve, a tunnel), as the web build already needs.
+3. **The host does not allow the page's origin.** The page inside the shell is `tauri://localhost`,
    and `plugin/link.py`'s `APP_ORIGINS` writes that into the profile's `API_SERVER_CORS_ORIGINS` when
    a host is linked. A host linked before that origin existed has to be linked again.
-3. **The address is not what the Mac can reach.** A `localhost` host is the Mac; a Tailscale or LAN
+4. **The address is not what the Mac can reach.** A `localhost` host is the Mac; a Tailscale or LAN
    address is what a phone would have used.
 
 ## Signing, when the repository has an Apple account

@@ -44,6 +44,16 @@ the app, and reaches nothing, which reads as a broken app rather than a refused 
 workflow reads the packaged plist back with `plutil` because that merge — and that key — is the one
 thing no gate on Linux can see.
 
+ATS is not the only gate. WebKit treats the shell's page, `tauri://localhost`, as a secure origin, so
+a request from it to a plain `http://` host is mixed content, refused before it is sent unless WebKit
+counts the host as a local address: a `192.168.x.x` or `localhost` host passes, while a MagicDNS name
+is public to it and a Tailscale `100.x` address only counts as local on newer WebKit (readest#6639
+traced exactly this in another Tauri app). So the plist exemption lets a LAN or loopback host over
+plain HTTP through, and a host reached over Tailscale needs HTTPS (Tailscale Serve, a tunnel) — the
+same rule the web build already has (`docs/self-hosting.md`). Routing every host request through a
+native HTTP client would lift it, at the cost of the page's own `fetch` and event streams; that is a
+later decision, not this one.
+
 The profile's `API_SERVER_CORS_ORIGINS` is the other half: the page's origin inside the shell is
 `tauri://localhost`, so that origin joins `APP_ORIGINS` in `plugin/link.py`. A host linked before
 that line keeps the origins it wrote until it is linked again.

@@ -1,6 +1,6 @@
 name: macOS
 
-# The Mac app: a Tauri shell around the new app's web build (app-next/src-tauri, ADR 0291). Tauri
+# The Mac app: a Tauri shell around the new app's web build (app-next/src-tauri, ADR 0308). Tauri
 # cannot be cross-compiled for macOS, so this job is the only build of it there is — the repository
 # carries no Mac. It packages a universal bundle (Apple Silicon and Intel) and keeps the dmg as a run
 # artifact: a pull request's run is the gate that the shell still builds, and a merge's run is what
