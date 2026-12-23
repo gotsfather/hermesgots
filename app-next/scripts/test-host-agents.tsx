@@ -12,6 +12,7 @@ import test, { afterEach } from "node:test"
 import { db, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
 import type { LinkedHostSummary } from "@/lib/linked-hosts"
+import { PLUGIN_MANIFEST_URL } from "@/lib/plugin-release"
 import { HostDetailPlace } from "@/screens/host-detail-place"
 import { SettingsPage } from "@/screens/settings-place"
 import { click, find, mount, settle, until } from "./component-kit"
@@ -70,10 +71,34 @@ test("an older plugin hides Hermes peers and External agents and never asks thei
       assert.ok(!document.body.textContent?.includes("Hermes peers"))
       assert.ok(!document.body.textContent?.includes("External agents"))
       assert.deepEqual(
-        calls.filter((u) => !u.endsWith("/info")),
+        calls.filter((u) => !u.endsWith("/info") && u !== PLUGIN_MANIFEST_URL),
         [],
         "no peer or external-agent routes are called when features are absent",
       )
+    })
+  } finally {
+    restore()
+  }
+})
+
+test("the host's plugin version shows, with the newer one published under it", async () => {
+  const host = "https://behind-host.example.test:8642"
+  const restore = stubFetch(async (url) => {
+    if (url.endsWith("/info")) return json({ version: "0.161.0", features: [] })
+    if (url === PLUGIN_MANIFEST_URL)
+      return new Response('name: gots\nversion: "0.162.0"\n', { status: 200 })
+    return json({ error: "unexpected" }, 404)
+  })
+  try {
+    await mount(<HostDetailPlace host={makeHost(host)} onBack={() => undefined} />, async () => {
+      await until(
+        () => document.body.textContent?.includes("0.162.0 available") === true,
+        "the newer version is drawn",
+      )
+      const text = document.body.textContent ?? ""
+      assert.ok(text.includes("Gots plugin"))
+      assert.ok(text.includes("0.161.0"))
+      assert.ok(!text.includes("Up to date"))
     })
   } finally {
     restore()

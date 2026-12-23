@@ -35,6 +35,7 @@ import {
 import { agentKindAllowed } from "@/lib/developer-settings"
 import type { LinkedHostSummary } from "@/lib/linked-hosts"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { useLatestPluginVersion } from "@/lib/plugin-release"
 import { syncNow } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { useOpenaiAnthropicAgentsShown } from "@/lib/use-developer-settings"
@@ -64,6 +65,7 @@ export function HostDetailPlace({
   )
 
   const info = usePluginInfo(conn)
+  const latest = useLatestPluginVersion()
   const features = useMemo(() => new Set(info?.features ?? []), [info])
   const apiAgentsShown = useOpenaiAnthropicAgentsShown() === true
   const peersSupported = features.has(HERMES_PEERS_FEATURE)
@@ -246,6 +248,7 @@ export function HostDetailPlace({
       bots={bots}
       peers={peers}
       agents={agents}
+      plugin={{ version: info?.version, latest }}
       apiAgentsShown={apiAgentsShown}
       peersSupported={peersSupported}
       agentsSupported={agentsSupported}

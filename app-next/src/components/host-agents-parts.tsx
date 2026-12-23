@@ -14,9 +14,11 @@ import {
   CheckIcon,
   ChevronDownIcon,
   CircleAlertIcon,
+  CircleArrowUpIcon,
   CopyIcon,
   KeyRoundIcon,
   PlusIcon,
+  PuzzleIcon,
   RefreshCwIcon,
   ServerIcon,
   Trash2Icon,
@@ -33,6 +35,7 @@ import { ProviderMark } from "@/components/provider-marks"
 import { useDevice } from "@/components/responsive"
 import { Segmented } from "@/components/segmented"
 import { AskOnce } from "@/components/sheets"
+import { updateAvailable } from "@/lib/plugin-release"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -202,12 +205,27 @@ function agentStatus(agent: ExternalAgentItem): string {
   return agent.url ? "Ready" : NOT_SET
 }
 
+function PluginRow({ version, latest }: { version: string; latest?: string }) {
+  const update = updateAvailable(version, latest)
+  return (
+    <SettingsSection title="Gots plugin">
+      <SettingsRow
+        icon={update ? CircleArrowUpIcon : PuzzleIcon}
+        title="Version"
+        value={version}
+        sub={update ? `${latest} available` : latest ? "Up to date" : undefined}
+      />
+    </SettingsSection>
+  )
+}
+
 export function HostDetailView({
   hostName,
   hostUrl,
   bots,
   peers,
   agents,
+  plugin,
   apiAgentsShown = false,
   peersSupported = true,
   agentsSupported = true,
@@ -224,6 +242,11 @@ export function HostDetailView({
   bots: (Bot & { shown: boolean })[]
   peers: HostPeerItem[]
   agents: ExternalAgentItem[]
+  /**
+   * The Gots plugin the host runs and the newest one published; the row waits for the host's
+   * answer, and says nothing of updates until the newest is read.
+   */
+  plugin?: { version?: string; latest?: string }
   /** Whether OpenAI and Anthropic agents show; A2A and MCP always do. */
   apiAgentsShown?: boolean
   /** Hidden when the host's plugin `/info` does not advertise `hermes_peers`. */
@@ -278,6 +301,8 @@ export function HostDetailView({
           </label>
         ))}
       </SettingsSection>
+
+      {plugin?.version && <PluginRow version={plugin.version} latest={plugin.latest} />}
 
       {peersSupported && (
         <SettingsSection title="Hermes peers">
