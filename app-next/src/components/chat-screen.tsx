@@ -31,7 +31,7 @@ import { chatSeed, askedReceipt, type ChatItem, type ChatStart } from "./chat-se
 import { useCallPanel } from "./call-panel"
 import { StartEmpty } from "./start-empty"
 import { ChatSkeleton } from "./chat-skeleton"
-import { Button } from "./ui/button"
+import { Spinner } from "./ui/spinner"
 import { Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { useNow } from "./use-now"
 import { ThinkingPicker } from "./thinking-chip"
@@ -76,9 +76,12 @@ export function ChatLog({
     <div role="log" aria-live="polite" className="mx-auto flex max-w-[672px] flex-col gap-4">
       {earlier && (
         <div className="flex shrink-0 justify-center">
-          <Button data-earlier variant="ghost" size="sm" type="button" onClick={noop}>
-            Earlier messages
-          </Button>
+          <span className="rounded-full bg-background/90 p-2 shadow-sm">
+            <Spinner
+              aria-label="Loading earlier messages"
+              className="size-4 text-muted-foreground"
+            />
+          </span>
         </div>
       )}
       {items.map((x, i) => {
