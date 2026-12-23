@@ -148,32 +148,35 @@ export function RoomList({
 
 /** The list's heading: Rooms, and New room where the host can make one. */
 export function RoomsHeading({ onNew }: { onNew?: () => void }) {
-  const desktop = useDevice() === "desktop"
   return (
     <div className="flex min-h-14 items-center justify-between gap-2">
       <h1 className="truncate px-1 text-[22px] leading-tight font-semibold tracking-tight">
         Rooms
       </h1>
-      {onNew &&
-        (desktop ? (
-          <button
-            type="button"
-            onClick={onNew}
-            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-semibold whitespace-nowrap hover:bg-accent"
-          >
-            <PlusGlyph /> New room
-          </button>
-        ) : (
-          <button
-            type="button"
-            aria-label="New room"
-            onClick={onNew}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
-          >
-            <PlusGlyph />
-          </button>
-        ))}
+      {onNew && <NewRoomButton onNew={onNew} />}
     </div>
+  )
+}
+
+export function NewRoomButton({ onNew }: { onNew: () => void }) {
+  const desktop = useDevice() === "desktop"
+  return desktop ? (
+    <button
+      type="button"
+      onClick={onNew}
+      className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-semibold whitespace-nowrap hover:bg-accent"
+    >
+      <PlusGlyph /> New room
+    </button>
+  ) : (
+    <button
+      type="button"
+      aria-label="New room"
+      onClick={onNew}
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
+    >
+      <PlusGlyph />
+    </button>
   )
 }
 

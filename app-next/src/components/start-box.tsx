@@ -353,6 +353,8 @@ function StartBoxBase({
             className={cn(
               "flex [scrollbar-width:none] items-center overflow-x-auto px-0.5 [&::-webkit-scrollbar]:hidden",
               choicesOff && "opacity-50",
+              // The row fades itself out where it goes on, since the page shows through behind it.
+              more && "[mask-image:linear-gradient(to_left,transparent,black_40px)]",
             )}
           >
             {!targetOnly &&
@@ -422,12 +424,6 @@ function StartBoxBase({
               </span>
             )}
           </div>
-          {more && (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-background to-transparent"
-            />
-          )}
         </div>
       )}
       {note && <p className="px-1 text-[13px] leading-snug text-muted-foreground">{note}</p>}

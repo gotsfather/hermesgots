@@ -66,8 +66,11 @@ export function CanvasHome({
   onBack,
   backTo,
   onSearch,
+  top,
 }: {
   title: string
+  /** Puts the title in a bar of the page's own, as Lineup does. */
+  top?: (title: ReactNode) => ReactNode
   lead: { t: string; tone?: Tone }[]
   /** The board, its tiles from every bot, or its one line where it has none. */
   board?: ReactNode
@@ -104,7 +107,9 @@ export function CanvasHome({
       )}
     >
       {phone && !inHub && <PhoneTop search="Search canvases" />}
-      {bar ? (
+      {top ? (
+        top(heading)
+      ) : bar ? (
         <PageTopBar onBack={onBack} backTo={backTo} onSearch={onSearch}>
           {heading}
         </PageTopBar>

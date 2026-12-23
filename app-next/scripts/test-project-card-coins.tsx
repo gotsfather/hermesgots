@@ -76,12 +76,23 @@ test("unpaired agents count in a badge instead of wearing invented faces", async
   })
 })
 
-test("a solo project never draws a sharing roster", async () => {
+test("a per-bot solo project without a roster never draws sharing coins", async () => {
   await mount(
-    <ProjectCard project={{ ...project, agents: ["Hermes"] }} agentBots={bots.slice(0, 1)} />,
+    <ProjectCard project={{ ...project, agents: undefined }} agentBots={bots.slice(0, 1)} />,
     async () => {
       assert.equal(group(), null)
       assert.equal(card().getAttribute("aria-label"), "Gots app: needs you")
+    },
+  )
+})
+
+test("a one-bot Lineup project still identifies its own bot coin", async () => {
+  await mount(
+    <ProjectCard project={{ ...project, agents: ["Scout"] }} agentBots={[bots[1]]} />,
+    async () => {
+      assert.equal(group()?.children.length, 1)
+      assert.equal(group()?.getAttribute("title"), "Scout")
+      assert.equal(card().getAttribute("aria-label"), "Gots app: needs you, agents: Scout")
     },
   )
 })

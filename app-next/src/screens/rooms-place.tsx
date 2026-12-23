@@ -169,7 +169,7 @@ export function useRoomsPlace(
     onScreen && canRooms,
   )
 
-  const items: RoomItem[] = useMemo(
+  const items: (RoomItem & { at: number })[] = useMemo(
     () =>
       rooms
         .map(({ room, seated }) => ({
@@ -734,6 +734,12 @@ export function useRoomsPlace(
   )
 
   return {
+    /** What Lineup's page needs to draw every bot's rooms as one list. */
+    board: {
+      items,
+      settled: all !== undefined && info !== undefined,
+      makes: canRooms && canWrite,
+    },
     body,
     head,
     dock: isNew ? newDock : roomDock,

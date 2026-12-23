@@ -12,6 +12,7 @@ import { onAppLink } from "@/lib/native"
 import { onOpenPush } from "@/lib/push"
 import { listenForShares, receiveShare } from "@/lib/share"
 import { tell } from "@/lib/tell"
+import { HubMovesContext, useHubMoves } from "@/lib/hub-navigation"
 import { BotHubScreen, OpenLastBot } from "@/screens/bot-hub"
 
 const Setup = lazy(() => import("@/components/setup/setup").then((m) => ({ default: m.Setup })))
@@ -32,19 +33,30 @@ const LEGACY = [
   ]),
 ]
 
-/** Once setup is done: each bot's hub at its own address, and anything else on the last bot. */
+const LineupScreen = lazy(() =>
+  import("@/screens/lineup-hub").then((m) => ({ default: m.LineupScreen })),
+)
+
+/**
+ * Once setup is done: each bot's hub at its own address, Lineup's pages under `/all`, and anything
+ * else on the last bot, or on Lineup where that is the layout.
+ */
 function Hubs() {
+  const moves = useHubMoves()
   return (
-    <Suspense fallback={<Mark />}>
-      <Routes>
-        <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-        <Route path="/share" element={<ShareScreen />} />
-        {LEGACY.map((path) => (
-          <Route key={path} path={path} element={<LegacyLink />} />
-        ))}
-        <Route path="*" element={<OpenLastBot />} />
-      </Routes>
-    </Suspense>
+    <HubMovesContext value={moves}>
+      <Suspense fallback={<Mark />}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          <Route path="/all/*" element={<LineupScreen />} />
+          <Route path="/share" element={<ShareScreen />} />
+          {LEGACY.map((path) => (
+            <Route key={path} path={path} element={<LegacyLink />} />
+          ))}
+          <Route path="*" element={<OpenLastBot />} />
+        </Routes>
+      </Suspense>
+    </HubMovesContext>
   )
 }
 

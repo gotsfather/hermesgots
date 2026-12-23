@@ -7,9 +7,13 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
+import { setLayout } from "@/lib/layout-choice"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { absent, click, find, leave, mount, settle } from "./component-kit"
+
+// One bot at a time is what these screens show; Lineup, the default, has tests of its own.
+setLayout("spotlight")
 
 const T = Date.now()
 const profile = (base: string): Profile => ({

@@ -17,6 +17,8 @@ export interface Bot {
   id: string
   name: string
   host: string
+  /** Its host's whole address, which tells two hosts on one machine apart where `host` can't. */
+  origin?: string
   presence: Presence
   /** Its bot coin (`lib/face.ts`), whose hue is also its hub's colour. */
   face: Face
@@ -107,9 +109,12 @@ export const FACE_WORDS: Record<Presence, string> = {
 export const needYou = (bots: Bot[], current: string) =>
   bots.filter(
     (b) =>
-      b.id !== current &&
-      (b.presence === "waiting" || b.presence === "stuck" || (b.news ?? 0) > 0),
+      b.id !== current && (b.presence === "waiting" || b.presence === "stuck" || (b.news ?? 0) > 0),
   )
 
 /** The cue a bot's face wears: a failed run wears the red ring, read out in its label. */
-export const faceState = (bot: Bot): FaceState => (bot.presence === "stuck" ? "failed" : bot.presence)
+export const faceState = (bot: Bot): FaceState =>
+  bot.presence === "stuck" ? "failed" : bot.presence
+
+/** What a host is known by: two bots with one of these are on one host. */
+export const hostKeyOf = (bot: Bot) => bot.origin ?? bot.host

@@ -8,12 +8,16 @@ import test from "node:test"
 import { useLiveQuery } from "dexie-react-hooks"
 import { MemoryRouter, Route, Routes } from "react-router"
 
+import { setLayout } from "@/lib/layout-choice"
 import { db, type Profile } from "@/lib/db"
 import { forgetPluginInfo } from "@/lib/plugin-info"
 import { useRoom } from "@/lib/room"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { act, useState } from "react"
 import { click, find, mount, settle, until } from "./component-kit"
+
+// One bot at a time is what these screens show; Lineup, the default, has tests of its own.
+setLayout("spotlight")
 
 const T = Date.now()
 

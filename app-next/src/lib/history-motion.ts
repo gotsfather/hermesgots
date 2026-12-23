@@ -25,10 +25,13 @@ const splitPath = (path: string): Place => {
     : { pathname: path, search: "" }
 }
 
-/** `/bot/:id/:page/:sub/:more` with the trailing slash trimmed, or undefined outside a bot's hub. */
+/**
+ * `/bot/:id/:page/:sub/:more`, or Lineup's `/all/:page/:sub`, with the trailing slash trimmed, or
+ * undefined outside both.
+ */
 function parseHub(pathname: string): { page: string; sub?: string } | undefined {
   const trimmed = pathname.replace(/\/+$/, "") || "/"
-  const match = /^\/bot\/[^/]+\/([^/]+)(?:\/([^/]+))?(?:\/.+)?$/.exec(trimmed)
+  const match = /^\/(?:bot\/[^/]+|all)\/([^/]+)(?:\/([^/]+))?(?:\/.+)?$/.exec(trimmed)
   return match ? { page: match[1], sub: match[2] } : undefined
 }
 

@@ -50,7 +50,8 @@ async function hermesTitle(connection: Connection, session: string) {
  * gave this device stays its to refine (Hermes retitles a placeholder on turns 2–3).
  */
 const wantsTitle = (chat: Conversation) => {
-  if (chat.titleEdited) return false
+  // A Main goes by its bot's name, wherever it is listed.
+  if (chat.titleEdited || chat.main) return false
   if (chat.title === NEW_CHAT_TITLE) return true
   const held = chat.hermesTitle
   return typeof held === "string" && held.trim() === chat.title

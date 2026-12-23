@@ -74,6 +74,9 @@ import { useCodeSession } from "./code-session"
 import { browserTabAt, subpageAt, subpageSegment, subpageTitle } from "@/lib/profile-subpages"
 import { SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
+import { LINEUP_ID, lineupPath, useLineup } from "@/lib/layout-choice"
+import { lineupLines } from "@/lib/lineup-lines"
+import { useLineupWork } from "@/lib/use-lineup-work"
 import { usePlaceOrder, useWidePlacesMore } from "@/lib/use-place-order"
 import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
@@ -124,6 +127,8 @@ interface NewThread {
 export function OpenLastBot() {
   const { bots, loaded } = useHubBots()
   const recent = useRecentBots()
+  const lineup = useLineup(bots.length)
+  if (loaded && lineup) return <Redirect to={lineupPath()} replace />
   const bot = loaded ? openingBot(bots, recent) : undefined
   return bot ? <Redirect to={botPath(bot.id)} replace /> : <Mark />
 }
@@ -142,6 +147,7 @@ function BotHub() {
   const recent = useRecentBots()
   const bot = bots.find((b) => b.id === botId)
   const found = Boolean(bot)
+  const lineup = useLineup(bots.length)
 
   // The header's face already shows a switch, so a switch says nothing. Only a move nobody asked
   // for, off a bot removed on another device, gets a note.
@@ -206,8 +212,12 @@ function BotHub() {
     !under
   )
     return <Redirect to={botPath(bot.id)} replace />
+  // In Lineup a place's list holds every bot's work, so a bot has only what is opened from one.
+  if (lineup && page !== "chat" && page !== "profile" && (!sub || page === "settings"))
+    return <Redirect to={lineupPath(route.split("/").map(encodeURIComponent).join("/"))} replace />
   return (
     <BotHubFor
+      lineup={lineup}
       bot={bot}
       bots={bots}
       profiles={profiles}
@@ -221,6 +231,7 @@ function BotHub() {
 }
 
 function BotHubFor({
+  lineup,
   bot: shown,
   bots: listedBots,
   profiles,
@@ -230,6 +241,8 @@ function BotHubFor({
   runId,
   hostKey,
 }: {
+  /** Every bot's work is one list: no bot to switch, and the places are Lineup's. */
+  lineup: boolean
   bot: Bot
   bots: Bot[]
   profiles: Profile[]
@@ -251,12 +264,15 @@ function BotHubFor({
     : page === "profile" ? "Profile"
     : HUB_PLACES.find((p) => p.id === page)?.name
       ?? (page === "settings" ? "Settings" : "Search")
-  const { visit: navigate, back, fromRoot, backTo } = useHubNavigation(botPath(bot.id), pageLabel)
+  const { visit: navigate, back, fromRoot, backTo } = useHubNavigation(
+    lineup ? lineupPath() : botPath(bot.id),
+    lineup && page === "chat" ? bot.name : pageLabel,
+  )
   // The Bubble's bot stays mirrored to the phone wherever the hub goes, and kept takes drain home.
   useBubbleMirror()
   useBubbleTakeaways()
   const device = useDevice()
-  const [order, saveOrder, pinCount] = usePlaceOrder(bot.id)
+  const [order, saveOrder, pinCount] = usePlaceOrder(lineup ? LINEUP_ID : bot.id)
   const [wideMoreOpen, saveWideMoreOpen] = useWidePlacesMore()
   const [rosterOpen, setRosterOpen] = useState(false)
   /** Bumped to unmount Roster without its exit motion when a switch takes over from it. */
@@ -398,6 +414,10 @@ function BotHubFor({
     void markRead(id)
     turnPage(() => navigate(threadPath(bot.id, id)), "forward", 1)
   }
+  const work = useLineupWork(bots, profiles, {
+    on: lineup,
+    onScreen: lineup && (device !== "phone" || drawer),
+  })
   const threads = useThreadsPlace(bot, bots, {
     // Places can surface unread and failing activity from any of its destination homes.
     onScreen: pageHome || page === "profile" || device !== "phone" || drawer,
@@ -643,6 +663,8 @@ function BotHubFor({
         setDrawer(false)
         if (next.id === bot.id) return
         setRosterEpoch((n) => n + 1)
+        // Lineup has no bot to be with: a bot that goes leaves you with the list of the others.
+        if (lineup) return void fromRoot(lineupPath())
         const to = botPath(next.id)
         swapBot(() => fromRoot(to, undefined, to))
       }
@@ -650,7 +672,7 @@ function BotHubFor({
       if (leaving) void leaving.then(run)
       else run()
     },
-    [bot.id, fromRoot],
+    [bot.id, fromRoot, lineup],
   )
 
   /** Goes to a top-level page, fading it through unless the phone's menu covers the move. */
@@ -681,23 +703,44 @@ function BotHubFor({
     else turnPage(change, "top", 1, still)
   }
 
+  /** Lineup starts nothing on its own page: New puts the cursor in the place's box, to pick a bot there. */
+  const enterBox = (place: "threads" | "code") => {
+    setDrawer(false)
+    turnPage(() => fromRoot(lineupPath(place), { focus: true }), "top")
+  }
   /** Sidebar actions start a new branch above Main; links inside a page keep their opener. */
   const enter = (to: string, state?: NewThread, pattern: PagePattern = "top") => {
     setDrawer(false)
     closeRoster()
     turnPage(() => fromRoot(to, state), pattern)
   }
-  const goRoot = (next: Page) => enter(botPath(bot.id, next))
+  const goRoot = (next: Page) => enter(lineup ? lineupPath(next) : botPath(bot.id, next))
   const sidebarThread = (id: string) => {
+    if (lineup && id === "new") return enterBox("threads")
     if (id !== "new") void markRead(id)
     // A chat from the sidebar's own list fades in over the page, which the header and box share.
     enter(threadPath(bot.id, id), undefined, id === "new" ? "top" : "fade")
   }
-  const sidebarRow = (t: Thread) =>
-    t.kind === "room"
+  const sidebarRow = (t: Thread) => {
+    if (lineup) {
+      const owner = work.ownerOf(t.id)
+      if (!owner) return
+      void markRead(t.id)
+      const place = t.kind === "room" ? "rooms" : "threads"
+      return enter(`${botPath(owner.id, place)}/${encodeURIComponent(t.id)}`, undefined, "fade")
+    }
+    return t.kind === "room"
       ? enter(`${roomsPath}/${encodeURIComponent(t.id)}`, undefined, "fade")
       : sidebarThread(t.id)
-  const sidebarLater = (r: LaterRow) => enter(`${routinesPath}/${encodeURIComponent(r.id)}`)
+  }
+  const sidebarLater = (r: LaterRow) => {
+    const owner = lineup ? work.laterBot.get(r.id) : undefined
+    enter(
+      owner
+        ? `${botPath(owner, "routines")}/${encodeURIComponent(r.id.slice(owner.length + 1))}`
+        : `${routinesPath}/${encodeURIComponent(r.id)}`,
+    )
+  }
 
   const openById = useEffectEvent((id: string) => {
     const next = bots.find((b) => b.id === id)
@@ -754,7 +797,7 @@ function BotHubFor({
 
   // Alt+1 to Alt+9 open the bots in their order, on a screen with a keyboard to hand.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (device === "phone" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    if (lineup || device === "phone" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]
     const next = n ? rosterOrder(bots, bot.id, recent)[Number(n) - 1] : undefined
     if (!next) return
@@ -808,8 +851,9 @@ function BotHubFor({
    * While the Threads list itself is the page, its sidebar lists side chats only, with no Later
    * (routines) group. With a thread open, or on any other page, the sidebar keeps every row.
    */
-  const sideThreads =
-    page === ALL_THREADS && opens === undefined
+  const sideThreads = lineup
+    ? { rows: work.rows, later: work.later }
+    : page === ALL_THREADS && opens === undefined
       ? { rows: threads.rows.filter((t) => t.kind === "chat"), later: [] as LaterRow[] }
       : { rows: threads.rows, later: threads.later }
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
@@ -831,7 +875,7 @@ function BotHubFor({
     )
   }
   /** A blank coding start, with the shared composer fixed to code and its project chip visible. */
-  const startCode = () => enter(`${botPath(bot.id, "code")}/new`)
+  const startCode = () => lineup ? enterBox("code") : enter(`${botPath(bot.id, "code")}/new`)
 
   const faceTap = () => (rosterOpen ? closeRoster() : go("profile"))
   const openRosterAt = (anchor: "face" | "side") => {
@@ -900,6 +944,17 @@ function BotHubFor({
       routinesPage.head
     ) : page === "rooms" && roomsPage.head ? (
       roomsPage.head
+    ) : page === "chat" && lineup ? (
+      // One of the Bots list's rows, opened: Back returns to the list, and the coin is its profile.
+      <ThreadBar
+        bot={chat.bot}
+        phone={device === "phone"}
+        title={bot.name}
+        line={chat.workingLine ?? (bot.presence === "offline" ? "Offline" : bot.host)}
+        backTo={backTo}
+        onBack={() => backPage()}
+        onCoin={{ label: `${bot.name}’s profile`, go: () => go("profile") }}
+      />
     ) : page === "chat" && device !== "phone" ? (
       <FaceBar>
         <div className="flex flex-col items-center">
@@ -936,7 +991,8 @@ function BotHubFor({
       wideMoreOpen={wideMoreOpen}
       onWideMoreOpen={saveWideMoreOpen}
       placesScope={device === "desktop" ? bot.id : `${bot.id}:${location.key}`}
-      lines={placeLines}
+      lines={lineup ? lineupLines(work.rows, work.mains, work.jobs) : placeLines}
+      lineup={lineup}
       onGo={goRoot}
       onSearch={() => goRoot("search")}
       waiting={threads.waiting}
@@ -958,7 +1014,7 @@ function BotHubFor({
           newCode ||
           detailed)
       }
-      noRow={detailed || opens !== undefined || page === "settings" || page === "profile"}
+      noRow={(lineup && page === "chat") || detailed || opens !== undefined || page === "settings" || page === "profile"}
       wide={
         page === "projects"
           ? projectsPage.wide

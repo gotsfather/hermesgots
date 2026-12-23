@@ -6,10 +6,14 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
+import { setLayout } from "@/lib/layout-choice"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle, until } from "./component-kit"
+
+// One bot at a time is what these screens show; Lineup, the default, has tests of its own.
+setLayout("spotlight")
 
 const T = Date.now()
 const HOUR = 3_600_000

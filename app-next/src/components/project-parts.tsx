@@ -60,7 +60,7 @@ export function ProjectCard({
 }) {
   const p = project
   const detailsId = useId()
-  const agents = p.agents && p.agents.length > 1 ? p.agents : undefined
+  const agents = p.agents?.length ? p.agents : undefined
   const last = cloning
     ? (cloning.last ?? (p.lastTime ? "Made on Home server" : "Made just now on Home server"))
     : p.last
@@ -176,7 +176,7 @@ export function ProjectCard({
   )
 }
 
-/** Shared project faces are decorative inside the card: its accessible name already lists everyone. */
+/** Project faces are decorative inside the card: its accessible name already names the roster. */
 function ProjectAgentCoins({ bots, agents }: { bots: readonly Bot[]; agents: string[] }) {
   // A device can know only some of the host's profiles. Count unknown faces, never invent one.
   const visible = bots.slice(0, agents.length > 3 || bots.length < agents.length ? 2 : 3)

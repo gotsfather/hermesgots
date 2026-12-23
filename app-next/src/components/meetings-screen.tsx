@@ -25,6 +25,7 @@ import {
 import { useEffect, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
+import { BotMenu } from "./bot-menu"
 import { BOTS, THREE, botById } from "./bots"
 import {
   Answer,
@@ -49,6 +50,7 @@ import {
   SectionHead,
 } from "./page-frame"
 import { useDevice } from "./responsive"
+import { RECENT } from "./lineup-seed"
 import {
   HowItWent,
   MeetingCard,
@@ -99,6 +101,7 @@ export type MeetingsStart =
   | "upload"
   | "empty"
   | "super"
+  | "super-who"
 
 const PAGE: Partial<Record<MeetingsStart, string>> = {
   meeting: "m1",
@@ -131,6 +134,7 @@ const SHEET: Partial<Record<MeetingsStart, Sheet>> = {
   transcript: "transcript",
   upload: "upload",
   ending: "end",
+  "super-who": "end",
 }
 
 type Chip = "all" | "gots" | "home" | "none"
@@ -231,7 +235,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   const device = useDevice()
   const phone = device === "phone"
   const wide = !phone
-  const superAgent = start === "super"
+  const superAgent = start === "super" || start === "super-who"
   const [meetings, setMeetings] = useState<Meeting[]>(() =>
     start === "empty" ? [] : [...(superAgent ? OTHERS_MEETINGS : []), ...MEETINGS_SEED],
   )
@@ -246,7 +250,9 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   const [topic, setTopic] = useState(1)
   const [focus, setFocus] = useState(760)
   const [rec, setRec] = useState<{ sec: number; paused: boolean } | null>(
-    start === "recording" || start === "ending" ? { sec: 754, paused: start === "ending" } : null,
+    start === "recording" || start === "ending" || start === "super-who"
+      ? { sec: 754, paused: start !== "recording" }
+      : null,
   )
   const [recProj, setRecProj] = useState<Project>("")
   const [recWho, setRecWho] = useState("hermes")
@@ -327,7 +333,8 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   const metaOf = (x: { who: string; len: number; proj: Project }, when: string) =>
     `${who(x)}${when} · ${lenWords(x.len)}${x.proj ? ` · ${PROJ[x.proj]}` : ""}`
   const recBot = botById(recWho)
-  const canHear = AUDIO[recWho] ?? true
+  // Lineup takes the recording first and asks who writes it up after, so no bot can stop it.
+  const canHear = superAgent || (AUDIO[recWho] ?? true)
 
   const addWork = (w: Omit<Work, "id" | "stage" | "part" | "at"> & { at?: string }) => {
     count.current += 1
@@ -360,20 +367,21 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
     setRec({ sec: 0, paused: false })
     setSheet("")
   }
-  const endRec = () => {
+  const endRec = (who = recWho) => {
     const sec = rec?.sec ?? 0
     setRec(null)
     setSheet("")
     setOpen(null)
     addWork({
       t: "Meeting on Tuesday at 09:10",
-      who: recWho,
+      who,
       src: "rec",
       proj: recProj,
       len: Math.max(sec, 60),
       parts: Math.max(1, Math.ceil(sec / 300)),
     })
-    say(`Sent to ${recBot.name}. You’ll get a push when the notes are ready.`)
+    setRecWho(who)
+    say(`Sent to ${botById(who).name}. You’ll get a push when the notes are ready.`)
   }
 
   // home
@@ -412,7 +420,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone && <PhoneTop search="Search meetings" />}
       <PageTitle
-        title={superAgent ? "Everyone’s meetings" : "Meetings"}
+        title="Meetings"
         sub={<LeadParts parts={lead} />}
       />
       {workShown.length > 0 && (
@@ -783,7 +791,9 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         }
         placeholder={
           startChoice === "record"
-            ? `${recBot.name} writes it up`
+            ? superAgent
+              ? "Record a meeting"
+              : `${recBot.name} writes it up`
             : startChoice === "upload"
               ? "A recording or a transcript"
               : "Ask about this meeting"
@@ -1072,14 +1082,30 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
           onNo={() => setSheet("")}
         />
       )}
-      {sheet === "end" && (
+      {sheet === "end" && superAgent && (
+        // Picking who is what ends it, so Lineup has no second question; closing keeps recording.
+        <PageSheet
+          title="Who writes it up?"
+          sub={`Paused at ${stamp(rec?.sec ?? 0)}`}
+          onClose={() => setSheet("")}
+        >
+          <BotMenu
+            bare
+            label="Recent"
+            only={RECENT}
+            offOf={(b) => (AUDIO[b.id] === false ? "Can’t transcribe audio" : undefined)}
+            onPick={(b) => endRec(b.id)}
+          />
+        </PageSheet>
+      )}
+      {sheet === "end" && !superAgent && (
         <AskOnce
           title="Stop recording?"
           body="Ending it writes the meeting up."
           yes="End meeting"
           no="Keep recording"
           danger={false}
-          onYes={endRec}
+          onYes={() => endRec()}
           onNo={() => setSheet("")}
         />
       )}

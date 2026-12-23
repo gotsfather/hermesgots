@@ -3,9 +3,13 @@ import test from "node:test"
 import { act } from "react"
 import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router"
 
+import { setLayout } from "@/lib/layout-choice"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle, until } from "./component-kit"
+
+// One bot at a time is what these screens show; Lineup, the default, has tests of its own.
+setLayout("spotlight")
 
 function HistoryControls() {
   const navigate = useNavigate()

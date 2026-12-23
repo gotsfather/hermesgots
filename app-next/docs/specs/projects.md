@@ -82,7 +82,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### The board, top to bottom
 
 - The project: name, goal, the agents sharing it when more than one is attached, and repositories. Tap it to edit.
-- A shared project's attached bot coins sit at the gallery card's bottom right, beside the last-worked/latest line. Two or three known bots show every face; larger rosters show two plus a count. An unpaired profile counts toward that badge, never receives a fake face. All names remain in the card's accessible name and roster hover title. On the board the named roster stays above the repositories and opens the bots sheet.
+- A shared project's attached bot coins sit at the gallery card's bottom right, beside the last-worked/latest line. Two or three known bots show every face; larger rosters show two plus a count. In Lineup, one-agent projects keep their single owner coin too. An unpaired profile counts toward that badge, never receives a fake face. All names remain in the card's accessible name and roster hover title. On the board the named roster stays above the repositories and opens the bots sheet.
 - The bots sheet lists the local bots on the host with a switch each, leaving at least one attached; agents attached on the host but not paired on this device are shown read-only.
 - Made lately: the last three files the bot filed, then All files.
 - Needs you: a plan to read, failed checks, a pull request whose checks passed. There is no Merge in the app.
