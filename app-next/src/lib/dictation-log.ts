@@ -75,6 +75,21 @@ export function localTakeLogBot(
 }
 
 /**
+ * The bot a take said in no chat — the Mac's held key — falls back to where the log host holds no
+ * default-profile row: that host's oldest bot this device can write to, so the take still has a row.
+ */
+export function logHostBot(
+  bots: LogBot[],
+  server: { url: string } | null | undefined,
+): LogBot | undefined {
+  const host = logHost(bots, server)
+  if (!host) return undefined
+  return bots
+    .filter((bot) => reachable(bot) && hostOriginUrl(bot.baseUrl) === host)
+    .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]
+}
+
+/**
  * The row a take hands its bot: a take the phone heard carries the log bot's id, so a device reading
  * it back finds the log it went to; any other take carries the bot it was said in.
  */

@@ -92,6 +92,16 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       rolldownOptions: {
+        // The Mac app's hold-to-dictate overlay is a page of its own, drawn in a window of its own.
+        // Only the Tauri CLI's build carries it: a second entry splits the shared modules out of the
+        // startup chunk into a dozen preloads, about 17 kB more gzip that the site and phone don't
+        // need for a page they never open.
+        input: process.env.TAURI_ENV_PLATFORM
+          ? {
+              index: path.resolve(import.meta.dirname, "index.html"),
+              hold: path.resolve(import.meta.dirname, "hold.html"),
+            }
+          : undefined,
         output: {
           chunkFileNames: (chunk) => {
             const named = mermaid.fileNames(chunk)

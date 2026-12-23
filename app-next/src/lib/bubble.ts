@@ -25,6 +25,7 @@ import type { BubbleState } from "@/lib/bubble-setup"
 import { db, type Profile } from "@/lib/db"
 import { getBubbleProfile, getSettings, pinBubbleProfile } from "@/lib/device-settings"
 import { smartCleanupShown } from "@/lib/developer-settings"
+import { setDesktopSmartCleanup } from "@/lib/desktop-dictation"
 import { localTakeLogBot, type LogBot } from "@/lib/dictation-log"
 import { postDictation } from "@/lib/dictations-host"
 import type { KeptTake } from "@/lib/dictation-take"
@@ -147,6 +148,8 @@ export async function setBubbleLocalTranscription(on: boolean) {
 
 /** Mirrors Developer's Smart Cleanup switch so Bubble takes honour it with Gots closed. */
 export async function setBubbleSmartCleanup(on: boolean) {
+  // The Mac's key reads the switch from its own side too, with no page open.
+  void setDesktopSmartCleanup(on)
   if (!bubbleAvailable()) return
   await Bubble.setSmartCleanup({ on }).catch((error: unknown) =>
     console.debug("[gots] setting smart cleanup", error),

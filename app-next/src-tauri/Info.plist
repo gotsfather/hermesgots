@@ -17,6 +17,9 @@
     <key>NSAllowsArbitraryLoadsInWebContent</key>
     <true/>
   </dict>
+  <!-- Hold to dictate records from the microphone in the overlay's web view. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Gots listens while you hold the dictation key, and turns what you say into text.</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.productivity</string>
   <key>NSHumanReadableCopyright</key>

@@ -372,8 +372,9 @@ export const DictationDune = React.forwardRef<DictationDuneHandle, DictationDune
       const sctx = samp.getContext("2d", {
         willReadFrequently: true,
       } as any) as CanvasRenderingContext2D | null
-      // No canvas in a test DOM: the transcript and controls still draw; the animation simply waits.
-      if (!ctx || !gctx || !sctx) return
+      // No canvas in a test DOM (or a stub with no transforms): the transcript and controls still
+      // draw; the animation simply waits.
+      if (!ctx || !gctx || !sctx || typeof ctx.setTransform !== "function") return
       const mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null
       const E = {
         T: 0,

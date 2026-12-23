@@ -50,6 +50,7 @@ import { useDevice } from "@/components/responsive"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { hostLabel } from "@/lib/bots"
 import { bubbleAvailable } from "@/lib/bubble"
+import { isDesktop } from "@/lib/desktop"
 import { botHostGroups } from "@/lib/bot-host-groups"
 import { db, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
@@ -119,10 +120,10 @@ function hostsLine(hosts: LinkedHostSummary[] | undefined): string {
 /** The rows of Settings, each opening its page: a card on a page. */
 export function SettingsList({
   onOpen,
-  bubble = bubbleAvailable(),
+  bubble = bubbleAvailable() || isDesktop(),
 }: {
   onOpen: (id: SettingsSectionId) => void
-  /** Whether the Dictation row shows: Android only, where the Bubble can float over apps. */
+  /** Whether the Dictation row shows: Android's Bubble, or the Mac app's hold to dictate. */
   bubble?: boolean
 }) {
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
@@ -259,9 +260,7 @@ export function SettingsPage({
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const selectedHost =
-    section === "hosts" && hostUrl
-      ? hosts?.find((h) => h.url === hostUrl)
-      : undefined
+    section === "hosts" && hostUrl ? hosts?.find((h) => h.url === hostUrl) : undefined
 
   // A visit to Developer while the switch is off, or before the settings row has answered, is
   // the Settings list; nothing behind it is drawn or asked for.
@@ -290,9 +289,7 @@ export function SettingsPage({
             <ArrowLeftIcon />
           </FloatButton>
         )}
-        <h1
-          className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight"
-        >
+        <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
           {current ? TITLES[current] : "Settings"}
         </h1>
         {current === "community" && account.status === "signed-in" && (

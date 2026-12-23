@@ -1,10 +1,13 @@
 /**
- * What the model card asks of the phone: which model it recommends and holds, starting a download,
- * deleting one and choosing which one the Bubble uses. The live bridge is the Capacitor plugin.
+ * What the model card asks of the device: which model it recommends and holds, starting a download,
+ * deleting one and choosing which one the Bubble uses. The live bridge is the Capacitor plugin on the
+ * phone and the shell's own commands in the Mac app (`desktop-dictation.ts`).
  */
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
 import type { CleanupMode, LocalModelId, LocalModelsState } from "@/lib/local-model"
+import { isDesktop } from "@/lib/desktop"
+import { desktopModelBridge } from "@/lib/desktop-dictation"
 import { isNative } from "@/lib/platform"
 
 const PLUGIN = "LocalStt"
@@ -38,7 +41,7 @@ export function localModelAvailable() {
   return isNative() && Capacitor.isPluginAvailable(PLUGIN)
 }
 
-export const liveLocalModelBridge: LocalModelBridge = {
+const phoneLocalModelBridge: LocalModelBridge = {
   available: localModelAvailable,
   state: async () => {
     if (!localModelAvailable()) return
@@ -55,4 +58,18 @@ export const liveLocalModelBridge: LocalModelBridge = {
   setCleanup: (mode) => LocalStt.setCleanup({ mode }),
   transcribe: (wav) => LocalStt.transcribe({ wav }),
   clean: (text) => LocalStt.clean({ text }),
+}
+
+const device = () => (isDesktop() ? desktopModelBridge : phoneLocalModelBridge)
+
+/** The device's own models: the Mac app's shell, or the phone's plugin, asked at each call. */
+export const liveLocalModelBridge: LocalModelBridge = {
+  available: () => device().available(),
+  state: () => device().state(),
+  download: (model) => device().download(model),
+  remove: (model) => device().remove(model),
+  select: (model) => device().select(model),
+  setCleanup: (mode) => device().setCleanup(mode),
+  transcribe: (wav) => device().transcribe(wav),
+  clean: (text) => device().clean(text),
 }

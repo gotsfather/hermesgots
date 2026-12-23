@@ -21,6 +21,7 @@
         "fullscreen": false
       }
     ],
+    "macOSPrivateApi": true,
     "security": {
       "csp": null
     }
@@ -39,7 +40,8 @@
     ],
     "macOS": {
       "minimumSystemVersion": "10.15",
-      "infoPlist": "Info.plist"
+      "infoPlist": "Info.plist",
+      "frameworks": ["lib/libLiteRt.dylib", "lib/libLiteRtMetalAccelerator.dylib"]
     }
   }
 }
