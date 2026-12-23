@@ -50,6 +50,7 @@ const profile: Profile = {
 /** The host: answers the reads, takes a run, and streams it when the test says. */
 function host({
   liveDictation = false,
+  liveStart,
   refuse = false,
   refuseSteer = false,
   delivered = false,
@@ -63,6 +64,7 @@ function host({
   rows: initialRows = [] as unknown[],
 }: {
   liveDictation?: boolean
+  liveStart?: () => Promise<boolean>
   refuse?: boolean
   refuseSteer?: boolean
   delivered?: boolean
@@ -115,7 +117,11 @@ function host({
       bodies.dictationHistory = JSON.parse(String(init?.body))
       return json({ ok: true })
     }
-    if (method === "POST" && url.endsWith("/live/start")) return json({ provider: "openai" })
+    if (method === "POST" && url.endsWith("/live/start")) {
+      return (await liveStart?.()) === false
+        ? json({ error: { message: "Unavailable" } }, 503)
+        : json({ provider: "openai" })
+    }
     if (method === "POST" && url.includes("/live/frame?"))
       return json({
         index: Number(new URL(url).searchParams.get("index")),
@@ -1836,7 +1842,18 @@ test("the mic opens the voice bar, and Stop puts the host's words in the box", a
 
 test("selected live cloud provider uses the real Dune and immediately permits another take", async () => {
   await db.profiles.put(profile)
-  const fake = host({ liveDictation: true })
+  let allowLive!: () => void
+  const liveStart = new Promise<void>((resolve) => {
+    allowLive = resolve
+  })
+  let failLive = false
+  const fake = host({
+    liveDictation: true,
+    liveStart: async () => {
+      await liveStart
+      return !failLive
+    },
+  })
   mic()
   const realAudio = globalThis.AudioContext
   const realGetContext = window.HTMLCanvasElement.prototype.getContext
@@ -1873,8 +1890,10 @@ test("selected live cloud provider uses the real Dune and immediately permits an
       await settle()
       assert.ok(
         find('[data-slot="local-dictation"]'),
-        "cloud gets the Dune, not the ordinary voice bar",
+        "cloud gets the Dune before the remote session answers",
       )
+      assert.ok(fake.seen.some((line) => /\/live\/start$/.test(line)))
+      await act(async () => allowLive())
       await act(async () => {
         capture?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } })
       })
@@ -1901,6 +1920,15 @@ test("selected live cloud provider uses the real Dune and immediately permits an
         !fake.seen.some((line) => /\/piece\?/.test(line)),
         "successful stream does not send its backup",
       )
+      // A genuine session failure can switch to the upload UI and finish the retained recording.
+      failLive = true
+      await click(find('[aria-label="Talk"]'))
+      await settle()
+      assert.ok(find('[data-slot="voice-bar"]'), "actual live failure falls back to upload")
+      await click(inBar("Stop"))
+      await settle()
+      assert.equal(fake.seen.filter((line) => /\/piece\?/.test(line)).length, 1)
+      assert.equal(fake.seen.filter((line) => /^POST .*\/dictations$/.test(line)).length, 2)
     })
   } finally {
     globalThis.AudioContext = realAudio
