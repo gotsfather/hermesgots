@@ -315,7 +315,7 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       needs: board.needs.length > 0,
       archived: p.archived,
       flow: flowOfBoard(board),
-      last: lastLineOf(p, board, when),
+      ...lastLineOf(p, board, now),
     }
   }
 
@@ -390,21 +390,26 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
   )
 
   const projectCard = (p: HostProject) => {
-              const cloning = cloningOf(p)
-              return (
-                <ProjectCard
-                  key={p.id}
-                  project={cardOf(p, boardFor(p))}
-                  pinned={Boolean(p.pinnedAt)}
-                  cloning={
-                    cloning && { ...cloning, last: `Made ${when(p.createdAt).on} on ${bot.host}` }
-                  }
-                  onOpen={() => openCard(p)}
-                  onCancel={() =>
-                    void write(() => deleteProject(host!, p.id))
-                  }
-                />
-              )
+    const cloning = cloningOf(p)
+    const agentBots = p.agents
+      ? p.agents.flatMap((agent) => {
+          const attached = hostBots.find((one) => one.agent === agent)?.bot
+          return attached ? [attached] : []
+        })
+      : lineup
+        ? hostBots.map((one) => one.bot)
+        : undefined
+    return (
+      <ProjectCard
+        key={p.id}
+        project={cardOf(p, boardFor(p))}
+        agentBots={agentBots}
+        pinned={Boolean(p.pinnedAt)}
+        cloning={cloning && { ...cloning, last: `Made on ${bot.host}` }}
+        onOpen={() => openCard(p)}
+        onCancel={() => void write(() => deleteProject(host!, p.id))}
+      />
+    )
   }
 
   const gallery = (

@@ -264,16 +264,42 @@ test("the card's last line is the newest news, else when it was last worked on",
     archived: false,
     folders: [],
   }
-  assert.equal(lastLineOf(project, undefined, when), "Last worked yesterday")
+  assert.deepEqual(lastLineOf(project, undefined, NOW), {
+    last: "Last worked",
+    lastTime: { short: "1d ago", full: "1 day ago", at: NOW - DAY },
+  })
   const board = boardOf({
     sessions: [session({ prs: [pr()] })],
     now: NOW,
     when,
     botName: "Hermes",
   })
-  assert.equal(
-    lastLineOf(project, board, when),
-    "Latest: Smoother drawer · #212 checks passed",
+  assert.deepEqual(lastLineOf(project, board, NOW), {
+    last: "Latest: Smoother drawer · #212 checks passed",
+    lastTime: { short: "1m ago", full: "1 minute ago", at: NOW - 60_000 },
+  })
+  const running = boardOf({
+    sessions: [session({ running: true, at: NOW - 6 * 60_000 })],
+    now: NOW,
+    when,
+    botName: "Hermes",
+  })
+  assert.equal(running.working[0].at, NOW, "working sorts at now")
+  assert.deepEqual(
+    lastLineOf(project, running, NOW).lastTime,
+    {
+      short: "6m ago",
+      full: "6 minutes ago",
+      at: NOW - 6 * 60_000,
+    },
+    "activity age comes from the actual change, not the lane's ordering clock",
+  )
+  assert.deepEqual(lastLineOf({ ...project, archived: true }, board, NOW), { last: "Archived" })
+  assert.deepEqual(
+    lastLineOf({ ...project, status: "failed", error: "Clone failed" }, board, NOW),
+    {
+      last: "Clone failed",
+    },
   )
 })
 

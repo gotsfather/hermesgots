@@ -1,6 +1,6 @@
 /**
- * Projects in Lineup: every bot's projects, each once however many bots work in it, with their names
- * on its card. A new one is made on the bot its sheet names.
+ * Projects in Lineup: every bot's projects, each once however many bots work in it, with their coins
+ * and accessible names on its card. A new one is made on the bot its sheet names.
  */
 import { FolderGit2Icon, PlusIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
