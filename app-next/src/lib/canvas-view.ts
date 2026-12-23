@@ -56,7 +56,8 @@ export function canvasView(c: HostCanvas, bot: string, now: number): CanvasView 
     ...(c.mark ? { mark: c.mark } : {}),
     hue: hueOf(c.id),
     version: c.version,
-    age: ageWords(c.at, now),
+    // A tick or a routine's new rows are as much an update to its reader as a new version.
+    age: ageWords(Math.max(c.at, c.docsAt), now),
     ...(c.pinned ? { pinned: true } : {}),
     ...(c.archived ? { archived: true } : {}),
     ...(c.foreign ? { foreign: true } : {}),

@@ -18,7 +18,7 @@ import {
   RotateCcwIcon,
   XIcon,
 } from "lucide-react"
-import { createElement, type ReactNode } from "react"
+import { createElement, type ComponentProps, type ReactNode } from "react"
 
 import type { Face } from "@/lib/face"
 import { cn } from "@/lib/utils"
@@ -30,6 +30,7 @@ import {
   markIcon,
   sizeWords,
   stepsOf,
+  updatedLine,
   type BuildView,
   type CanvasView,
   type Drawn,
@@ -417,7 +418,8 @@ export function CanvasHead({
   onMore,
 }: {
   title: string
-  line: ReactNode
+  /** When it was last updated; left out before its first version. */
+  line?: string
   mark?: string
   hue: number
   backLabel?: string
@@ -439,9 +441,7 @@ export function CanvasHead({
           <CanvasMark mark={mark} hue={hue} size={32} />
           <div className="min-w-0">
             <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
-            <p className="flex items-center gap-1 text-xs leading-tight text-muted-foreground">
-              {line}
-            </p>
+            {line && <p className="truncate text-xs leading-tight text-muted-foreground">{line}</p>}
           </div>
         </div>
         <FloatButton aria-label="History" onClick={onHistory}>
@@ -462,7 +462,7 @@ export function CanvasHead({
       <CanvasMark mark={mark} hue={hue} size={40} />
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-lg font-semibold">{title}</h2>
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">{line}</p>
+        {line && <p className="truncate text-sm text-muted-foreground">{line}</p>}
       </div>
       {onWidget && (
         <HeadAction icon={FrameIcon} onClick={onWidget}>
@@ -477,40 +477,20 @@ export function CanvasHead({
   )
 }
 
-/** A live canvas's header: its version, or what its build is doing, under its title. */
+/** A live canvas's header. How its build is going is the edit button's and History's to say. */
 export function PageHeader({
-  canvas: c,
+  canvas,
   ...rest
-}: {
-  canvas: CanvasView
-  historyOpen: boolean
-  backLabel?: string
-  onBack: () => void
-  onWidget?: () => void
-  onHistory: () => void
-  onMore: (button: HTMLElement) => void
-}) {
-  const waits = c.build?.phase === "waiting"
-  const words = c.build
-    ? c.version
-      ? `v${c.version} · ${waits ? "waiting for your OK" : "changing"}`
-      : waits
-        ? "Waiting for your OK"
-        : "Building the first version"
-    : c.version
-      ? `v${c.version}`
-      : "No page yet"
+}: { canvas: CanvasView } & Omit<
+  ComponentProps<typeof CanvasHead>,
+  "title" | "line" | "mark" | "hue"
+>) {
   return (
     <CanvasHead
-      title={c.title}
-      mark={c.mark}
-      hue={c.hue}
-      line={
-        <>
-          {c.build && <WorkSpinner className="size-3 shrink-0" />}
-          <span className="truncate">{words}</span>
-        </>
-      }
+      title={canvas.title}
+      line={updatedLine(canvas)}
+      mark={canvas.mark}
+      hue={canvas.hue}
       {...rest}
     />
   )

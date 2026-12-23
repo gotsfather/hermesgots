@@ -26,7 +26,7 @@ import { useState, type ReactNode } from "react"
 import type { Step } from "@/chat-next/rows"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
-import { SEED, type Drawn } from "./canvas-data"
+import { SEED, updatedLine, type Drawn } from "./canvas-data"
 import { EmptySlot } from "./canvas-pages"
 import { BoardHead, CanvasCard, CanvasHead, DrawnPage, PageBars } from "./canvas-parts"
 import { BotText, MyBubble } from "./chat-parts"
@@ -221,7 +221,7 @@ function RunView({
   )
 }
 
-/** A canvas's header: back, its mark, its title over where it is, then History and its menu. */
+/** A canvas's header: back, its mark, its title over when it was updated, then History and its menu. */
 function BuildHeader({
   title,
   line,
@@ -230,7 +230,7 @@ function BuildHeader({
   historyOpen,
 }: {
   title: string
-  line: ReactNode
+  line?: string
   hue: number
   mark?: string
   historyOpen?: boolean
@@ -674,7 +674,9 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
     if (start === "first-live")
       return frame(
         <CanvasLayout
-          header={<BuildHeader title="Morning habits" line="v1" hue={150} mark="leaf" />}
+          header={
+            <BuildHeader title="Morning habits" line="Updated just now" hue={150} mark="leaf" />
+          }
           body={<DrawnPage title="Morning habits" hue={150} drawn={HABITS} />}
           fab={wide ? undefined : <EditFab state="rest" />}
         />,
@@ -682,14 +684,6 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
     const phase: Phase =
       start === "first-wait" ? "wait" : start === "desktop-first" ? "build" : "plan"
     const failed = start === "first-failed"
-    const line = failed ? (
-      <span className="text-destructive-ink">No page yet</span>
-    ) : (
-      <>
-        <WorkSpinner className="size-3" />
-        {phase === "wait" ? "Waiting for your OK" : "Building the first version"}
-      </>
-    )
     const box = (
       <ChangeField
         label={phase === "wait" ? "Change the plan…" : failed ? "Ask again…" : "Add to the ask…"}
@@ -706,7 +700,7 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
     )
     return frame(
       <CanvasLayout
-        header={<BuildHeader title="New canvas" line={line} hue={150} historyOpen={wide} />}
+        header={<BuildHeader title="New canvas" hue={150} historyOpen={wide} />}
         body={
           wide ? (
             <GhostPage phase={phase} />
@@ -741,7 +735,6 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
   // A canvas with a page: the page stays whole and live while a change works.
   const working = ["changing", "change-run", "desktop-changing"].includes(start)
   const waiting = start === "change-wait"
-  const version = start === "change-live" ? 5 : 4
   const fab: Fab =
     start === "change-failed" ? "failed" : waiting ? "wait" : working ? "working" : "rest"
   const built: Built[] =
@@ -771,16 +764,7 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
       header={
         <BuildHeader
           title={ENERGY.title}
-          line={
-            working || waiting ? (
-              <>
-                <WorkSpinner className="size-3" />
-                {`v${version} · changing`}
-              </>
-            ) : (
-              `v${version}`
-            )
-          }
+          line={start === "change-live" ? "Updated just now" : updatedLine(ENERGY)}
           hue={ENERGY.hue}
           mark={ENERGY.mark}
           historyOpen={wide && start.startsWith("desktop-")}

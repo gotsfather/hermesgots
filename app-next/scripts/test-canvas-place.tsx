@@ -12,6 +12,7 @@ import { widgetAuthKey, widgetSourceOf } from "@/lib/widget-source"
 import { setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
 import { pictureStamp } from "@/lib/canvas-widget"
 import { canvasOf, pageOf } from "@/lib/canvas-host"
+import { updatedLine } from "@/components/canvas-data"
 import { ageWords, buildView, canvasView, historyOf } from "@/lib/canvas-view"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
@@ -69,6 +70,19 @@ test("a record off the host reads into a card, and a build in flight into its st
     buildView(canvasOf({ ...RECORD, build: { id: "b", phase: "failed" } })?.build),
     undefined,
   )
+})
+
+test("a header says when the page or its data last changed, and nothing before a first version", () => {
+  const line = (over: object) => {
+    const c = canvasOf({ ...RECORD, ...over })
+    assert.ok(c)
+    return updatedLine(canvasView(c, "p1", T))
+  }
+  assert.equal(line({}), "Updated 5 min ago")
+  assert.equal(line({ docs_at: T - 2 * 60_000 }), "Updated 2 min ago")
+  assert.equal(line({ docs_at: T - 60 * 60_000 }), "Updated 5 min ago")
+  assert.equal(line({ docs_at: T }), "Updated just now")
+  assert.equal(line({ version: 0, build: BUILDING.build }), undefined)
 })
 
 test("a page carries its tools and grants, and only real grants", () => {
@@ -447,10 +461,11 @@ test("Canvas start uploads a picked file before creating the canvas", async () =
       const chatId = String(sent.chat_id ?? "")
       const path = `/uploads/gots-${chatId}/photo.jpg`
       assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
-      assert.equal(decodeURIComponent(uploads[0] ?? ""), `/sessions/gots-${chatId}/attachments?name=photo.jpg`)
-      assert.deepEqual(sent.files, [
-        { name: "photo.jpg", type: "image/jpeg", size: 1, path },
-      ])
+      assert.equal(
+        decodeURIComponent(uploads[0] ?? ""),
+        `/sessions/gots-${chatId}/attachments?name=photo.jpg`,
+      )
+      assert.deepEqual(sent.files, [{ name: "photo.jpg", type: "image/jpeg", size: 1, path }])
       const body = sent.body as { input?: { content?: string }[] } | undefined
       const content = body?.input?.[0]?.content ?? ""
       assert.ok(content.startsWith("Make a chart\n"), "the reader's words start the turn")
@@ -487,17 +502,24 @@ test("Canvas start uploads a pasted file and names it in the canvas's first turn
       const chatId = String(sent.chat_id ?? "")
       const path = `/uploads/gots-${chatId}/notes.txt`
       assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
-      assert.equal(decodeURIComponent(uploads[0] ?? ""), `/sessions/gots-${chatId}/attachments?name=notes.txt`)
-      assert.deepEqual(sent.files, [
-        { name: "notes.txt", type: "text/plain", size: 5, path },
-      ])
+      assert.equal(
+        decodeURIComponent(uploads[0] ?? ""),
+        `/sessions/gots-${chatId}/attachments?name=notes.txt`,
+      )
+      assert.deepEqual(sent.files, [{ name: "notes.txt", type: "text/plain", size: 5, path }])
       const body = sent.body as { input?: { content?: string }[] } | undefined
       const content = body?.input?.[0]?.content ?? ""
       assert.match(
         content,
-        new RegExp(`^A plant tracker\\n<attachment name="notes\\.txt" type="text/plain" size="5" path="${path}" />`),
+        new RegExp(
+          `^A plant tracker\\n<attachment name="notes\\.txt" type="text/plain" size="5" path="${path}" />`,
+        ),
       )
-      assert.match(content, /not included in this message/, "the model is told the bytes stay on the host")
+      assert.match(
+        content,
+        /not included in this message/,
+        "the model is told the bytes stay on the host",
+      )
     },
     [RECORD],
     { extra: startHost(wrote, uploads, "c10") },
@@ -550,9 +572,7 @@ test("the empty home's start box pastes and picks files before creating the canv
       const chatId = String(sent.chat_id ?? "")
       assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
       assert.deepEqual(
-        uploads
-          .map((one) => new URLSearchParams(one.split("?")[1]).get("name"))
-          .sort(),
+        uploads.map((one) => new URLSearchParams(one.split("?")[1]).get("name")).sort(),
         ["notes.txt", "photo.jpg"],
       )
       assert.deepEqual(sent.files, [
@@ -601,10 +621,7 @@ test("Canvas starts a widget from the bottom box with the widget prompt", async 
     ["canvas", "canvas_widgets", "canvas_builds"],
     async () => {
       await click(startRadios()[1])
-      await typeInto(
-        find('textarea[aria-label="Start a widget"]'),
-        "This month’s total",
-      )
+      await typeInto(find('textarea[aria-label="Start a widget"]'), "This month’s total")
       await click(find('form button[type="submit"]'))
       await settle()
       assert.equal(wrote.at(-1)?.path, "/canvases")
@@ -679,7 +696,6 @@ test("a Gallery canvas the store has moved past offers its newer version", async
     },
   )
 })
-
 
 const heading = () => {
   const h = find("main h1")
