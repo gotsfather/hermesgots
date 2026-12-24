@@ -4,6 +4,7 @@ import Bot from "../components/Bot.astro"
 import Coin from "../components/Coin.astro"
 import GitHub from "../components/GitHub.astro"
 import GotsHero from "../components/hero/GotsHero.tsx"
+import { PROVIDERS } from "../lib/providers"
 
 // Lucide's paths for the drawn app, so each card wears the app's own glyphs
 const I = {
@@ -22,6 +23,11 @@ const I = {
   frame: '<path d="M22 6H2M22 18H2M6 2v20M18 2v20"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/>',
   back: '<path d="m12 19-7-7 7-7M19 12H5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
+  wave: '<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
 }
 const ic = (name: keyof typeof I, cls = "") => `<svg class="ai ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[name]}</svg>`
 
@@ -38,6 +44,62 @@ const bots = [
   { face: "Plum", about: "Clay, diamond eyes" },
   { face: "Blush", about: "Glass, dot eyes" },
 ] as const
+
+// A few bots, each given one job, as the bots section's tabs show them
+const jobs = [
+  {
+    face: "Pine",
+    state: "working",
+    role: "Inbox",
+    line: "Reads the inbox every hour and only flags what needs you.",
+    ask: "Every weekday at 8, tell me what needs a reply.",
+    reply: "Done. It runs at 8:00 on weekdays on your host, so it runs with the app closed.",
+    result: { icon: "clock", title: "Weekday inbox", meta: "Weekdays at 8:00 AM" },
+    model: { provider: "Ollama", name: "qwen3:8b" },
+  },
+  {
+    face: "Cobalt",
+    state: "tool",
+    role: "Engineer",
+    line: "Works on a branch of its own and comes back with a pull request.",
+    ask: "Fix the flaky upload test and open a PR.",
+    reply: "Fixed. The retry waited on a timer the test never moved. The draft is up and its checks pass.",
+    result: { icon: "pr", title: "Fix the flaky upload test", meta: "Draft #212 · Checks passing" },
+    model: { provider: "Anthropic", name: "Claude Opus 5.5" },
+  },
+  {
+    face: "Plum",
+    state: "thinking",
+    role: "Researcher",
+    line: "Reads the web for you and cites every sentence it writes.",
+    ask: "What do the studies actually say about standing desks?",
+    reply: "Less than the ads do. I read 14 sources, and the two claims nobody backs up are flagged.",
+    result: { icon: "book", title: "Standing desks, honestly", meta: "Learn & understand · 14 sources" },
+    model: { provider: "OpenRouter", name: "Kimi K2" },
+  },
+  {
+    face: "Marigold",
+    state: "writing",
+    role: "Home",
+    line: "Keeps the house running: meals, lists, bills and the boiler's service date.",
+    ask: "Plan dinners for the week and keep a shopping list.",
+    reply: "Here's the week. The list sits beside this chat, and I'll tick things off as you tell me.",
+    result: { icon: "frame", title: "Shopping list", meta: "Canvas · 14 items" },
+    model: { provider: "OpenAI", name: "GPT-5" },
+  },
+  {
+    face: "Sky",
+    state: "listening",
+    role: "Notes",
+    line: "Hears your meetings and keeps what was decided.",
+    ask: "What did we decide on yesterday's kitchen call?",
+    reply: "The second quote, if they can start in May. Two to-dos are yours, each linked to the moment it was said.",
+    result: { icon: "wave", title: "Kitchen quotes call", meta: "Meeting · Notes ready" },
+    model: { provider: "Anthropic", name: "Claude Sonnet 5.6" },
+  },
+] as const
+
+const providerPath = (name: string) => PROVIDERS.find((p) => p.name === name)?.path ?? ""
 
 const yours = [
   { title: "Runs on your host", body: "Chats, runs and keys stay with your Hermes agent. Gots is the window onto it." },
@@ -83,6 +145,14 @@ const faq = [
     a: "Each Hermes profile on a host you link becomes a bot, with its own model, skills and face. Link as many hosts as you run.",
   },
   {
+    q: "Which models can I use?",
+    a: "Any model your Hermes host is set up for: OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, Kimi, Qwen, Mistral, a model in Ollama on your own machine, or any OpenAI-compatible endpoint. Each bot has its own default, and you can switch for a single chat.",
+  },
+  {
+    q: "Does Gots train on what I send?",
+    a: "No. Gots runs no model of its own. Your bots use the providers you set up on your host, under those providers' own terms.",
+  },
+  {
     q: "Which features are ready?",
     a: "Chats, coding sessions, research missions, meetings, canvases and their LLM Wiki backups, rooms, dictation and routines work today. Calling, an iPhone app, Gots as your Android assistant, Android Auto, your phone's data and a Raycast extension are coming soon.",
   },
@@ -112,6 +182,11 @@ const faq = [
       </div>
 
       <figure class="hero-scene" aria-label="Leaving the office, dictating a text and asking Nova to plan a weekend in Lisbon on the phone, answering its question from the lock screen, then opening the finished plan on the laptop at home">
+        <div class="perch" aria-hidden="true">
+          <Bot face="Cobalt" state="ready" size={64} />
+          <Bot face="Marigold" state="ready" size={84} />
+          <Bot face="Plum" state="ready" size={64} />
+        </div>
         <GotsHero client:only="react" />
       </figure>
     </section>
@@ -293,23 +368,109 @@ const faq = [
       </div>
     </section>
 
-    <!-- Bots -->
+    <!-- Bots: a few bots as tabs, each with the one job it was given, then the faces to start from -->
     <section id="bots" class="bots" aria-labelledby="bots-title">
       <div class="wrap">
-        <h2 id="bots-title" class="title" data-reveal>Every profile is a bot.<br /><span class="soft">Every bot has a face.</span></h2>
-        <p class="sub" data-reveal>Link your Hermes host and each profile on it becomes a bot. Give it a face, a model and a voice.</p>
+        <h2 id="bots-title" class="title" data-reveal>Every profile is a bot.<br /><span class="soft">Give each one a job.</span></h2>
+        <p class="sub" data-reveal>Link your Hermes host and each profile on it becomes a bot, with its own face, model and memory.</p>
+
+        <div class="jobs" data-jobs data-reveal>
+          <div class="job-tabs" role="tablist" aria-label="Bots">
+            {
+              jobs.map((j, i) => (
+                <button class="job-tab" type="button" role="tab" id={`job-tab-${i}`} aria-controls={`job-${i}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>
+                  <Coin face={j.face} size={22} />
+                  {j.role}
+                </button>
+              ))
+            }
+          </div>
+          {
+            jobs.map((j, i) => (
+              <div class:list={["job", { "is-on": i === 0 }]} role="tabpanel" id={`job-${i}`} aria-labelledby={`job-tab-${i}`}>
+                <div class="job-who">
+                  <Bot face={j.face} state={j.state} size={120} />
+                  <h3>{j.face}</h3>
+                  <p>{j.line}</p>
+                </div>
+                <div class="job-chat" aria-hidden="true">
+                  <div class="app app-job">
+                    <p class="app-mine">{j.ask}</p>
+                    <div class="job-reply"><Coin face={j.face} size={20} /><p class="app-reply">{j.reply}</p></div>
+                    <div class="job-result">
+                      <span class="app-roundic ok" set:html={ic(j.result.icon)} />
+                      <span class="app-rowtext"><b>{j.result.title}</b><small>{j.result.meta}</small></span>
+                    </div>
+                    <div class="job-model">
+                      <span>Model</span>
+                      <span class="job-pill"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={providerPath(j.model.provider)} /></svg>{j.model.name}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="wrap faces-head" data-reveal>
+        <p>Ten ready faces to start from, or make your own.</p>
       </div>
       <ul class="bot-row" data-reveal>
         {
           bots.map((b) => (
             <li>
-              <Bot face={b.face} hover="done" size={112} />
+              <Bot face={b.face} hover="done" size={80} />
               <b>{b.face}</b>
               <small>{b.about}</small>
             </li>
           ))
         }
       </ul>
+    </section>
+
+    <!-- Models: the providers a host can use, beside the composer's model pill and its picker -->
+    <section id="models" class="models" aria-labelledby="models-title">
+      <div class="wrap models-grid">
+        <div class="models-copy">
+          <h2 id="models-title" class="title" data-reveal>Any model<br /><span class="soft">your Hermes runs.</span></h2>
+          <p class="sub" data-reveal>Each bot keeps a default of its own. Switch models for one chat from the composer, and the bot carries on with the same work.</p>
+          <ul class="providers" data-reveal>
+            {
+              PROVIDERS.map((p) => (
+                <li>
+                  <span class="pv-mark"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={p.path} /></svg></span>
+                  <span><b>{p.name}</b><small>{p.local ? "On your machine" : "Your key"}</small></span>
+                </li>
+              ))
+            }
+            <li>
+              <span class="pv-mark pv-more" set:html={ic("plus")} />
+              <span><b>And more</b><small>Any OpenAI-compatible endpoint</small></span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="models-visual" aria-hidden="true" data-reveal style="--d:80ms">
+          <div class="app app-picker">
+            <p class="app-mine">Draft the launch post for Thursday.</p>
+            <div class="job-reply"><Coin face="Blush" size={20} /><p class="app-reply">Three beats: what it does, who it's for, and how to try it. Want a shorter one too?</p></div>
+            <div class="pk-sheet">
+              <p class="pk-head">Model</p>
+              <p class="pk-group">This chat</p>
+              <span class="pk-row is-on"><svg viewBox="0 0 24 24" fill="currentColor"><path d={providerPath("Anthropic")} /></svg><b>Claude Opus 5.5</b><i set:html={ic("check")} /></span>
+              <p class="pk-group">Recent</p>
+              <span class="pk-row"><svg viewBox="0 0 24 24" fill="currentColor"><path d={providerPath("OpenAI")} /></svg><b>GPT-5</b><small>OpenAI</small></span>
+              <span class="pk-row"><svg viewBox="0 0 24 24" fill="currentColor"><path d={providerPath("DeepSeek")} /></svg><b>DeepSeek V3.2</b><small>OpenRouter</small></span>
+              <span class="pk-row"><svg viewBox="0 0 24 24" fill="currentColor"><path d={providerPath("Ollama")} /></svg><b>qwen3:8b</b><small>Ollama</small></span>
+            </div>
+            <div class="app-composer">
+              <span>Message Blush…</span>
+              <span class="app-composer-row"><i set:html={ic("plus")} /><span class="pk-pill"><svg viewBox="0 0 24 24" fill="currentColor"><path d={providerPath("Anthropic")} /></svg>Claude Opus 5.5<i set:html={ic("chev")} /></span><span class="app-send" set:html={ic("up")} /></span>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- Dark band -->
@@ -331,7 +492,7 @@ const faq = [
     </section>
 
     <!-- Coming soon -->
-    <section class="coming" aria-labelledby="coming-title">
+    <section id="coming" class="coming" aria-labelledby="coming-title">
       <div class="wrap">
         <h2 id="coming-title" class="title" data-reveal>Coming soon.<br /><span class="soft">Next in the room.</span></h2>
         <ul class="coming-grid">

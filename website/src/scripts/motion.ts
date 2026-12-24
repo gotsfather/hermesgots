@@ -47,6 +47,51 @@ if (title) {
     )
 }
 
+// The bots' tabs: a press or the arrow keys pick a bot, and until the reader picks one they turn
+// on their own while the section is in view. Without the script every bot's panel is shown.
+document.querySelectorAll<HTMLElement>("[data-jobs]").forEach((jobs) => {
+  const tabs = [...jobs.querySelectorAll<HTMLButtonElement>("[role=tab]")]
+  const panels = [...jobs.querySelectorAll<HTMLElement>("[role=tabpanel]")]
+  let current = 0
+  let timer = 0
+  let picked = false
+  const show = (next: number, focus = false) => {
+    current = (next + tabs.length) % tabs.length
+    tabs.forEach((tab, i) => {
+      tab.setAttribute("aria-selected", String(i === current))
+      tab.tabIndex = i === current ? 0 : -1
+    })
+    panels.forEach((panel, i) => panel.classList.toggle("is-on", i === current))
+    if (focus) tabs[current].focus()
+  }
+  const stop = () => {
+    picked = true
+    window.clearInterval(timer)
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => {
+      stop()
+      show(i)
+    })
+    tab.addEventListener("keydown", (event) => {
+      const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0
+      if (!step) return
+      event.preventDefault()
+      stop()
+      show(current + step, true)
+    })
+  })
+  jobs.addEventListener("pointerdown", stop, { once: true })
+  if (reduced || !("IntersectionObserver" in window)) return
+  new IntersectionObserver(
+    ([entry]) => {
+      window.clearInterval(timer)
+      if (entry.isIntersecting && !picked) timer = window.setInterval(() => show(current + 1), 6000)
+    },
+    { threshold: 0.4 },
+  ).observe(jobs)
+})
+
 document.querySelectorAll<HTMLFormElement>("[data-waitlist]").forEach((form) => {
   form.addEventListener("submit", async (event) => {
     event.preventDefault()
