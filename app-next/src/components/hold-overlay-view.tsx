@@ -15,6 +15,9 @@ import { DICTATION_FOOTER_INSET } from "@/lib/dune-layout"
 import { useDuneTokens } from "@/lib/dune-tokens"
 import { cn } from "@/lib/utils"
 
+/** The bars the compact pill has room for between where the words go and the clock. */
+const COMPACT_BARS = 22
+
 export type HoldPhase = "hidden" | "listening" | LocalTakeStage | "outcome"
 
 /** Where a take's words go: the app in front, by its icon (or its initial), or the clipboard. */
@@ -64,6 +67,8 @@ export function HoldOverlayView({
   startedAt,
   note,
   target,
+  transparency = 0,
+  still = false,
 }: {
   look: HoldLook
   phase: HoldPhase
@@ -74,12 +79,19 @@ export function HoldOverlayView({
   note?: string
   /** The app the words will be pasted into; none where they'll stay on the clipboard. */
   target?: HoldTarget | null
+  /** How much of the app behind shows through the card, 0 to 1; its words stay solid. */
+  transparency?: number
+  /** A picture of a take, in Settings: no clock runs, which would read as one recording. */
+  still?: boolean
 }) {
   const tokens = useDuneTokens()
   const shown = phase !== "hidden"
   const hearing = phase === "writing" || phase === "cleaning"
   const level = levels?.length ? Math.min(1, Math.max(...levels.slice(-3))) : undefined
   const status = phase === "cleaning" ? "Tidying" : "Writing"
+  const surface = {
+    backgroundColor: `color-mix(in oklab, var(--card) ${Math.round((1 - transparency) * 100)}%, transparent)`,
+  }
   return (
     <div
       data-slot="hold-overlay"
@@ -98,14 +110,19 @@ export function HoldOverlayView({
         <div
           role="status"
           data-hold-card
-          className="rounded-full bg-card px-4 py-2.5 text-sm font-medium shadow-lg ring-1 ring-border"
+          style={surface}
+          className="rounded-full px-4 py-2.5 text-sm font-medium shadow-lg ring-1 ring-border"
         >
           {note}
         </div>
       ) : look === "dune" && shown ? (
         <div
           data-hold-card
-          className="w-full max-w-[560px] overflow-hidden rounded-[26px] bg-card shadow-xl ring-1 ring-border"
+          style={surface}
+          className={cn(
+            "w-full max-w-[448px] overflow-hidden rounded-[26px] shadow-xl ring-1 ring-border",
+            still && "[&_[data-status=timer]]:invisible",
+          )}
         >
           <DictationDune
             look="glyphs"
@@ -141,7 +158,8 @@ export function HoldOverlayView({
       ) : shown ? (
         <div
           data-hold-card
-          className="relative flex h-12 w-[320px] items-center gap-3 rounded-full bg-card pr-4 pl-3 shadow-lg ring-1 ring-border"
+          style={surface}
+          className="relative flex h-12 w-[256px] items-center gap-3 rounded-full pr-4 pl-3 shadow-lg ring-1 ring-border"
         >
           <Destination target={target} />
           <div
@@ -158,10 +176,10 @@ export function HoldOverlayView({
                 {status}
               </span>
             ) : (
-              <Meter levels={levels} />
+              <Meter levels={levels} bars={COMPACT_BARS} />
             )}
           </div>
-          {startedAt !== undefined && !hearing && <Elapsed since={startedAt} />}
+          {startedAt !== undefined && !hearing && <Elapsed since={startedAt} still={still} />}
         </div>
       ) : null}
     </div>

@@ -1,7 +1,7 @@
 /**
  * The Mac app's Hold to dictate card: the Key sheet records whatever keys are held and saves them
  * when the last one is let go, refuses a shortcut that would type, and pauses the saved one while it
- * listens; the overlay looks are pictures, pressed in place.
+ * listens; the overlay looks are pictures, pressed in place, and Resize sizes and fades the chosen one.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -9,9 +9,27 @@ import { act } from "react"
 
 import { HoldCard, HoldKeyRecorder } from "@/components/hold-card"
 import { HoldSettingsCard } from "@/components/hold-settings"
-import type { HoldBridge, HoldPermissions } from "@/lib/desktop-dictation"
+import { HoldOverlayView } from "@/components/hold-overlay-view"
+import type { HoldBridge, HoldLook, HoldPermissions } from "@/lib/desktop-dictation"
+import { HOLD_CARD, zoomAfter, type HoldFrame, type HoldFrames } from "@/lib/hold-frame"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
 import { click, find, mount, settle, until } from "./component-kit"
+
+const FRAMES: HoldFrames = {
+  dune: { zoom: 0.5, transparency: 0 },
+  compact: { zoom: 0.8, transparency: 0.2 },
+}
+
+const models: LocalModelBridge = {
+  available: () => true,
+  state: async () => undefined,
+  download: async () => {},
+  remove: async () => {},
+  select: async () => {},
+  setCleanup: async () => {},
+  transcribe: async () => ({ text: "" }),
+  clean: async (text) => ({ text }),
+}
 
 async function key(kind: "keydown" | "keyup", code: string) {
   await act(async () => {
@@ -159,16 +177,9 @@ test("Settings: Allow on Input Monitoring turns to Restart, and a grant clears t
     request: async (which) => void asked.push(which),
     recording: async () => {},
     restart: async () => void (restarts += 1),
-  }
-  const models: LocalModelBridge = {
-    available: () => true,
-    state: async () => undefined,
-    download: async () => {},
-    remove: async () => {},
-    select: async () => {},
-    setCleanup: async () => {},
-    transcribe: async () => ({ text: "" }),
-    clean: async (text) => ({ text }),
+    frames: async () => FRAMES,
+    setFrame: async () => {},
+    onFrames: async () => () => {},
   }
   const button = (row: string) =>
     [...document.querySelectorAll("div")]
@@ -191,4 +202,92 @@ test("Settings: Allow on Input Monitoring turns to Restart, and a grant clears t
     assert.equal(button("Paste where you type"), null)
     assert.equal(button("Hear the key in other apps"), null)
   })
+})
+
+test("Settings: Resize opens in place and sizes and fades the look that is chosen", async () => {
+  let look: HoldLook = "dune"
+  const saved: [HoldLook, HoldFrame][] = []
+  let hear: ((frames: HoldFrames) => void) | undefined
+  let stopped = 0
+  const bridge: HoldBridge = {
+    available: () => true,
+    availability: async () => ({ available: true }),
+    settings: async () => ({ enabled: true, key: ["AltRight"], look, localTranscription: false }),
+    setSettings: async (next) => void (look = next.look),
+    permissions: async () => ({ accessibility: true, inputMonitoring: true }),
+    request: async () => {},
+    recording: async () => {},
+    restart: async () => {},
+    frames: async () => FRAMES,
+    setFrame: async (which, frame) => void saved.push([which, frame]),
+    onFrames: async (next) => {
+      hear = next
+      return () => void (stopped += 1)
+    },
+  }
+  const press = async (element: Element | null, name: string) => {
+    await act(async () => {
+      element?.dispatchEvent(new window.KeyboardEvent("keydown", { key: name, bubbles: true }))
+    })
+    await settle()
+  }
+  const corner = () => find('[data-slot="hold-resize"] button[aria-label^="Resize, "]')
+  const slider = () => find('[role="slider"][aria-label="Transparency"]')
+  const toggle = () => find('[role="group"][aria-label="Overlay"] button[aria-expanded]')
+  await mount(<HoldSettingsCard bridge={bridge} modelBridge={models} />, async () => {
+    await until(() => Boolean(toggle()), "Resize is offered once the sizes are known")
+    assert.equal(corner(), null, "closed until it is pressed")
+    await click(toggle())
+    await until(() => Boolean(corner()), "it opens in place")
+    assert.equal(corner()?.getAttribute("aria-label"), "Resize, 50%")
+    await press(corner(), "ArrowUp")
+    await press(slider(), "ArrowRight")
+    assert.deepEqual(saved, [
+      ["dune", { zoom: 0.55, transparency: 0 }],
+      ["dune", { zoom: 0.55, transparency: 0.1 }],
+    ])
+
+    // The other look has a size of its own.
+    const compact = [...document.querySelectorAll("button[aria-pressed]")].find(
+      (one) => one.textContent === "Compact",
+    )
+    await click(compact ?? null)
+    await until(() => corner()?.getAttribute("aria-label") === "Resize, 80%", "Compact's own size")
+    assert.equal(slider()?.getAttribute("aria-valuetext"), "20%")
+    saved.length = 0
+    await press(corner(), "ArrowDown")
+    assert.deepEqual(saved, [["compact", { zoom: 0.75, transparency: 0.2 }]])
+
+    // A corner dragged on the overlay itself, while a take shows, moves the picture here.
+    await act(async () => hear?.({ ...FRAMES, compact: { zoom: 0.3, transparency: 0.2 } }))
+    assert.equal(corner()?.getAttribute("aria-label"), "Resize, 30%")
+    await click(toggle())
+    assert.equal(corner(), null, "Done closes it")
+  })
+  await settle()
+  assert.equal(stopped, 1, "and stops hearing with the card")
+})
+
+test("a dragged corner sizes the card about its bottom centre, inside its smallest and largest", () => {
+  // 56 px out on each side of a 224 px card is half as much again.
+  assert.equal(HOLD_CARD.dune.width * 0.5, 224)
+  assert.ok(Math.abs(zoomAfter("dune", 0.5, 56, 0) - 0.75) < 1e-9)
+  assert.ok(Math.abs(zoomAfter("compact", 0.5, 0, -12) - 0.75) < 1e-9, "straight up grows it too")
+  assert.equal(zoomAfter("dune", 0.5, 900, 0), 1)
+  assert.equal(zoomAfter("dune", 0.5, -900, 0), 0.25)
+})
+
+test("the compact pill draws its newest readings and fades its surface, not its words", async () => {
+  const levels = Array.from({ length: 32 }, (_, index) => index / 32)
+  await mount(
+    <HoldOverlayView look="compact" phase="listening" levels={levels} transparency={0.4} />,
+    async () => {
+      const card = find("[data-hold-card]") as HTMLElement
+      const bars = [...card.querySelectorAll<HTMLElement>("[aria-live] > span")]
+      assert.equal(bars.length, 22)
+      assert.equal(bars.at(-1)?.style.height, `${4 + levels[31] * 20}px`)
+      assert.match(card.getAttribute("style") ?? "", /var\(--card\) 60%/)
+      assert.equal(card.style.opacity, "")
+    },
+  )
 })

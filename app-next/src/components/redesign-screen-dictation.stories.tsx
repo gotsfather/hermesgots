@@ -196,6 +196,26 @@ export const HoldCompact: Story = {
   ),
 }
 
+export const HoldResizeDune: Story = {
+  name: "Hold to dictate, Resize",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-resize" />
+    </Screen>
+  ),
+}
+
+export const HoldResizeCompact: Story = {
+  name: "Hold to dictate, Resize compact",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-resize-compact" />
+    </Screen>
+  ),
+}
+
 export const HoldBot: Story = {
   name: "Hold to dictate, a bot hears it",
   tags: ["new-in-the-app"],

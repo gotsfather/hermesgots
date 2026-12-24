@@ -90,3 +90,16 @@ at 0.375 of its page and can be dragged anywhere, or resized from a corner, and 
 window still never takes a click, so the press is heard by the same event tap as the key and kept
 from the app below: a click on a window of Gots would make Gots the active app and move focus away
 from the text being dictated into.
+
+## Amendment (2026-12-24): each look has its own size and transparency, set in Settings too
+
+Resize, under the overlay pictures, draws the chosen look at the size it has on screen, with a corner
+to drag and a transparency slider; dragging a corner of the overlay itself still works. The two looks
+no longer share a zoom, since a pill and a card want different ones, and `hold-overlay.json` keeps the
+card's bottom centre rather than the window's top left, so a new size or the other look stands on the
+same spot. An older file's one zoom becomes both looks'. Transparency fades the card's surface and not
+its words, up to 80%: a whole overlay faded is one that can't be read. Both cards are 0.8 of their
+earlier width.
+
+A local take's bars came from the 4096-sample chunks its audio is cut from, four a second. They are
+now read from the mic 20 times a second, as a hosted take's are.

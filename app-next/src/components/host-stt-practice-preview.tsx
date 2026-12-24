@@ -1,6 +1,6 @@
 /** Storybook-only simulated recording states in the real thread chrome and composer. */
 import { useState } from "react"
-import { BARS } from "@/chat-next/take"
+import { BARS } from "@/chat-next/mic-levels"
 import { BOTS } from "./bots"
 import { Composer } from "./composer"
 import { Hub } from "./hub"

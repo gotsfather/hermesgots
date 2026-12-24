@@ -72,6 +72,8 @@ pub fn run() {
             dictation::hold_restart,
             dictation::hold_overlay,
             dictation::hold_card,
+            dictation::hold_frames,
+            dictation::hold_set_frame,
             dictation::hold_deliver,
             update::update_channel,
             update::set_update_channel,

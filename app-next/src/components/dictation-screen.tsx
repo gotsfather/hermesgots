@@ -16,6 +16,7 @@ import { LocalModelSheet } from "./local-model-sheet"
 import { Presence } from "./presence"
 import type { BubbleGrant, BubbleState } from "@/lib/bubble-setup"
 import type { HoldPermission, HoldPermissions, HoldSettings } from "@/lib/desktop-dictation"
+import type { HoldFrames } from "@/lib/hold-frame"
 import {
   chosenModelId,
   cleanupName,
@@ -50,6 +51,8 @@ type HoldStart =
   | "hold-key"
   | "hold-dune"
   | "hold-compact"
+  | "hold-resize"
+  | "hold-resize-compact"
   | "hold-bot"
   | "hold-apple"
 
@@ -475,7 +478,7 @@ function HoldBoard({ start }: { start: HoldStart }) {
   const [settings, setSettings] = useState<HoldSettings>({
     enabled: true,
     key: ["AltRight"],
-    look: start === "hold-compact" ? "compact" : "dune",
+    look: start === "hold-compact" || start === "hold-resize-compact" ? "compact" : "dune",
     localTranscription: start !== "hold-bot",
   })
   const [permissions, setPermissions] = useState<HoldPermissions>({
@@ -485,6 +488,10 @@ function HoldBoard({ start }: { start: HoldStart }) {
   const [asked, setAsked] = useState<HoldPermission[]>(
     start === "hold-restart" ? ["inputMonitoring"] : [],
   )
+  const [frames, setFrames] = useState<HoldFrames>({
+    dune: { zoom: 0.6, transparency: 0.3 },
+    compact: { zoom: 0.8, transparency: 0 },
+  })
   const [recordingKey, setRecordingKey] = useState(start === "hold-key")
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
   const [modelPick, setModelPick] = useState(start === "hold-apple")
@@ -521,6 +528,9 @@ function HoldBoard({ start }: { start: HoldStart }) {
             onRestart={() => setPermissions({ accessibility: true, inputMonitoring: true })}
             onPickKey={() => setRecordingKey(true)}
             onLook={(look) => setSettings((now) => ({ ...now, look }))}
+            frames={frames}
+            onFrame={(look, frame) => setFrames((now) => ({ ...now, [look]: frame }))}
+            resizing={start === "hold-resize" || start === "hold-resize-compact"}
             onPickModel={() => setModelPick(true)}
             onPickCleanup={() => setModelPick(true)}
           />

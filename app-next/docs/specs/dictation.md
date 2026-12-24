@@ -47,7 +47,7 @@ unlike its line here fails the tests.
 - **Cleaned up, nothing to change** · `unchanged` · New in the app
   A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
 - **Hold to dictate** · `hold` · New in the app · desktop
-  The Mac app's card on: the waveform disc, “Hold or tap a key and talk into any app.”, the switch, then Local Transcription on, Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen; under the card, centred, the line that it works with the window closed, then History.
+  The Mac app's card on: the waveform disc, “Hold or tap a key and talk into any app.”, the switch, then Local Transcription on, Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen, with Resize under them; under the card, centred, the line that it works with the window closed, then History.
 - **Hold to dictate, a bot hears it** · `hold-bot` · New in the app · desktop
   Local Transcription off: the Model and Cleanup rows give way to Bot (“Hears your recordings”, Hermes), whose row opens the phone's Bot for the Bubble sheet; Key and the Overlay pictures follow as before.
 - **Hold to dictate, Apple Speech** · `hold-apple` · New in the app · desktop
@@ -58,10 +58,14 @@ unlike its line here fails the tests.
   Allow pressed on “Hear the key in other apps” and macOS hasn't handed the grant to this launch: that row's button reads Restart; “Paste where you type” still reads Allow.
 - **Hold key** · `hold-key` · New in the app · desktop
   The Key sheet recording: a dashed box holding the keys pressed so far as keycaps (⌃ Space) over “Press the keys you want to hold”.
+- **Hold to dictate, Resize** · `hold-resize` · New in the app · desktop
+  Resize pressed: in place under the Overlay pictures, the chosen look (Dune) as a take draws it, at the size it has on screen (60%) over stand-in lines of text that show through it (30%), a round button on its top right corner to drag, then the Transparency slider; the button above reads Done.
+- **Hold to dictate, Resize compact** · `hold-resize-compact` · New in the app · desktop
+  The same with Compact chosen: its pill at its own size (80%) and transparency (0%).
 - **Holding, Dune** · `hold-dune` · New in the app · desktop
-  The key held over another app: a 560 px card at the bottom centre of the screen with the Dune mound, the words as they are heard, and at its bottom left, where the composer keeps its +, the app the words will be pasted into (its icon, here its initial).
+  The key held over another app: a 448 px card at the bottom centre of the screen with the Dune mound, the words as they are heard, and at its bottom left, where the composer keeps its +, the app the words will be pasted into (its icon, here its initial).
 - **Holding, compact** · `hold-compact` · New in the app · desktop
-  The compact look with nothing focused: a 320 px pill with the clipboard icon, the live level bars and the clock, like a hosted take's.
+  The compact look with nothing focused: a 256 px pill with the clipboard icon, the live level bars and the clock, like a hosted take's.
 
 ## Rules
 
@@ -186,7 +190,7 @@ over the same History (ADR 0310).
   screen the pointer is on, 12 pt above the Dock, in a window that never takes focus, over
   full-screen apps too. Dragging the card moves it and dragging one of its corners resizes it, about
   its bottom centre, between a quarter and the whole of its full size; letting go keeps the place and
-  the size for every take after. The press never reaches the app below, and needs Accessibility.
+  the size for every take after, the place for both looks and the size for the one that showed. The press never reaches the app below, and needs Accessibility.
   While the model hears the last piece or Smart tidies the take, the Dune view says Writing or
   Tidying and the compact pill a spinner with the same word, centred on the pill. Both show where the words are going: the icon of the app
   in front when a take starts, where something in it has keyboard focus and Accessibility is
@@ -204,7 +208,15 @@ over the same History (ADR 0310).
   instead; Accessibility is read live, so its row keeps Allow. The card reads the grants again every
   2 seconds while one is missing. The microphone is asked the
   first time a key is held.
-- The overlay page is laid out at 640 × 240 and drawn at a zoom, 0.375 until a corner changes it, in
+- Resize, under the Overlay pictures, opens in place for the chosen look and closes with Done. It
+  draws the overlay itself, one of its points to a pixel (smaller only where the largest card has no
+  room), and its corner sizes it about its bottom centre between the same quarter and whole; the
+  arrow keys size it by 5%. Transparency runs from 0 to 80% in tenths and fades the card, never its
+  words. Each look keeps its own size and transparency. A change is saved as the pointer lets go and
+  reaches a take that is showing; a corner dragged on the overlay itself moves the preview.
+- The compact pill's bars are the last 22 readings of the mic, read 20 times a second as a hosted
+  take's are, whoever hears the take.
+- The overlay page is laid out at 640 × 240 and drawn at a zoom, 0.375 until it is resized, in
   a window that size times the zoom; the window is lifted so its card stands 12 pt above the Dock.
   The ⌘V that pastes comes from a source of its own with ⌘ pressed and let go around V, so no ⌘
   stays down after it.

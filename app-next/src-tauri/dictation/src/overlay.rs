@@ -1,6 +1,133 @@
 //! Where a press on the hold overlay's card lands, and what a corner drag makes of its size and
 //! place. Pure, so the rules are tested off a Mac; `src/mac.rs` hears the mouse and
-//! `src/dictation.rs` moves the window.
+//! `src/dictation.rs` moves the window. What each look was left at, and the file that keeps it, are
+//! here too.
+
+use serde::{Deserialize, Serialize};
+
+use crate::settings::Look;
+
+/// The overlay page's size in CSS pixels: room for the Dune view, which the compact bar sits at the
+/// foot of. It is drawn at a zoom, so the window is the page times the zoom, in points.
+pub const PAGE_WIDTH: f64 = 640.0;
+pub const PAGE_HEIGHT: f64 = 240.0;
+/// The page's own inset around the card, in CSS pixels (`p-4` in `hold-overlay-view.tsx`).
+pub const PAGE_INSET: f64 = 16.0;
+/// The zoom a look starts at, before it is resized.
+pub const START_ZOOM: f64 = 0.375;
+/// How far a card can fade: past this its words stand on nothing.
+pub const MAX_TRANSPARENCY: f64 = 0.8;
+
+/// How one look is drawn: its page's zoom, and how much of what is behind shows through its card.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Frame {
+    pub zoom: f64,
+    pub transparency: f64,
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Self {
+            zoom: START_ZOOM,
+            transparency: 0.0,
+        }
+    }
+}
+
+impl Frame {
+    /// The frame held inside what a look can be.
+    pub fn held(self) -> Self {
+        Self {
+            zoom: self.zoom.clamp(MIN_ZOOM, MAX_ZOOM),
+            transparency: self.transparency.clamp(0.0, MAX_TRANSPARENCY),
+        }
+    }
+
+    /// The window's size in points.
+    pub fn size(self) -> (f64, f64) {
+        (PAGE_WIDTH * self.zoom, PAGE_HEIGHT * self.zoom)
+    }
+
+    /// The window's top left for a card whose bottom centre stands at `anchor`. Every card the page
+    /// draws stands at the same place on it, so the anchor holds through a resize or another look.
+    pub fn origin(self, anchor: (f64, f64)) -> (f64, f64) {
+        (
+            anchor.0 - PAGE_WIDTH / 2.0 * self.zoom,
+            anchor.1 - (PAGE_HEIGHT - PAGE_INSET) * self.zoom,
+        )
+    }
+}
+
+/// Each look's own frame.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Frames {
+    pub dune: Frame,
+    pub compact: Frame,
+}
+
+impl Frames {
+    pub fn of(&self, look: Look) -> Frame {
+        match look {
+            Look::Dune => self.dune,
+            Look::Compact => self.compact,
+        }
+    }
+
+    pub fn set(&mut self, look: Look, frame: Frame) {
+        match look {
+            Look::Dune => self.dune = frame.held(),
+            Look::Compact => self.compact = frame.held(),
+        }
+    }
+}
+
+/// Where the person left the card, by its bottom centre in points, and each look's frame. No place
+/// until it is first dragged.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
+pub struct Placement {
+    pub anchor: Option<(f64, f64)>,
+    pub frames: Frames,
+}
+
+impl Placement {
+    /// What the file says. One written before each look had its own frame holds the window's top left
+    /// and a zoom both looks shared, which both keep.
+    pub fn parse(bytes: &[u8]) -> Self {
+        #[derive(Deserialize)]
+        struct Saved {
+            anchor: Option<(f64, f64)>,
+            frames: Option<Frames>,
+            x: Option<f64>,
+            y: Option<f64>,
+            zoom: Option<f64>,
+        }
+        let Ok(saved) = serde_json::from_slice::<Saved>(bytes) else {
+            return Self::default();
+        };
+        let shared = Frame {
+            zoom: saved.zoom.unwrap_or(START_ZOOM),
+            ..Frame::default()
+        }
+        .held();
+        let frames = saved.frames.unwrap_or(Frames {
+            dune: shared,
+            compact: shared,
+        });
+        let left = saved.x.zip(saved.y).map(|(x, y)| {
+            let (dx, dy) = shared.origin((0.0, 0.0));
+            (x - dx, y - dy)
+        });
+        Self {
+            anchor: saved.anchor.or(left),
+            frames: Frames {
+                dune: frames.dune.held(),
+                compact: frames.compact.held(),
+            },
+        }
+    }
+}
 
 /// The card, in global points from the top left of the main display, or in the page's CSS pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -64,14 +191,6 @@ pub fn zoom_after(zoom: f64, width: f64, height: f64, drag: (f64, f64), dx: f64,
         up_down
     };
     (zoom * (1.0 + grow)).clamp(MIN_ZOOM, MAX_ZOOM)
-}
-
-/// Where the window's top left goes for a new zoom so the card's bottom centre stays put. `card` is
-/// in the page's CSS pixels; `origin` and `zoom` are the window's when the drag began.
-pub fn origin_after(origin: (f64, f64), zoom: f64, card: Card, new_zoom: f64) -> (f64, f64) {
-    let (centre, bottom) = (card.x + card.width / 2.0, card.y + card.height);
-    let anchor = (origin.0 + centre * zoom, origin.1 + bottom * zoom);
-    (anchor.0 - centre * new_zoom, anchor.1 - bottom * new_zoom)
 }
 
 #[cfg(test)]
@@ -140,19 +259,58 @@ mod tests {
     }
 
     #[test]
-    fn a_resize_keeps_the_cards_bottom_centre_where_it_was() {
-        // The Dune card, inset 16 px in the 640 x 240 page, as the overlay draws it.
-        let card = Card {
-            x: 40.0,
-            y: 100.0,
-            width: 560.0,
-            height: 124.0,
+    fn a_resize_and_another_look_keep_the_cards_bottom_centre() {
+        let anchor = (740.0, 884.0);
+        for zoom in [0.25, 0.375, 1.0] {
+            let frame = Frame {
+                zoom,
+                ..Frame::default()
+            };
+            let (x, y) = frame.origin(anchor);
+            // The card stands 16 px off the foot of the 640 x 240 page, in its middle.
+            assert!((x + 320.0 * zoom - anchor.0).abs() < 1e-9);
+            assert!((y + 224.0 * zoom - anchor.1).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn a_file_from_before_each_look_had_its_own_size_gives_both_its_zoom_and_keeps_the_place() {
+        let kept = Placement::parse(br#"{"x":500.0,"y":800.0,"zoom":0.5}"#);
+        assert_eq!(kept.frames.dune.zoom, 0.5);
+        assert_eq!(kept.frames.compact.zoom, 0.5);
+        let anchor = kept.anchor.expect("a dragged overlay keeps its place");
+        assert_eq!(kept.frames.dune.origin(anchor), (500.0, 800.0));
+        // One never dragged has a zoom and no place.
+        assert_eq!(
+            Placement::parse(br#"{"x":null,"y":null,"zoom":0.5}"#).anchor,
+            None
+        );
+    }
+
+    #[test]
+    fn each_look_keeps_its_own_frame_through_the_file() {
+        let mut placement = Placement {
+            anchor: Some((10.0, 20.0)),
+            ..Placement::default()
         };
-        let bottom_centre =
-            |origin: (f64, f64), zoom: f64| (origin.0 + 320.0 * zoom, origin.1 + 224.0 * zoom);
-        let before = (500.0, 800.0);
-        let after = origin_after(before, 0.375, card, 1.0);
-        let (a, b) = (bottom_centre(before, 0.375), bottom_centre(after, 1.0));
-        assert!((a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9);
+        placement.frames.set(
+            Look::Compact,
+            Frame {
+                zoom: 7.0,
+                transparency: 0.3,
+            },
+        );
+        let read = Placement::parse(&serde_json::to_vec(&placement).unwrap());
+        assert_eq!(read, placement);
+        assert_eq!(read.frames.of(Look::Dune), Frame::default());
+        assert_eq!(
+            read.frames.of(Look::Compact),
+            Frame {
+                zoom: MAX_ZOOM,
+                transparency: 0.3
+            },
+            "a size past the largest is held at it"
+        );
+        assert_eq!(Placement::parse(b"not json"), Placement::default());
     }
 }
