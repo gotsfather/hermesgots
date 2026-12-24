@@ -1,4 +1,5 @@
 /** Places: two to four pinned shortcuts, attention-sorted More, and instant pin editing. */
+import { PreviewCard } from "@base-ui/react/preview-card"
 import {
   ChevronDownIcon,
   CheckIcon,
@@ -8,7 +9,7 @@ import {
   GripVerticalIcon,
   SlidersHorizontalIcon,
 } from "lucide-react"
-import { useEffect, useRef, type RefObject } from "react"
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { cn } from "@/lib/utils"
 import { useAnchoredClose } from "@/lib/anchor-place"
 import { QUICK_PLACES, splitPlaces, sortByAttention } from "@/lib/places-navigation"
@@ -353,9 +354,61 @@ export function DesktopPlaceRow({
 }
 
 /**
+ * What a mouse resting on a sidebar row shows: beside the sidebar and level with the row, moved up
+ * where the window is too short. The strip before it carries the mouse over the gap between them.
+ */
+function BesideSidebar({
+  row,
+  children,
+}: {
+  row: RefObject<HTMLElement | null>
+  children: ReactNode
+}) {
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const anchor = () => {
+    const at = row.current
+    if (!at) return null
+    return {
+      contextElement: at,
+      getBoundingClientRect: () => {
+        const { top, height } = at.getBoundingClientRect()
+        const edge = (at.closest("aside") ?? at).getBoundingClientRect()
+        return new DOMRect(edge.left, top, edge.width, height)
+      },
+    }
+  }
+  return (
+    <Layer ref={setHost} className="contents">
+      <PreviewCard.Root open>
+        <PreviewCard.Portal container={host}>
+          <PreviewCard.Positioner
+            anchor={anchor}
+            side="right"
+            align="start"
+            sideOffset={12}
+            alignOffset={-4}
+            collisionPadding={8}
+            positionMethod="fixed"
+            className="z-40"
+          >
+            <PreviewCard.Popup
+              role="group"
+              aria-label="Other places"
+              className="m-menu relative flex w-64 flex-col gap-1 rounded-2xl bg-popover p-1 text-popover-foreground shadow-xl ring-1 ring-border before:absolute before:inset-y-0 before:right-full before:w-9"
+            >
+              {children}
+            </PreviewCard.Popup>
+          </PreviewCard.Positioner>
+        </PreviewCard.Portal>
+      </PreviewCard.Root>
+    </Layer>
+  )
+}
+
+/**
  * The desktop's More. Pressed, it opens in the sidebar above its toggle and stays until Less. While
- * it is closed, a mouse resting on it floats the same places over what stands below, so nothing
- * moves under the pointer (ADR 0321).
+ * it is closed, a mouse resting on it shows the same places beside the sidebar, so nothing moves
+ * under the pointer and Today stays in sight (ADR 0321).
  */
 export function SideMoreSection({
   order,
@@ -379,6 +432,7 @@ export function SideMoreSection({
   const { more } = splitPlaces(order, pinCount)
   const hidden = open ? [] : more.filter((id) => id !== current)
   const { resting, dismiss, area } = useMouseRest(hidden.length > 0)
+  const toggleRow = useRef<HTMLButtonElement>(null)
   if (!more.length) return null
   const moreActive = current !== null && more.includes(current)
   const { urgent, dot, label, tone } = urgentSummary(open ? more : hidden, lines)
@@ -419,9 +473,10 @@ export function SideMoreSection({
           </Presence>
         </div>
       </div>
-      <div data-more-area className="relative" {...area}>
+      <div {...area}>
         <button
           type="button"
+          ref={toggleRow}
           data-more-toggle
           aria-expanded={open}
           data-more-active={moreActive || undefined}
@@ -464,27 +519,21 @@ export function SideMoreSection({
         </button>
         <Presence>
           {resting && (
-            <Layer className="absolute inset-x-0 top-full z-30 pt-1 data-closing:pointer-events-none">
-              <div
-                role="group"
-                aria-label="Other places"
-                className="m-menu flex flex-col gap-1 rounded-2xl bg-popover p-1 text-popover-foreground shadow-xl ring-1 ring-border"
-              >
-                {sortByAttention(hidden, lines).map((id) => (
-                  <DesktopPlaceRow
-                    key={id}
-                    id={id}
-                    current={current}
-                    line={lines[id]}
-                    onGo={(next) => {
-                      dismiss()
-                      onGo(next)
-                    }}
-                    overflow
-                  />
-                ))}
-              </div>
-            </Layer>
+            <BesideSidebar row={toggleRow}>
+              {sortByAttention(hidden, lines).map((id) => (
+                <DesktopPlaceRow
+                  key={id}
+                  id={id}
+                  current={current}
+                  line={lines[id]}
+                  onGo={(next) => {
+                    dismiss()
+                    onGo(next)
+                  }}
+                  overflow
+                />
+              ))}
+            </BesideSidebar>
           )}
         </Presence>
       </div>

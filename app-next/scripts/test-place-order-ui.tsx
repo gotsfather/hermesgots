@@ -737,7 +737,7 @@ test("wide More remembers the device's open and closed choices across reloads, b
   }
 })
 
-test("a mouse resting on the desktop's More floats the other places, and a press keeps them", async () => {
+test("a mouse resting on the desktop's More shows the other places, and a press keeps them", async () => {
   const rect = HTMLElement.prototype.getBoundingClientRect
   globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
   await db.profiles.put(profile("p1", "Hermes", 1))
