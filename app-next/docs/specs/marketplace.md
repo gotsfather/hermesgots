@@ -1,6 +1,6 @@
 # Marketplace
 
-Where skills, MCP servers and Hermes plugins are found, read and added to a bot. It is a place of its own, last in the menu until someone moves it, and a bot's Skills and Tools pages open it. In Spotlight it is about the bot on screen and adds to that one. In Lineup it is about every bot at once: what any of them has is under Installed with the faces of the bots that have it, and every add asks which bots it is for. Neither has a bot picker in its header. A server no source lists can be added by hand; custom skills are later. Browsing and reading are pages. Only a short step is a sheet. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
+Where skills, MCP servers, Hermes plugins and the Gallery's canvases are found, read and added to a bot. It is a place of its own, last in the menu until someone moves it, and a bot's Skills and Tools pages open it. In Spotlight it is about the bot on screen and adds to that one. In Lineup it is about every bot at once: what any of them has is under Installed with the faces of the bots that have it, and every add asks which bots it is for. Neither has a bot picker in its header. A server no source lists can be added by hand; custom skills are later. Browsing and reading are pages. Only a short step is a sheet. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
 
 - **Live:** `useMarketRun` in `src/screens/market-place.tsx` and `lineup-market.tsx`, over the plugin's `/market` routes (`src/lib/market-host.ts`)
 - **Drawn:** `MarketScreen` in `src/components/market-screen.tsx`, over mock listings
@@ -19,7 +19,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 ### Discover
 
 - **Discover** · `discover` · Works today
-  A page of its own: the menu and the title stand in the phone's header, with no face and no app search there. Under it what is installed, as pictures in one line that scrolls sideways, then Hermes's own plugins as pictures (one on a phone, two, then three), then shelves named by use that mix skills, servers and plugins. Pills under the title switch between All, Skills, MCP servers and Plugins, and search floats at the foot.
+  A page of its own: the menu and the title stand in the phone's header, with no face and no app search there. Under it what is installed, as pictures in one line that scrolls sideways, then Hermes's own plugins as pictures (one on a phone, two, then three), then shelves named by use that mix skills, servers and plugins. Pills under the title switch between All, Skills, MCP servers, Plugins and Canvases, and search floats at the foot.
 - **Discover** · `discover` · Works today · tablet
   The rail stays, search stands beside the title, and pictures and rows take two columns.
 - **Discover** · `discover` · Works today · desktop
@@ -30,6 +30,8 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
   Add your own server first, then shelves of servers and the plugins that carry one.
 - **Plugins** · `plugins` · Works today
   The catalogue's shelves.
+- **Canvases** · `canvases` · Works today
+  Import a canvas file first, then the Gallery's canvases, each wearing the mark it wears in Canvas.
 - **A shelf** · `shelf` · Works today
   A shelf's name opens the whole of it.
 - **A shelf** · `shelf` · Works today · desktop
@@ -144,6 +146,7 @@ Checked against Hermes main `764e5cc` on 2026-12-23.
 - **Skills:** Hermes's own optional skills (`optional-skills/`, 23 shelves), and skills.sh. Hermes has retired skills.sh: it refuses to search or install from it by name (`tools/skills_hub_search.py`). So the Gots plugin reads skills.sh itself for the names, repositories and install counts, and installs the skill from its GitHub repository through Hermes's `github` source, scan included. skills.sh's documented API needs a Vercel token; the open `/api/search` gives no description, so the words come from the skill's own file.
 - **MCP servers:** the official MCP Registry (`registry.modelcontextprotocol.io/v0.1/servers`), in preview, with no install counts, shelves or tools. Hermes's own MCP catalogue is gone (`hermes_cli.mcp_catalog`), which is why Add a server vanished; its servers now come inside catalogue plugins.
 - **Plugins:** Hermes's plugin catalogue (`plugin-catalog/`): about 3,300 entries in nine shelves, official, verified or community.
+- **Canvases:** the Gallery's index (`gotsfather/gots-canvas-gallery`, `plugin/gallery.py`), read by the host and kept an hour. One that needs a newer plugin than the host's isn't listed (ADR 0328).
 - **Shelves named by use** ("Start here", "Make something") and MCP's shelves come from no source. Gots keeps a short list of its own for them.
 - **The tick** is Hermes's own word: `official` and `trusted` for skills, `official` and `verified` for plugins. The Registry proves who owns a server's name and nothing about the server, so a server wears no tick.
 
@@ -154,6 +157,8 @@ Checked against Hermes main `764e5cc` on 2026-12-23.
 - What a bot has is switched and removed on the listing's page, bot by bot, and removing asks first.
 - An add for several bots runs on each bot's own host. A value it asks for is typed once and given to all of them, the same scan finding is asked about once, and each bot signs in for itself, one after another.
 - Plugins Hermes puts on every install aren't counted as added.
+- A canvas is installed by the Gallery's own install, from the bytes its index pins, and runs locked down until it is trusted. It has no switch and isn't removed here: Delete is Canvas's, since it ends the canvas's chat and session too. Installed lists each canvas a bot has from this host's store, one row each.
+- A canvas file is imported under Canvases, as a server of your own is added under MCP servers; in Lineup it asks which bots first.
 - Signing in to a server ends at `/mcp/callback/<server>` on the Gots site. In a browser that is the app itself; for the Android and Mac apps that page has Open Gots, which hands the answer over through `gots://mcp` (ADR 0324).
 - Hermes's scan runs on every skill from outside. Add anyway passes a warning, never a dangerous verdict.
 - Not drawn: ratings, reviews, and custom skills. Updating what is added is later.

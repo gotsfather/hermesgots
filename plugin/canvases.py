@@ -822,6 +822,30 @@ def source(path: Path, canvas_id: str) -> Optional[GallerySource]:
     return json.loads(row[0]) if row[0] else None
 
 
+def gallery_sources(path: Path) -> List[Tuple[str, GallerySource]]:
+    """Every canvas installed from a Gallery, by its id, with where it came from, and nothing else of
+    its record: the marketplace asks which listings a bot has, and a record's picture says nothing."""
+    if not path.exists():
+        return []
+    conn = connect(path)
+    try:
+        rows = conn.execute(
+            "SELECT id, source FROM canvases WHERE source IS NOT NULL AND source != ''"
+            " ORDER BY at DESC, rowid DESC"
+        ).fetchall()
+    finally:
+        conn.close()
+    found = []
+    for canvas_id, raw in rows:
+        try:
+            source = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(source, dict) and isinstance(source.get("slug"), str):
+            found.append((canvas_id, source))
+    return found
+
+
 def open_build(path: Path, canvas_id: str) -> bool:
     """Whether a build is working on this canvas, read outside the write lock.
 

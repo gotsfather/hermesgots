@@ -16,6 +16,7 @@ import {
   DumbbellIcon,
   FileTextIcon,
   FlaskConicalIcon,
+  FrameIcon,
   GamepadIcon,
   GlobeIcon,
   GraduationCapIcon,
@@ -101,6 +102,7 @@ const PLAIN: Record<MarketKind, LucideIcon> = {
   skill: SparklesIcon,
   mcp: PlugIcon,
   plugin: PuzzleIcon,
+  canvas: FrameIcon,
 }
 const TINTS: Tint[] = ["green", "orange", "blue", "violet", "teal"]
 

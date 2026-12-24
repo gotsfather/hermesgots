@@ -465,5 +465,106 @@ class AddTests(Sources):
         self.assertEqual(market.jobs("bot"), [])
 
 
+
+GALLERY = {"canvases": [
+    {"slug": "pocket", "title": "Pocket", "summary": "Saves links. Reads them later.", "category": "Personal",
+     "version": "1.2.0", "mark": "bookmark", "requires": {}},
+    {"slug": "newer", "title": "Newer", "summary": "Needs more.", "category": "", "version": "1",
+     "mark": None, "requires": {"plugin": "9.0.0"}, "needs": "9.0.0"},
+]}
+
+
+class CanvasTests(AddTests):
+    """The Gallery's canvases as a kind of listing (``gallery.py`` stood in for)."""
+
+    def setUp(self):
+        super().setUp()
+        from plugin import gallery
+
+        self.gallery = gallery
+        for patch in (
+            mock.patch.object(gallery, "listing", lambda version: GALLERY),
+            mock.patch.object(gallery, "root", lambda: "https://store.example"),
+            mock.patch.object(market, "_plugin_version", lambda: "0.171.0"),
+            mock.patch.object(market.store, "current_path", lambda: Path("/nowhere/gots.db")),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_a_canvas_is_listed_by_its_slug_with_its_own_mark_and_one_that_needs_more_is_not(self):
+        shelf = market.shelf("bot", "canvases", "gallery")
+        self.assertEqual([row["id"] for row in shelf["items"]], ["canvas:pocket"])
+        row = shelf["items"][0]
+        self.assertEqual((row["kind"], row["does"], row["canvasMark"], row["by"]),
+                         ("canvas", "Saves links", "bookmark", "Gots Gallery"))
+        self.assertNotIn("about", row)
+        self.assertEqual(market.item("bot", "canvas:pocket")["about"], "Saves links. Reads them later.")
+
+    def test_a_search_finds_a_canvas_by_its_words(self):
+        self.assertEqual([r["id"] for r in market.search("bot", "canvases", "links")["items"]], ["canvas:pocket"])
+        self.assertEqual(market.search("bot", "canvases", "spotify")["items"], [])
+
+    def test_a_gallery_that_is_down_costs_discover_its_canvas_shelf_and_nothing_else(self):
+        from plugin.canvases import CanvasError
+
+        def down(_version):
+            raise CanvasError("The Gallery couldn't be reached", 502)
+
+        with mock.patch.object(self.gallery, "listing", down), \
+                mock.patch.object(market, "_shelves", lambda tab, kinds: [
+                    ("start", "Start here", lambda: [sources.listing("skill", "a/b/c", "C", "", "")]),
+                    ("canvases", "Canvases", market._canvas_rows)]):
+            home = market.home("bot", "discover")
+        self.assertEqual([one["id"] for one in home["shelves"]], ["start"])
+
+    def test_an_add_installs_from_the_gallery_for_the_bot_the_app_named(self):
+        got = {}
+
+        def install(path, *, bot_id, slug, plugin_version):
+            got.update(bot_id=bot_id, slug=slug, plugin_version=plugin_version)
+            return {"id": "c1"}
+
+        with mock.patch.object(self.gallery, "install", install), \
+                mock.patch.object(market.threading, "Thread", lambda target, args, **_: types.SimpleNamespace(
+                    start=lambda: target(*args))):
+            market.add("bot", "canvas:pocket", {}, False, "app-bot")
+        job = market.jobs("bot")[0]
+        self.assertEqual((job["state"], job["canvas"]), ("added", "c1"))
+        self.assertEqual(got, {"bot_id": "app-bot", "slug": "pocket", "plugin_version": "0.171.0"})
+
+    def test_what_the_gallery_refuses_is_the_adds_reason(self):
+        from plugin.canvases import CanvasError
+
+        def install(*_args, **_options):
+            raise CanvasError("This canvas's file doesn't match the Gallery's index, so it wasn't installed.", 502)
+
+        with mock.patch.object(self.gallery, "install", install):
+            job = self.settled("canvas:pocket")
+        self.assertEqual(job["state"], "failed")
+        self.assertIn("doesn't match", job["reason"])
+
+    def test_a_bot_has_each_canvas_from_this_store_and_none_from_another(self):
+        held = [("c1", {"store": "https://store.example", "slug": "pocket"}),
+                ("c2", {"store": "https://store.example", "slug": "pocket"}),
+                ("c3", {"store": "https://other.example", "slug": "pocket"}),
+                ("c4", {"store": "https://store.example", "slug": "gone-now"})]
+        with mock.patch("plugin.canvases.gallery_sources", lambda path: held):
+            rows = market._added_canvases("bot")
+        self.assertEqual([(r["id"], r["local"], r["on"]) for r in rows],
+                         [("canvas:pocket", "c1", True), ("canvas:pocket", "c2", True),
+                          ("canvas:gone-now", "c4", True)])
+        self.assertEqual(rows[2]["name"], "Gone now")
+
+    def test_a_canvas_is_neither_switched_nor_removed_from_the_marketplace(self):
+        held = [("c1", {"store": "https://store.example", "slug": "pocket"})]
+        with mock.patch("plugin.canvases.gallery_sources", lambda path: held):
+            with self.assertRaises(MarketError) as switched:
+                market.switch("bot", "canvas:pocket", "c1", False)
+            with self.assertRaises(MarketError) as removed:
+                market.remove("bot", "canvas:pocket", "c1")
+        self.assertEqual(switched.exception.status, 400)
+        self.assertEqual(str(removed.exception), "Delete a canvas from Canvas.")
+
+
 if __name__ == "__main__":
     unittest.main()
