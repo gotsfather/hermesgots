@@ -10,7 +10,6 @@ import {
   MicIcon,
   MicOffIcon,
   Minimize2Icon,
-  PhoneIcon,
   PhoneOffIcon,
   SearchIcon,
   XIcon,
@@ -430,7 +429,7 @@ export function ContinuousTalkSurface({
           </p>
           <div className="mt-6 flex w-full max-w-64 flex-col items-stretch gap-2">
             <Button className="h-11" onClick={onRetry}>
-              <PhoneIcon /> Call again
+              <AudioLinesIcon aria-hidden /> Call again
             </Button>
             <Button variant="ghost" className="h-11" onClick={onClose}>
               Back to app

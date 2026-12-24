@@ -6,7 +6,7 @@
  * and Stop while the bot works with an empty box. While the bot is busy and you type, the edge asks
  * how to send it: Next joins the host's queue, Right now is today's steer.
  */
-import { ArrowUpIcon, FileIcon, MicIcon, PhoneIcon, PlusIcon, SquareIcon } from "lucide-react"
+import { ArrowUpIcon, AudioLinesIcon, FileIcon, MicIcon, PlusIcon, SquareIcon } from "lucide-react"
 import {
   useCallback,
   useEffect,
@@ -613,7 +613,7 @@ export function Composer({
                 {onContinuousTalk && (
                   <button type="button" aria-label="Start Continuous Talk" onClick={onContinuousTalk}
                     className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent">
-                    <PhoneIcon className="size-5" />
+                    <AudioLinesIcon className="size-5" aria-hidden />
                   </button>
                 )}
                 {micButton}
