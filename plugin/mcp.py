@@ -975,7 +975,9 @@ def start_access(
     ``site`` is the address the app is served from, as the app that offered the tap knows it, and
     ``origin`` the origin the request itself came from. The page has to be readable by the browser
     that started the flow, and that browser is the app: a site that is the request's own origin is
-    the one used, so a caller can't register a redirect for a site it isn't. A site the request's
+    the one used, so a caller can't register a redirect for a site it isn't. The Android and Mac apps
+    send an origin no browser can open (``link.SHELL_ORIGINS``), so from those the site named is used
+    as long as it is https (ADR 0324). A site the request's
     origin doesn't bear out — or no site at all, which a host the app reached another way sends —
     falls back to a linked bot's own record, since that is where the user really reaches this bot.
     A bot with neither is refused, because a flow with nowhere to return to could only strand the

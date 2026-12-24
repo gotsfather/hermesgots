@@ -185,8 +185,6 @@ Each is a Capacitor path with no desktop equivalent, and each falls back rather 
   to a host inherits that host's account instead.
 - **Push notifications.** macOS pushes need APNs and a signed app; without one the app polls while
   it is open, as a browser tab does.
-- **`gots://` deep links.** The sign-in return, a Server access handoff and the push reply links open
-  nothing, since the bundle declares no URL scheme. The manual link form covers a new install.
 - **Bluetooth (the Charm screen)**, the Android back button, a tray or menu-bar item.
 - **The Bubble.** Hold to dictate is the Mac's way into other apps; it needs the app open, with its
   window closed or not.
