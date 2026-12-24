@@ -8,6 +8,7 @@ import {
   AtSignIcon,
   CameraIcon,
   FileIcon,
+  FolderGit2Icon,
   FolderIcon,
   ImageIcon,
   SlashIcon,
@@ -24,6 +25,7 @@ import { useContext, useRef, useState, type ReactNode, type RefObject } from "re
 import { Spinner } from "@/components/ui/spinner"
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -161,7 +163,6 @@ export function SheetRow({
   danger,
   checked,
   role,
-  disabled,
   onClick,
 }: {
   icon: LucideIcon
@@ -173,8 +174,6 @@ export function SheetRow({
   checked?: boolean
   /** "menuitem" inside a menu, which `InMenu` also sets; a plain button otherwise. */
   role?: "menuitem"
-  /** Shown but unavailable for now, such as while a build runs. */
-  disabled?: boolean
   onClick?: () => void
 }) {
   const inMenu = useContext(InMenu)
@@ -183,7 +182,6 @@ export function SheetRow({
     "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
     "data-highlighted:bg-accent",
     danger && "text-destructive-ink",
-    disabled && "pointer-events-none opacity-50",
   )
   const content = (
     <>
@@ -233,7 +231,6 @@ export function SheetRow({
         checked !== undefined ? "menuitemcheckbox" : (role ?? (inMenu ? "menuitem" : undefined))
       }
       aria-checked={checked}
-      disabled={disabled}
       onClick={onClick}
       className={className}
     >
@@ -393,7 +390,7 @@ export function ProjectSheet({
   const device = useDevice()
   if (device !== "phone" && anchor)
     return (
-      <ProjectMenu anchor={anchor} onClose={onClose}>
+      <ProjectMenu label="Select Project" anchor={anchor} onClose={onClose}>
         <DropdownMenuGroup>
           <DropdownMenuLabel>Select Project</DropdownMenuLabel>
           {projects?.length ? (
@@ -458,6 +455,66 @@ export function ProjectSheet({
   )
 }
 
+/**
+ * The repositories a new code session works in, picked from the box's second chip: a switch a
+ * repository on a phone's sheet, a checked row in the menu that drops from the chip on a wider
+ * screen. A toggle leaves it open, since a session can take several.
+ */
+export function RepoSheet({
+  anchor,
+  repos,
+  selected,
+  onToggle,
+  onClose,
+}: {
+  anchor?: RefObject<HTMLElement | null>
+  repos: { name: string; path: string }[]
+  /** The repositories still chosen, by folder path. */
+  selected: readonly string[]
+  onToggle: (path: string) => void
+  onClose?: () => void
+}) {
+  const device = useDevice()
+  const sorted = [...repos].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path),
+  )
+  if (device !== "phone" && anchor)
+    return (
+      <ProjectMenu label="Select Repositories" anchor={anchor} onClose={onClose}>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Select Repositories</DropdownMenuLabel>
+          {sorted.map((repo) => (
+            <DropdownMenuCheckboxItem
+              key={repo.path}
+              checked={selected.includes(repo.path)}
+              closeOnClick={false}
+              onCheckedChange={() => onToggle(repo.path)}
+            >
+              <FolderGit2Icon />
+              {repo.name}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+      </ProjectMenu>
+    )
+  return (
+    <BottomSheet label="Select Repositories" onClose={onClose}>
+      <p className="px-2 pb-1 font-semibold">Select Repositories</p>
+      <div className="flex flex-col">
+        {sorted.map((repo) => (
+          <SheetRow
+            key={repo.path}
+            icon={FolderGit2Icon}
+            title={repo.name}
+            checked={selected.includes(repo.path)}
+            onClick={() => onToggle(repo.path)}
+          />
+        ))}
+      </div>
+    </BottomSheet>
+  )
+}
+
 /** Project rows while the picker reads them: the same folder tile and one-line name. */
 function ProjectListSkeleton({ label }: { label: string }) {
   return (
@@ -474,10 +531,12 @@ function ProjectListSkeleton({ label }: { label: string }) {
 }
 
 function ProjectMenu({
+  label,
   anchor,
   onClose,
   children,
 }: {
+  label: string
   anchor: RefObject<HTMLElement | null>
   onClose?: () => void
   children: ReactNode
@@ -489,7 +548,7 @@ function ProjectMenu({
       <DropdownMenu open={open} modal={false} onOpenChange={onOpenChange}>
         <DropdownMenuContent
           anchor={anchor}
-          aria-label="Select Project"
+          aria-label={label}
           align="start"
           className="w-60"
           finalFocus={anchor}

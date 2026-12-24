@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Tuple
 from unittest.mock import patch
 
-from plugin import canvas_checks, canvas_widgets, headless
+from plugin import canvas_checks, canvases, headless
 from plugin import browser as browsers
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 8
@@ -125,12 +125,10 @@ class ProbeTest(unittest.TestCase):
         ):
             self.assertEqual(headless.available(), headless.NO_WEBSOCKETS)
 
-    def test_the_network_is_proxied_away_but_for_the_origins_a_drawing_names(self) -> None:
+    def test_the_network_is_proxied_away(self) -> None:
         self.assertEqual(headless.network_flags(), (
             f"--proxy-server=http://{headless.NOWHERE}", "--proxy-bypass-list=<-loopback>",
         ))
-        self.assertEqual(headless.network_flags(["127.0.0.1:4100"])[1],
-                         "--proxy-bypass-list=<-loopback>;127.0.0.1:4100")
 
 
 class PageTest(unittest.TestCase):
@@ -238,49 +236,6 @@ class PageTest(unittest.TestCase):
             page.evaluate("1")
 
 
-class WidgetDrawTest(unittest.TestCase):
-    """``canvas_widgets._draw`` over a planted page: the harness the bridge serves, one viewport."""
-
-    KEY = canvas_widgets.RenderKey(Path("canvases.db"), "c1", "2x2", "dark")
-
-    def test_a_widget_is_drawn_from_the_bridges_harness_at_its_size_and_closed(self) -> None:
-        from plugin.tests._helpers import FakePage, plant_pages
-
-        page = FakePage()
-        timeouts: List[float] = []
-        target = scratch(self) / "w.png"
-        request = {"html": "<p>7</p>", "data": {}, "size": "2x2", "callUrl": "u", "callToken": "t"}
-        width, height = canvas_widgets.canvases.WIDGET_VIEWPORTS["2x2"]
-        planted = plant_pages(page, timeouts=timeouts)
-        with planted:
-            canvas_widgets._draw("http://127.0.0.1:4100/token/harness.html", request, target, self.KEY, 42)
-        self.assertEqual(timeouts, [42])
-        # The bridge is the one origin the drawing's browser may reach.
-        self.assertEqual(planted.allows, [("127.0.0.1:4100",)])
-        self.assertEqual(page.calls, [
-            ("open", "http://127.0.0.1:4100/token/harness.html"),
-            ("emulate", width, height, "dark", canvas_widgets.WIDGET_SCALE),
-            ("call", "window.canvasHarness.renderWidget", request, "dark"),
-            ("screenshot", str(target)),
-            ("evaluate", "window.canvasHarness.close()"),
-        ])
-
-    def render(self, raised: BaseException) -> canvas_widgets.WidgetError:
-        with patch.object(canvas_widgets, "_draw", side_effect=raised):
-            with self.assertRaises(canvas_widgets.WidgetError) as caught:
-                canvas_widgets._exec_render("u", {}, Path("x.png"), self.KEY, time.monotonic() + 5)
-        return caught.exception
-
-    def test_a_drawing_out_of_time_is_a_widget_timeout(self) -> None:
-        error = self.render(headless.HeadlessTimeout("late"))
-        self.assertEqual((error.status, error.code), (504, "widget_timeout"))
-
-    def test_a_drawing_that_fails_is_a_render_failure_with_its_words(self) -> None:
-        error = self.render(headless.HeadlessError("The page threw: x"))
-        self.assertEqual((error.status, error.code), (502, "widget_render_failed"))
-        self.assertEqual(str(error), "The page threw: x")
-
-
 # A stand-in for Chromium: a process that takes Chromium's flags, writes the DevTools port file into
 # its profile the way Chromium does, and answers CDP over a real websocket with ``browser_like``.
 # It proves the launch, the socket and the clean-up without a browser on the machine. ``behaviour``
@@ -365,15 +320,15 @@ class LaunchTest(unittest.TestCase):
     def test_a_drawing_launches_draws_and_leaves_nothing_behind(self) -> None:
         target = scratch(self) / "w.png"
         with self.stand_in():
-            with headless.page(20, allow=["127.0.0.1:4100"]) as drawing:
+            with headless.page(20) as drawing:
                 argv = json.loads((self.browser_profiles()[0] / "argv.json").read_text())
                 drawing.open("http://127.0.0.1:1/token/harness.html")
                 drawing.emulate(170, 170, "light", 2)
                 self.assertEqual(drawing.call("window.go", {"a": 1}), {"echo": 'window.go({"a": 1})'})
                 drawing.screenshot(target)
         self.assertEqual(target.read_bytes(), PNG)
-        # The browser is launched off the network, but for the origin the drawing named.
-        for flag in headless.network_flags(["127.0.0.1:4100"]):
+        # The browser is launched off the network.
+        for flag in headless.network_flags():
             self.assertIn(flag, argv)
         self.assertGone()
 
@@ -477,17 +432,17 @@ class RealChromiumTest(unittest.TestCase):
             time.sleep(0.05)
         return list(server.hits)
 
-    def test_a_widget_draws_at_twice_its_size_from_the_harness_and_says_ready(self) -> None:
+    def test_a_widget_draws_at_its_size_from_the_harness_and_says_ready(self) -> None:
         size = "2x2"
-        width, height = canvas_widgets.canvases.WIDGET_VIEWPORTS[size]
+        width, height = canvases.WIDGET_VIEWPORTS[size]
         request = {"html": canvas("<div style='font:32px sans-serif'>7 tasks</div>" + READY),
                    "data": {}, "partial": False, "foreign": False, "size": size}
-        key = canvas_widgets.RenderKey(self.folder / "canvases.db", "c1", size, "dark")
-        canvas_widgets._draw(canvas_checks.HARNESS.as_uri(), request, self.folder / "w.png", key, 60)
-        self.assertEqual(png_size(self.folder / "w.png"), (width * 2, height * 2))
         with headless.page(60) as drawing:
+            drawing.emulate(width, height, "dark", 1)
             drawing.open(canvas_checks.HARNESS.as_uri())
             answer = drawing.call("window.canvasHarness.renderWidget", request, "dark")
+            drawing.screenshot(self.folder / "w.png")
+        self.assertEqual(png_size(self.folder / "w.png"), (width, height))
         self.assertTrue(answer["ready"], answer)
 
     def test_a_check_runs_the_tests_and_shoots_four_ways(self) -> None:
@@ -512,23 +467,13 @@ class RealChromiumTest(unittest.TestCase):
         host = self.served()
         reach = (f"<script>fetch('http://{host.origin}/fetch');"
                  f"new Image().src = 'http://{host.origin}/image'</script>")
-        with patch.object(headless, "network_flags", lambda allow=(): ()):
+        with patch.object(headless, "network_flags", lambda: ()):
             canvas_checks.check(canvas("<p>hi</p>", before_head=reach), {}, [], self.folder / "open")
         self.assertTrue(self.settle(host), "with the network let through, the probe is heard")
         host.hits.clear()
         report = canvas_checks.check(canvas("<p>hi</p>", before_head=reach), {}, [], self.folder / "shut")
         self.assertTrue(report.ran, report.reason)
         self.assertEqual(self.settle(host), [])
-
-    def test_a_drawing_reaches_the_origin_it_names_and_nothing_else(self) -> None:
-        other = self.served()
-        named = self.served(
-            f"<!DOCTYPE html><script>fetch('/named'); fetch('http://{other.origin}/other')</script>"
-        )
-        with headless.page(30, allow=[named.origin]) as drawing:
-            drawing.open(f"http://{named.origin}/page")
-            self.assertIn("/named", self.settle(named, at_least=2))
-        self.assertEqual(self.settle(other), [])
 
 
 if __name__ == "__main__":

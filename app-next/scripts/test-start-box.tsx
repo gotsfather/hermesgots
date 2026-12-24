@@ -202,7 +202,9 @@ test("the target chip and an unpicked chip draw their border inside the clipped 
     </HubScope>,
     async () => {
       const target = find('button[aria-label="Project: Gots"]') as HTMLElement
-      assert.ok(target.classList.contains("ring-inset"), "the project chip keeps its whole border")
+      assert.ok(target.classList.contains("h-11"), "the project chip is 44px to a finger")
+      const drawn = target.firstElementChild as HTMLElement
+      assert.ok(drawn.classList.contains("ring-inset"), "the project chip keeps its whole border")
       const other = radios()[0].firstElementChild as HTMLElement
       assert.ok(other.classList.contains("ring-inset"), "the unpicked chip keeps its whole border")
     },

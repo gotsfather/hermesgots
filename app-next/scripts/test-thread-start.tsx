@@ -7,7 +7,16 @@ import { click, find, mount, paste, until } from "./component-kit"
 
 const sent: { text: string; extra?: ThreadsSend }[] = []
 const notes: string[] = []
-function Starter({ missing = false, blocked }: { missing?: boolean; blocked?: string }) {
+function Starter({
+  missing = false,
+  blocked,
+  repos,
+}: {
+  missing?: boolean
+  blocked?: string
+  repos?: { name: string; path: string }[]
+}) {
+  const [chosen, setChosen] = useState(() => (repos ?? []).map((one) => one.path))
   const [project, setProject] = useState<{ id: string; name: string } | undefined>(
     missing ? undefined : { id: "gots", name: "Gots" },
   )
@@ -26,6 +35,18 @@ function Starter({ missing = false, blocked }: { missing?: boolean; blocked?: st
       project,
       onProject: setProject,
       blocked,
+      ...(repos
+        ? {
+            repos: {
+              list: repos,
+              selected: chosen,
+              onToggle: (path: string) =>
+                setChosen((was) =>
+                  was.includes(path) ? was.filter((one) => one !== path) : [...was, path],
+                ),
+            },
+          }
+        : {}),
       onStart: (text, extra) => sent.push({ text, extra }),
     },
   })
@@ -148,6 +169,47 @@ test("the Code mic retains the project and default Auto mode", async () => {
       assert.equal(sent[0].extra?.projectName, "Gots")
       assert.equal(sent[0].extra?.mode, "auto")
       assert.equal(sent[0].extra?.with, "talk")
+    },
+  )
+})
+
+test("a project with two or more repositories offers them on a second chip beside it", async () => {
+  await mount(
+    <DeviceProvider device="phone">
+      <Starter
+        repos={[
+          { name: "app", path: "/w/app" },
+          { name: "site", path: "/w/site" },
+        ]}
+      />
+    </DeviceProvider>,
+    async () => {
+      await click(find('button[aria-label="Repositories: All repos"]'))
+      const sheet = () => find('[role="dialog"][aria-label="Select Repositories"]')
+      await until(() => Boolean(sheet()), "the repository sheet opens")
+      const rows = [...(sheet()?.querySelectorAll("button[aria-checked]") ?? [])]
+      assert.deepEqual(
+        rows.map((row) => [row.textContent, row.getAttribute("aria-checked")]),
+        [
+          ["app", "true"],
+          ["site", "true"],
+        ],
+      )
+      await click(rows[1])
+      assert.ok(sheet(), "a toggle leaves the sheet open for another")
+      assert.ok(find('button[aria-label="Repositories: app"]'), "the chip names the one left")
+    },
+  )
+})
+
+test("a project with one repository draws no repository chip", async () => {
+  await mount(
+    <DeviceProvider device="phone">
+      <Starter repos={[{ name: "app", path: "/w/app" }]} />
+    </DeviceProvider>,
+    async () => {
+      assert.ok(find('button[aria-label="Project: Gots"]'))
+      assert.equal(find('button[aria-label^="Repositories:"]'), null)
     },
   )
 })

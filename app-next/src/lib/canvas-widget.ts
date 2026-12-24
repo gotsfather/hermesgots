@@ -1,19 +1,16 @@
 /**
  * A canvas widget's metadata as the host sends it, and the bounds it holds a refresh to
- * (`plugin/canvases.py`, `plugin/canvas_widgets.py`). The words for sizes and refreshes are the
+ * (`plugin/canvases.py`). The words for sizes and refreshes are the
  * screens' own (`components/canvas-data.ts`). Import-light, so `scripts/test-canvas-constants.mjs`
  * checks it against the plugin.
  */
 
-import { widgetLayoutOf } from "./widget-layout.ts"
 import { WIDGET_SIZES, type WidgetSize } from "./widget-sizes.ts"
 
 export interface CanvasWidgetMeta {
   sizes: WidgetSize[]
   defaultSize: WidgetSize
   refreshMinutes: number
-  /** True when the version includes a supported background-local layout. */
-  localLayout?: true
 }
 
 export const WIDGET_DEFAULT_SIZE: WidgetSize = "4x2"
@@ -63,7 +60,6 @@ export function widgetMetaOf(raw: unknown): CanvasWidgetMeta | undefined {
     sizes: resolvedSizes,
     defaultSize,
     refreshMinutes,
-    ...(widgetLayoutOf(record.layout) ? { localLayout: true as const } : {}),
   }
 }
 

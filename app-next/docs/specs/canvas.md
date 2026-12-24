@@ -31,10 +31,6 @@ named, tagged or started unlike its line here fails the tests.
   Opened from its home-screen shortcut, the page is the whole screen: no head, no list, edge to edge.
 - **Its widget** · `widget` · Works today · phone
   The widget on a 4×4 home screen grid drawn in lines: drag its corner and it snaps to 2×2, 4×2 or 4×4. Refresh as a stepper under it, then its actions as list rows.
-- **Upgrade a widget** · `widgetlegacy` · Works today · phone
-  A legacy HTML widget can keep its gateway PNG refresh or request a new local layout.
-- **Local layout needed** · `widgetmissing` · Works today · phone
-  Without gateway raster support, a local layout is needed for Android background refresh.
 - **On the home screen** · `homescreen` · Works today · phone
   The same widgets on Android. Tap one to open the canvas.
 
@@ -78,7 +74,7 @@ named, tagged or started unlike its line here fails the tests.
 - **While it builds** · `building` · Works today · tablet
   Plan, build, check on phone and tablet, then one new version.
 - **Its widget** · `widget` · Works today · tablet
-  The same local layout has an Android home screen pin action; gateway fallback is available for older widgets.
+  The same sheet beside the canvas.
 
 ### Shared canvases and every bot
 
@@ -131,9 +127,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   frame, with Not made yet over the grid and a line saying to ask for it in Change it.
 - Light or dark is one icon button over the grid. Under a divider, Refresh is a stepped slider from
   15 min at one end to By hand at the other, the pace named in the accent colour. Under another, the
-  actions as Material 3 list rows with icons: Add to home screen, Enable local background refresh
-  (only for a legacy HTML widget, greyed while a build runs), Refresh now and Remove widget, the last
-  in the destructive colour. No buttons pinned at the foot.
+  actions as Material 3 list rows with icons: Add to home screen (Android only), Refresh now and
+  Remove widget, the last in the destructive colour. No buttons pinned at the foot.
 
 ### A canvas's face
 
@@ -156,14 +151,16 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   the handle steps to the next size). A card stays 4×2: to make it small, show it as its widget.
 - The order is kept on this device. A canvas not placed yet stands first, so a new one is seen;
   pinning a canvas puts it first in your order.
-- Prefer local widgets drawn from the versioned layout; HTML-only widgets use the sandbox locally where possible and keep the original gateway PNG fallback.
 
 ### What widgets do today
 
 - One widget per canvas, written by the bot.
-- The app draws layout v1 from saved canvas documents in light and dark. Android renders the same layout into a bitmap; HTML-only widgets retain host-rasterized background refresh, drawn at the launcher's own cell and density in the app's theme and font (ADR 0314).
-- With Developer › Widgets › Draw on this device on, every widget is drawn by this device, on the board, in the preview and on the Android home screen, and its host is never asked for a picture (ADR 0315). It is drawn from its own HTML where the host's plugin sends the whole source; an older plugin leaves a layout widget to its layout, and one that sends no source at all leaves nothing to draw. One that can't be drawn keeps its last picture, or says it couldn't be drawn.
-- Refresh every 15 minutes to a day, or by hand. Local launcher widgets can redraw the last cached snapshot without connectivity; Android schedules background work inexactly. Saved/partial data is marked and no new host data is invented.
+- Every widget is drawn from its own HTML by the device that shows it: in the list, in the preview and
+  on the Android home screen, with the app closed (ADR 0317). One that can't be drawn keeps its last
+  picture on the home screen, and says it couldn't be drawn in the app.
+- Refresh every 15 minutes to a day, or by hand. With the host away the kept data is drawn and marked
+  as saved; data too large to send whole is marked partial. Android decides when background work runs.
+- Resizing one on the home screen shows Gots' mark until it is drawn again at the new size.
 - Read-only data and allowed tools only. Tap opens the canvas.
 - Android home screen only.
 

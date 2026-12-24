@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-rou
 
 import { together, type Gathered, type Part } from "@/components/lineup-gather"
 import type { Bot } from "@/components/bots"
+import { readCodeStart } from "@/lib/code-start-choice"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { fanOrder, setLayout } from "@/lib/layout-choice"
 import { BotHubScreen, OpenLastBot } from "@/screens/bot-hub"
@@ -497,6 +498,99 @@ test("a project names the bots it has, whichever bot's host listed it", async ()
     assert.equal(coins?.getAttribute("title"), "Cy")
     assert.equal(coins?.children.length, 1, "the owner coin is Cy even on Ada's host read")
     assert.ok(coins?.closest("[data-project-footer]"))
+  })
+})
+
+test("Code's box picks a project's repositories, kept as its bot's own start keeps them", async () => {
+  await db.profiles.put(profile("ada", "Ada", "repos", 1))
+  features = ["projects", "sessions"]
+  const site = {
+    id: "site",
+    name: "Site",
+    status: "ready",
+    folders: [
+      { path: "/w/app", git: true, repo: "o/app", branch: "main" },
+      { path: "/w/web", git: true, repo: "o/web", branch: "main" },
+    ],
+  }
+  answer = (bot, path) =>
+    path.endsWith("/projects") ? json({ projects: bot === "ben" ? [] : [site] }) : undefined
+  await mount(app("/all/code"), async () => {
+    await until(() => Boolean(find('button[aria-label="Project: Site"]')), "the project is picked")
+    await until(() => asked.includes("GET ada projects"), "Ada's host was asked")
+    await settle()
+    await until(
+      () => Boolean(find('button[aria-label="Repositories: All repos"]')),
+      "every repository starts chosen",
+    )
+    await click(find('button[aria-label="Repositories: All repos"]'))
+    const sheet = () => find('[aria-label="Select Repositories"]')
+    await until(() => Boolean(sheet()), "the repositories open")
+    const web = [...(sheet()?.querySelectorAll("[aria-checked]") ?? [])].find(
+      (row) => row.textContent === "o/web",
+    )
+    await click(web)
+    await until(() => Boolean(find('button[aria-label="Repositories: app"]')), "the chip says app")
+    assert.deepEqual(readCodeStart("ada").repos.site, ["/w/app"], "Ada's start keeps the pick")
+    await type("Fix the login")
+    await act(async () => {
+      find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    const started = async () =>
+      (await db.conversations.toArray()).find((one) => one.projectId === "site")
+    for (let i = 0; i < 40 && !(await started()); i++) await settle()
+    assert.deepEqual(
+      (await started() as { startRepos?: string[] } | undefined)?.startRepos,
+      ["/w/app"],
+      "the session starts in the picked repository alone",
+    )
+  })
+})
+
+test("a bot let go on with other repositories shows them first, then starts in its own", async () => {
+  const shared = "https://pair.invalid/v1"
+  await db.profiles.bulkPut([
+    { ...profile("ada", "Ada", "pair", 2), baseUrl: shared },
+    { ...profile("ben", "Ben", "pair", 1), baseUrl: shared },
+  ])
+  localStorage.setItem("gots-next:code-start:ada", JSON.stringify({ repos: { site: ["/w/app"] } }))
+  localStorage.removeItem("gots-next:code-start:ben")
+  features = ["projects", "sessions"]
+  const folder = (name: string) => ({ path: `/w/${name}`, git: true, repo: `o/${name}` })
+  const site = { id: "site", name: "Site", status: "ready", folders: [folder("app"), folder("web")] }
+  answer = (_bot, path) => (path.endsWith("/projects") ? json({ projects: [site] }) : undefined)
+  const chip = (words: string) => () => Boolean(find(`button[aria-label="Repositories: ${words}"]`))
+  const fan = () =>
+    act(async () => {
+      button(/^Send to/)?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+      )
+    })
+  await mount(app("/all/code"), async () => {
+    await until(() => Boolean(find('button[aria-label^="Repositories:"]')), "the chip draws")
+    await settle()
+    // Whoever an earlier test picked, start from Ada.
+    if (!chip("app")()) {
+      await fan()
+      await pick("Ada")
+    }
+    await until(chip("app"), "the chip shows Ada's repository")
+    await type("Fix the login")
+    await fan()
+    await pick("Ben")
+    await until(chip("All repos"), "the chip shows Ben's own")
+    const started = async () =>
+      (await db.conversations.toArray()).find((one) => one.projectId === "site")
+    await settle()
+    assert.equal(await started(), undefined, "the words wait")
+    assert.equal(document.querySelector("textarea")?.value, "Fix the login")
+    await act(async () => {
+      find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    for (let i = 0; i < 40 && !(await started()); i++) await settle()
+    const made = (await started()) as (Conversation & { startRepos?: string[] }) | undefined
+    assert.equal(made?.profileId, "ben")
+    assert.equal(made?.startRepos, undefined, "Ben starts in every repository, not Ada's one")
   })
 })
 

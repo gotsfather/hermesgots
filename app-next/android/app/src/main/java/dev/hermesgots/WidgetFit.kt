@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.util.SizeF
-import java.net.URLEncoder
-import java.util.Locale
 
 /**
  * The cell a launcher really gives one widget, in dp, and the phone's density: what a picture is
@@ -34,7 +32,7 @@ object WidgetFit {
         if (w <= 0 || h <= 0) return null
         val wd = w.coerceIn(MIN_DP, MAX_DP)
         val hd = h.coerceIn(MIN_DP, MAX_DP)
-        // Quarter steps, as the host keys its renders, and never past the bitmap edge.
+        // Quarter steps, never past the bitmap edge.
         val fits = MAX_EDGE_PX.toFloat() / maxOf(wd, hd)
         val scale = (Math.floor(minOf(density, fits).toDouble() * 4) / 4).toFloat().coerceIn(1f, 4f)
         return Cell(wd, hd, scale)
@@ -90,14 +88,5 @@ object WidgetFit {
             if (kept.size == MAX_CELLS) break
         }
         return kept
-    }
-
-    /** The render query's cell and palette, after `size` and `mode`; empty when the launcher named no cell. */
-    fun query(cell: Cell?, tokens: String?): String {
-        if (cell == null) return ""
-        val scale = String.format(Locale.US, "%.2f", cell.density)
-        val palette = tokens?.takeIf { it.isNotBlank() }
-            ?.let { "&tokens=" + URLEncoder.encode(it, "UTF-8").replace("+", "%20") }.orEmpty()
-        return "&width=${cell.widthDp}&height=${cell.heightDp}&scale=$scale$palette"
     }
 }

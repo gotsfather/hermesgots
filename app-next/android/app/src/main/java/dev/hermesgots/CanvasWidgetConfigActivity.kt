@@ -130,7 +130,7 @@ class CanvasWidgetConfigActivity : AppCompatActivity() {
             sizeClass = initialSize,
         )
         WidgetConfig.deleteImage(this, appWidgetId)
-        CanvasWidgetProvider.bindAndSchedule(this, binding, fetchNow = true)
+        CanvasWidgetProvider.bindAndSchedule(this, binding)
 
         val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
         setResult(RESULT_OK, result)

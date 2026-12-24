@@ -43,13 +43,6 @@ export function kimiWebBridgeShown(
   return developerShown(settings) && settings?.kimiWebBridge === true
 }
 
-/** Whether every widget is drawn on this device, with no picture from its host: Developer settings and its switch both on. */
-export function phoneWidgetsShown(
-  settings: { developer?: boolean; phoneWidgets?: boolean } | null | undefined,
-): boolean {
-  return developerShown(settings) && settings?.phoneWidgets === true
-}
-
 const DIRECT_AGENT_KINDS = new Set(["anthropic", "openai"])
 
 /** Whether an external-agent kind shows: A2A and MCP always, OpenAI and Anthropic only with their switch. */

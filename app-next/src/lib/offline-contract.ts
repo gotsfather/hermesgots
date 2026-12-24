@@ -48,7 +48,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "canvas",
     kind: "place",
     contract: "cached",
-    note: "The device board opens from saved widget source, data and legacy images even when the canvas list is unavailable. The full canvas page and writes still need its host.",
+    note: "The device board opens from saved widget source and data even when the canvas list is unavailable. The full canvas page and writes still need its host.",
   },
   {
     item: "research",
@@ -185,7 +185,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "src/lib/widget-source.ts",
     kind: "host-read",
     contract: "cached",
-    note: "Widget source and relevant documents are kept per credential; local rendering uses the saved snapshot when the host is away and marks unavailable or partial data honestly.",
+    note: "Widget source and relevant documents are kept per credential; a widget is drawn from the saved snapshot when the host is away and marks unavailable or partial data honestly.",
   },
   {
     item: "src/lib/chat-sync.ts",

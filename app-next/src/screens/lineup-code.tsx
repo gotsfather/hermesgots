@@ -16,7 +16,7 @@ import { EmptyState, FilterChips, GREEN_FILL } from "@/components/work-marks"
 import type { Conversation, Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { serverRoot } from "@/lib/host-url"
-import { chosenRepos, readCodeStart } from "@/lib/code-start-choice"
+import { chosenRepos, readCodeStart, saveCodeStart, toggleRepo } from "@/lib/code-start-choice"
 import { NO_RUNS } from "@/lib/live-runs"
 import { unreadOf } from "@/lib/attention"
 import { dayWords, prsIn, sessionRepos, startable, type HostProject } from "@/lib/project-board"
@@ -191,6 +191,37 @@ export function useLineupCode(
   const faces = able.length === 1 ? { ...choice, bot: able[0] } : choice
   const bot = faces.bot
   const profile = profiles.find((p) => p.id === bot?.id)
+  // The repositories are the picked bot's project's, or its first bot's before a pick, and a toggle
+  // is kept as each bot's own Code start keeps it, so Spotlight opens on the same choice.
+  const [, setRepoSaves] = useState(0)
+  const repoOwner = bot && project?.by.has(bot.id) ? bot.id : project?.by.keys().next().value
+  const ownProject = repoOwner ? project?.by.get(repoOwner) : undefined
+  const repoList = ownProject ? sessionRepos(ownProject) : []
+  const repoPaths = repoList.map((one) => one.path)
+  /** The repositories one bot starts this project in, and whether it ever chose them. */
+  const reposOf = (id: string | undefined) => {
+    const theirs = id === undefined ? undefined : project?.by.get(id)
+    if (!id || !theirs) return { chosen: false, paths: [] }
+    const kept = readCodeStart(id)
+    const paths = sessionRepos(theirs).map((one) => one.path)
+    return {
+      chosen: kept.repos[theirs.id] !== undefined,
+      paths: chosenRepos(kept, theirs.id, paths),
+    }
+  }
+  const shown = reposOf(repoOwner)
+  const selectedRepos = shown.paths
+  const noRepos = shown.chosen && !selectedRepos.length
+  const onToggleRepo = (path: string) => {
+    if (!project) return
+    const next = toggleRepo(repoPaths, selectedRepos, path)
+    for (const [id, theirs] of project.by) {
+      const kept = readCodeStart(id)
+      saveCodeStart(id, { ...kept, repos: { ...kept.repos, [theirs.id]: next } })
+    }
+    setRepoSaves((n) => n + 1)
+    if (!next.length) tell("Select a repository to start a session.")
+  }
   const starter = useThreadStart({
     botName: bot?.name ?? "",
     botId: bot?.id,
@@ -212,15 +243,20 @@ export function useLineupCode(
         setPicked(p.id)
       },
       onProjects,
+      repos: {
+        list: repoList,
+        selected: selectedRepos,
+        onToggle: onToggleRepo,
+        sameFor: (to) => equal(reposOf(to.id).paths, selectedRepos),
+      },
+      blocked: noRepos ? "Select a repository to start a session." : undefined,
       onStart: (words, extra, to) => {
         const theirs = to && project?.by.get(to.id)
         if (!to || !theirs) return
-        // The repositories last chosen for this project with this bot, as its own start keeps them.
-        const paths = sessionRepos(theirs).map((one) => one.path)
-        const kept = readCodeStart(to.id)
+        const { chosen: picked, paths } = reposOf(to.id)
         onStart(to, theirs.id, words, {
           ...extra,
-          ...(kept.repos[theirs.id] ? { startRepos: chosenRepos(kept, theirs.id, paths) } : {}),
+          ...(picked ? { startRepos: paths } : {}),
         })
       },
     },
