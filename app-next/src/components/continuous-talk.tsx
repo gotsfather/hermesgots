@@ -14,35 +14,24 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useState, useSyncExternalStore, type ReactNode } from "react"
 import { useWide } from "@/lib/media"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Button } from "./ui/button"
 
-export type TalkSignal =
-  | "connecting"
-  | "listening"
-  | "thinking"
-  | "speaking"
-  | "muted"
-  | "reconnecting"
-  | "ended"
-  | "error"
-export type TalkView = "call" | "transcript" | "activity"
-export interface TalkJob {
-  id: string
-  title: string
-  kind: "chat" | "code" | "research"
-  status: string
-  detail?: string
-  session_id?: string
-}
-export interface TalkLine {
-  who: "You" | "Bot"
-  text: string
-}
+import {
+  activeWork,
+  waitingWork,
+  statusText,
+  type TalkSignal,
+  type TalkJob,
+  type TalkView,
+  type TalkLine,
+  type TalkMeter,
+} from "@/lib/continuous-talk-types"
+export type { TalkSignal, TalkJob, TalkView, TalkLine } from "@/lib/continuous-talk-types"
 export interface TalkSurfaceProps {
   bot: Bot
   signal: TalkSignal
@@ -61,6 +50,7 @@ export interface TalkSurfaceProps {
   initialView?: TalkView
   initialCaptions?: boolean
   levels?: number[]
+  meter?: TalkMeter
   modeLabel?: string
 }
 
@@ -78,39 +68,11 @@ const STATUS: Record<TalkSignal, string> = {
   ended: "Call ended",
   error: "Call interrupted",
 }
-const ACTIVE = new Set([
-  "queued",
-  "running",
-  "working",
-  "waiting_for_approval",
-  "needs_you",
-  "reading",
-  "writing",
-  "brief",
-  "scope",
-])
-const WAITING = new Set(["waiting_for_approval", "needs_you"])
 const LABEL: Record<TalkJob["kind"], string> = { code: "Code", chat: "Chat", research: "Research" }
-const statusText = (status: string) =>
-  ({
-    queued: "Queued",
-    running: "Working",
-    working: "Working",
-    waiting_for_approval: "Needs you",
-    needs_you: "Needs you",
-    brief: "Brief",
-    scope: "Scope",
-    reading: "Reading",
-    writing: "Writing",
-    completed: "Done",
-    done: "Done",
-    failed: "Failed",
-    interrupted: "Interrupted",
-    cancelled: "Stopped",
-    closed: "Closed",
-    unknown: "Unknown",
-  })[status] ?? status
-
+const DETAIL: Partial<Record<TalkSignal, string>> = {
+  thinking: "Working on your request",
+  connecting: "Connecting…",
+}
 export function ContinuousTalkSurface({
   bot,
   signal,
@@ -129,14 +91,15 @@ export function ContinuousTalkSurface({
   initialView = "call",
   initialCaptions = false,
   levels,
+  meter,
   modeLabel,
 }: TalkSurfaceProps) {
   const full = !useWide()
   const [view, setView] = useState<TalkView>(initialView)
   const [captions, setCaptions] = useState(initialCaptions)
   const live = signal !== "ended" && signal !== "error"
-  const waiting = jobs.find((job) => WAITING.has(job.status))
-  const active = jobs.filter((job) => ACTIVE.has(job.status)).length
+  const waiting = jobs.find((job) => waitingWork(job.status))
+  const active = jobs.filter((job) => activeWork(job.status)).length
   const working = `${active} session${active === 1 ? "" : "s"} working`
   const open = (job: TalkJob) => {
     onCompact(true)
@@ -149,7 +112,7 @@ export function ContinuousTalkSurface({
       <div
         aria-label="Continuous Talk minimized"
         data-talk-compact
-        className="absolute right-3 bottom-[132px] z-50 flex h-[60px] max-w-[calc(100%-24px)] items-center gap-1 rounded-full border border-border bg-popover p-1.5 shadow-xl lg:right-5 lg:bottom-5"
+        className="pointer-events-auto absolute right-3 bottom-[calc(164px+var(--safe-bottom,0px))] z-50 flex h-[60px] max-w-[calc(100%-24px)] items-center gap-1 rounded-full border border-border bg-popover p-1.5 shadow-xl lg:right-5 lg:bottom-5"
       >
         <button
           type="button"
@@ -175,14 +138,7 @@ export function ContinuousTalkSurface({
           </span>
           <Maximize2Icon className="ml-1 size-4 shrink-0 text-muted-foreground" />
         </button>
-        <CallButton
-          label={signal === "muted" ? "Unmute microphone" : "Mute microphone"}
-          pressed={signal === "muted"}
-          onClick={onMute}
-          disabled={signal === "connecting" || signal === "reconnecting"}
-        >
-          {signal === "muted" ? <MicOffIcon /> : <MicIcon />}
-        </CallButton>
+        <MuteButton signal={signal} onMute={onMute} />
         <CallButton end label="End call" onClick={onEnd}>
           <PhoneOffIcon />
         </CallButton>
@@ -193,7 +149,7 @@ export function ContinuousTalkSurface({
       aria-label="Continuous Talk"
       data-talk-panel={full ? "fullscreen" : "medium"}
       className={cn(
-        "absolute z-50 flex min-h-0 flex-col overflow-hidden bg-popover text-foreground",
+        "pointer-events-auto absolute z-50 flex min-h-0 flex-col overflow-hidden bg-popover text-foreground",
         full
           ? "inset-0"
           : "right-3 bottom-[132px] max-h-[calc(100%-152px)] w-[352px] max-w-[calc(100%-24px)] rounded-[28px] border border-border shadow-2xl lg:right-5 lg:bottom-5 lg:max-h-[calc(100%-40px)]",
@@ -257,27 +213,18 @@ export function ContinuousTalkSurface({
             >
               {view === "call" ? (
                 <>
-                  <VoiceSignal signal={signal} large={full} levels={levels} />
+                  <VoiceSignal signal={signal} large={full} levels={levels} meter={meter} />
                   <div
                     role="status"
                     className={cn("mt-4 text-center font-semibold", full ? "text-2xl" : "text-lg")}
                   >
                     {STATUS[signal]}
                   </div>
-                  <p className="mt-1 text-center text-sm text-muted-foreground">
-                    {detail ??
-                      (signal === "muted"
-                        ? "Your mic is off"
-                        : signal === "reconnecting"
-                          ? "Your other sessions are still running"
-                          : signal === "speaking"
-                            ? "You can interrupt at any time"
-                            : signal === "thinking"
-                              ? "Working on your request"
-                              : signal === "connecting"
-                                ? "Getting your bot ready"
-                                : "Go ahead, I'm here")}
-                  </p>
+                  {(detail || DETAIL[signal]) && (
+                    <p className="mt-1 text-center text-sm text-muted-foreground">
+                      {detail ?? DETAIL[signal]}
+                    </p>
+                  )}
                   <div
                     className={cn(
                       "flex w-full items-center justify-center px-1 text-center text-[15px] leading-relaxed",
@@ -378,14 +325,7 @@ export function ContinuousTalkSurface({
             )}
           >
             <Control label={signal === "muted" ? "Unmute" : "Mute"}>
-              <CallButton
-                label={signal === "muted" ? "Unmute microphone" : "Mute microphone"}
-                pressed={signal === "muted"}
-                onClick={onMute}
-                disabled={signal === "connecting" || signal === "reconnecting"}
-              >
-                {signal === "muted" ? <MicOffIcon /> : <MicIcon />}
-              </CallButton>
+              <MuteButton signal={signal} onMute={onMute} />
             </Control>
             <Control label="Captions">
               <CallButton
@@ -423,9 +363,7 @@ export function ContinuousTalkSurface({
           <h2 className="text-xl font-semibold">{STATUS[signal]}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {detail ??
-              (active
-                ? `${active === 3 ? "Your three" : active === 1 ? "Your" : `Your ${active}`} session${active === 1 ? " is" : "s are"} still working.`
-                : "Your background sessions were not stopped.")}
+              (active ? `${active} session${active === 1 ? " is" : "s are"} still working.` : "")}
           </p>
           <div className="mt-6 flex w-full max-w-64 flex-col items-stretch gap-2">
             <Button className="h-11" onClick={onRetry}>
@@ -441,15 +379,22 @@ export function ContinuousTalkSurface({
   )
 }
 
+const emptySubscribe = () => () => {}
 function VoiceSignal({
   signal,
   large,
-  levels,
+  levels: fixtureLevels,
+  meter,
 }: {
   signal: TalkSignal
   large: boolean
   levels?: number[]
+  meter?: TalkMeter
 }) {
+  const levels = useSyncExternalStore(
+    meter?.subscribe ?? emptySubscribe,
+    meter?.get ?? (() => fixtureLevels),
+  )
   const active = signal === "listening" || signal === "speaking"
   return (
     <div
@@ -497,6 +442,18 @@ function VoiceSignal({
     </div>
   )
 }
+function MuteButton({ signal, onMute }: { signal: TalkSignal; onMute: () => void }) {
+  return (
+    <CallButton
+      label={signal === "muted" ? "Unmute microphone" : "Mute microphone"}
+      pressed={signal === "muted"}
+      onClick={onMute}
+      disabled={signal === "connecting" || signal === "reconnecting"}
+    >
+      {signal === "muted" ? <MicOffIcon /> : <MicIcon />}
+    </CallButton>
+  )
+}
 function CallButton({
   label,
   pressed,
@@ -519,8 +476,6 @@ function CallButton({
       className={cn(
         "size-12 rounded-full [&_svg]:size-5",
         pressed && "bg-foreground text-background hover:bg-foreground/90 hover:text-background",
-        end &&
-          "bg-destructive text-white hover:bg-destructive/85 dark:bg-destructive dark:text-background dark:hover:bg-destructive/85",
       )}
       aria-label={label}
       aria-pressed={pressed}

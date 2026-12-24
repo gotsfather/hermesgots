@@ -1058,7 +1058,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     *vault_features,
                     *answers_features,
                     "dictation",
-                    "continuous_talk",
+                    *([continuous_talk.FEATURE] if continuous_talk.registered() else []),
                     # A bot's dictation log: the durable copy of the words a take landed, with the
                     # totals its Dictation screen counts (dictations.py, ADR 0060).
                     "dictations",
@@ -4330,7 +4330,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         return _talk_bot(web, request, ids)
 
     continuous_talk.register_routes(
-        app, PREFIX, adapter, unauthorized, store_path, continuous_talk_bot, _request_profile
+        app, PREFIX, adapter, unauthorized, store_path, continuous_talk_bot, _request_profile, _error
     )
     app.router.add_post(f"{PREFIX}/speak", speak_block)
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/label", label_session)

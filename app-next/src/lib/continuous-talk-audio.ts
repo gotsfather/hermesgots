@@ -4,22 +4,20 @@
 import {
   cancelTake,
   confirmTake,
-  finishLiveDictation,
-  openLiveDictation,
-  pushLiveDictation,
   readDictation,
   uploadPiece,
   type Connection,
   type DictationReady,
 } from "@/chat-next/api"
-import { LOCAL_RATE, resample, resamplerFor, wavBytes } from "@/chat-next/local-audio"
+import { LOCAL_RATE, wavBytes } from "@/chat-next/local-audio"
+import { LiveTake } from "@/chat-next/live-take"
+import { MicPump, meterLevel, pcmRms } from "@/chat-next/mic-pump"
 import { randomId } from "./utils"
 
 const PRE = LOCAL_RATE * 0.3
 const MIN = LOCAL_RATE * 0.25
 const SILENCE = LOCAL_RATE * 0.8
 const MAX = LOCAL_RATE * 28
-const FRAME = LOCAL_RATE / 4
 
 export interface BoundaryCallbacks {
   begin(): void
@@ -44,10 +42,8 @@ export class VoiceBoundary {
   }
   push(part: Float32Array) {
     if (!part.length) return
-    let energy = 0
-    for (const sample of part) energy += sample * sample
-    const rms = Math.sqrt(energy / part.length)
-    this.callbacks.level(Math.min(1, rms * 6))
+    const rms = pcmRms(part)
+    this.callbacks.level(meterLevel(rms))
     const loud = rms > Math.max(0.018, this.noise * 3)
     if (!this.active) {
       this.hits = loud ? this.hits + part.length : 0
@@ -92,17 +88,11 @@ export class VoiceBoundary {
 export class PcmUtterance {
   private id = `talk-stt-${randomId()}`
   private parts: Float32Array[] = []
-  private pending: number[] = []
-  private chain = Promise.resolve()
-  private frames = 0
-  private queued = 0
-  private failed = false
+  private live?: LiveTake
   private closed = false
-  private opened = false
   private finished = false
   private connection: Connection
   private ready: DictationReady
-  private partial: (text: string) => void
   constructor(
     connection: Connection,
     ready: DictationReady,
@@ -111,63 +101,25 @@ export class PcmUtterance {
   ) {
     this.connection = connection
     this.ready = ready
-    this.partial = partial
     if (useLive && ready.live) {
-      this.chain = openLiveDictation(connection, this.id, ready.live.provider).then(
-        () => {
-          this.opened = true
-        },
-        () => {
-          this.failed = true
-        },
-      )
-    } else this.failed = true
+      this.live = new LiveTake(connection, {
+        provider: ready.live.provider,
+        onWords: (words) => partial(words.join(" ")),
+        onLive: () => {},
+      })
+      this.live.startFrames()
+    }
   }
   push(part: Float32Array) {
     if (this.closed || this.finished) return
     this.parts.push(part)
-    if (this.failed) return
-    for (const sample of part) this.pending.push(sample)
-    while (this.pending.length >= FRAME && !this.failed) this.frame(FRAME)
-  }
-  private frame(count: number) {
-    if (this.queued >= 16) {
-      this.failed = true
-      this.pending = []
-      return
-    }
-    const frame = Float32Array.from(this.pending.splice(0, count))
-    const index = this.frames++
-    this.queued++
-    this.chain = this.chain
-      .then(async () => {
-        if (this.closed || this.failed) return
-        const bytes = wavBytes(frame).slice(44) as Uint8Array<ArrayBuffer>
-        const text = await pushLiveDictation(this.connection, this.id, index, new Blob([bytes]))
-        if (!this.closed) this.partial(text)
-      })
-      .catch(() => {
-        this.failed = true
-      })
-      .finally(() => {
-        this.queued--
-      })
+    this.live?.pushSamples(part)
   }
   async finish(): Promise<string> {
     this.finished = true
-    if (!this.failed && this.pending.length) this.frame(this.pending.length)
-    await this.chain
+    const answer = await this.live?.finish()
     if (this.closed) return ""
-    if (!this.failed && this.opened) {
-      try {
-        const answer = await finishLiveDictation(this.connection, this.id, this.frames)
-        if (!this.closed && answer.provider === this.ready.live?.provider)
-          return answer.heard?.trim() || answer.text.trim()
-      } catch {
-        this.failed = true
-      }
-    }
-    if (this.ready.live) await cancelTake(this.connection, this.id)
+    if (answer) return answer.heard?.trim() || answer.text.trim()
     if (this.closed) return ""
     const current = await readDictation(this.connection)
     if (!current.ready || current.provider !== this.ready.provider)
@@ -201,15 +153,13 @@ export class PcmUtterance {
   async cancel() {
     this.closed = true
     this.parts = []
-    this.pending = []
-    await Promise.all([cancelTake(this.connection, this.id), this.chain])
+    await Promise.all([cancelTake(this.connection, this.id), this.live?.cancel()])
   }
 }
 
 /** One microphone stream while a conversation runs; no repeated OS permission prompt. */
 export class ContinuousCapture {
-  private source?: MediaStreamAudioSourceNode
-  private processor?: ScriptProcessorNode
+  private pump?: MicPump
   private context?: AudioContext
   private boundary: VoiceBoundary
   private muted = false
@@ -221,28 +171,25 @@ export class ContinuousCapture {
   async start() {
     const context = new AudioContext()
     this.context = context
-    const converter = resamplerFor(context.sampleRate)
-    const source = context.createMediaStreamSource(this.stream)
-    this.source = source
-    const processor = context.createScriptProcessor(4096, 1, 1)
-    this.processor = processor
-    processor.onaudioprocess = (event) => {
-      if (!this.muted) this.boundary.push(resample(event.inputBuffer.getChannelData(0), converter))
-    }
-    source.connect(processor)
-    processor.connect(context.destination)
+    this.pump = new MicPump(context, LOCAL_RATE, (part) => {
+      if (!this.muted) this.boundary.push(part)
+    })
+    this.pump.connect(this.stream)
     await context.resume()
   }
   mute(muted: boolean) {
     this.muted = muted
     this.boundary.reset()
-    for (const track of this.stream.getAudioTracks()) track.enabled = !muted
+    if (muted) this.pump?.disconnect()
+  }
+  async replaceInput(stream: MediaStream) {
+    this.stream = stream
+    this.pump?.connect(stream)
+    await this.context?.resume()
   }
   close() {
     this.boundary.reset()
-    if (this.processor) this.processor.onaudioprocess = null
-    this.processor?.disconnect()
-    this.source?.disconnect()
+    this.pump?.disconnect()
     void this.context?.close().catch(() => {})
     this.stream.getTracks().forEach((t) => t.stop())
   }

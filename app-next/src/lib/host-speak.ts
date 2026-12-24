@@ -9,7 +9,13 @@ export type Speaker = { speak: (text: string) => Promise<Blob> }
 /** What a block's play symbol shows while it acts: waiting for the host, or the sound itself. */
 export type Speaking = "waiting" | "playing"
 
-type Press = { id: string; state: Speaking; audio?: HTMLAudioElement; url?: string }
+type Press = {
+  id: string
+  state: Speaking
+  audio?: HTMLAudioElement
+  url?: string
+  finish?: (played: boolean) => void
+}
 
 /**
  * The one sound the app is making. A reply may offer a symbol under every block, so this is held
@@ -26,13 +32,14 @@ function announce() {
 }
 
 /** Lets go of the sound (and the blob behind it), and says so to whoever is drawing it. */
-function settle() {
+function settle(played = false) {
   if (!press) return
   const let_go = press
   press = undefined
   let_go.audio?.pause()
   if (let_go.audio) let_go.audio.src = ""
   if (let_go.url) URL.revokeObjectURL(let_go.url)
+  let_go.finish?.(played)
   announce()
 }
 
@@ -109,5 +116,45 @@ export async function speakBlock(id: string, host: Speaker, text: string) {
     if (press !== mine) return
     settle()
     tell.error(REFUSED[refusalOf(error)])
+  }
+}
+
+/** A voice turn uses the same owned audio element lifecycle as read-aloud. */
+export async function playSpeech(
+  id: string,
+  getSound: () => Promise<Blob>,
+  onPlaying: () => void,
+): Promise<boolean> {
+  settle()
+  const audio = new Audio()
+  let resolve!: (played: boolean) => void
+  const complete = new Promise<boolean>((done) => {
+    resolve = done
+  })
+  const mine: Press = { id, state: "waiting", audio, finish: resolve }
+  press = mine
+  announce()
+  try {
+    const sound = await getSound()
+    if (press !== mine) return false
+    mine.url = URL.createObjectURL(sound)
+    audio.src = mine.url
+    audio.onended = () => {
+      if (press === mine) settle(true)
+    }
+    audio.onerror = () => {
+      if (press === mine) settle()
+    }
+    mine.state = "playing"
+    announce()
+    onPlaying()
+    await audio.play()
+    return await complete
+  } catch (error) {
+    if (press === mine) {
+      settle()
+      throw error
+    }
+    return false
   }
 }

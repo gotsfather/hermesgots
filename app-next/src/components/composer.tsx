@@ -528,6 +528,9 @@ export function Composer({
   onPasteFiles,
 }: ComposerProps) {
   const words = placeholder ?? (busy ? "Add to it, or ask something next" : `Message ${botName}`)
+  const voiceControl =
+    "inline-flex size-11 shrink-0 items-center justify-center rounded-full select-none"
+  const idleVoice = "text-muted-foreground hover:bg-accent"
   const micButton = (
     <button
       type="button"
@@ -540,12 +543,13 @@ export function Composer({
       }}
       onContextMenu={(event) => event.preventDefault()}
       className={cn(
-        "inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full select-none",
+        voiceControl,
+        "touch-none",
         listening
           ? "bg-(--hub) text-primary-foreground motion-safe:animate-pulse"
           : micOff
             ? "text-muted-foreground opacity-50"
-            : "text-muted-foreground hover:bg-accent",
+            : idleVoice,
       )}
     >
       <MicIcon className="size-5" />
@@ -611,8 +615,12 @@ export function Composer({
             after={(typed) => (
               <>
                 {onContinuousTalk && (
-                  <button type="button" aria-label="Start Continuous Talk" onClick={onContinuousTalk}
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent">
+                  <button
+                    type="button"
+                    aria-label="Start Continuous Talk"
+                    onClick={onContinuousTalk}
+                    className={cn(voiceControl, idleVoice)}
+                  >
                     <AudioLinesIcon className="size-5" aria-hidden />
                   </button>
                 )}

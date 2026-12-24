@@ -1,11 +1,25 @@
 import {
   followRun,
   readDictation,
+  readRunState,
   speak,
   type Connection,
   type DictationReady,
 } from "@/chat-next/api"
-import type { TalkJob, TalkLine, TalkSignal } from "@/components/continuous-talk"
+import {
+  activeWork,
+  type TalkJob,
+  type TalkLine,
+  type TalkSignal,
+  type TalkMeter,
+} from "./continuous-talk-types"
+import { TALK_WORK_MS, TALK_RUN_RETRY_MS, TALK_RUN_RETRY_MAX_MS, TALK_MAX_MS } from "./freshness"
+import { elapsedClock } from "./clock"
+import { spoken } from "./words"
+import { promptOf } from "./run-prompt"
+import { openMicrophone, micError } from "@/chat-next/take"
+import { PluginRefused } from "./plugin-info"
+import { playSpeech, stopSpeaking } from "./host-speak"
 import type { HostConnection } from "./plugin-info"
 import { randomId } from "./utils"
 import { ContinuousCapture, PcmUtterance } from "./continuous-talk-audio"
@@ -13,7 +27,6 @@ import {
   endTalk,
   openTalk,
   talkCapability,
-  talkRunState,
   talkTurn,
   talkWork,
   type TalkSession,
@@ -28,11 +41,9 @@ export interface TalkSnapshot {
   caption: string
   lines: TalkLine[]
   jobs: TalkJob[]
-  levels: number[]
   detail?: string
 }
-const errorText = (error: unknown) =>
-  error instanceof Error ? error.message : "Continuous Talk could not continue."
+const errorText = (error: unknown) => spoken(error, "Continuous Talk could not continue.")
 const terminal = new Set(["completed", "failed", "cancelled", "interrupted"])
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -46,9 +57,29 @@ export class TalkController {
     caption: "",
     lines: [],
     jobs: [],
-    levels: Array(35).fill(0),
   }
   private listeners = new Set<() => void>()
+  private levels = Array<number>(35).fill(0)
+  private levelListeners = new Set<() => void>()
+  readonly meter: TalkMeter = {
+    get: () => this.levels,
+    subscribe: (listener) => {
+      this.levelListeners.add(listener)
+      return () => this.levelListeners.delete(listener)
+    },
+  }
+  pushLevel(value: number) {
+    if (this.stopped || this.muted || (value === 0 && this.levels.every((level) => level === 0)))
+      return
+    this.levels = [...this.levels.slice(1), value]
+    this.levelListeners.forEach((listener) => listener())
+  }
+  private workDirty = false
+  private onVisible = () => {
+    if (!document.hidden && (this.workDirty || this.workRows.some((job) => activeWork(job.status))))
+      void this.refreshWork()
+  }
+  private unmuting = false
   private aborter = new AbortController()
   private session?: TalkSession
   private stream?: MediaStream
@@ -63,9 +94,7 @@ export class TalkController {
   private clock?: ReturnType<typeof setInterval>
   private workTimer?: ReturnType<typeof setInterval>
   private started = 0
-  private playback?: HTMLAudioElement
-  private playbackUrl?: string
-  private stopPlayback?: () => void
+  private playbackGeneration = 0
   private foregroundWait?: TalkJob
   private workRows: TalkJob[] = []
   private workReading = false
@@ -85,6 +114,12 @@ export class TalkController {
     return () => this.listeners.delete(listener)
   }
   private patch(patch: Partial<TalkSnapshot>) {
+    if (
+      Object.entries(patch).every(([key, value]) =>
+        Object.is(this.snapshot[key as keyof TalkSnapshot], value),
+      )
+    )
+      return
     this.snapshot = { ...this.snapshot, ...patch }
     this.listeners.forEach((fn) => fn())
   }
@@ -104,7 +139,8 @@ export class TalkController {
     this.patch({ lines: lines.slice(-150), caption: text })
   }
   private jobs() {
-    this.patch({ jobs: [...(this.foregroundWait ? [this.foregroundWait] : []), ...this.workRows] })
+    const jobs = [...(this.foregroundWait ? [this.foregroundWait] : []), ...this.workRows]
+    if (JSON.stringify(jobs) !== JSON.stringify(this.snapshot.jobs)) this.patch({ jobs })
   }
   async start() {
     try {
@@ -114,14 +150,12 @@ export class TalkController {
         throw new Error(capability.reason || "Continuous Talk is unavailable on this host.")
       if (!navigator.mediaDevices?.getUserMedia)
         throw new Error("Microphone access is unavailable on this device.")
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      })
+      let stream: MediaStream
+      try {
+        stream = await openMicrophone()
+      } catch (error) {
+        throw new Error(micError(error))
+      }
       if (this.stopped) {
         stream.getTracks().forEach((t) => t.stop())
         return
@@ -136,12 +170,15 @@ export class TalkController {
       this.session = opened
       this.started = Date.now()
       this.clock = setInterval(() => {
-        const s = Math.floor((Date.now() - this.started) / 1000)
-        this.patch({
-          elapsed: `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`,
-        })
+        const elapsed = Date.now() - this.started
+        if (elapsed >= TALK_MAX_MS) {
+          this.close("ended", "Call time limit reached.")
+          return
+        }
+        this.patch({ elapsed: elapsedClock(elapsed, true) })
       }, 1000)
-      this.workTimer = setInterval(() => void this.refreshWork(), 2500)
+      this.workTimer = setInterval(this.onVisible, TALK_WORK_MS)
+      document.addEventListener("visibilitychange", this.onVisible)
       if (opened.mode !== "chained") {
         this.patch({
           modeLabel: {
@@ -157,10 +194,7 @@ export class TalkController {
           speaking: (yes: boolean) =>
             this.state(yes ? "speaking" : this.processing ? "thinking" : "listening"),
           error: (message: string) => this.fail(message),
-          level: (value: number) => {
-            if (!this.stopped && !this.muted)
-              this.patch({ levels: [...this.snapshot.levels.slice(1), value] })
-          },
+          level: (value: number) => this.pushLevel(value),
         }
         const real =
           opened.mode === "gpt-live"
@@ -174,14 +208,10 @@ export class TalkController {
         if (!ready.ready) throw new Error(ready.reason || "Speech-to-text is not available.")
         this.patch({
           modeLabel: "Voice chat",
-          ...(opened.configured_mode && opened.configured_mode !== "chained"
-            ? { detail: "Using host speech-to-text and spoken replies" }
-            : {}),
         })
         await this.startCapture(stream, ready)
       }
       this.state("listening")
-      void this.refreshWork()
     } catch (error) {
       if (!this.stopped) this.fail(errorText(error))
     }
@@ -223,10 +253,7 @@ export class TalkController {
       cancel: () => {
         this.cancelSpeech()
       },
-      level: (level) => {
-        if (!this.stopped && !this.muted)
-          this.patch({ levels: [...this.snapshot.levels.slice(1), level] })
-      },
+      level: (level) => this.pushLevel(level),
     })
     this.capture = capture
     await capture.start()
@@ -242,6 +269,11 @@ export class TalkController {
   }
   private async refreshWork() {
     if (!this.session || this.stopped || this.workReading) return
+    if (document.hidden) {
+      this.workDirty = true
+      return
+    }
+    this.workDirty = false
     this.workReading = true
     try {
       const data = await talkWork(this.host, this.session.session_id)
@@ -250,6 +282,7 @@ export class TalkController {
       this.jobs()
     } catch {
       if (!this.stopped) {
+        this.workDirty = true
         this.workRows = this.workRows.map((job) => ({ ...job, status: "unknown" }))
         this.jobs()
       }
@@ -293,6 +326,10 @@ export class TalkController {
         } catch (error) {
           if (!this.stopped) {
             const message = errorText(error)
+            if (error instanceof PluginRefused && error.code === "continuous_talk_ended") {
+              this.close("ended", message)
+              return
+            }
             this.append("Bot", message)
             this.realtime?.say(delegation, message)
             this.state("listening", message)
@@ -352,9 +389,24 @@ export class TalkController {
       this.state("reconnecting", "Checking the ongoing voice turn")
     }
     // Stream loss is not completion. Follow the exact accepted run, never submit the request again.
+    let interval = TALK_RUN_RETRY_MS
+    let previous = ""
     while (!done && !this.stopped) {
-      const current = await talkRunState(this.host, started.run_id, this.aborter.signal)
-      if (current.pending_controls?.length || current.approval || current.clarify) this.waitJob()
+      if (document.hidden) {
+        await delay(TALK_RUN_RETRY_MS)
+        continue
+      }
+      let current: Awaited<ReturnType<typeof readRunState>>
+      try {
+        current = await readRunState(this.connection, started.run_id, this.aborter.signal)
+      } catch (error) {
+        if (this.stopped) throw error
+        await delay(interval)
+        interval = Math.min(interval * 2, TALK_RUN_RETRY_MAX_MS)
+        continue
+      }
+      const held = !!promptOf(current, started.run_id) || current.status === "waiting_for_approval"
+      if (held) this.waitJob()
       else if (this.foregroundWait) {
         this.foregroundWait = undefined
         this.jobs()
@@ -365,7 +417,14 @@ export class TalkController {
         output = current.output ?? output
         break
       }
-      await delay(1200)
+      const state = `${current.status}:${held}`
+      interval = held
+        ? TALK_RUN_RETRY_MAX_MS
+        : state === previous
+          ? Math.min(interval * 2, TALK_RUN_RETRY_MAX_MS)
+          : TALK_RUN_RETRY_MS
+      previous = state
+      await delay(interval)
     }
     this.foregroundWait = undefined
     this.jobs()
@@ -375,58 +434,63 @@ export class TalkController {
   }
   private async play(text: string) {
     if (this.stopped || this.muted) return
-    const signal = this.aborter.signal
+    const generation = ++this.playbackGeneration
     try {
-      // The host's own TTS and its maximum per request; no client provider keys.
-      const pieces: string[] = []
-      for (let offset = 0; offset < text.length; offset += 3000)
-        pieces.push(text.slice(offset, offset + 3000))
-      for (const piece of pieces) {
-        if (this.stopped || this.muted || this.speech) return
-        const media = await speak(this.connection, piece, signal)
-        if (this.stopped || this.muted || this.speech) return
-        const audio = new Audio()
-        this.playback = audio
-        this.playbackUrl = URL.createObjectURL(media)
-        audio.src = this.playbackUrl
-        this.state("speaking")
-        await new Promise<void>((resolve, reject) => {
-          this.stopPlayback = resolve
-          audio.onended = () => resolve()
-          audio.onerror = () => reject(new Error("Your device could not play the reply."))
-          void audio.play().catch(reject)
-        })
-        const interrupted = this.playback !== audio
-        this.clearPlayback()
-        if (interrupted || this.speech) return
+      for (let offset = 0; offset < text.length; offset += 3000) {
+        if (this.stopped || this.muted || this.speech || generation !== this.playbackGeneration)
+          return
+        const played = await playSpeech(
+          `talk-${this.callId}`,
+          () => speak(this.connection, text.slice(offset, offset + 3000), this.aborter.signal),
+          () => this.state("speaking"),
+        )
+        if (!played || generation !== this.playbackGeneration) return
       }
     } catch (error) {
-      this.clearPlayback()
       if (!this.stopped) this.state("listening", errorText(error))
     }
   }
   private clearPlayback() {
-    const stop = this.stopPlayback
-    this.stopPlayback = undefined
-    if (this.playback) {
-      this.playback.pause()
-      this.playback.src = ""
-      this.playback = undefined
-    }
-    if (this.playbackUrl) URL.revokeObjectURL(this.playbackUrl)
-    this.playbackUrl = undefined
-    stop?.()
+    this.playbackGeneration++
+    stopSpeaking(`talk-${this.callId}`)
   }
-  mute() {
-    if (this.stopped || this.snapshot.signal === "connecting") return
-    this.muted = !this.muted
-    if (this.muted) {
+  async mute() {
+    if (this.stopped || this.unmuting || this.snapshot.signal === "connecting") return
+    if (!this.muted) {
+      this.muted = true
       this.cancelSpeech()
-      for (const turn of this.finishing) turn.cancel()
+      for (const turn of this.finishing) void turn.cancel()
+      this.capture?.mute(true)
+      this.realtime?.mute(true)
+      this.stream?.getTracks().forEach((track) => track.stop())
+      this.clearPlayback()
+      this.patch({ signal: "muted" })
+      return
     }
-    this.capture?.mute(this.muted)
-    this.realtime?.mute(this.muted)
-    this.patch({ signal: this.muted ? "muted" : this.processing ? "thinking" : "listening" })
+    this.unmuting = true
+    try {
+      const stream = await openMicrophone()
+      if (this.stopped) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      this.stream = stream
+      if (this.capture) await this.capture.replaceInput(stream)
+      if (this.realtime) await this.realtime.replaceInput(stream)
+      if (this.stopped) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      this.muted = false
+      this.capture?.mute(false)
+      this.realtime?.mute(false)
+      this.patch({ signal: this.processing ? "thinking" : "listening", detail: undefined })
+    } catch (error) {
+      this.stream?.getTracks().forEach((track) => track.stop())
+      if (!this.stopped) this.patch({ signal: "muted", detail: micError(error) })
+    } finally {
+      this.unmuting = false
+    }
   }
   private fail(detail: string) {
     this.close("error", detail)
@@ -440,6 +504,7 @@ export class TalkController {
     this.aborter.abort()
     clearInterval(this.clock)
     clearInterval(this.workTimer)
+    document.removeEventListener("visibilitychange", this.onVisible)
     this.speech?.cancel()
     for (const turn of this.finishing) turn.cancel()
     this.pending = []

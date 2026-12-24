@@ -1,7 +1,5 @@
 import { pluginCall, type HostConnection } from "@/lib/plugin-info"
-import type { TalkJob } from "@/components/continuous-talk"
-import { hostRequest } from "@/lib/plugin-request"
-import { serverRoot } from "@/lib/host-url"
+import type { TalkJob } from "./continuous-talk-types"
 export type TalkMode = "gpt-live" | "grok-live" | "gemini-live" | "elevenlabs-live" | "chained"
 export interface TalkCapability {
   ready: boolean
@@ -52,21 +50,3 @@ export const endTalk = (host: HostConnection, session: string) =>
     keepalive: true,
     signal: AbortSignal.timeout(30000),
   })
-export async function talkRunState(host: HostConnection, run: string, signal: AbortSignal) {
-  const response = await hostRequest(
-    host,
-    `${serverRoot(host.baseUrl)}/v1/runs/${encodeURIComponent(run)}`,
-    {
-      headers: { Authorization: `Bearer ${host.apiKey}` },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-    },
-  )
-  if (!response.ok) throw new Error("The host could not report the call's last turn.")
-  return (await response.json()) as {
-    status: string
-    output?: string
-    pending_controls?: unknown[]
-    approval?: unknown
-    clarify?: unknown
-  }
-}

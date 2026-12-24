@@ -58,7 +58,7 @@ import { recordRead } from "@/lib/read-sync"
 import { fileNameOf } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
 import { routineRunPath } from "@/lib/legacy-paths"
-import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { type HostConnection } from "@/lib/plugin-info"
 import { useContinuousTalk } from "@/components/continuous-talk-provider"
 import type { ModeControl } from "@/lib/session-work"
 import { randomId } from "@/lib/utils"
@@ -175,8 +175,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
   const server = profile?.baseUrl
   const key = profile?.apiKey
-  const talk = useContinuousTalk()
-  const talkInfo = usePluginInfo(opens === undefined && profile ? {baseUrl:profile.baseUrl,apiKey:profile.apiKey}:undefined)
+  const launchTalk = useContinuousTalk(
+    bot,
+    opens === undefined && profile
+      ? { baseUrl: profile.baseUrl, apiKey: profile.apiKey }
+      : undefined,
+  )
   // A new thread's driver keeps its thread once the first message makes the chat and the address
   // names it: a fresh driver there would start from an empty transcript and drop the question while
   // the reply streams. Any other move to or from a thread is a new driver.
@@ -765,8 +769,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         plusAnchor={plusAnchor}
         plusOpen={plus}
         onTalk={voiceTake.onTalk}
-        onContinuousTalk={opens === undefined && talk?.available && profile && talkInfo?.features.includes("continuous_talk") && !voiceTake.voice
-          ? () => talk.launch(bot, {baseUrl:profile.baseUrl,apiKey:profile.apiKey}) : undefined}
+        onContinuousTalk={voiceTake.voice ? undefined : launchTalk}
         onTalkPress={voiceTake.onTalkPress}
         micOff={voiceTake.micOff}
         voice={voiceTake.voice}

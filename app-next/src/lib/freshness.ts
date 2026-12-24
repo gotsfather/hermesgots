@@ -232,3 +232,9 @@ export function canvasPaces(live: boolean) {
 
 /** The misses after which a canvas's retry waits no longer, so a count past it is not kept. */
 export const CANVAS_MISS_CAP = Math.ceil(Math.log2(SAFETY_MS / CANVAS_RETRY_MS)) + 1
+
+/** Continuous Talk only checks background work after admission and while work remains active. */
+export const TALK_WORK_MS = 5_000
+export const TALK_RUN_RETRY_MS = 2_000
+export const TALK_RUN_RETRY_MAX_MS = 30_000
+export const TALK_MAX_MS = 2 * 60 * 60_000

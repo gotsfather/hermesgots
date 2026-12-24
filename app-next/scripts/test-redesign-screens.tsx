@@ -219,7 +219,8 @@ const SAYS = new Map<string, Record<string, string>>([
       plan: "Waiting for your OK",
       point: "Tap a part of the page",
       makewidget: "No widget yet. Say what it should show.",
-      newwidget: "Say what it shows",
+      cards: "Spending",
+      arrange: "Energy use",
       picker: "Choose a widget",
       foreign: "Runs locked down until you trust it.",
       everyone: "Bots",
@@ -452,16 +453,78 @@ test("Canvas widget moments distinguish local rendering from legacy upgrade path
   })
 })
 
-test("Canvas keeps a saved board while loading or away", async () => {
+test("Canvas shows a canvas as its widget where chosen, and its card elsewhere", async () => {
+  await mount(at("phone", <CanvasScreen start="home" />), async () => {
+    assert.equal(document.querySelector('section[aria-label="Your board"]'), null)
+    const list = document.querySelector('section[aria-label="Canvases"]')
+    assert.ok(list?.querySelector('[data-face="4x2"] button[aria-label="Open Energy use"]'))
+    assert.ok(list?.querySelector('[data-face="2x2"]'))
+    assert.ok(list?.textContent?.includes("Spending"), "a canvas not chosen keeps its card")
+  })
+  await mount(at("phone", <CanvasScreen start="cards" />), async () => {
+    assert.equal(document.querySelector("[data-face]"), null)
+  })
+})
+
+test("arranging the board: tiles open nothing, a face's handle steps its size, a press outside ends it", async () => {
+  await mount(at("phone", <CanvasScreen start="arrange" />), async () => {
+    assert.equal(button("Done"), null, "no Done button")
+    const handle = button("Make Plant care another size")
+    assert.ok(handle)
+    await click(handle)
+    assert.ok(document.querySelector('[data-tile="hermes/plants"][data-face="4x2"]'))
+    const tile = document.querySelector<HTMLElement>('[data-tile="hermes/plants"] button')
+    assert.ok(tile)
+    await click(tile)
+    assert.ok(
+      document.querySelector('[data-tile="hermes/spend"]'),
+      "a tap while arranging opens no canvas",
+    )
+    await act(async () => {
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+    })
+    assert.equal(button("Make Plant care another size"), null, "a press outside ends it")
+  })
+})
+
+test("dragging a held tile moves it once over the tile it lands on, and hovering on keeps it there", async () => {
+  localStorage.clear()
+  await mount(at("phone", <CanvasScreen start="arrange" />), async () => {
+    const tiles = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-tile]")].map((t) => t.dataset.tile)
+    const tile = (key: string) => document.querySelector<HTMLElement>(`[data-tile="${key}"]`)!
+    const before = tiles()
+    const was = document.elementFromPoint
+    document.elementFromPoint = () => tile("hermes/spend")
+    try {
+      const fire = async (el: Element, type: string) =>
+        act(async () => {
+          el.dispatchEvent(
+            new MouseEvent(type, { bubbles: true, button: 0, clientX: 1, clientY: 1 }),
+          )
+        })
+      await fire(tile("hermes/run").querySelector("button")!, "pointerdown")
+      await fire(tile("hermes/run"), "pointermove")
+      const moved = tiles()
+      assert.notDeepEqual(moved, before, "the held tile moved")
+      await fire(tile("hermes/run"), "pointermove")
+      await fire(tile("hermes/run"), "pointermove")
+      assert.deepEqual(tiles(), moved, "hovering on over the same tile keeps the order")
+      await fire(tile("hermes/run"), "pointerup")
+    } finally {
+      document.elementFromPoint = was
+      localStorage.clear()
+    }
+  })
+})
+
+test("Canvas keeps its saved faces while loading or away", async () => {
   for (const start of ["cachedloading", "cachedaway"] as const) {
     await mount(at("phone", <CanvasScreen start={start} />), async () => {
-      const board = document.querySelector('section[aria-label="Your board"]')
-      assert.ok(board)
-      assert.equal(board.querySelectorAll("[data-local-widget] svg").length, 2)
-      assert.ok(board.textContent?.includes("Saved data"))
-      assert.ok(
-        ![...board.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Widget"),
-      )
+      const faces = document.querySelector('[aria-label="Saved widgets"]')
+      assert.ok(faces)
+      assert.equal(faces.querySelectorAll("[data-local-widget] svg").length, 2)
+      assert.ok(faces.textContent?.includes("Saved data"))
       assert.ok(says(start === "cachedaway" ? "Couldn’t reach Hermes’s host" : "Reading canvases…"))
       if (start === "cachedaway") assert.equal(document.querySelector("textarea"), null)
     })
@@ -1126,44 +1189,46 @@ test("Continuous Talk keeps the call when browsing and ends only the call", asyn
   const previous = Object.getOwnPropertyDescriptor(window, "innerWidth")
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
   try {
-  await mount(at("phone", <ContinuousTalkPreview start="listening" />), async () => {
-    const control = (label: string) => {
-      const match = document.querySelector<HTMLElement>(
-        `[data-talk-preview] [aria-label="${label}"]`,
+    await mount(at("phone", <ContinuousTalkPreview start="listening" />), async () => {
+      const control = (label: string) => {
+        const match = document.querySelector<HTMLElement>(
+          `[data-talk-preview] [aria-label="${label}"]`,
+        )
+        assert.ok(match, label)
+        return match
+      }
+      assert.ok(document.querySelector("[data-talk-preview] > div[inert]"))
+      await click(control("Mute microphone"))
+      assert.ok(says("Microphone muted"))
+      await click(control("Unmute microphone"))
+      assert.ok(says("Listening"))
+      await click(control("Show transcript"))
+      assert.ok(says("While that runs, research local LLMs."))
+      await click(control("Back to call"))
+      assert.ok(
+        !document.querySelector('[aria-label="Float call"], [aria-label="Fullscreen call"]'),
       )
-      assert.ok(match, label)
-      return match
-    }
-    assert.ok(document.querySelector("[data-talk-preview] > div[inert]"))
-    await click(control("Mute microphone"))
-    assert.ok(says("Microphone muted"))
-    await click(control("Unmute microphone"))
-    assert.ok(says("Listening"))
-    await click(control("Show transcript"))
-    assert.ok(says("While that runs, research local LLMs."))
-    await click(control("Back to call"))
-    assert.ok(!document.querySelector('[aria-label="Float call"], [aria-label="Fullscreen call"]'))
-    await click(control("Minimize call"))
-    assert.ok(document.querySelector("[data-talk-compact]"))
-    assert.ok(!document.querySelector("[data-talk-preview] > div[inert]"))
-    await click(control("Expand call"))
-    assert.ok(document.querySelector("[data-talk-panel]"))
-    const work = [...document.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("3 sessions working"),
-    )
-    assert.ok(work)
-    await click(work)
-    const research = [...document.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("Running LLMs on a home server"),
-    )
-    assert.ok(research)
-    await click(research)
-    assert.ok(document.querySelector("[data-talk-compact]"))
-    await click(control("End call"))
-    assert.ok(says("Your three sessions are still working."))
-    await click(control("Back to app"))
-    assert.ok(!document.querySelector("[data-talk-panel]"))
-  })
+      await click(control("Minimize call"))
+      assert.ok(document.querySelector("[data-talk-compact]"))
+      assert.ok(!document.querySelector("[data-talk-preview] > div[inert]"))
+      await click(control("Expand call"))
+      assert.ok(document.querySelector("[data-talk-panel]"))
+      const work = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("3 sessions working"),
+      )
+      assert.ok(work)
+      await click(work)
+      const research = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Running LLMs on a home server"),
+      )
+      assert.ok(research)
+      await click(research)
+      assert.ok(document.querySelector("[data-talk-compact]"))
+      await click(control("End call"))
+      assert.ok(says("3 sessions are still working."))
+      await click(control("Back to app"))
+      assert.ok(!document.querySelector("[data-talk-panel]"))
+    })
   } finally {
     if (previous) Object.defineProperty(window, "innerWidth", previous)
   }
@@ -1175,12 +1240,20 @@ test("Continuous Talk has exactly two width-appropriate presentations", async ()
       Object.defineProperty(window, "innerWidth", { configurable: true, value: width })
       await mount(at(deviceFor(width), <ContinuousTalkPreview start="listening" />), async () => {
         const mode = width < 768 ? "fullscreen" : "medium"
-        assert.equal(document.querySelector("[data-talk-panel]")?.getAttribute("data-talk-panel"), mode)
-        assert.ok(!document.querySelector('[aria-label="Float call"], [aria-label="Fullscreen call"]'))
+        assert.equal(
+          document.querySelector("[data-talk-panel]")?.getAttribute("data-talk-panel"),
+          mode,
+        )
+        assert.ok(
+          !document.querySelector('[aria-label="Float call"], [aria-label="Fullscreen call"]'),
+        )
         await click(document.querySelector('[data-talk-panel] [aria-label="Minimize call"]'))
         assert.ok(document.querySelector("[data-talk-compact]"))
         await click(document.querySelector('[data-talk-compact] [aria-label="Expand call"]'))
-        assert.equal(document.querySelector("[data-talk-panel]")?.getAttribute("data-talk-panel"), mode)
+        assert.equal(
+          document.querySelector("[data-talk-panel]")?.getAttribute("data-talk-panel"),
+          mode,
+        )
       })
     }
   } finally {

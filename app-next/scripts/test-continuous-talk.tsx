@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { TalkController } from "@/lib/continuous-talk-controller"
+import { activeWork, statusText } from "@/lib/continuous-talk-types"
 import { VoiceBoundary } from "@/lib/continuous-talk-audio"
-import { wireCommentary } from "@/lib/continuous-talk-realtime"
-import { socketUrl } from "@/lib/continuous-talk-socket"
+import { RealtimeTalk, wireCommentary } from "@/lib/continuous-talk-realtime"
+import { SocketTalk, socketUrl } from "@/lib/continuous-talk-socket"
 import { ContinuousTalkSurface, type TalkJob } from "@/components/continuous-talk"
 import { BOTS } from "@/components/bots"
 import { click, mount } from "./component-kit"
@@ -95,4 +97,167 @@ test("a real call surface never approves a waiting session; tapping opens the wo
       assert.ok(!document.querySelector('[aria-label="Allow once"]'))
     },
   )
+})
+
+test("research stages are human-readable and accurately counted", () => {
+  for (const status of ["drafting", "reviewing"]) assert.ok(activeWork(status))
+  assert.equal(statusText("delivered"), "Done")
+  assert.equal(activeWork("delivered"), false)
+})
+
+test("idle and hidden calls make no background-work reads; identical job rows do not redraw", async () => {
+  const controller = new TalkController(
+    { baseUrl: "https://example.invalid/v1", apiKey: "" },
+    "bot",
+  )
+  const test = controller as unknown as {
+    session: { session_id: string }
+    workRows: TalkJob[]
+    onVisible(): void
+    refreshWork(): Promise<void>
+    jobs(): void
+  }
+  test.session = { session_id: "gots-call" }
+  let requests = 0,
+    changes = 0
+  const original = globalThis.fetch
+  const hidden = Object.getOwnPropertyDescriptor(document, "hidden")
+  const rows: TalkJob[] = [{ id: "one", kind: "research", status: "drafting", title: "Read" }]
+  const unsubscribe = controller.subscribe(() => changes++)
+  try {
+    globalThis.fetch = async () => {
+      requests++
+      return new Response(JSON.stringify({ work: rows }), {
+        headers: { "Content-Type": "application/json" },
+      })
+    }
+    Object.defineProperty(document, "hidden", { configurable: true, value: false })
+    test.onVisible()
+    assert.equal(requests, 0)
+    await test.refreshWork()
+    assert.equal(requests, 1)
+    assert.equal(changes, 1)
+    await test.refreshWork()
+    assert.equal(requests, 2)
+    assert.equal(changes, 1)
+    Object.defineProperty(document, "hidden", { configurable: true, value: true })
+    test.onVisible()
+    await test.refreshWork()
+    assert.equal(requests, 2)
+  } finally {
+    unsubscribe()
+    globalThis.fetch = original
+    if (hidden) Object.defineProperty(document, "hidden", hidden)
+    else delete (document as unknown as Record<string, unknown>).hidden
+  }
+})
+
+test("mute releases the actual microphone and unmute obtains a new stream", async () => {
+  const controller = new TalkController(
+    { baseUrl: "https://example.invalid/v1", apiKey: "" },
+    "bot",
+  )
+  let stopped = 0,
+    replaced = 0,
+    obtained = 0
+  const stream = { getTracks: () => [{ stop: () => stopped++ }] } as unknown as MediaStream
+  const next = { getTracks: () => [{ stop: () => stopped++ }] } as unknown as MediaStream
+  const own = controller as unknown as {
+    stream: MediaStream
+    capture: { mute(muted: boolean): void; replaceInput(stream: MediaStream): Promise<void> }
+    state(signal: string): void
+  }
+  own.state("listening")
+  own.stream = stream
+  own.capture = {
+    mute: () => {},
+    replaceInput: async (value) => {
+      assert.equal(value, next)
+      replaced++
+    },
+  }
+  const previous = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
+  try {
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          obtained++
+          return next
+        },
+      },
+    })
+    await controller.mute()
+    assert.equal(stopped, 1)
+    assert.equal(controller.get().signal, "muted")
+    await controller.mute()
+    assert.equal(obtained, 1)
+    assert.equal(replaced, 1)
+    assert.equal(controller.get().signal, "listening")
+  } finally {
+    if (previous) Object.defineProperty(navigator, "mediaDevices", previous)
+    else delete (navigator as unknown as Record<string, unknown>).mediaDevices
+  }
+})
+
+test("realtime vendor handoffs dispatch exactly once and only after completion", async () => {
+  const host = { baseUrl: "https://example.invalid/v1", apiKey: "" }
+  const input = { getTracks: () => [] } as unknown as MediaStream
+  const requests: string[] = []
+  const hooks = {
+    request: (text: string) => requests.push(text),
+    caption: () => {},
+    speaking: () => {},
+    error: () => {},
+  }
+  for (const mode of ["grok-live", "elevenlabs-live"] as const) {
+    const socket = new SocketTalk(host, "gots-test", mode, input, hooks)
+    const wire = socket as unknown as { event(frame: Record<string, unknown>): void }
+    const call_id = mode
+    const item = {
+      call_id,
+      type: "function_call",
+      status: "completed",
+      name: "ask_hermes",
+      arguments: JSON.stringify({ request: mode }),
+    }
+    wire.event({
+      type: "response.function_call_arguments.done",
+      call_id,
+      arguments: item.arguments,
+    })
+    assert.equal(requests.includes(mode), false)
+    wire.event({ type: "response.output_item.done", item })
+    wire.event({ type: "response.done", response: { status: "completed", output: [item] } })
+    assert.equal(requests.filter((x) => x === mode).length, 1)
+    socket.close()
+  }
+  const gemini = new SocketTalk(host, "gots-test", "gemini-live", input, hooks)
+  const wire = gemini as unknown as { event(frame: Record<string, unknown>): void }
+  wire.event({
+    toolCall: {
+      functionCalls: [
+        { id: "cancel", name: "ask_hermes", args: { request: "cancelled" } },
+        { id: "good", name: "ask_hermes", args: { request: "gemini" } },
+      ],
+    },
+  })
+  wire.event({ toolCallCancellation: { ids: ["cancel"] } })
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  assert.equal(requests.includes("cancelled"), false)
+  assert.equal(requests.filter((x) => x === "gemini").length, 1)
+  gemini.close()
+  const previousAudio = globalThis.Audio
+  globalThis.Audio = window.Audio
+  try {
+    const gpt = new RealtimeTalk(host, "gots-test", input, hooks)
+    const rtc = gpt as unknown as { event(raw: string): void }
+    rtc.event(JSON.stringify({ type: "input_transcript.added", item: { text: "gpt" } }))
+    rtc.event(JSON.stringify({ type: "delegation.created", item: { id: "d", target: "client" } }))
+    await new Promise((resolve) => setTimeout(resolve, 1550))
+    assert.equal(requests.filter((x) => x === "gpt").length, 1)
+    // The fake MediaStream has no live tracks or peer. No real provider or microphone is accessed.
+  } finally {
+    globalThis.Audio = previousAudio
+  }
 })

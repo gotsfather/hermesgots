@@ -3,7 +3,7 @@
 A persistent conversation with a selected bot, independent from its other sessions. This is a
 **live feature** behind the host capability `continuous_talk`. Storybook moments remain fixtures
 showing the same call surface, with no microphone, audio or host writes. The app opens the call from
-the selected bot’s Main chat; Lineup opens the chosen bot first.
+the selected bot’s Main chat with the waveform launcher beside the dictation mic; Lineup opens the chosen bot first.
 
 - **Screen:** `ContinuousTalkPreview` in `src/components/continuous-talk-preview.tsx`
 - **Stories:** `Redesign/Screens/Continuous Talk`
@@ -56,4 +56,4 @@ the selected bot’s Main chat; Lineup opens the chosen bot first.
   (ephemeral WebSocket credentials). Hosts without that upstream helper use continuous local turn
   detection with the selected Hermes speech-to-text and speech output. Mute releases input, end releases
   media, and a denied mic or disconnected voice stops the call without stopping the work. Real vendor
-  credentials and physical-device audio focus are not part of fixture validation.
+  credentials and physical-device audio focus are not part of fixture validation. Calls end after two hours or an explicit disconnect; the host and client enforce the same limit. Mute stops the mic track and unmute obtains a new one. Background work polling runs only while visible and work is active or needs a refresh.

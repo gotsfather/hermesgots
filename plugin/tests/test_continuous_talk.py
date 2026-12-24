@@ -2,6 +2,7 @@
 import asyncio
 import json
 import uuid
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch, AsyncMock
@@ -67,6 +68,58 @@ class ContinuousTalkTest(unittest.TestCase):
         with patch.object(talk,"_adapter",SimpleNamespace(_run_statuses={"r":{"session_id":row["session_id"],"status":"waiting_for_approval","created_at":1,"approval":{"command":"test"}}})):
             self.assertEqual(talk.work(self.path,self.session)[0]["status"],"needs_you")
 
+    def test_slow_background_start_does_not_block_independent_calls_or_end(self):
+        entered, resume = threading.Event(), threading.Event()
+        original = talk._new_job
+        jobs = []
+        def slow(path, rec, args):
+            entered.set()
+            self.assertTrue(resume.wait(2))
+            return original(path, rec, args)
+        args = {"action": "start_chat", "message": "Start slow work"}
+        with patch.object(talk, "_new_job", side_effect=slow):
+            thread = threading.Thread(target=lambda: jobs.append(talk.dispatch(self.path, self.session, args)))
+            thread.start()
+            self.assertTrue(entered.wait(2))
+            try:
+                self.assertTrue(talk.dispatch(self.path, self.session, args)["pending"])
+                second = talk.open_call(self.path, self.bot, str(uuid.uuid4()))
+                self.assertNotEqual(second["session_id"], self.session)
+                talk.end_call(self.path, self.session)
+            finally:
+                resume.set()
+                thread.join(3)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(len(jobs), 1)
+            self.assertEqual(len(talk.work(self.path, self.session)), 1)
+
+    def test_compacted_session_prompt_is_reported_from_actual_run(self):
+        row = talk.dispatch(self.path, self.session, {"action": "start_chat", "message": "Test job"})["work"][0]
+        tip = "compacted-continuation"
+        run = {"session_id": tip, "run_id": "r", "status": "running", "created_at": 1}
+        with patch.object(sessions, "live_session", return_value=tip), \
+             patch.object(talk, "_adapter", SimpleNamespace(_run_statuses={"r": run})), \
+             patch.object(sessions, "prompts", return_value={row["session_id"]: {"kind": "question"}}) as prompts:
+            self.assertEqual(talk.work(self.path, self.session)[0]["status"], "needs_you")
+            self.assertEqual(prompts.call_args.args[1], {row["session_id"]: "r"})
+
+    def test_failed_live_grant_can_retry_and_fallback_secret_is_refused(self):
+        import sys
+        from types import ModuleType
+        live = ModuleType("speech.voice.live_engines")
+        live.LiveSessionRequest = lambda **kwargs: kwargs
+        live.create_live_session = unittest.mock.Mock(side_effect=[RuntimeError("bad provider"), {"token":"do-not-return", "auth_fallback": True, "release_id":"failed"}, {"token":"ephemeral", "release_id":"ok"}])
+        live.release_live_session = unittest.mock.Mock()
+        rec = talk.open_call(self.path, self.bot, str(uuid.uuid4()), "grok-live")
+        with patch.dict(sys.modules, {"speech.voice.live_engines": live}), patch.object(talk, "capability", return_value={"mode":"grok-live"}):
+            with self.assertRaises(RuntimeError): talk.live_session(self.path, rec["session_id"], "")
+            with self.assertRaises(talk.TalkError): talk.live_session(self.path, rec["session_id"], "")
+            live.release_live_session.assert_called_with("grok-live", "failed")
+            self.assertEqual(talk.live_session(self.path, rec["session_id"], "")["token"], "ephemeral")
+            self.assertFalse(talk._read(self.path,rec["session_id"]).get("live_opening"))
+            talk.release(self.path, rec["session_id"])
+            live.release_live_session.assert_called_with("grok-live", "ok")
+
     def test_routes_are_profile_authenticated_and_turns_are_bound(self):
         adapter = RouteAdapter()
         app = wire(self, adapter)
@@ -85,7 +138,7 @@ class ContinuousTalkTest(unittest.TestCase):
             self.assertEqual(response["payload"]["run_id"],"exact-run")
             body=post.await_args.args[3]
             self.assertEqual(body["session_id"],self.session)
-            self.assertIn("talk_work",body["instructions"])
+            self.assertIn("talk_manage",body["instructions"])
             self.assertIn("Start work",body["input"][0]["content"])
             request.match_info={"session":"gots-unrelated"}
             self.assertEqual(asyncio.run(turn(request))["status"],400)

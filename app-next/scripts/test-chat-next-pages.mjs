@@ -196,6 +196,9 @@ test("turns keep their place when older turns are added above, and when newer on
     1,
     "row 5 keeps the id 4 it had",
   )
+  // The host's archive can put a turn in the middle: the newest keep their places, and the marks on them.
+  const middle = { turns: [turn(1), turn(3), turn(7)], origin: 0 }
+  assert.equal(originOf(middle, [turn(1), turn(3), turn(5), turn(7)]), -1, "row 7 keeps place 2")
   // Nothing in common: the count goes on.
   assert.equal(originOf(first, [turn(11)]), 0)
 })

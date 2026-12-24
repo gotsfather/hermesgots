@@ -3,9 +3,10 @@
  */
 import type { HostConnection } from "@/lib/plugin-info"
 import { openRealtime } from "./continuous-talk-api"
+import { meterLevel, pcmRms } from "@/chat-next/mic-pump"
 import { randomId } from "./utils"
 
-type Event = Record<string, unknown>
+import { recordOf as rec, textOf as string, type WireFrame as Event } from "./continuous-talk-wire"
 export interface RealtimeHooks {
   request(text: string, id: string): void
   caption(who: "You" | "Bot", text: string): void
@@ -13,8 +14,6 @@ export interface RealtimeHooks {
   level?(value: number): void
   error(message: string): void
 }
-const rec = (v: unknown): Event => (v && typeof v === "object" ? (v as Event) : {})
-const string = (v: unknown) => (typeof v === "string" ? v : "")
 
 /** Frameless append chunks are capped at 500 UTF-8 bytes. */
 export function wireCommentary(protocol: string, id: string | null, text: string): Event[] {
@@ -51,6 +50,7 @@ export function wireCommentary(protocol: string, id: string | null, text: string
 
 export class RealtimeTalk {
   private peer?: RTCPeerConnection
+  private sender?: RTCRtpSender
   private channel?: RTCDataChannel
   private audio = new Audio()
   private context?: AudioContext
@@ -93,7 +93,8 @@ export class RealtimeTalk {
       if (!this.closed && ["failed", "disconnected", "closed"].includes(peer.connectionState))
         this.hooks.error("The live voice connection ended.")
     })
-    for (const track of this.stream.getAudioTracks()) peer.addTrack(track, this.stream)
+    for (const track of this.stream.getAudioTracks())
+      this.sender = peer.addTrack(track, this.stream)
     const channel = peer.createDataChannel("oai-events")
     this.channel = channel
     channel.onmessage = (event) => this.event(String(event.data))
@@ -123,8 +124,6 @@ export class RealtimeTalk {
     this.protocol = answer.protocol ?? "live"
     this.greeting = answer.greeting ?? ""
     await peer.setRemoteDescription({ type: "answer", sdp: answer.sdp })
-    if (answer.fallback)
-      this.hooks.caption("Bot", "The host selected another configured live voice credential.")
   }
   private probe(stream: MediaStream) {
     try {
@@ -138,14 +137,7 @@ export class RealtimeTalk {
       this.monitor = setInterval(() => {
         analyser.getByteTimeDomainData(samples)
         const loud = samples.some((v) => Math.abs(v - 128) > 6)
-        this.hooks.level?.(
-          Math.min(
-            1,
-            Math.sqrt(
-              samples.reduce((sum, v) => sum + ((v - 128) / 128) ** 2, 0) / samples.length,
-            ) * 6,
-          ),
-        )
+        this.hooks.level?.(meterLevel(pcmRms(samples, (v) => (v - 128) / 128)))
         silent = loud ? 0 : silent + 1
         this.hooks.speaking(silent < 4)
       }, 100)
@@ -223,7 +215,7 @@ export class RealtimeTalk {
       this.channel.send(JSON.stringify(frame))
   }
   mute(muted: boolean) {
-    for (const track of this.stream.getAudioTracks()) track.enabled = !muted
+    if (muted) void this.sender?.replaceTrack(null).catch(() => {})
     if (this.channel?.readyState === "open")
       this.channel.send(
         JSON.stringify({
@@ -238,6 +230,11 @@ export class RealtimeTalk {
                 : "session.input_audio.unmute",
         }),
       )
+  }
+  async replaceInput(stream: MediaStream) {
+    this.stream = stream
+    if (!this.sender) throw new Error("The live microphone is not connected.")
+    await this.sender.replaceTrack(stream.getAudioTracks()[0] ?? null)
   }
   close() {
     this.closed = true

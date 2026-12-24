@@ -7,7 +7,8 @@ import {
   pushLiveDictation,
   type Connection,
 } from "./api"
-import { LOCAL_RATE, resample, resamplerFor, wavBytes } from "./local-audio"
+import { LOCAL_RATE, wavBytes } from "./local-audio"
+import { MicPump } from "./mic-pump"
 import { randomId } from "@/lib/utils"
 
 const FRAME_SAMPLES = LOCAL_RATE / 4
@@ -24,9 +25,9 @@ export class LiveTake {
   private id = `live-${randomId()}`
   private work: Promise<void> = Promise.resolve()
   private audio?: AudioContext
-  private source?: MediaStreamAudioSourceNode
-  private processor?: ScriptProcessorNode
-  private chunks: number[] = []
+  private pump?: MicPump
+  private chunks = new Float32Array(FRAME_SAMPLES * 3)
+  private count = 0
   private queued = 0
   private frames = 0
   private samples = 0
@@ -49,35 +50,43 @@ export class LiveTake {
     try {
       const audio = new AudioContext()
       this.audio = audio
-      const converter = resamplerFor(audio.sampleRate)
-      const source = audio.createMediaStreamSource(stream)
-      this.source = source
-      const processor = audio.createScriptProcessor(4096, 1, 1)
-      this.processor = processor
-      processor.onaudioprocess = (event) => {
-        if (this.failed || this.stopped) return
-        const part = resample(event.inputBuffer.getChannelData(0), converter)
-        this.samples += part.length
-        if (this.samples > MAX_SAMPLES) return this.fail()
-        for (const sample of part) this.chunks.push(sample)
-        // A slower remote host can keep up with larger batches without losing any audio.
-        const size = this.queued >= 4 ? FRAME_SAMPLES * 3 : FRAME_SAMPLES
-        while (!this.failed && this.chunks.length >= size) this.frame(size)
-      }
-      this.work = openLiveDictation(this.connection, this.id, this.callbacks.provider).then(
-        () => {
-          if (!this.cancelled && !this.failed) {
-            this.opened = true
-            this.callbacks.onLive(true)
-          }
-        },
-        () => this.fail(),
-      )
-      source.connect(processor)
-      processor.connect(audio.destination)
+      this.startFrames()
+      this.pump = new MicPump(audio, LOCAL_RATE, (part) => this.pushSamples(part))
+      this.pump.connect(stream)
       void audio.resume().catch(() => this.fail())
     } catch {
       this.fail()
+    }
+  }
+
+  /** Starts the same bounded live stream from PCM supplied by another capture (e.g. VAD). */
+  startFrames() {
+    this.work = openLiveDictation(this.connection, this.id, this.callbacks.provider).then(
+      () => {
+        if (!this.cancelled && !this.failed) {
+          this.opened = true
+          this.callbacks.onLive(true)
+        }
+      },
+      () => this.fail(),
+    )
+  }
+  pushSamples(part: Float32Array) {
+    if (this.failed || this.stopped) return
+    this.samples += part.length
+    if (this.samples > MAX_SAMPLES) return this.fail()
+    let offset = 0
+    while (!this.failed && offset < part.length) {
+      const size = this.queued >= 4 ? FRAME_SAMPLES * 3 : FRAME_SAMPLES
+      if (this.count >= size) {
+        this.frame(size)
+        continue
+      }
+      const count = Math.min(size - this.count, part.length - offset)
+      this.chunks.set(part.subarray(offset, offset + count), this.count)
+      this.count += count
+      offset += count
+      if (this.count >= size) this.frame(size)
     }
   }
 
@@ -92,8 +101,11 @@ export class LiveTake {
   private frame(size: number) {
     if (this.failed || this.cancelled) return
     if (this.queued >= MAX_PENDING_FRAMES) return this.fail()
-    const samples = Float32Array.from(this.chunks.splice(0, size))
-    const pcm = new Blob([wavBytes(samples).slice(44) as Uint8Array<ArrayBuffer>])
+    const pcm = new Blob([
+      wavBytes(this.chunks.subarray(0, size)).subarray(44) as Uint8Array<ArrayBuffer>,
+    ])
+    this.chunks.copyWithin(0, size, this.count)
+    this.count -= size
     const index = this.frames++
     this.queued++
     this.work = this.work
@@ -110,11 +122,8 @@ export class LiveTake {
   }
 
   private closeCapture() {
-    if (this.processor) this.processor.onaudioprocess = null
-    this.processor?.disconnect()
-    this.source?.disconnect()
-    this.processor = undefined
-    this.source = undefined
+    this.pump?.disconnect()
+    this.pump = undefined
     void this.audio?.close().catch(() => {})
     this.audio = undefined
   }
@@ -126,7 +135,7 @@ export class LiveTake {
   async finish() {
     this.stopped = true
     this.closeCapture()
-    if (this.chunks.length) this.frame(this.chunks.length)
+    if (this.count) this.frame(this.count)
     await this.work
     if (!this.failed && !this.cancelled && this.opened) {
       try {
@@ -144,7 +153,7 @@ export class LiveTake {
     this.cancelled = true
     this.stopped = true
     this.closeCapture()
-    this.chunks = []
+    this.count = 0
     // Release immediately, and wait for an opening/queued request to settle before the next take.
     await Promise.all([this.drop(), this.work])
   }
