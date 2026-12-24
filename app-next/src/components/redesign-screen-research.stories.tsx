@@ -166,6 +166,16 @@ export const Failed: Story = {
   ),
 }
 
+export const Loading: Story = {
+  name: "Reading the research",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="loading" />
+    </Screen>
+  ),
+}
+
 export const Empty: Story = {
   name: "Nothing yet",
   tags: ["new-in-the-app"],

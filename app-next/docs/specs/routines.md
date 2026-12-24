@@ -61,6 +61,8 @@ unlike its line here fails the tests.
 
 ### Empty, and later
 
+- **Reading the routines** · `loading` · Works today · phone
+  The host’s routines aren’t read yet: skeleton rows under the title, then the routines fade in.
 - **No routines yet** · `empty` · New in the app · desktop
   One plain sentence on what a routine is, and the box to ask for one.
 - **Everyone’s routines** · `super` · Works today · desktop

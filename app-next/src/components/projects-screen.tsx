@@ -18,6 +18,7 @@ import {
 import { useRef, useState } from "react"
 
 import { SearchField } from "@/components/search-field"
+import { Skeleton } from "@/components/skeleton"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
 import { CoinFace } from "./coin-face"
@@ -74,6 +75,7 @@ export type ProjectsStart =
   | "menu"
   | "usage"
   | "empty"
+  | "loading"
   | "super"
 
 type Sheet = "" | "new" | "edit" | "files" | "usage" | "delete"
@@ -468,6 +470,7 @@ function ProjectsHome({
   const phone = device === "phone"
   const superAgent = start === "super"
   const empty = start === "empty" && !made
+  const loading = start === "loading"
   const cols = phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3"
   const order = pinned ? HOME_ORDER : ["website", "gots", ...HOME_ORDER.slice(2)]
   const ids = filter === "archived" ? ARCHIVED : order
@@ -492,22 +495,25 @@ function ProjectsHome({
         <>
           <LeadParts
             parts={
-              empty
-                ? [{ t: "Nothing here yet" }]
-                : filter === "archived"
-                  ? [{ t: `${ARCHIVED.length} archived projects. Open one to bring it back.` }]
-                  : [
-                      {
-                        t: `${needing} ${needing === 1 ? "project needs" : "projects need"} you`,
-                        tone: "info",
-                      },
-                      { t: ", " },
-                      { t: `${sum("working")} sessions working`, tone: "green" },
-                      { t: ` and ${sum("todo")} to-dos` },
-                    ]
+              loading
+                ? []
+                : empty
+                  ? [{ t: "Nothing here yet" }]
+                  : filter === "archived"
+                    ? [{ t: `${ARCHIVED.length} archived projects. Open one to bring it back.` }]
+                    : [
+                        {
+                          t: `${needing} ${needing === 1 ? "project needs" : "projects need"} you`,
+                          tone: "info",
+                        },
+                        { t: ", " },
+                        { t: `${sum("working")} sessions working`, tone: "green" },
+                        { t: ` and ${sum("todo")} to-dos` },
+                      ]
             }
           />
           {!empty &&
+            !loading &&
             ` · ${
               superAgent
                 ? "Every host, with the bot that worked there last"
@@ -521,7 +527,7 @@ function ProjectsHome({
   return (
     <div className={cn("flex flex-col gap-5", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone ? <PageTopBar>{title}</PageTopBar> : title}
-      {!superAgent && !empty && (
+      {!superAgent && !empty && !loading && (
         <FilterChips
           label="Which projects"
           value={filter}
@@ -532,7 +538,9 @@ function ProjectsHome({
           ]}
         />
       )}
-      {empty ? (
+      {loading ? (
+        <Skeleton label="Reading projects…" />
+      ) : empty ? (
         <EmptyState
           icon={<FolderGit2Icon />}
           className="pt-16"
