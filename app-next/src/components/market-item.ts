@@ -3,8 +3,8 @@ import type { LucideIcon } from "lucide-react"
 
 import type { MarkName } from "./market-marks"
 
-export type MarketKind = "skill" | "mcp" | "plugin"
-export type MarketTab = "discover" | "skills" | "mcp" | "plugins"
+export type MarketKind = "skill" | "mcp" | "plugin" | "canvas"
+export type MarketTab = "discover" | "skills" | "mcp" | "plugins" | "canvases"
 
 /** A tint for a listing with no picture of its own, from the chart tokens. */
 export type Tint = "green" | "orange" | "blue" | "violet" | "teal"
@@ -40,6 +40,8 @@ export interface MarketItem {
   does: string
   /** Who publishes it: a repository's owner, a verified domain, or Hermes's catalogue's maintainer. */
   by: string
+  /** A canvas's own mark, one icon's name or one emoji, drawn as Canvas draws it. */
+  canvasMark?: string
   /** Its brand's mark, or a glyph from its tags on a tint. */
   mark?: MarkName
   glyph?: LucideIcon
@@ -86,6 +88,7 @@ export const KIND_NAME: Record<MarketKind, string> = {
   skill: "Skill",
   mcp: "MCP server",
   plugin: "Plugin",
+  canvas: "Canvas",
 }
 
 /** A command's words, with a quoted part kept as one. */

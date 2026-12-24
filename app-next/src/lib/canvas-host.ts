@@ -31,8 +31,6 @@ export const CANVAS_FEATURES = {
   versions: "canvas_versions",
   /** Export and import as one file. */
   transfer: "canvas_transfer",
-  /** The Gallery. */
-  gallery: "canvas_gallery",
   /** A newer Gallery version of an installed canvas, offered and taken. */
   galleryUpdates: "canvas_gallery_updates",
   /** Widgets, whose source a device reads and draws. */
@@ -131,16 +129,6 @@ export interface HostLaneRow {
   updatedTo?: string
   /** The build's own session on the host: its run, read as a chat is. */
   session?: string
-}
-
-/** A canvas in the Gallery. */
-export interface GalleryEntry {
-  slug: string
-  title: string
-  summary: string
-  mark?: string
-  /** The plugin version it needs, where this host runs an older one. */
-  needs?: string
 }
 
 const text = (v: unknown) => (typeof v === "string" ? v : "")
@@ -446,41 +434,6 @@ export async function dataPage(
       })
     : []
   return { docs, next: text(body?.next) || null, count: num(body?.count) }
-}
-
-/** The Gallery's canvases. */
-export async function listGallery(
-  host: HostConnection,
-  signal?: AbortSignal,
-): Promise<GalleryEntry[]> {
-  const body = object(
-    await pluginCall(host, "/gallery", { signal: signal ?? AbortSignal.timeout(30_000) }),
-  )
-  return Array.isArray(body?.canvases)
-    ? body.canvases.flatMap((c) => {
-        const o = object(c)
-        return o && text(o.slug)
-          ? [
-              {
-                slug: text(o.slug),
-                title: text(o.title) || text(o.slug),
-                summary: text(o.summary),
-                ...(text(o.mark) ? { mark: text(o.mark) } : {}),
-                ...(text(o.needs) ? { needs: text(o.needs) } : {}),
-              },
-            ]
-          : []
-      })
-    : []
-}
-
-/** A Gallery canvas installed, as a foreign canvas. */
-export async function installGallery(host: HostConnection, botId: string, slug: string) {
-  const answer = await pluginCall(host, "/gallery/install", {
-    body: { profile_id: botId, slug },
-    signal: AbortSignal.timeout(60_000),
-  })
-  return mustBe(canvasOf(object(answer)?.canvas))
 }
 
 /** What the Gallery holds past an installed canvas: a newer version, the plugin it needs, or that the store no longer lists it. */
