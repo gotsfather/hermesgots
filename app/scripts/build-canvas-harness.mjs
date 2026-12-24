@@ -76,6 +76,20 @@ const appPlugins = [
       }))
     },
   },
+  {
+    // Vite's `?inline`: an asset as the data URL that holds it — the widget's own font face.
+    name: "gots-inline-import",
+    setup(build) {
+      build.onResolve({ filter: /\?inline$/ }, (args) => {
+        const path = fileOf(args.path.slice(0, -"?inline".length), args.importer)
+        return { path, namespace: "gots-inline" }
+      })
+      build.onLoad({ filter: /.*/, namespace: "gots-inline" }, (args) => ({
+        contents: readFileSync(args.path),
+        loader: "dataurl",
+      }))
+    },
+  },
 ]
 
 /** A source as the `<script>` the artifact carries it in can hold it. */

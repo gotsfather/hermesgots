@@ -112,8 +112,8 @@ object LocalWidgetModel {
         }
     }
     fun dimensions(size:String):Pair<Int,Int> = Pair(if(size=="2x2")170 else 356,if(size=="4x4")356 else 170)
-    fun cells(size:String,count:Int):List<Cell>{
-        val(w,h)=dimensions(size);val width=w-24f;val height=h-52f
+    fun cells(size:String,count:Int,w:Int=dimensions(size).first,h:Int=dimensions(size).second):List<Cell>{
+        val width=w-24f;val height=h-52f
         val n=count.coerceIn(0,if(size=="2x2")1 else if(size=="4x2")2 else 4)
         if(n==0)return emptyList()
         if(n==1)return listOf(Cell(12f,38f,width,height))

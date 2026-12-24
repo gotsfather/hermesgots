@@ -10,6 +10,7 @@ import {
   developerShown,
   kimiWebBridgeShown,
   openaiAnthropicAgentsShown,
+  phoneWidgetsShown,
   smartCleanupShown,
   tapUnlock,
 } from "../src/lib/developer-settings.ts"
@@ -71,6 +72,12 @@ test("Kimi WebBridge is off by default and needs both Developer and its own swit
   for (const settings of [undefined, {}, { developer: true }, { kimiWebBridge: true }])
     assert.equal(kimiWebBridgeShown(settings), false)
   assert.equal(kimiWebBridgeShown({ developer: true, kimiWebBridge: true }), true)
+})
+
+test("Draw on this device is off by default and needs both Developer and its own switch", () => {
+  for (const settings of [undefined, {}, { developer: true }, { phoneWidgets: true }])
+    assert.equal(phoneWidgetsShown(settings), false)
+  assert.equal(phoneWidgetsShown({ developer: true, phoneWidgets: true }), true)
 })
 
 test("A2A and MCP kinds always show, while OpenAI and Anthropic kinds need the switch", () => {

@@ -11,14 +11,16 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** Renders the bounded layout directly to a 2x bitmap. No WebView, browser process or server PNG. */
+/** Renders the bounded layout directly to a bitmap at the launcher's own cell and density (2x of the
+ * size class's fixed box when the launcher named none). No WebView, browser process or server PNG. */
 object LocalWidgetRenderer {
     private val accents=mapOf("blue" to Pair("#2563eb","#93c5fd"),"teal" to Pair("#0d9488","#5eead4"),"green" to Pair("#16803f","#86efac"),"amber" to Pair("#b45309","#fcd34d"),"rose" to Pair("#be123c","#fda4af"),"violet" to Pair("#7c3aed","#c4b5fd"))
     private fun color(value:String)=Color.parseColor(value)
-    fun draw(source:LocalWidgetModel.Source,size:String,mode:String,stale:Boolean):Bitmap {
-        val(w,h)=LocalWidgetModel.dimensions(size)
-        val output=Bitmap.createBitmap(w*2,h*2,Bitmap.Config.ARGB_8888)
-        val canvas=Canvas(output);canvas.scale(2f,2f)
+    fun draw(source:LocalWidgetModel.Source,size:String,mode:String,stale:Boolean,cell:WidgetFit.Cell?=null):Bitmap {
+        val(w,h)=if(cell!=null)Pair(cell.widthDp,cell.heightDp) else LocalWidgetModel.dimensions(size)
+        val density=cell?.density?:2f
+        val output=Bitmap.createBitmap(Math.round(w*density),Math.round(h*density),Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(output);canvas.scale(density,density)
         val p=Paint(Paint.ANTI_ALIAS_FLAG)
         val dark=mode=="dark"
         val pair=accents[source.accent]?:accents.getValue("blue")
@@ -44,7 +46,7 @@ object LocalWidgetRenderer {
         canvas.drawColor(bg);fill(accent);canvas.drawCircle(18f,20f,4f,p)
         text(source.title,29f,25f,w-41f,15f,ink,true)
         val models=LocalWidgetModel.models(source)
-        LocalWidgetModel.cells(size,models.size).forEachIndexed{i,c->
+        LocalWidgetModel.cells(size,models.size,w,h).forEachIndexed{i,c->
             val b=models[i];val x=c.x+12;val y=c.y+12;val cw=c.w-24;val ch=c.h-24
             rounded(c.x,c.y,c.w,c.h,14f,surface)
             text(b.label,x,y+11,cw,11f,muted,true)

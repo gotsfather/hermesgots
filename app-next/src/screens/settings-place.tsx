@@ -32,7 +32,7 @@ import {
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
 import { AccountSettings, SignInSettings } from "@/components/account-settings"
@@ -54,6 +54,8 @@ import { bubbleAvailable } from "@/lib/bubble"
 import { isDesktop } from "@/lib/desktop"
 import { botHostGroups } from "@/lib/bot-host-groups"
 import { db, type Profile } from "@/lib/db"
+import { canvasWidgetRefreshes } from "@/lib/canvas-widget-native"
+import { copyText } from "@/lib/copied"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { tapUnlock } from "@/lib/developer-settings"
 import { useAccountSession } from "@/lib/account-session"
@@ -83,6 +85,7 @@ import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
 import { useDeveloperShown } from "@/lib/use-developer-settings"
 import { normalizeWebAddress } from "@/lib/host-url"
 import { momentWords } from "@/lib/format"
+import { refreshReport, refreshSummary, type WidgetRefresh } from "@/lib/widget-refresh-log"
 
 /** Appearance's Layout, once there is more than one bot to line up. */
 function LayoutSettings() {
@@ -337,6 +340,24 @@ export function SettingsPage({
 /** The Developer page's stored settings, drawn by the presentational panel. */
 function DeveloperPage() {
   const settings = useLiveQuery(getSettings, [])
+  const [refreshes, setRefreshes] = useState<WidgetRefresh[]>()
+  useEffect(() => {
+    let live = true
+    const read = () =>
+      void canvasWidgetRefreshes().then((entries) => {
+        if (live) setRefreshes(entries)
+      })
+    // The log grows while the app is away, so it is read again on the way back.
+    const back = () => {
+      if (document.visibilityState === "visible") read()
+    }
+    read()
+    document.addEventListener("visibilitychange", back)
+    return () => {
+      live = false
+      document.removeEventListener("visibilitychange", back)
+    }
+  }, [])
   return (
     <DeveloperPanel
       settings={settings}
@@ -344,6 +365,11 @@ function DeveloperPage() {
       onComposerModelPicker={(on) => void saveSettings({ composerModelPicker: on })}
       onOpenaiAnthropicAgents={(on) => void saveSettings({ openaiAnthropicAgents: on })}
       onKimiWebBridge={(on) => void saveSettings({ kimiWebBridge: on })}
+      onPhoneWidgets={(on) => void saveSettings({ phoneWidgets: on })}
+      refreshes={refreshes && refreshSummary(refreshes)}
+      onCopyRefreshes={() =>
+        void copyText(refreshReport(refreshes ?? []), () => tell("Refresh log copied."))
+      }
     />
   )
 }
