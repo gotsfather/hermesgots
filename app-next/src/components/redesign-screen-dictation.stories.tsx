@@ -57,7 +57,7 @@ export const Pick: Story = {
 }
 
 export const Local: Story = {
-  name: "Local Transcription",
+  name: "AI Dictation",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>

@@ -22,6 +22,7 @@ is [lineup.md](../lineup.md).
 | Continuous Talk | [continuous-talk.md](continuous-talk.md) | `Redesign/Screens/Continuous Talk` |
 | Dictation | [dictation.md](dictation.md) | `Redesign/Screens/Dictation` |
 | Hosts and agents | [hosts.md](hosts.md) | `Redesign/Screens/Hosts and agents` |
+| AI Dictation setup | [ai-dictation-setup.md](ai-dictation-setup.md) | `Redesign/Screens/AI Dictation setup` |
 | Rooms | [rooms.md](rooms.md) | `Redesign/Screens/Rooms` |
 | Marketplace | [marketplace.md](marketplace.md) | `Redesign/Screens/Marketplace` |
 

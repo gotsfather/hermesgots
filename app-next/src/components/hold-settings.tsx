@@ -28,8 +28,12 @@ import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-b
 import { getBubbleProfile, setBubbleProfile } from "@/lib/device-settings"
 import { tell } from "@/lib/tell"
 import { useLocalModels } from "@/lib/use-local-models"
+import { readAIDictationSetup, rememberAIDictationSetup } from "@/lib/ai-dictation-setup"
 import { useSmartCleanupShown } from "@/lib/use-developer-settings"
 import { useAllProfiles } from "@/lib/shared-records"
+
+import { NativeAIDictationGuide } from "@/components/ai-dictation-setup"
+import { enableReadyAI, useAIDictationGuide } from "@/lib/use-ai-dictation-guide"
 
 /** How often a missing permission is read again while the card shows. */
 const PERMISSIONS_POLL_MS = 2000
@@ -55,6 +59,7 @@ export function HoldSettingsCard({
   const [busy, setBusy] = useState(false)
   const [asked, setAsked] = useState<HoldPermission[]>([])
   const models = useLocalModels(modelBridge)
+  const ai = useAIDictationGuide()
   const smartOn = useSmartCleanupShown() === true
   const [pickingBot, setPickingBot] = useState(false)
   const profiles = useAllProfiles()
@@ -153,6 +158,63 @@ export function HoldSettingsCard({
     await save({ ...settings, enabled: on })
   }
 
+  const deviceEnabled = async () => holdLocal(await bridge.settings(), await modelBridge.state())
+  const enableAI = async () => {
+    const held = await bridge.settings()
+    await bridge.setSettings({ ...held, localTranscription: true })
+    if (!(await deviceEnabled())) throw new Error("Couldn’t enable AI Dictation. Try again.")
+    await refresh()
+  }
+  const openModel = async () => {
+    // When unset, the Mac defaults to a chosen local model. Pin the already-effective off
+    // state before the user chooses the first model, not while merely offering help.
+    if (!local && settings.localTranscription === undefined) {
+      try {
+        await bridge.setSettings({ ...settings, localTranscription: false })
+        await refresh()
+      } catch {
+        tell.error("Couldn’t open the speech models.")
+        return
+      }
+    }
+    models.setPicking(true)
+  }
+  const chooseLocal = async (on: boolean) => {
+    if (busy) return
+    if (on && models.available && !problem) {
+      if (!ai.stage && !ai.dismissed && !(await readAIDictationSetup())) {
+        ai.setStage("intro")
+        return
+      }
+      if (ai.stage === "intro") return
+      if (
+        !chosenModelId(await modelBridge.state()) ||
+        models.pending.speech ||
+        models.pending.smart ||
+        models.busy
+      ) {
+        ai.setManual(true)
+        await openModel()
+        return
+      }
+      setBusy(true)
+      try {
+        await enableReadyAI(modelBridge, enableAI, deviceEnabled)
+        ai.setManual(false)
+        if (ai.stage === "model") ai.setStage("try")
+      } catch (error) {
+        tell.error(error instanceof Error ? error.message : "Couldn’t enable AI Dictation.")
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+    if (!on && local && selected) {
+      await rememberAIDictationSetup()
+      if (ai.stage) ai.close()
+    }
+    await save({ ...settings, localTranscription: on })
+  }
   return (
     <>
       <HoldCard
@@ -164,6 +226,7 @@ export function HoldSettingsCard({
         modelName={modelName}
         cleanupName={cleanupRowValue(models.state, smartOn, models.pending)}
         smartCleanup={smartOn}
+        preparingAI={ai.preparing}
         busy={busy}
         onToggle={(on) => void toggle(on)}
         onAllow={(which) => {
@@ -178,9 +241,9 @@ export function HoldSettingsCard({
         }
         onPickKey={() => setRecordingKey(true)}
         onLook={(look) => void save({ ...settings, look })}
-        onPickModel={() => models.setPicking(true)}
-        onPickCleanup={() => models.setPicking(true)}
-        onLocalTranscription={(on) => void save({ ...settings, localTranscription: on })}
+        onPickModel={() => void openModel()}
+        onPickCleanup={() => void openModel()}
+        onLocalTranscription={(on) => void chooseLocal(on)}
         onPickBot={() => setPickingBot(true)}
       />
       <Presence>
@@ -209,6 +272,17 @@ export function HoldSettingsCard({
           />
         )}
       </Presence>
+      {ai.stage && (
+        <NativeAIDictationGuide
+          stage={ai.stage}
+          setStage={ai.setStage}
+          models={models}
+          modelBridge={modelBridge}
+          smartCleanup={smartOn}
+          enabled={deviceEnabled}
+          onClose={ai.close}
+        />
+      )}
       <Presence>
         {models.picking && (
           <LocalModelSheet

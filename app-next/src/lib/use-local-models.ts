@@ -136,6 +136,14 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
         tell.error(
           error instanceof Error && error.message ? error.message : "Couldn’t download the model.",
         )
+        // A rejected start cannot fulfill its pending choice. Preserve any other download.
+        setPending((now) =>
+          id === SMART_MODEL_ID
+            ? { ...now, smart: undefined }
+            : now.speech === id
+              ? { ...now, speech: undefined }
+              : now,
+        )
         await refresh()
       } finally {
         setBusy(false)
@@ -207,6 +215,7 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
     picking,
     setPicking,
     busy,
+    refresh,
     download,
     remove,
     choose,
