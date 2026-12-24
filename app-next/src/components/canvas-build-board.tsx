@@ -355,7 +355,7 @@ interface Built {
   end:
     | { version: number; line: string; when: string; live?: boolean }
     | { failed: string; when: string }
-    | { working: Phase }
+    | { working: Phase; for?: string }
 }
 
 const ENERGY_BUILT: Built[] = [
@@ -435,7 +435,7 @@ function HistoryList({ built }: { built: Built[] }) {
                     ? [e.when, e.live ? "Live" : undefined].filter(Boolean).join(" · ")
                     : "failed" in e
                       ? `Not changed · ${e.failed}`
-                      : PHASES[at(e.working)]!.t}
+                      : [PHASES[at(e.working)]!.t, e.for].filter(Boolean).join(" · ")}
                 </span>
               </span>
             </button>
@@ -736,7 +736,7 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
     start === "change-failed" ? "failed" : waiting ? "wait" : working ? "working" : "rest"
   const built: Built[] =
     start === "desktop-changing"
-      ? [{ id: "b6", asks: [CHANGE_ASK], end: { working: "build" } }, ...ENERGY_BUILT]
+      ? [{ id: "b6", asks: [CHANGE_ASK], end: { working: "build", for: "4 min" } }, ...ENERGY_BUILT]
       : ENERGY_BUILT
   const pointed = start === "typing"
   const composing = start === "compose" || pointed

@@ -475,6 +475,18 @@ class AStuckBuildTest(unittest.TestCase):
         self.assertEqual(self.sweep(builds.STUCK_MS + 1000), [build["id"]])
         self.assertEqual(self.host.newest()["phase"], builds.PUBLISHED)
         self.assertEqual(self.host.version(), 1)
+        self.assertEqual(self.host.record()["flag"], canvas_checks.UNCHECKED)
+
+    def test_a_run_on_the_compressed_session_keeps_the_build_alive(self) -> None:
+        build = self.host.start()
+        root = build["session_id"]
+        self.host.adapter._run_statuses.clear()
+        self.host.adapter.run("run_9", f"{root}-next", "running", 5)
+        with mock.patch.object(
+            builds.sessions, "chat_session", lambda home, sid, roots=None: sid.removesuffix("-next")
+        ):
+            self.assertEqual(self.sweep(builds.STUCK_MS * 3), [])
+        self.assertEqual(self.host.queued(root), [])
 
     def test_a_working_build_says_when_its_step_began(self) -> None:
         build = self.host.start()

@@ -1332,11 +1332,22 @@ def sweep(path: Path, statuses: Dict[str, Any], queued: set, now: Optional[int] 
         conn.close()
     from . import outbox
 
+    # Hermes keys a run, and a hook its model call, on the session compression moved the chat on to,
+    # while a build keeps the session it opened with: both are read at their root (`chat_session`).
+    home = home_of(path)
+    roots: Dict[str, str] = {}
+    root = lambda sid: sessions.chat_session(home, sid, roots)  # noqa: E731
     live = {
-        s.get("session_id")
+        root(s["session_id"])
         for s in statuses.values()
-        if isinstance(s, dict) and s.get("status") in outbox.ACTIVE
+        if isinstance(s, dict)
+        and s.get("status") in outbox.ACTIVE
+        and isinstance(s.get("session_id"), str)
     }
+    alive: Dict[str, int] = {}
+    for sid, seen_at in list(_alive.items()):
+        key = root(sid)
+        alive[key] = max(alive.get(key, 0), seen_at)
     ended: List[str] = []
     for row in rows:
         build = _build(row)
@@ -1345,13 +1356,24 @@ def sweep(path: Path, statuses: Dict[str, Any], queued: set, now: Optional[int] 
             continue
         if session in live or session in queued:
             continue
-        seen = max(_alive.get(session, 0), build.get("since") or 0, build.get("at") or 0)
+        seen = max(alive.get(session, 0), build.get("since") or 0, build.get("at") or 0)
         if at - seen < STUCK_MS:
             continue
-        home = home_of(path)
         if build["phase"] in (CHECKING, PUBLISHING):
             logger.info("gots: build %s stuck %s, publishing its draft", build["id"], build["phase"])
-            publish(path, home, build["id"], _summary(session))
+            draft = _draft_bundle(path, build["canvas_id"])
+            if build["phase"] == CHECKING:
+                # Its check never answered, so the version says so, as one that couldn't run does.
+                visit = _place(path, build["id"], CHECKING)
+                _stamp(
+                    path,
+                    build["id"],
+                    build["rounds"] + 1,
+                    draft.fingerprint,
+                    canvas_checks.UNCHECKED,
+                    visit,
+                )
+            publish(path, home, build["id"], _summary(session), draft=draft)
         elif not build.get("healed") and _carry_on(path, home, build):
             logger.info("gots: build %s showed no run, queued a turn to carry on", build["id"])
         else:
