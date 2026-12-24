@@ -18,7 +18,8 @@ export const LineupNow: Story = { args: { version: "now" } }
 
 /**
  * Places keep only what Today can't say; idle and done fold into one row. A wait wears the time its
- * prompt has left, and one that ran out offers Ask again.
+ * prompt has left, if it has a limit. A command that timed out offers Ask again, and a question that
+ * did says the bot went ahead.
  */
 export const LineupProposed: Story = { tags: ["needs-plugin-work"] }
 
