@@ -33,18 +33,20 @@ export const RECORD_TYPES = [
 export const canRecord = () =>
   typeof MediaRecorder === "function" && Boolean(globalThis.navigator?.mediaDevices?.getUserMedia)
 
-/** Why the mic couldn't be had, in today's app's words. */
-export function openMicrophone() {
+/** The mic every take and call opens; a call on a phone names which of its devices to use. */
+export function openMicrophone(deviceId?: string) {
   return navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: 1,
       echoCancellation: true,
       noiseSuppression: true,
       autoGainControl: true,
+      ...(deviceId && { deviceId: { exact: deviceId } }),
     },
   })
 }
 
+/** Why the mic couldn't be had, in today's app's words. */
 export function micError(error: unknown) {
   const name = error instanceof DOMException ? error.name : ""
   if (name === "NotAllowedError" || name === "SecurityError") return "Microphone access is blocked."
