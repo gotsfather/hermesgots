@@ -1067,19 +1067,21 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             key="widget"
             canvas={current}
             preview={
-              current.widget ? (
-                <WidgetFace size={widgetSize}>
-                  <HostPicture
-                    host={host}
-                    id={record.id}
-                    size={widgetSize}
-                    mode={mode}
-                    stamp={`${pictureStamp(record.version, record.widget?.refreshMinutes, now, stamp)}:${record.docsAt}:${record.at}`}
-                    refreshNow={stamp}
-                    title={record.title}
-                  />
-                </WidgetFace>
-              ) : undefined
+              current.widget
+                ? (at) => (
+                    <WidgetFace size={at}>
+                      <HostPicture
+                        host={host}
+                        id={record.id}
+                        size={at}
+                        mode={mode}
+                        stamp={`${pictureStamp(record.version, record.widget?.refreshMinutes, now, stamp)}:${record.docsAt}:${record.at}`}
+                        refreshNow={stamp}
+                        title={record.title}
+                      />
+                    </WidgetFace>
+                  )
+                : undefined
             }
             size={widgetSize}
             onSize={(at) => sizeFace(record, at)}
@@ -1087,8 +1089,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             onMode={setMode}
             refresh={current.widget?.refresh ?? WIDGET_DEFAULT_REFRESH_MINUTES}
             onRefresh={(minutes) => patch(record, { widget_refresh_minutes: minutes })}
-            onBoard={Boolean(faceOf(record.id))}
-            onToggleBoard={(on) => toggleFace(record, on, size ?? undefined)}
             native={native}
             onHome={canPinWidget ? () => pin(record, widgetSize) : undefined}
             onUpgrade={
