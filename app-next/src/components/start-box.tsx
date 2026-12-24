@@ -424,7 +424,7 @@ function StartBoxBase({
                 className={cn(
                   "start-choice inline-flex shrink-0 items-center overflow-hidden",
                   targetShown
-                    ? "max-w-[180px] translate-x-0 pr-1 opacity-100"
+                    ? "max-w-[320px] translate-x-0 gap-1.5 pr-1 opacity-100"
                     : "pointer-events-none invisible max-w-0 -translate-x-2 pr-0 opacity-0",
                 )}
               >

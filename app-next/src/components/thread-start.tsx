@@ -1,6 +1,6 @@
 /** The shared first-message composer for Threads, Code and New code session. */
 import { useLiveQuery } from "dexie-react-hooks"
-import { CodeXmlIcon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
+import { CodeXmlIcon, FolderGit2Icon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import type { Connection } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
@@ -23,7 +23,7 @@ import { ModeBadge } from "./mode-badge"
 import { PickMenu } from "./pick-menu"
 import { usePickKeys } from "./use-pick-keys"
 import { Presence } from "./presence"
-import { BottomSheet, PlusSheet, ProjectSheet } from "./sheets"
+import { BottomSheet, PlusSheet, ProjectSheet, RepoSheet } from "./sheets"
 import { DraftStartBox, StartBox, StartSend } from "./start-box"
 import { ThinkingPicker } from "./thinking-chip"
 import { useSendFace, type FaceChoice, type FanFor } from "./use-send-face"
@@ -46,6 +46,15 @@ export interface StartCode {
   project?: { id: string; name: string }
   onProject: (project: { id: string; name: string }) => void
   onProjects?: () => void
+  /**
+   * The project's repositories and the ones the session takes. With two or more, a second chip
+   * beside the project's picks them, so the box can start a session without the full start.
+   */
+  repos?: {
+    list: { name: string; path: string }[]
+    selected: readonly string[]
+    onToggle: (path: string) => void
+  }
   /** Why a code session cannot start right now, said when Send is pressed. */
   blocked?: string
   /** `to` is the bot the send button pointed at, where the box offers a choice of bot. */
@@ -95,7 +104,9 @@ export function useThreadStart({
   scope = botId,
 }: ThreadStartOptions) {
   const [pickingCode, setPickingCode] = useState(false)
+  const [pickingRepos, setPickingRepos] = useState(false)
   const projectChip = useRef<HTMLButtonElement>(null)
+  const repoChip = useRef<HTMLButtonElement>(null)
   const plusAnchor = useRef<HTMLButtonElement>(null)
   const fieldRef = useRef<HTMLTextAreaElement>(null)
   const [plus, setPlus] = useState(false)
@@ -150,6 +161,7 @@ export function useThreadStart({
     setMentions([])
     setPlus(false)
     setPickingCode(false)
+    setPickingRepos(false)
     setChoice("thread")
     setMode(DEFAULT_MODE)
     setModelOpen(false)
@@ -366,6 +378,8 @@ export function useThreadStart({
     ) : talkInPlace ? (
       take.voice
     ) : undefined
+  const repos = code?.project && code.repos && code.repos.list.length > 1 ? code.repos : undefined
+  const repoWords = repos && repoChipWords(repos.list, repos.selected)
   const box = (
     <DraftStartBox
       draft={draft}
@@ -408,13 +422,24 @@ export function useThreadStart({
       label={codeOn ? "Start a code session" : placeholder}
       target={
         code ? (
-          <StartBox.Target
-            buttonRef={projectChip}
-            icon={FolderIcon}
-            name={code.project?.name ?? "Choose a project"}
-            label={`Project: ${code.project?.name ?? "Choose a project"}`}
-            onClick={() => setPickingCode(true)}
-          />
+          <>
+            <StartBox.Target
+              buttonRef={projectChip}
+              icon={FolderIcon}
+              name={code.project?.name ?? "Choose a project"}
+              label={`Project: ${code.project?.name ?? "Choose a project"}`}
+              onClick={() => setPickingCode(true)}
+            />
+            {repoWords && (
+              <StartBox.Target
+                buttonRef={repoChip}
+                icon={FolderGit2Icon}
+                name={repoWords}
+                label={`Repositories: ${repoWords}`}
+                onClick={() => setPickingRepos(true)}
+              />
+            )}
+          </>
         ) : undefined
       }
       before={
@@ -536,6 +561,17 @@ export function useThreadStart({
         )}
       </Presence>
       <Presence>
+        {pickingRepos && repos && (
+          <RepoSheet
+            anchor={repoChip}
+            repos={repos.list}
+            selected={repos.selected}
+            onToggle={repos.onToggle}
+            onClose={() => setPickingRepos(false)}
+          />
+        )}
+      </Presence>
+      <Presence>
         {pickingCode && code && (
           <ProjectSheet
             anchor={projectChip}
@@ -560,4 +596,15 @@ export function useThreadStart({
     </>
   )
   return { dock, over }
+}
+
+/**
+ * The repository chip's words: the one repository chosen, how many, or that none is. A chip has
+ * room for a repository's own name, not its owner's, which every repository of a project shares.
+ */
+function repoChipWords(list: { name: string; path: string }[], selected: readonly string[]) {
+  const chosen = list.filter((one) => selected.includes(one.path))
+  if (chosen.length === 1) return chosen[0].name.split("/").at(-1) || chosen[0].name
+  if (chosen.length === 0) return "No repos"
+  return chosen.length === list.length ? "All repos" : `${chosen.length} repos`
 }
