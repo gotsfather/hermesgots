@@ -4,7 +4,6 @@
  * sends, and stops while it works. The hub draws the log in its middle and the composer in its dock,
  * so this hands back both.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { useNavigate } from "react-router"
 import {
   useCallback,
@@ -14,6 +13,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
   type ReactNode,
 } from "react"
 import { useDismissChatPushes } from "@/lib/push"
@@ -42,7 +42,7 @@ import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
-import { db, type Conversation, type ModelChoice } from "@/lib/db"
+import type { Conversation, ModelChoice } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import type { Attachment } from "@/lib/chat-records"
@@ -62,7 +62,7 @@ import { type HostConnection } from "@/lib/plugin-info"
 import { useContinuousTalk } from "@/components/continuous-talk-provider"
 import type { ModeControl } from "@/lib/session-work"
 import { randomId } from "@/lib/utils"
-import type { SentFile, Turn } from "@/chat-next/fold"
+import type { Turn } from "@/chat-next/fold"
 import { useCallPanel } from "@/components/call-panel"
 import { usePreviewer, type HostFile } from "@/screens/use-previewer"
 import type { Mention } from "@/lib/mention-marker"
@@ -73,6 +73,7 @@ import { useOnline } from "@/lib/use-reach"
 import { Draft, useDraftWith } from "@/lib/draft"
 import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
+import { useChat, useProfile } from "@/lib/shared-records"
 
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
@@ -91,7 +92,10 @@ export interface ChatPlace {
   workingLine?: string
   /** Opens the live activity, from that pill. */
   openActivity: () => void
-  /** What the chat holds now, for a page that draws more of it, such as a session's work. */
+  /**
+   * What the chat holds, for a page that draws more of it, such as a session's work. The reply being
+   * written can be some words behind (`ChatDriver.page`).
+   */
   snap?: ChatSnapshot
   /** Whether the thread holds words or a send yet; a blank new thread draws no thread header. */
   said: boolean
@@ -172,7 +176,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const freshStarts = opens === null && options.starts ? JSON.stringify(options.starts) : ""
   const [newStarts, setNewStarts] = useState(freshStarts)
   if (opens === null && newStarts !== freshStarts) setNewStarts(freshStarts)
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   const server = profile?.baseUrl
   const key = profile?.apiKey
   const launchTalk = useContinuousTalk(
@@ -235,7 +239,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // The ends a list reads: the host's own, and a notice that landed while the app was shut.
   const news = useNoticeNews()
   const ends = useMemo(() => endedWith(live.ended, news), [live, news])
-  const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.get ?? noSnapshot)
+  // The page's own reading, which a word of a reply leaves alone: the log follows the words itself.
+  const snap = useSyncExternalStore(driver?.subscribe ?? noSubscribe, driver?.page ?? noSnapshot)
   // A chat opened from a list holds the page change until it draws its rows (the device's copy, or
   // the host's first page), so it slides in whole instead of as a blank that fills in after it lands.
   useHoldPage(onScreen && driverFor !== null && (!snap || snap.thread.status === "loading"))
@@ -420,24 +425,19 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     onQuote: quote,
     closeOnQuote: phone,
   })
-  const sentFiles = useMemo(() => chatFiles(snap?.turns ?? [], bot.name), [snap?.turns, bot.name])
-  const openFile = (file: SentFile) => {
-    const at = sentFiles.findIndex((one) => one.path === file.path)
+  /** Opens a file of this chat, a bubble's or a reply's MEDIA one, over the chat's other files. */
+  const openFile = (path: string | undefined) => {
+    // Read as it is pressed, from the words now: a reply still being written can name the file.
+    const files = chatFiles(driver?.get().turns ?? [], bot.name)
+    const at = files.findIndex((one) => one.path === path)
     if (at < 0) return
     calls.close()
-    preview.open(sentFiles, at)
-  }
-  /** Opens a reply's MEDIA file in the same Previewer, over the chat's files. */
-  const openMedia = (path: string) => {
-    const at = sentFiles.findIndex((one) => one.path === path)
-    if (at < 0) return
-    calls.close()
-    preview.open(sentFiles, at)
+    preview.open(files, at)
   }
   const shown: Bot = working ? { ...bot, presence: "busy" } : bot
   // A coding session is a project's thread: its work stays in the stream. Everything else is a
   // simple chat, and its steps wait behind a tap on the reply they made.
-  const chatRow = useLiveQuery(() => (opens ? db.conversations.get(opens) : undefined), [opens])
+  const chatRow = useChat(opens)
   // An open chat is read: its newest run end moves its read point while the reader can see it, so
   // the dot a list draws clears here and travels to the host. The moment is the host's own end, so
   // a phone clock that runs behind the host cannot leave the dot standing.
@@ -820,10 +820,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
             : calls.wrap(<ChatSkeleton label="Reading this chat…" />)
           : calls.wrap(
               <VoiceProvider host={speaker}>
-                <ChatLog
+                <LiveChatLog
                   key={bot.id}
                   bot={shown}
-                  snap={snap}
+                  driver={driver}
                   seams={opens !== undefined}
                   onOlder={() => void driver.readOlder()}
                   onEarlier={() => void driver.loadEarlier()}
@@ -871,8 +871,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                     )
                   }}
                   openAgent={agent?.session}
-                  onOpenFile={openFile}
-                  onOpenMedia={openMedia}
+                  onOpenFile={(file) => openFile(file.path)}
+                  onOpenMedia={openFile}
                   onOpenRoutine={openRoutine}
                   onOpenBrowserTab={options.onBrowserTab}
                   host={host}
@@ -968,6 +968,15 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       </>
     )
   }
+}
+
+/** The log with the reply's words as they arrive: the one part of the page that draws for each. */
+function LiveChatLog({
+  driver,
+  ...log
+}: { driver: ChatDriver } & Omit<ComponentProps<typeof ChatLog>, "snap">) {
+  const snap = useSyncExternalStore(driver.subscribe, driver.get)
+  return <ChatLog {...log} snap={snap} />
 }
 
 /**

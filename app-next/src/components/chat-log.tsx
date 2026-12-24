@@ -4,6 +4,7 @@
  * start and the to-do pill on the composer's edge.
  */
 import {
+  startTransition,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -43,6 +44,7 @@ import type { SentFile } from "@/chat-next/fold"
 import { loaderLook } from "@/chat-next/loader"
 import { chatRows, heldIn, withWork, type ChatRow, type HeldRow } from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
+import { afterPageMoves } from "@/lib/motion"
 import type { HostConnection } from "@/lib/plugin-info"
 import type { PickNames } from "@/lib/remark-picks"
 import { useSkillNames } from "@/lib/skill-list"
@@ -58,6 +60,11 @@ const SCROLL_TO_END_SHARE = 0.25
 
 /** How many rows down from the top of the view are looked for when the archive lands. */
 const ANCHORS = 8
+
+/** The rows a chat opens on, the fewest drawn at a time after them, and the beat before each. */
+const FIRST_ROWS = 12
+const MORE_ROWS = 12
+const REST_MS = 50
 
 /** Whether more than a quarter of the visible chat sits below the log's end. */
 const offEnd = (scroller: HTMLElement) =>
@@ -202,9 +209,14 @@ export function ChatLog({
   )
   const picksOf = (names?: string[]): PickNames | undefined =>
     skills.length || names?.length ? { skills, mentions: names ?? [] } : undefined
-  const shown: { row: ChatRow; work?: ActivityWork }[] = calm
+  const all: { row: ChatRow; work?: ActivityWork }[] = calm
     ? withWork(rows)
     : rows.map((row) => ({ row }))
+  // Opens on its newest rows, which are what the screen shows, and draws the older ones above them a
+  // few at a time once the page has landed: a long chat drawn whole held its own opening for a second.
+  const [room, setRoom] = useState(FIRST_ROWS)
+  const whole = all.length <= room
+  const shown = whole ? all : all.slice(-room)
   const waiting = thread.waiting
   const writes = writing(turns)
   const look = loaderLook({ working, busy, turns, agents: thread.agents })
@@ -270,6 +282,21 @@ export function ChatLog({
     anchors.current = [...held.filter(starts), ...held.filter((one) => !starts(one))]
   })
   const drawn = rows.length > 0
+  useEffect(() => {
+    if (whole) return
+    let timer: number | undefined
+    const stop = afterPageMoves(() => {
+      timer = window.setTimeout(
+        // Half as many again each time, so a chat of thousands is whole in a dozen draws.
+        () => startTransition(() => setRoom((had) => had + Math.max(MORE_ROWS, had >> 1))),
+        REST_MS,
+      )
+    })
+    return () => {
+      stop()
+      window.clearTimeout(timer)
+    }
+  }, [whole, room])
   // Settled a beat after the host's first read: the render that brings the device's copy up to date
   // is still "opening", so a work row it finds over folds in place rather than on screen.
   const read = Boolean(snap.read)
@@ -358,7 +385,7 @@ export function ChatLog({
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!drawn || !scroller || !pinned.current) return
     follow(scroller)
-  }, [drawn, rows, working, waiting])
+  }, [drawn, rows, room, working, waiting])
 
   /** Returns a chat scrolled away to its newest message, and follows it again. */
   const jumpToEnd = () => {
@@ -391,7 +418,7 @@ export function ChatLog({
   // Older rows read in above keep what you were looking at where it was: the page doesn't jump to
   // them, so reaching the top reads more without the log seeming to load afresh.
   const firstSeen = useRef<string>(undefined)
-  const firstRow = rows.find((row) => row.k !== "day")?.id
+  const firstRow = shown.find(({ row }) => row.k !== "day")?.row.id
   useLayoutEffect(() => {
     const before = firstSeen.current
     firstSeen.current = firstRow
@@ -424,7 +451,7 @@ export function ChatLog({
   // A compacted chat's archived rows come in once the reader reaches the top of what is held, as the
   // older pages do, rather than behind a button; only a read that failed asks for a press.
   const earlier = useEffectEvent(onEarlier)
-  const archive = snap.earlier === "idle" && !partial && !snap.older
+  const archive = snap.earlier === "idle" && !partial && !snap.older && whole
   useEffect(() => {
     const mark = top.current
     if (!drawn || !mark || !archive || typeof IntersectionObserver === "undefined") return

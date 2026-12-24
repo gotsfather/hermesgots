@@ -13,7 +13,6 @@ import { HoldCard, HoldKeyRecorder } from "@/components/hold-card"
 import { LocalModelSheet } from "@/components/local-model-sheet"
 import { Presence } from "@/components/presence"
 import { hasBubbleHost } from "@/lib/bubble-config"
-import { db } from "@/lib/db"
 import {
   DEFAULT_HOLD,
   holdLocal,
@@ -29,6 +28,7 @@ import { getBubbleProfile, setBubbleProfile } from "@/lib/device-settings"
 import { tell } from "@/lib/tell"
 import { useLocalModels } from "@/lib/use-local-models"
 import { useSmartCleanupShown } from "@/lib/use-developer-settings"
+import { useAllProfiles } from "@/lib/shared-records"
 
 export function HoldSettingsCard({
   bridge = liveHoldBridge,
@@ -52,7 +52,7 @@ export function HoldSettingsCard({
   const models = useLocalModels(modelBridge)
   const smartOn = useSmartCleanupShown() === true
   const [pickingBot, setPickingBot] = useState(false)
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   // The phone's Bubble bot: one pick per device, which the Mac's held key reads too.
   const heardBy = useLiveQuery(getBubbleProfile, [])
   const bots = (profiles ?? []).filter((bot) => !bot.disabled && hasBubbleHost(bot))

@@ -155,9 +155,12 @@ const sameRecord = (a: SessionState | undefined, b: SessionState) =>
 export async function loadSession(session: string): Promise<{
   state: ThreadState
   hasCopy: boolean
+  record?: SessionState
 }> {
-  const record = await db.sessionStates.get(session)
-  const rows = await readRows(session, "live")
+  const [record, rows] = await Promise.all([
+    db.sessionStates.get(session),
+    readRows(session, "live"),
+  ])
   const archived = record?.archived ? await readRows(session, "archive") : undefined
   const held = record?.live && resumedTurn(record.live)
   const state: ThreadState = {
@@ -189,6 +192,7 @@ export async function loadSession(session: string): Promise<{
   }
   return {
     state,
+    record,
     hasCopy: record !== undefined || rows.length > 0 || Boolean(archived?.length),
   }
 }
@@ -218,13 +222,18 @@ export class SessionCopy {
 
   /** Reads this session's kept copy, and positions the next write against it. */
   async load(): Promise<{ state: ThreadState; hasCopy: boolean }> {
-    const held = await loadSession(this.session)
-    const record = await db.sessionStates.get(this.session)
-    const positions = await Promise.all([firstPos(this.session, "live"), firstPos(this.session, "archive")])
+    // One transaction: the chat waits on this to draw, and each read alone waits its own turn.
+    const [held, ...positions] = await db.transaction("r", db.sessionStates, db.sessionRows, () =>
+      Promise.all([
+        loadSession(this.session),
+        firstPos(this.session, "live"),
+        firstPos(this.session, "archive"),
+      ]),
+    )
     this.written = {
       rows: held.state.rows,
       archived: held.state.archived,
-      record,
+      record: held.record,
       bases: { live: positions[0], archive: positions[1] },
     }
     this.loaded = true

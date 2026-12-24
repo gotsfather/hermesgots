@@ -3,7 +3,6 @@
  * read with the bot's key and kept, so a board opens on what it last read with the host away. A board
  * tile finds its own bot's host, so the board holds every bot's widgets.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useMemo, useState } from "react"
 import { LocalWidgetFrame } from "@/components/local-widget-frame"
 import { readWidgetSource } from "@/lib/widget-source"
@@ -17,9 +16,9 @@ import type { BoardTile } from "@/lib/canvas-board"
 import type { CanvasMode } from "@/lib/canvas-document"
 import { CANVAS_FEATURES } from "@/lib/canvas-host"
 import { pictureStamp } from "@/lib/canvas-widget"
-import { db } from "@/lib/db"
 import type { HostConnection } from "@/lib/plugin-info"
 import { useMinute } from "@/lib/use-minute"
+import { useProfile } from "@/lib/shared-records"
 
 /** A widget this device couldn't draw. */
 function NotDrawn({ title }: { title: string }) {
@@ -139,7 +138,7 @@ export function BoardPicture({
   mode: CanvasMode
   title: string
 }) {
-  const profile = useLiveQuery(() => db.profiles.get(tile.bot), [tile.bot])
+  const profile = useProfile(tile.bot)
   const baseUrl = profile?.baseUrl
   const apiKey = profile?.apiKey
   const host = useMemo<HostConnection | undefined>(

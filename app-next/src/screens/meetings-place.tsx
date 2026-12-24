@@ -135,6 +135,7 @@ import { eachSideBySide, pickKey } from "@/lib/selection"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
+import { useProfile } from "@/lib/shared-records"
 
 export interface MeetingsPlaceOptions {
   onScreen: boolean
@@ -237,7 +238,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const tag = lineup ? `${bot.name} · ` : ""
   const device = useDevice()
   const phone = device === "phone"
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   const baseUrl = profile?.baseUrl
   const apiKey = profile?.apiKey
   const host = useMemo<HostConnection | undefined>(
