@@ -247,6 +247,25 @@ test("Settings: Resize opens in place and sizes and fades the look that is chose
       ["dune", { zoom: 0.55, transparency: 0.1 }],
     ])
 
+    // Any corner sizes it: the bottom left grows the card as it is pulled down and left.
+    saved.length = 0
+    const low = find('[data-corner="bottom-left"]') as HTMLElement
+    low.setPointerCapture = () => {}
+    for (const [kind, x, y] of [
+      ["pointerdown", 100, 100],
+      ["pointermove", 72, 102],
+      ["pointerup", 72, 102],
+    ] as const) {
+      await act(async () => {
+        low.dispatchEvent(
+          new window.MouseEvent(kind, { clientX: x, clientY: y, bubbles: true, cancelable: true }),
+        )
+      })
+    }
+    await settle()
+    // 28 px out on each side of a card 448 px wide at its full size.
+    assert.deepEqual(saved, [["dune", { zoom: 0.675, transparency: 0.1 }]])
+
     // The other look has a size of its own.
     const compact = [...document.querySelectorAll("button[aria-pressed]")].find(
       (one) => one.textContent === "Compact",

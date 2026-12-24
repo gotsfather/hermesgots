@@ -59,7 +59,7 @@ unlike its line here fails the tests.
 - **Hold key** · `hold-key` · New in the app · desktop
   The Key sheet recording: a dashed box holding the keys pressed so far as keycaps (⌃ Space) over “Press the keys you want to hold”.
 - **Hold to dictate, Resize** · `hold-resize` · New in the app · desktop
-  Resize pressed: in place under the Overlay pictures, the chosen look (Dune) as a take draws it, at the size it has on screen (60%) over stand-in lines of text that show through it (30%), a round button on its top right corner to drag, then the Transparency slider; the button above reads Done.
+  Resize pressed: in place under the Overlay pictures, the chosen look (Dune) as a take draws it, at the size it has on screen (60%) over a wallpaper of dunes that shows through it (30%), a rounded bracket round each corner to drag, then the Transparency slider; the button above reads Done.
 - **Hold to dictate, Resize compact** · `hold-resize-compact` · New in the app · desktop
   The same with Compact chosen: its pill at its own size (80%) and transparency (0%).
 - **Holding, Dune** · `hold-dune` · New in the app · desktop
@@ -210,7 +210,7 @@ over the same History (ADR 0310).
   first time a key is held.
 - Resize, under the Overlay pictures, opens in place for the chosen look and closes with Done. It
   draws the overlay itself, one of its points to a pixel (smaller only where the largest card has no
-  room), and its corner sizes it about its bottom centre between the same quarter and whole; the
+  room), over a wallpaper drawn in the theme's colours, and any of its four corners sizes it about its bottom centre between the same quarter and whole; the
   arrow keys size it by 5%. Transparency runs from 0 to 80% in tenths and fades the card, never its
   words. Each look keeps its own size and transparency. A change is saved as the pointer lets go and
   reaches a take that is showing; a corner dragged on the overlay itself moves the preview.
