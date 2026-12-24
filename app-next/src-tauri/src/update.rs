@@ -13,11 +13,11 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
 
+use tauri::async_runtime::Mutex as AsyncMutex;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_updater::UpdaterExt;
@@ -65,49 +65,47 @@ impl Channel {
     }
 }
 
-/// What the commands share with the checking thread: the chosen channel, a way to wake it, whether
-/// a check is running, and the build already put in place, if one is.
+/// What the commands share with the checking thread: the chosen channel, a way to wake it, the turn
+/// a check holds while it runs, and the build already put in place, if one is.
 pub struct Updates {
     channel: Mutex<Channel>,
     wake: Mutex<Option<Sender<()>>>,
-    checking: AtomicBool,
+    /// One check at a time, whoever starts it, since two would download the same bundle over each
+    /// other. A second check waits its turn rather than failing, so a channel switched mid-check is
+    /// still checked at once, and the guard is dropped on every path out, a failed check included.
+    turn: AsyncMutex<()>,
     installed: Mutex<Option<String>>,
 }
 
-/// One check at a time, whoever starts it: two would download the same bundle over each other.
-/// Dropped on every path out of a check, a failed one included, so a throw can't leave it held.
-struct Checking<'a>(&'a AtomicBool);
-
-impl<'a> Checking<'a> {
-    fn take(flag: &'a AtomicBool) -> Option<Self> {
-        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .ok()
-            .map(|_| Self(flag))
-    }
+/// What a check found.
+enum Checked {
+    /// This Mac runs the channel's build.
+    Current,
+    /// This check put the version in place.
+    Installed(String),
+    /// An earlier check did, and has asked to restart already.
+    Waiting(String),
 }
 
-impl Drop for Checking<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
-    }
-}
-
-/// Checks the picked channel now and installs what it names: the version put in place, or nothing
-/// when this Mac already runs it. Settings' check button, so the restart is asked the same way.
-async fn check(app: &AppHandle) -> Result<Option<String>, String> {
+/// Checks the picked channel now and installs what it names, for the thread and the button alike.
+async fn check(app: &AppHandle) -> Result<Checked, String> {
     let updates = app.state::<Updates>();
+    let _turn = updates.turn.lock().await;
+    // Read after the turn: the check this one waited for may have installed the build already.
     if let Some(version) = updates.installed.lock().unwrap().clone() {
-        return Ok(Some(version));
+        return Ok(Checked::Waiting(version));
     }
-    let _checking = Checking::take(&updates.checking).ok_or("already checking")?;
     let channel = *updates.channel.lock().unwrap();
     let found = install(app, channel)
         .await
         .map_err(|error| error.to_string())?;
-    if let Some(version) = &found {
-        *updates.installed.lock().unwrap() = Some(version.clone());
-    }
-    Ok(found)
+    Ok(match found {
+        Some(version) => {
+            *updates.installed.lock().unwrap() = Some(version.clone());
+            Checked::Installed(version)
+        }
+        None => Checked::Current,
+    })
 }
 
 /// The file the choice is kept in, beside the app's other data; Stable when it is missing.
@@ -164,11 +162,14 @@ pub async fn check_for_update(app: AppHandle) -> Result<Option<String>, String> 
     if !configured(&app) {
         return Err("this build doesn't update itself".into());
     }
-    let found = check(&app).await?;
-    if let Some(version) = &found {
-        ask_to_restart(&app, version);
+    // Asked again for a build already waiting: the press is the user wanting the question back.
+    match check(&app).await? {
+        Checked::Current => Ok(None),
+        Checked::Installed(version) | Checked::Waiting(version) => {
+            ask_to_restart(&app, &version);
+            Ok(Some(version))
+        }
     }
-    Ok(found)
 }
 
 /// Starts the checks, once, at boot.
@@ -178,7 +179,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
     app.manage(Updates {
         channel: Mutex::new(stored_channel(app)),
         wake: Mutex::new(configured.then_some(wake)),
-        checking: AtomicBool::new(false),
+        turn: AsyncMutex::new(()),
         installed: Mutex::new(None),
     });
     if !configured {
@@ -197,18 +198,16 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
                 Ok(()) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
-            // A check from Settings already installed it and asked: nothing is left to do here.
-            if app.state::<Updates>().installed.lock().unwrap().is_some() {
-                return;
-            }
             match tauri::async_runtime::block_on(check(&app)) {
                 // Installed: the bundle on disk is the new one, so a later check would only fetch it
                 // again. One question, and the next launch is the new build either way.
-                Ok(Some(version)) => {
+                Ok(Checked::Installed(version)) => {
                     ask_to_restart(&app, &version);
                     return;
                 }
-                Ok(None) => {}
+                // The button installed it while this check waited its turn, and asked.
+                Ok(Checked::Waiting(_)) => return,
+                Ok(Checked::Current) => {}
                 // Offline, the feed unreachable, a bundle the user can't write: the app keeps working
                 // and the next check tries again.
                 Err(error) => log::warn!("update check failed: {error}"),

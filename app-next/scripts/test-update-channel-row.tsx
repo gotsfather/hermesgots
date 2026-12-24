@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
+import { Toaster, toast } from "sonner"
 
 import { UpdateChannelRow } from "@/components/update-channel-row"
 import type { UpdateChannel } from "@/lib/desktop"
@@ -74,6 +75,39 @@ test("the check button asks the shell once, and is busy until it answers", async
       await click(button())
       assert.equal(checks, 2, "a check after the last one ended runs")
       answer("0.2.0")
+    },
+  )
+})
+
+test("a check says Up to date, or that it couldn't check", async () => {
+  const said = () =>
+    toast.getHistory().flatMap((one) => ("title" in one ? [String(one.title)] : []))
+  const button = () => find('[aria-label$="for updates"]')
+  let outcome: () => Promise<string | undefined> = async () => undefined
+  await mount(
+    <>
+      <UpdateChannelRow
+        read={async () => "stable"}
+        write={async () => undefined}
+        check={() => outcome()}
+      />
+      <Toaster />
+    </>,
+    async () => {
+      await until(() => button() !== null, "the check button")
+      await click(button())
+      await until(() => said().includes("Up to date"), "Up to date")
+      outcome = async () => {
+        throw new Error("offline")
+      }
+      await click(button())
+      await until(() => said().includes("Couldn't check for updates"), "the failure")
+      outcome = async () => "0.2.0"
+      const before = said().length
+      await click(button())
+      await until(() => button()?.getAttribute("aria-busy") === "false", "the check's end")
+      await settle()
+      assert.equal(said().length, before, "an install says nothing: the shell asks to restart")
     },
   )
 })
