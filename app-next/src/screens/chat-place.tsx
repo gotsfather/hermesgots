@@ -436,7 +436,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // a phone clock that runs behind the host cannot leave the dot standing.
   const openChat = chatRow?.id ?? driver?.chat_
   const openSession = chatRow?.hermesSessionId ?? driver?.session_
-  const openEnd = openSession ? ends[openSession] : undefined
+  // A prompt that ran out in front of the reader was seen here too.
+  const openEnd = openSession
+    ? Math.max(ends[openSession] ?? 0, live.ranOut[openSession]?.at ?? 0) || undefined
+    : undefined
   useEffect(() => {
     if (!onScreen || !openChat || openEnd === undefined) return
     const mark = () => {

@@ -36,7 +36,7 @@ unlike its line here fails the tests.
 ### On a desktop
 
 - **The sidebar** · `full` · New in the app · desktop
-  Docked at 320 px, as today. The pinned places show what each is doing, and Today lists this bot’s threads by what you do next, with Idle for today’s finished threads and Done for what was resolved or archived today.
+  Docked at 320 px, as today. The pinned places show what each is doing, and Today lists this bot’s threads by what you do next. Today’s finished threads and what was resolved or archived today fold into one row at its foot.
 
 ### More and offline
 
@@ -84,7 +84,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The bot card. Click or tap it for Roster, which opens straight to who needs you and recent bots.
 - Two to four pinned shortcuts and More are ordered per bot; existing arrangements default to four. The phone Menu button still counts this bot’s waits and unread finished runs together.
 
-- Pinned, then a Today heading over the groups of what you do next; Idle holds today’s finished threads and Done holds what was resolved or archived today, the recent five with Show more. There is no `All threads` row: the Threads tile opens that page.
+- Pinned, then a Today heading over the groups of what you do next: Needs you, Working and Later stay open. Idle (today’s finished threads) and Done (what was resolved or archived today, the recent five with Show more) fold into one row, `4 idle · 2 done`, which wears the blue dot while one of its idle threads is unread. Open or folded is kept on the device. There is no `All threads` row: the Threads tile opens that page.
+- **One signal, one home (ADR 0318).** What waits on the reader is a row in Today, so on a desktop, where Today stands under the places, a place’s line drops the waits Today lists and keeps what it can’t say: `2 working`, `4 unread`, `1 failing`, and a room or a bot’s main chat that waits. The tablet rail and the phone dock stand without Today and keep every wait.
+- **Needs you** runs soonest first. A question or an approval with a limit shows what is left at its end, `4m left`, `1h left`; with no limit, or a plugin too old to say, it shows nothing.
+- **A prompt that ran out stays in Needs you until its thread is opened.** An approval reads `Timed out` with **Ask again**, which sends the bot a new message, since Hermes can’t reopen the old one. A question reads `Went ahead without you` and offers nothing: the bot chose for itself and carried on.
+- **Done** is a check at the end of an idle row on hover or focus, and a swipe to the right on touch, since a swipe to the left closes the phone’s menu. It resolves a session and archives a chat, and **Undo** stands for five seconds. A row that waits or works has no Done.
 - The footer keeps Settings, Search and New. The phone drawer shows threads and account actions rather than duplicating destinations.
 
 ### What’s already in the app
@@ -115,7 +119,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The drawer, rail, Settings and activity indicators use existing app behavior.
 - Navigation uses the shipping Places components and requires no new plugin endpoints.
-- Needs plugin work: nothing in this detail.
+- The time left and the prompts that ran out come from `ends_at` and `ran_out` in the plugin’s `runs/live` (0.167). Ran-out marks are kept in the gateway’s memory for a day, so a restart forgets them.
 - Future: a super agent that joins bots’ hubs. The host can’t do that yet.
 - No new plugin route is needed for anything shown here.
 

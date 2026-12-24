@@ -14,6 +14,12 @@ import { reasonText, type WaitingReason } from "./wait-text"
 
 export { reasonText, type WaitingReason }
 
+/** A command nobody approved was blocked; a question nobody answered let the bot go on. */
+export interface RanOut {
+  kind: "question" | "approval"
+  at: number
+}
+
 export interface LiveRuns {
   /** Sessions with a turn in flight, by Hermes session id. */
   running: Set<string>
@@ -21,7 +27,10 @@ export interface LiveRuns {
   runs: Record<string, string>
   /** Sessions whose run is held on a command approval, which waits on the reader. */
   approval: Set<string>
-  waiting: Record<string, WaitingReason & { project?: string }>
+  /** What each session waits on, and when its prompt runs out on this device's clock, if it does. */
+  waiting: Record<string, WaitingReason & { project?: string; endsAt?: number }>
+  /** The last prompt of each session nobody answered in time, and when, in ms by the host's clock. */
+  ranOut: Record<string, RanOut>
   subagents: Record<string, number>
   /** Sessions between a helper ending and the wake turn it starts, still working. */
   waking: Record<string, number>
@@ -34,6 +43,7 @@ export const NO_RUNS: LiveRuns = {
   runs: {},
   approval: new Set(),
   waiting: {},
+  ranOut: {},
   subagents: {},
   waking: {},
   ended: {},
@@ -41,6 +51,15 @@ export const NO_RUNS: LiveRuns = {
 
 const object = (value: unknown) =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : {}
+
+/**
+ * How far a host's clock runs from this one's, in ms. A few seconds is the answer's own travel, and
+ * the rest goes in steps of ten, so a poll's jitter never makes one answer look like another.
+ */
+function skewOf(now: unknown) {
+  const skew = typeof now === "number" ? now - Date.now() : 0
+  return Math.abs(skew) < 5_000 ? 0 : Math.round(skew / 10_000) * 10_000
+}
 
 /** Reads the plugin's answer, keeping only what this build knows how to say. */
 export function parseLiveRuns(body: unknown): LiveRuns {
@@ -51,6 +70,7 @@ export function parseLiveRuns(body: unknown): LiveRuns {
   const running = holding("running")
   const approval = holding("waiting_for_approval")
   const waiting: LiveRuns["waiting"] = {}
+  const skew = skewOf(raw.now)
   for (const [id, value] of Object.entries(object(raw.waiting))) {
     const wait = object(value)
     const project = typeof wait.project === "string" ? wait.project : undefined
@@ -73,6 +93,13 @@ export function parseLiveRuns(body: unknown): LiveRuns {
         reason: typeof wait.reason === "string" ? wait.reason : "AFK stopped.",
         project,
       }
+    if (waiting[id] && typeof wait.ends_at === "number") waiting[id].endsAt = wait.ends_at - skew
+  }
+  const ranOut: LiveRuns["ranOut"] = {}
+  for (const [id, value] of Object.entries(object(raw.ran_out))) {
+    const { kind, at } = object(value)
+    if ((kind === "question" || kind === "approval") && typeof at === "number")
+      ranOut[id] = { kind, at }
   }
   const counts = (value: unknown) =>
     Object.fromEntries(
@@ -89,6 +116,7 @@ export function parseLiveRuns(body: unknown): LiveRuns {
     runs,
     approval,
     waiting,
+    ranOut,
     subagents: counts(raw.subagents),
     waking: counts(raw.waking),
     ended: counts(raw.ended),
@@ -109,6 +137,7 @@ export function sameLiveRuns(a: LiveRuns | undefined, b: LiveRuns): boolean {
     sameSet(a.approval, b.approval) &&
     equal(a.runs, b.runs) &&
     equal(a.waiting, b.waiting) &&
+    equal(a.ranOut, b.ranOut) &&
     equal(a.subagents, b.subagents) &&
     equal(a.waking, b.waking) &&
     equal(a.ended, b.ended)

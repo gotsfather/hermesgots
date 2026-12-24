@@ -24,7 +24,8 @@ import { PhoneMenuDrawer } from "@/components/phone-drawer"
 import { HUB_PLACES, isHubPlace, type HubPlaceId } from "@/components/places"
 import { Presence } from "@/components/presence"
 import { Responsive, useDevice } from "@/components/responsive"
-import { SidebarFoot, SidebarThreads } from "@/components/sidebar"
+import { SidebarFoot } from "@/components/sidebar"
+import { SidebarThreads } from "@/components/sidebar-threads"
 import { ThreadRow } from "@/components/thread-row"
 import type { ThreadsSend } from "@/components/thread-start"
 import type { LaterRow, Thread } from "@/components/threads-data"
@@ -40,6 +41,7 @@ import { changePage, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { tell } from "@/lib/tell"
+import { todayActions } from "@/lib/today-actions"
 import {
   archiveThreads,
   markRead,
@@ -264,8 +266,13 @@ function LineupFor({
     later: work.later,
     onOpen: openRow,
     onLater: openLater,
+    ...todayActions(work.ownerOf),
   }
-  const lines = useMemo(() => lineupLines(work.rows, work.mains, work.jobs), [work])
+  // Only the full sidebar has Today under its places: the rail and the phone's dock say the waits.
+  const lines = useMemo(
+    () => lineupLines(work.rows, work.mains, work.jobs, device === "desktop"),
+    [work, device],
+  )
 
   // The other places gather every bot's board into one page, which fills the hub's own slots.
   const Gathered = GATHERED[page]

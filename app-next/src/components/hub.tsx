@@ -26,7 +26,8 @@ import { useDevice } from "./responsive"
 import { usePlacesChrome } from "./use-places-chrome"
 import { PlacesPushFrame } from "./places-push-frame"
 import { GotsHead, RAIL_NAME } from "./mark"
-import { BotCard, PlaceList, Rail, SidebarFrame, SidebarThreads, ThreadGroups } from "./sidebar"
+import { BotCard, PlaceList, Rail, SidebarFrame, ThreadGroups } from "./sidebar"
+import { SidebarThreads } from "./sidebar-threads"
 
 /** What the hub draws on every device. */
 interface FrameProps {

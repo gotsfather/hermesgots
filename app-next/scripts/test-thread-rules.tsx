@@ -6,9 +6,11 @@ import { pillFilter, todayGroups, type Thread } from "@/components/threads-data"
 import { archiveClock, CHAT_FIELDS } from "@/lib/chat-sync"
 import type { Conversation } from "@/lib/db"
 import { NO_RUNS, parseLiveRuns, reasonText, type LiveRuns } from "@/lib/live-runs"
+import { lineupLines } from "@/lib/lineup-lines"
 import { timeOf } from "@/lib/routine-plan"
 import { laterToday } from "@/lib/routines-today"
 import { groupOf, isArchived, isThread, threadOf, titleOf, whenOf } from "@/lib/threads"
+import { timeLeft } from "@/lib/wait-text"
 import { quoteText } from "@/lib/words"
 
 const NOW = new Date(2026, 11, 15, 14, 30).getTime()
@@ -313,4 +315,46 @@ test("later today is the jobs due before midnight, soonest first, in any time th
 
 test("a reply quoted into a new thread reads as a Markdown quote", () => {
   assert.equal(quoteText(" one\ntwo "), "> one\n> two\n\n")
+})
+
+test("a prompt that ran out needs the reader until the thread is opened", () => {
+  const ranOut = { s1: { kind: "question" as const, at: NOW } }
+  const row = (extra: Partial<Conversation>, over: Partial<LiveRuns> = {}) =>
+    threadOf(chat(extra), runs({ ranOut, running: new Set(["s1"]), ...over }), NOW)
+  const missed = row({ readAt: NOW - 1 })
+  assert.equal(missed.state, "waiting", "though the bot works on")
+  assert.equal(missed.reason, "Went ahead without you")
+  assert.equal(row({ readAt: NOW }).state, "working", "opened since, it is only at work")
+  const again = row({}, { waiting: { s1: { kind: "approval", command: "ls", endsAt: NOW + 5 } } })
+  assert.equal(again.ranOut, undefined, "a newer prompt is the one to answer")
+  assert.equal(again.endsAt, NOW + 5)
+})
+
+test("a prompt's time left is shorthand, and says when its words change", () => {
+  const minute = 60_000
+  const words = (ms: number) => timeLeft(ms).words
+  assert.deepEqual(
+    [-1, 59_999, minute, 59.9 * minute, 60 * minute, 47 * 60 * minute, 49 * 60 * minute].map(words),
+    ["<1m left", "<1m left", "1m left", "59m left", "1h left", "1d left", "2d left"],
+  )
+  const { next } = timeLeft(4.5 * minute)
+  assert.equal(words(4.5 * minute - (next ?? 0)), "3m left")
+})
+
+test("beside Today the places leave its waits to it, and Bots keeps its own", () => {
+  const waiting: Thread = {
+    id: "a",
+    kind: "session",
+    title: "",
+    line: "",
+    when: "",
+    day: 0,
+    state: "waiting",
+  }
+  const unread: Thread = { ...waiting, id: "b", state: undefined, unread: true }
+  const at = (today: boolean) =>
+    lineupLines([{ ...waiting, unread: true }, unread], [waiting], new Map(), today)
+  assert.equal(at(false).code.line, "1 needs you", "the rail and the dock have no Today to say it")
+  assert.equal(at(true).code.line, "1 unread", "a waiting row's news is Today's too")
+  assert.equal(at(true).chat.line, "1 needs you", "a main chat is in no Today")
 })
