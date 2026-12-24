@@ -75,6 +75,7 @@ from . import (
     library,
     link,
     llm_providers,
+    market,
     mcp,
     mcp_bridge,
     media,
@@ -811,6 +812,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # Off the loop: the checks import them.
         mcp_features = await asyncio.to_thread(_advertised, mcp.FEATURES)
         skills_features = await asyncio.to_thread(_advertised, skill_catalog.FEATURES)
+        # The marketplace is there where this Hermes can add at least one kind of thing, and each
+        # kind's tab only where it can add that kind.
+        market_features = await asyncio.to_thread(_advertised, market.FEATURES)
         # The General page mirrors this Hermes's own Dashboard form; a host that has no schema to
         # copy advertises nothing, and the app keeps the page it has (general.py's gate).
         general_features = await asyncio.to_thread(_advertised, general.FEATURES)
@@ -931,6 +935,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # field, so the app keeps the host-wide copy it draws there.
                     *(["project_agents"] if projectstore.has_agents() else []),
                     *skills_features,
+                    *market_features,
                     "project_repos",
                     "project_usage",
                     "github",
@@ -1542,6 +1547,90 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     remove_skill = skill_route(
         skill_catalog.remove, "list", unavailable=skill_catalog.UNAVAILABLE_REMOVE
     )
+
+    def market_route(
+        call: Any, *asked: str, body: Optional[Any] = None
+    ) -> Any:
+        """A route into the marketplace (``market.py``): ``asked`` are the query's words, in order.
+
+        A listing is named by its id in the query or the body, never in the path: an id holds slashes.
+        """
+        return _plugin_route(
+            web,
+            call,
+            guard=unauthorized,
+            profile=_request_profile,
+            read_body=json_body,
+            error=market.MarketError,
+            answer=lambda found: found,
+            named=False,
+            unavailable=market.UNAVAILABLE,
+            body=body,
+            context=(lambda request: [request.query.get(one) for one in asked]) if asked else None,
+        )
+
+    def market_add_body(body: Any) -> Any:
+        """The listing, the values it asked for, and whether a scan's warning was read and passed."""
+        values = body.get("values", {}) if body is not None else None
+        if (
+            body is None
+            or not isinstance(body.get("id"), str)
+            or not isinstance(values, dict)
+            or not all(isinstance(k, str) and isinstance(v, str) for k, v in values.items())
+        ):
+            raise ValueError('Body must be {"id": "<listing>", "values": {"NAME": "value"}}')
+        return body["id"], values, body.get("anyway") is True
+
+    def market_held_body(body: Any) -> Any:
+        """Something the bot has: the listing it is, and the name the bot has it under."""
+        if body is None or not isinstance(body.get("id"), str) or not isinstance(body.get("local"), str):
+            raise ValueError('Body must be {"id": "<listing>", "local": "<its name on the bot>"}')
+        return body["id"], body["local"]
+
+    def market_switch_body(body: Any) -> Any:
+        return (*market_held_body(body), *_enabled_body(body))
+
+    def market_allow_body(body: Any) -> Any:
+        if body is None or not isinstance(body.get("id"), str) or not isinstance(body.get("allow"), bool):
+            raise ValueError('Body must be {"id": "<listing>", "allow": true}')
+        return body["id"], body["allow"]
+
+    market_home = market_route(market.home, "tab")
+    market_shelf = market_route(market.shelf, "tab", "shelf")
+    market_search = market_route(market.search, "tab", "q")
+    market_item = market_route(market.item, "id")
+    market_added = market_route(market.added)
+    market_add = market_route(market.add, body=market_add_body)
+    market_allow = market_route(market.allow, body=market_allow_body)
+    market_switch = market_route(market.switch, body=market_switch_body)
+    market_remove = market_route(market.remove, body=market_held_body)
+
+    async def market_jobs(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        return web.json_response({"jobs": market.jobs(_request_profile())})
+
+    async def market_picture(request: "web.Request") -> "web.Response":
+        """A listing's picture, as bytes and a type read from them, which a stranger can't choose."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        try:
+            body, kind = await asyncio.to_thread(
+                market.picture, _request_profile(), request.query.get("id"), request.query.get("cover")
+            )
+        except market.MarketError as refused:
+            return _error(web, str(refused), refused.status)
+        return web.Response(
+            body=body,
+            content_type=kind,
+            headers={
+                "Cache-Control": "private, max-age=604800",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            },
+        )
 
     async def set_fallbacks(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -4291,6 +4380,17 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/skills/{{name}}", view_skill)
     app.router.add_get(f"{PREFIX}/skills/{{name}}/file", read_skill_file)
     app.router.add_delete(f"{PREFIX}/skills/{{name}}", remove_skill)
+    app.router.add_get(f"{PREFIX}/market", market_home)
+    app.router.add_get(f"{PREFIX}/market/shelf", market_shelf)
+    app.router.add_get(f"{PREFIX}/market/search", market_search)
+    app.router.add_get(f"{PREFIX}/market/item", market_item)
+    app.router.add_get(f"{PREFIX}/market/picture", market_picture)
+    app.router.add_get(f"{PREFIX}/market/added", market_added)
+    app.router.add_get(f"{PREFIX}/market/jobs", market_jobs)
+    app.router.add_post(f"{PREFIX}/market/add", market_add)
+    app.router.add_post(f"{PREFIX}/market/allow", market_allow)
+    app.router.add_post(f"{PREFIX}/market/switch", market_switch)
+    app.router.add_post(f"{PREFIX}/market/remove", market_remove)
     app.router.add_get(f"{PREFIX}/mcp", list_mcp_servers)
     app.router.add_get(f"{PREFIX}/mcp/catalogue", list_mcp_catalogue)
     app.router.add_get(f"{PREFIX}/mcp/catalogue/{{name}}", get_mcp_catalogue_entry)

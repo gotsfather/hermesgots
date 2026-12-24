@@ -11,6 +11,8 @@
  * and a page not built yet says so (`unbuilt-page.tsx`). Manage stays out until its milestone.
  */
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -40,6 +42,7 @@ import {
 import { Presence } from "@/components/presence"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
 import { Responsive, useDevice } from "@/components/responsive"
+import { PhoneTop } from "@/components/page-frame"
 import { Roster, RosterHint } from "@/components/roster"
 import { BotCard, SidebarFoot } from "@/components/sidebar"
 import { SidebarThreads } from "@/components/sidebar-threads"
@@ -74,6 +77,7 @@ import { useResearchPlace } from "./research-place"
 import { useRoomsPlace } from "./rooms-place"
 import { useShelfPlace } from "./shelf-place"
 import { useCodeSession } from "./code-session"
+import { marketAt, marketTabPath } from "@/lib/market-features"
 import { browserTabAt, subpageAt, subpageSegment, subpageTitle } from "@/lib/profile-subpages"
 import { SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
@@ -83,6 +87,9 @@ import { useLineupWork } from "@/lib/use-lineup-work"
 import { usePlaceOrder, useWidePlacesMore } from "@/lib/use-place-order"
 import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
+
+/** Its listings, marks and pages are read only when it is opened. */
+const MarketPlace = lazy(() => import("./market-place").then((m) => ({ default: m.MarketPlace })))
 
 /**
  * Every page of a bot's hub: places, search,
@@ -151,6 +158,7 @@ export function BotHubScreen() {
 
 function BotHub() {
   const { botId, "*": rest } = useParams()
+  const { search } = useLocation()
   const { bots, loaded, profiles } = useHubBots()
   const recent = useRecentBots()
   const bot = bots.find((b) => b.id === botId)
@@ -196,7 +204,7 @@ function BotHub() {
   // An address with no page, or one this build doesn't have: the bot's chat. Only Threads opens a
   // thread under it (`threads/<chat>`, or `threads/new` for one not started), Projects a project's
   // board (`projects/<id>`), Routines a routine's page (`routines/<id>`) or a run's screen
-  // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), Settings a page of its own (`settings/notifications`, `settings/hosts/<host>`) and the profile
+  // (`routines/run/<run>`), Meetings a meeting's page (`meetings/<id>`), Research a mission's (`research/<id>`), Canvas a canvas's (`canvas/<id>`), Shelf an item's (`shelf/<id>`), the Marketplace a listing's, a shelf's or what's added (`market/item?id=<id>`), Settings a page of its own (`settings/notifications`, `settings/hosts/<host>`) and the profile
   // one of its tabs (`profile/upcoming`). Code also has the blank start at `code/new`.
   const under =
     sub === undefined ||
@@ -208,7 +216,8 @@ function BotHub() {
       page === "research" ||
       page === "rooms" ||
       page === "canvas" ||
-      page === "shelf") &&
+      page === "shelf" ||
+      (page === "market" && marketAt(sub, search) !== undefined)) &&
       Boolean(sub))
       ? true
       : (page === "settings" && isSettingsSection(sub)) ||
@@ -221,8 +230,13 @@ function BotHub() {
   )
     return <Redirect to={botPath(bot.id)} replace />
   // In Lineup a place's list holds every bot's work, so a bot has only what is opened from one.
-  if (lineup && page !== "chat" && page !== "profile" && (!sub || page === "settings"))
-    return <Redirect to={lineupPath(route.split("/").map(encodeURIComponent).join("/"))} replace />
+  if (lineup && page !== "chat" && page !== "profile" && (!sub || page === "settings" || page === "market"))
+    return (
+      <Redirect
+        to={`${lineupPath(route.split("/").map(encodeURIComponent).join("/"))}${page === "market" ? search : ""}`}
+        replace
+      />
+    )
   return (
     <BotHubFor
       lineup={lineup}
@@ -617,6 +631,8 @@ function BotHubFor({
       go("research")
     },
   })
+  const market = page === "market" ? marketAt(thread, location.search) : undefined
+  const marketPath = botPath(bot.id, "market")
   const roomsPage = useRoomsPlace(bot, bots, profiles, {
     onScreen: page === "rooms",
     open: page === "rooms" ? thread : undefined,
@@ -662,6 +678,10 @@ function BotHubFor({
         return
       }
       backPage()
+    },
+    onMarket: (tab) => {
+      const to = marketTabPath(tab)
+      turnPage(() => navigate(lineup ? lineupPath(to) : `/bot/${encodeURIComponent(bot.id)}/${to}`), "forward")
     },
     onBack: () => morphPage(back, "back"),
     onThreads: () => go("threads"),
@@ -859,6 +879,7 @@ function BotHubFor({
         page === "shelf" ||
         page === "projects" ||
         page === "routines" ||
+        page === "market" ||
         page === "code"))
   const placeLines: Record<HubPlaceId, PlaceLine> = {
     ...NO_LINES,
@@ -971,6 +992,8 @@ function BotHubFor({
             : undefined
         }
       />
+    ) : market && thread && device === "phone" ? (
+      <StartBack phone backTo={backTo} onBack={() => backPage()} />
     ) : page === "routines" ? (
       routinesPage.head
     ) : page === "rooms" && roomsPage.head ? (
@@ -1032,6 +1055,7 @@ function BotHubFor({
         device === "phone" &&
         (page === "settings" ||
           page === "profile" ||
+          page === "market" ||
           opens !== undefined ||
           newCode ||
           detailed)
@@ -1046,7 +1070,7 @@ function BotHubFor({
               ? routinesPage.wide
               : page === "canvas"
                 ? canvasWide
-                : page === "meetings" || page === "research" || page === "shelf"
+                : page === "meetings" || page === "research" || page === "shelf" || page === "market"
                   ? "scroll"
                   : undefined
       }
@@ -1087,7 +1111,7 @@ function BotHubFor({
           routinesPage.dock
         ) : page === "rooms" ? (
           roomsPage.dock
-        ) : isHosted(page) && hostedDock ? (
+        ) : (isHosted(page) || page === "market") && hostedDock ? (
           // A hosted place puts its box here itself.
           <div ref={setDockSlot} />
         ) : undefined
@@ -1191,7 +1215,40 @@ function BotHubFor({
           onOpenHost={openHost}
           onBack={leaveSettings}
         />
-      ) : isHosted(page) ? null : page === "routines" ? (
+      ) : isHosted(page) ? null : market ? (
+        <Suspense fallback={null}>
+          <MarketPlace
+            key={bot.id}
+            bots={[bot]}
+            at={market}
+            onVisit={(path) => turnPage(() => navigate(`${marketPath}/${path}`), "forward")}
+            onTab={(tab) =>
+              // Narrowing is a page to come back from; going from one kind to another isn't.
+              void navigate(`/bot/${encodeURIComponent(bot.id)}/${marketTabPath(tab)}`, {
+                replace: location.search !== "",
+              })
+            }
+            onBack={() => backPage()}
+            slots={slots}
+            onFoot={setHostedDock}
+            // A page of its own: its title stands where the bot's face would, and its search is at
+            // the foot.
+            top={
+              device === "phone"
+                ? (title, end) => (
+                    <PhoneTop
+                      count={threads.waiting + unreadShare}
+                      onMenu={() => setDrawer(true)}
+                      end={end}
+                    >
+                      {title}
+                    </PhoneTop>
+                  )
+                : undefined
+            }
+          />
+        </Suspense>
+      ) : page === "routines" ? (
         routinesPage.body
       ) : page === "rooms" ? (
         roomsPage.body

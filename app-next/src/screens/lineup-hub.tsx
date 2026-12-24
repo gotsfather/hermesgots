@@ -5,7 +5,7 @@
  * `/bot/<id>/…`, which wears that bot's colours, and Back returns here.
  */
 import { PlusIcon } from "lucide-react"
-import { useMemo, useState, type ComponentType, type ReactNode } from "react"
+import { lazy, Suspense, useMemo, useState, type ComponentType, type ReactNode } from "react"
 import { useLocation, useParams } from "react-router"
 
 import type { Bot } from "@/components/bots"
@@ -30,6 +30,7 @@ import { ThreadRow } from "@/components/thread-row"
 import type { ThreadsSend } from "@/components/thread-start"
 import type { LaterRow, Thread } from "@/components/threads-data"
 import { useThreadsList } from "@/components/threads-screen"
+import { StartBack } from "@/components/thread-bar"
 import { useBotsActivity } from "@/lib/bot-activity"
 import { useBubbleMirror, useBubbleTakeaways } from "@/lib/bubble"
 import type { Profile } from "@/lib/db"
@@ -37,6 +38,7 @@ import { openingBot, useHubBots, useRecentBots } from "@/lib/hub-bots"
 import { useHubNavigation } from "@/lib/hub-navigation"
 import { LINEUP_ID, lineupPath, useLineup } from "@/lib/layout-choice"
 import { lineupLines } from "@/lib/lineup-lines"
+import { marketAt } from "@/lib/market-features"
 import { changePage, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
@@ -64,6 +66,10 @@ import { NewBotSheet } from "./new-bot-sheet"
 import { SettingsPage } from "./settings-place"
 import { UnbuiltPage } from "./unbuilt-page"
 
+const LineupMarket = lazy(() =>
+  import("./lineup-market").then((m) => ({ default: m.LineupMarket })),
+)
+
 type Page = HubPlaceId | "search" | "settings"
 
 /** The places that gather every bot's own board (`components/lineup-gather.tsx`). */
@@ -75,6 +81,7 @@ const GATHERED: Partial<Record<Page, ComponentType<LineupPlaceProps>>> = {
   projects: LineupProjects,
   shelf: LineupShelf,
   rooms: LineupRooms,
+  market: LineupMarket,
 }
 
 const botPath = (id: string, page = "chat") => `/bot/${encodeURIComponent(id)}/${page}`
@@ -94,6 +101,7 @@ export function LineupScreen() {
 
 function Lineup() {
   const { "*": rest = "" } = useParams()
+  const { search } = useLocation()
   const { bots, loaded, profiles } = useHubBots()
   const recent = useRecentBots()
   const on = useLineup(bots.length)
@@ -109,13 +117,21 @@ function Lineup() {
       ? rest.slice("settings/hosts/".length)
       : undefined
   const section = head === "settings" && isSettingsSection(sub) ? sub : undefined
+  const inMarket = head === "market" && marketAt(sub, search) !== undefined
   if (
     !(isHubPlace(head) || head === "search" || head === "settings") ||
-    (sub !== undefined && !section)
+    (sub !== undefined && !section && !inMarket)
   )
     return <Redirect to={lineupPath()} replace />
   return (
-    <LineupFor listed={bots} profiles={profiles} page={head} section={section} hostKey={hostKey} />
+    <LineupFor
+      listed={bots}
+      profiles={profiles}
+      page={head}
+      under={sub}
+      section={section}
+      hostKey={hostKey}
+    />
   )
 }
 
@@ -123,12 +139,15 @@ function LineupFor({
   listed,
   profiles,
   page,
+  under,
   section,
   hostKey,
 }: {
   listed: Bot[]
   profiles: Profile[]
   page: Page
+  /** What is open under the place, which only the Marketplace has here. */
+  under?: string
   section?: SettingsSectionId
   hostKey?: string
 }) {
@@ -168,6 +187,9 @@ function LineupFor({
   /** Something of one bot's, in that bot's own screens. */
   const openIn = (bot: string, path: string, state?: unknown) =>
     turn(() => visit(botPath(bot, path), state ? { state } : undefined), "forward")
+  /** A page of a place's own, or the same page narrowed. */
+  const goUnder = (path: string, { replace }: { replace?: boolean } = {}) =>
+    turn(() => visit(lineupPath(path), { replace }), replace ? "fade" : "forward")
   const work = useLineupWork(bots, profiles, {
     on: true,
     onScreen: page !== "settings" || !phone || drawer,
@@ -194,13 +216,14 @@ function LineupFor({
       .length
 
   /** Each page's title in its bar: the menu and search beside it on a phone, alone on a wide screen. */
-  const top = (title: ReactNode) =>
+  const top = (title: ReactNode, end?: ReactNode) =>
     phone ? (
       <PhoneTop
         search="Search every bot"
         count={count}
         onMenu={() => setDrawer(true)}
         onSearch={() => go("search")}
+        end={end}
       >
         {title}
       </PhoneTop>
@@ -305,7 +328,19 @@ function LineupFor({
               }
             : Gathered
               ? {
-                  body: <Gathered key={page} bots={bots} top={top} slots={slots} openIn={openIn} />,
+                  body: (
+                    <Suspense fallback={null}>
+                      <Gathered
+                        key={page}
+                        bots={bots}
+                        top={top}
+                        slots={slots}
+                        openIn={openIn}
+                        onVisit={goUnder}
+                        onBack={() => changePage(back, "forward", -1)}
+                      />
+                    </Suspense>
+                  ),
                   dock: <div ref={setDockSlot} />,
                   wide: "scroll" as const,
                 }
@@ -332,6 +367,11 @@ function LineupFor({
       onNewThread={newThread}
       onNewCode={newCode}
       onSettings={() => go("settings")}
+      head={
+        phone && page === "market" && under ? (
+          <StartBack phone backTo={backTo} onBack={() => changePage(back, "forward", -1)} />
+        ) : undefined
+      }
       dock={"dock" in shown ? shown.dock : undefined}
       wide={"wide" in shown ? shown.wide : undefined}
       over={

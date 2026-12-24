@@ -811,10 +811,15 @@ class _Checked(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def public_opener(url: str) -> urllib.request.OpenerDirector:
+    """An opener that only ever connects to public addresses, once ``url``'s own is known to be one."""
+    _public(urllib.parse.urlsplit(url).hostname or "")
+    return urllib.request.build_opener(_Checked(), _PinnedHTTP(), _PinnedHTTPS())
+
+
 def fetch(url: str) -> Tuple[bytes, str]:
     """A public page's bytes and content type, or a ShelfError saying why not."""
-    _public(urllib.parse.urlsplit(url).hostname or "")
-    opener = urllib.request.build_opener(_Checked(), _PinnedHTTP(), _PinnedHTTPS())
+    opener = public_opener(url)
     request = urllib.request.Request(
         url,
         headers={

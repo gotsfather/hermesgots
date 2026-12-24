@@ -8,6 +8,7 @@ import {
   LayersIcon,
   LibraryBigIcon,
   MessageCircleIcon,
+  StoreIcon,
   TelescopeIcon,
   UsersIcon,
   type LucideIcon,
@@ -29,6 +30,7 @@ export const HUB_PLACES: readonly { id: HubPlaceId; name: string; icon: LucideIc
   { id: "code", name: "Code", icon: CodeXmlIcon },
   { id: "routines", name: "Routines", icon: HistoryIcon },
   { id: "rooms", name: "Rooms", icon: UsersIcon },
+  { id: "market", name: "Marketplace", icon: StoreIcon },
 ]
 
 const HUB_META = new Map(HUB_PLACES.map((one) => [one.id, one]))

@@ -22,6 +22,7 @@ is [lineup.md](../lineup.md).
 | Dictation | [dictation.md](dictation.md) | `Redesign/Screens/Dictation` |
 | Hosts and agents | [hosts.md](hosts.md) | `Redesign/Screens/Hosts and agents` |
 | Rooms | [rooms.md](rooms.md) | `Redesign/Screens/Rooms` |
+| Marketplace | [marketplace.md](marketplace.md) | `Redesign/Screens/Marketplace` |
 
 ## How a moment is written
 

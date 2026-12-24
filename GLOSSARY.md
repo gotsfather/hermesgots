@@ -353,7 +353,7 @@ An MCP server a Hermes plugin on the host provides. Gots shows it and cannot cha
 _Avoid_: plugin server, provided server, built-in server
 
 **Custom server**:
-An MCP server added by typing its address or its command, rather than picked from the Catalogue. User managed once it is added.
+An MCP server added by typing its address or its command, rather than picked from the Marketplace. User managed once it is added.
 _Avoid_: manual server, raw server, own MCP
 
 **Health**:
@@ -364,9 +364,17 @@ _Avoid_: status, state, badge, indicator
 One MCP server's own panel, opened by its row: its Config, the block the host holds, and its Tools, what it offers. No URL of its own — it is about one server, not a place.
 _Avoid_: server page, server detail screen, editor
 
-**Catalogue**:
-The MCP servers Hermes offers to add, as the host knows them.
-_Avoid_: store, marketplace, directory, library
+**Marketplace**:
+The place where skills, MCP servers and Hermes plugins are found, read and added to a bot. Its host reads the sources and does the adding.
+_Avoid_: store, shop, directory, library
+
+**Listing**:
+One skill, MCP server or plugin as the Marketplace shows it, whether or not a bot has it. It names who publishes it; a tick is Hermes's own word for it, never ours.
+_Avoid_: item, package, extension
+
+**Plugin catalogue**:
+Hermes's own list of plugins, one of the Marketplace's sources.
+_Avoid_: marketplace, registry
 
 **Server access**:
 The permission an MCP server needs from the service it talks to. Gots starts the flow; the browser finishes it, and the host holds the result.

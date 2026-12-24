@@ -93,32 +93,34 @@ export function PageFrame({
           </SidebarFrame>
         )}
         {device === "tablet" && (
-          <Rail
-            bot={bot}
-            {...chrome.list}
-            face={superAgent ? RAIL_NAME : undefined}
-          />
+          <Rail bot={bot} {...chrome.list} face={superAgent ? RAIL_NAME : undefined} />
         )}
         {column}
-          {over}
+        {over}
       </HubScope>
     </PlacesPushFrame>
   )
 }
 
-/** A phone's top row on these screens: the menu on the left, search on the right, any title between. */
+/**
+ * A phone's top row on these screens: the menu on the left, any title between, and on the right search
+ * or, on a page with a search of its own, what the page puts there.
+ */
 export function PhoneTop({
   search,
   onSearch,
   onMenu,
   count = 0,
+  end,
   children,
 }: {
-  search: string
+  search?: string
   onSearch?: () => void
   /** What waits or is unread, on the menu button's corner. */
   count?: number
   onMenu?: () => void
+  /** What stands in search's place; `null` for nothing. */
+  end?: ReactNode
   children?: ReactNode
 }) {
   return (
@@ -133,9 +135,13 @@ export function PhoneTop({
         <CountBadge count={count} className="pointer-events-none absolute -top-1 -right-1" />
       </span>
       <div className="min-w-0 flex-1">{children}</div>
-      <FloatButton aria-label={search} onClick={onSearch}>
-        <SearchIcon />
-      </FloatButton>
+      {end === undefined ? (
+        <FloatButton aria-label={search} onClick={onSearch}>
+          <SearchIcon />
+        </FloatButton>
+      ) : (
+        end
+      )}
     </div>
   )
 }
@@ -301,7 +307,10 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
 export function FootSlot({ className, children }: { className?: string; children: ReactNode }) {
   const device = useDevice()
   return (
-    <div data-foot-slot className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}>
+    <div
+      data-foot-slot
+      className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}
+    >
       <div className="pointer-events-auto mx-auto max-w-[720px]">{children}</div>
     </div>
   )
