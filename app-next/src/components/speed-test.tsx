@@ -27,7 +27,6 @@ import { Segmented } from "@/components/segmented"
 import { BottomSheet } from "@/components/sheets"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { Switch } from "@/components/ui/switch"
 import type { ModelChoice } from "@/lib/db"
 import { momentWords } from "@/lib/format"
 import {
@@ -54,6 +53,7 @@ import {
   type SpeedSession,
   type SpeedTest,
 } from "@/lib/speed-test"
+import { plural } from "@/lib/tools"
 import { cn } from "@/lib/utils"
 
 type Menu = ModelMenu | null | undefined
@@ -70,7 +70,6 @@ const MOMENT: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const when = (test: SpeedTest) => momentWords(test.created_at * 1000, undefined, MOMENT)
 
 function Mark({ slug, name, large }: { slug: string; name: string; large?: boolean }) {
@@ -671,25 +670,16 @@ export function SpeedForm({
               const name = providerName(menu, one.provider)
               const on = isOn(one)
               return (
-                <label
+                <SettingsRow
                   key={`${one.provider}\n${one.model}`}
-                  className="flex min-h-[60px] items-center gap-3 px-4 py-2"
-                >
-                  <Mark slug={one.provider} name={name} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base">{name}</span>
-                    <span className="block truncate text-[13px] text-muted-foreground">
-                      {one.model}
-                    </span>
-                  </span>
-                  <Switch
-                    checked={on}
-                    disabled={!on && full}
-                    aria-label={`${name}, ${one.model}`}
-                    onCheckedChange={(next) => onDraft(toggle(draft, one, next))}
-                    className="data-checked:bg-(--hub)"
-                  />
-                </label>
+                  icon={<ProviderMark slug={one.provider} name={name} className="size-4.5" />}
+                  title={name}
+                  sub={one.model}
+                  checked={on}
+                  switchLabel={`${name}, ${one.model}`}
+                  disabled={!on && full}
+                  onCheckedChange={(next) => onDraft(toggle(draft, one, next))}
+                />
               )
             })}
             {!full && <SettingsRow icon={PlusIcon} title="Add another model" onClick={onAdd} />}
