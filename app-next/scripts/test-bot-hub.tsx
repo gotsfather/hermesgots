@@ -2210,7 +2210,7 @@ test("Providers shows the keys it holds on the profile, and its page replaces an
   await db.profiles.clear()
 })
 
-test("Use Dictation on the profile is the host's own stt.enabled", async () => {
+test("Host STT on the profile is the host's own stt.enabled", async () => {
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://hear.invalid/v1", apiKey: "own" },
   ])
@@ -2245,7 +2245,7 @@ test("Use Dictation on the profile is the host's own stt.enabled", async () => {
     </MemoryRouter>,
     async () => {
       await settle()
-      const toggle = () => find('[role="switch"][aria-label="Use Dictation"]')
+      const toggle = () => find('[role="switch"][aria-label="Host STT"]')
       assert.equal(toggle()?.getAttribute("aria-checked"), "true")
       await click(toggle())
       await settle()

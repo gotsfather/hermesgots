@@ -149,6 +149,8 @@ export function ModelPill({
 }
 
 export interface ModelChooserProps {
+  /** Optional coach anchor on the actual Refresh control; also exposes the model list to the guide. */
+  setupAnchor?: string
   botName: string
   /** The bot's face, drawn beside its own model. */
   face?: ReactNode
@@ -194,8 +196,10 @@ function ModelListSkeleton({
   recent = 0,
   providers = 3,
   models,
+  setupAnchor,
 }: {
   label: string
+  setupAnchor?: string
   /** Whether the own-model row stands above the sections. */
   own?: boolean
   /** How many Recent model rows stand under the Recent heading. */
@@ -222,7 +226,12 @@ function ModelListSkeleton({
       </div>
     ))
   return (
-    <div role="status" data-skeleton="model-picker" className="m-skeleton flex flex-col gap-1">
+    <div
+      role="status"
+      data-skeleton="model-picker"
+      data-setup-anchor={setupAnchor}
+      className={cn("m-skeleton flex flex-col gap-1", setupAnchor && "shrink-0")}
+    >
       <span className="sr-only">{label}</span>
       {models !== undefined ? (
         rows(models, "model")
@@ -260,6 +269,7 @@ function ModelListSkeleton({
 
 /** The picker itself, the same inside the sheet and the popover. */
 export function ModelChooser({
+  setupAnchor,
   botName,
   face,
   menu,
@@ -320,6 +330,7 @@ export function ModelChooser({
   const date = rankedOn()
   const search = provider ? `Search ${provider.name}` : "Search models"
   const known = menu !== undefined && menu !== null
+  const listAnchor = setupAnchor ? "host-stt-model-list" : undefined
 
   if (thinkingOpen && thinking) {
     return (
@@ -385,7 +396,11 @@ export function ModelChooser({
         >
           {provider ? provider.name : title}
         </h2>
-        <IconButton label={`Ask ${botName} for its models again`} onClick={onRefresh}>
+        <IconButton
+          setupAnchor={setupAnchor}
+          label={`Ask ${botName} for its models again`}
+          onClick={onRefresh}
+        >
           <RefreshCwIcon className="size-[18px]" />
         </IconButton>
         <IconButton label="Close" onClick={onClose}>
@@ -424,10 +439,19 @@ export function ModelChooser({
       </div>
       {/* Sized by its rows up to the sheet's height, then scrolling; while a sort can be picked it
           keeps room for the sort's menu. */}
-      <div className={cn("relative flex min-h-0 flex-auto flex-col", flat && "min-h-56")}>
-        <div className="flex min-h-0 flex-auto flex-col gap-1 overflow-y-auto overscroll-contain pb-2">
+      <div
+        className={cn(
+          "relative flex min-h-0 flex-auto flex-col",
+          flat && !listAnchor && "min-h-56",
+        )}
+      >
+        <div
+          data-setup-clip={listAnchor}
+          className="flex min-h-0 flex-auto flex-col gap-1 overflow-y-auto overscroll-contain pb-2"
+        >
           {menu === undefined || refreshing ? (
             <ModelListSkeleton
+              setupAnchor={listAnchor}
               label={`Reading ${botName}’s models…`}
               own={!flat && none !== null}
               recent={flat ? 0 : rows.length}
@@ -435,9 +459,13 @@ export function ModelChooser({
               models={flat ? rows.length : undefined}
             />
           ) : menu === null ? (
-            <Note>Couldn’t read {botName}’s models.</Note>
+            <Note setupAnchor={listAnchor}>Couldn’t read {botName}’s models.</Note>
           ) : (
-            <div className="m-loaded flex flex-col gap-1">
+            // Spotlight only the intrinsic rendered content, not the flexible scroll viewport.
+            <div
+              data-setup-anchor={listAnchor}
+              className={cn("m-loaded flex flex-col gap-1", listAnchor && "shrink-0")}
+            >
               {!flat && (
                 <>
                   {thinking && (
@@ -742,23 +770,36 @@ function Head({ children }: { children: ReactNode }) {
   )
 }
 
-function Note({ children }: { children: ReactNode }) {
-  return <p className="px-2.5 py-6 text-center text-[15px] text-muted-foreground">{children}</p>
+function Note({ children, setupAnchor }: { children: ReactNode; setupAnchor?: string }) {
+  return (
+    <p
+      data-setup-anchor={setupAnchor}
+      className={cn(
+        "px-2.5 py-6 text-center text-[15px] text-muted-foreground",
+        setupAnchor && "shrink-0",
+      )}
+    >
+      {children}
+    </p>
+  )
 }
 
 function IconButton({
   label,
   onClick,
   children,
+  setupAnchor,
 }: {
   label: string
   onClick: () => void
   children: ReactNode
+  setupAnchor?: string
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      data-setup-anchor={setupAnchor}
       onClick={onClick}
       className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
     >
