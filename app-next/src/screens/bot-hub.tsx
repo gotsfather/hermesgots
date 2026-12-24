@@ -943,15 +943,10 @@ function BotHubFor({
     ...(unreadCode > 0 && { code: { line: `${unreadCode} unread`, tone: "info", dot: true } }),
   }
 
-  /**
-   * While the Threads list itself is the page, its sidebar lists side chats only, with no Later
-   * (routines) group. With a thread open, or on any other page, the sidebar keeps every row.
-   */
+  /** The sidebar holds the whole day on every page: opening a place never narrows it. */
   const sideThreads = lineup
     ? { rows: work.rows, later: work.later }
-    : page === ALL_THREADS && opens === undefined
-      ? { rows: threads.rows.filter((t) => t.kind === "chat"), later: [] as LaterRow[] }
-      : { rows: threads.rows, later: threads.later }
+    : { rows: threads.rows, later: threads.later }
   const side = {
     ...sideThreads,
     current: opens ?? undefined,
