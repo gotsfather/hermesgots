@@ -119,7 +119,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The drawer, rail, Settings and activity indicators use existing app behavior.
 - Navigation uses the shipping Places components and requires no new plugin endpoints.
-- The time left and the prompts that ran out come from `ends_at` and `ran_out` in the plugin’s `runs/live` (0.168). Ran-out marks are kept in the gateway’s memory for a day, so a restart forgets them.
+- The time left and the prompts that ran out come from `ends_at` and `ran_out` in the plugin’s `runs/live` (0.169). Ran-out marks are kept in the gateway’s memory for a day, so a restart forgets them.
 - Future: a super agent that joins bots’ hubs. The host can’t do that yet.
 - No new plugin route is needed for anything shown here.
 
