@@ -280,10 +280,22 @@ export function keptArchive(live: Row[], archive: Row[], summaries?: SummaryRows
   return left.length ? [...archive, ...left] : archive
 }
 
+/** What was drawn before a read took rows away, and which of it an earlier compaction archived. */
+export interface Replaced {
+  rows: Row[]
+  archived?: Set<number>
+}
+
 /**
  * The rows this device drew before a compaction, standing in for the archive until the host's own
  * answer replaces them; undefined where the rows that took their place show no new compaction (an
  * undo took them, and what was undone stays gone).
+ *
+ * One read can bring an undo and a compaction both, and its rows don't say which took a message. An
+ * undo takes the newest turns, so what stands above a row the host still has was not undone: the
+ * rows stand in down to the last turn the live read carries or an earlier compaction archived, and
+ * the host's archive says what became of any below it. None may be left, and the archive is owed all
+ * the same.
  *
  * Hermes writes the newest messages again under new ids when it compacts, so a row the live read
  * already carries is not drawn twice: a request keeps its time, and gives its place to its copy so
@@ -292,12 +304,22 @@ export function keptArchive(live: Row[], archive: Row[], summaries?: SummaryRows
  * A repeated call needs nothing here, since the fold knows a call by its id.
  */
 export function standInArchive(
-  drawn: Row[],
+  { rows, archived }: Replaced,
   live: Row[],
   summaries?: SummaryRows,
 ): Row[] | undefined {
-  const before = new Set(drawn.map((row) => row.id))
+  const before = new Set(rows.map((row) => row.id))
   if (!boundariesIn(live, summaries).some((row) => !before.has(row.id))) return undefined
+  const times = new Set(live.flatMap((row) => (row.role === "user" ? [row.timestamp] : [])))
+  const calls = new Set(live.flatMap((row) => (row.tool_calls ?? []).map((call) => call.id)))
+  const last = rows.findLastIndex(
+    (row) =>
+      archived?.has(row.id) ||
+      (row.role === "user" && row.timestamp !== undefined && times.has(row.timestamp)) ||
+      row.tool_calls?.some((call) => calls.has(call.id)),
+  )
+  const next = rows.findIndex((row, at) => at > last && isRequest(readRow(row)))
+  const drawn = last < 0 ? [] : rows.slice(0, next < 0 ? undefined : next)
   const asked = new Map<number, Row>()
   const replies = new Map<string, number>()
   const drawnAt = new Set(drawn.flatMap((row) => (row.role === "user" ? [row.timestamp] : [])))

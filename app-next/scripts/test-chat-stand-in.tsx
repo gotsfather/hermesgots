@@ -7,6 +7,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { foldTurns, standInArchive, uncoveredKey, withArchive, type Row } from "@/chat-next/fold"
+import { chatRows, heldIn, type ChatRow, type HeldRow } from "@/chat-next/rows"
 import { initial, reduce, type ThreadState } from "@/chat-next/state"
 import { family } from "./chat-next-fixtures"
 
@@ -55,18 +56,48 @@ test("the same words said twice are only dropped as often as the host carried th
   const rows = [ask(1, "one"), say(2, "Done."), ask(3, "two"), say(4, "Done.")]
   const live = [seam(10), ask(11, "two", { timestamp: 3 }), say(12, "Done.")]
   assert.deepEqual(
-    standInArchive(rows, live)?.map((row) => row.id),
+    standInArchive({ rows }, live)?.map((row) => row.id),
     [1, 2, 11],
     "the older reply stays, and the request gives its place to its copy",
   )
 })
 
 test("an older reply stays up when a new one after the compaction says the same words", () => {
-  const rows = [ask(1, "one"), say(2, "Done.")]
-  const live = [seam(10), ask(11, "two"), say(12, "Done.")]
+  const rows = [ask(1, "one"), say(2, "Done."), ask(3, "two"), say(4, "ok")]
+  const live = [
+    seam(10),
+    ask(11, "two", { timestamp: 3 }),
+    say(12, "ok"),
+    ask(13, "x"),
+    say(14, "Done."),
+  ]
   assert.deepEqual(
-    standInArchive(rows, live)?.map((row) => row.id),
-    [1, 2],
+    standInArchive({ rows }, live)?.map((row) => row.id),
+    [1, 2, 11],
+  )
+})
+
+test("an undo and a compaction in one read don't bring the undone turn back", () => {
+  const state = read(from(long), [seam(10), ask(11, "three"), say(12, "third")])
+  assert.deepEqual(said(state), ["three", "third"], "nothing says which rows the undo took")
+  assert.equal(uncoveredKey(state), "10", "so the host's archive is owed for them")
+})
+
+test("an undo below a turn the compaction carried leaves the turns above it up", () => {
+  const rows = [...long, ask(5, "gone"), say(6, "undone")]
+  assert.deepEqual(said(read(from(rows), compacted)), ["one", "first", "two", "second"])
+})
+
+test("what an earlier compaction archived stays up through an undo and a second one", () => {
+  const first = reduce(read(from(long), compacted), {
+    type: "earlier",
+    rows: [...long.slice(0, 2), ...compacted],
+  })
+  const state = read(first, [seam(20), ask(21, "three"), say(22, "third")])
+  assert.deepEqual(
+    said(state),
+    ["one", "first", "three", "third"],
+    "but not the turn it may have undone",
   )
 })
 
@@ -112,4 +143,44 @@ test("a boundary only the plugin's record names stands the rows in when the reco
   assert.equal(state.archived, undefined)
   const named = reduce(state, { type: "summaries", summaries: new Set([10]) })
   assert.deepEqual(said(named), ["one", "first", "two", "second"])
+})
+
+test("a reader's message is found again whatever the archive renumbers", () => {
+  const rowsOf = (rows: Row[], origin = 0) => chatRows({ turns: foldTurns(rows), origin })
+  const hold = (rows: ChatRow[], words: string): HeldRow => {
+    const at = rows.findIndex((row) => row.k === "bot" && row.t === words)
+    return { row: rows[at] as HeldRow["row"], below: rows.length - 1 - at }
+  }
+  const found = (held: HeldRow, rows: ChatRow[]) => heldIn(held, rows)
+
+  // A wake turn has no row of its own, and the missed turn takes the place it had.
+  const wake = ask(3, "[ASYNC DELEGATION COMPLETE — 1]\ndone")
+  const before = rowsOf([ask(1, "one"), say(2, "first"), wake, say(4, "child said hi")])
+  const after = rowsOf([
+    ask(1, "one"),
+    say(2, "first"),
+    ask(5, "missed"),
+    say(6, "answer"),
+    wake,
+    say(4, "child said hi"),
+  ])
+  const row = found(hold(before, "child said hi"), after)
+  assert.equal(row?.k === "bot" && row.t, "child said hi")
+
+  // A carried request is a new row: the turn it opens is not named as it was.
+  const twice = rowsOf([ask(1, "one"), say(2, "Done."), ask(3, "two"), say(4, "Done.")])
+  const last = { row: twice.findLast((one) => one.k === "bot") as HeldRow["row"], below: 0 }
+  const carried = rowsOf([
+    ask(1, "one"),
+    say(2, "Done."),
+    ask(5, "missed"),
+    say(6, "answer"),
+    ask(11, "two", { timestamp: 3 }),
+    say(12, "Done."),
+  ])
+  assert.equal(
+    found(last, carried),
+    carried.at(-1),
+    "of two that say the same, the one as near the end",
+  )
 })

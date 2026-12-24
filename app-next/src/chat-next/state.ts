@@ -22,6 +22,7 @@ import {
   thinkingOf,
   withArchive,
   withCarried,
+  type Replaced,
   withSteer,
   settleSteer,
   withoutSteer,
@@ -60,7 +61,7 @@ export interface ThreadState {
    * What this device drew before a read took rows away. Once the chat is whole they stand in for the
    * archive where a compaction is what took them. Not kept on the device.
    */
-  replaced?: Row[]
+  replaced?: Replaced
   /** The record's summary rows, which is what says a hidden row is the boundary (`namesCompaction`). */
   summaries?: SummaryRows
   /**
@@ -1205,13 +1206,18 @@ function keptThinking(
 }
 
 /** What the rows a read takes away were drawn as, where it takes any: their archive above them. */
-function replacedBy(state: ThreadState, rows: Row[]): Row[] | undefined {
+function replacedBy(state: ThreadState, rows: Row[]): Replaced | undefined {
   // An open reads the newest page over a whole copy and walks on from there: what the copy held
   // stands until the walk ends, whatever is read meanwhile.
   if (state.partial && state.replaced) return state.replaced
   const next = new Set(rows.map((row) => row.id))
   if (state.rows.every((row) => next.has(row.id))) return state.replaced
-  return state.archived ? withArchive(state.rows, state.archived) : state.rows
+  if (!state.archived) return { rows: state.rows }
+  const live = new Set(state.rows.map((row) => row.id))
+  return {
+    rows: withArchive(state.rows, state.archived),
+    archived: new Set(state.archived.flatMap((row) => (live.has(row.id) ? [] : [row.id]))),
+  }
 }
 
 /** The state with the replaced rows standing in for the archive, once a compaction shows. */

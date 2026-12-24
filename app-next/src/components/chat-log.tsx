@@ -41,7 +41,7 @@ import { cardsOf } from "@/chat-next/agents"
 import type { ChatSnapshot } from "@/chat-next/driver"
 import type { SentFile } from "@/chat-next/fold"
 import { loaderLook } from "@/chat-next/loader"
-import { chatRows, withWork, type ChatRow } from "@/chat-next/rows"
+import { chatRows, heldIn, withWork, type ChatRow, type HeldRow } from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
 import type { HostConnection } from "@/lib/plugin-info"
 import type { PickNames } from "@/lib/remark-picks"
@@ -55,6 +55,9 @@ const WRITE = ["Stitching", "Drafting", "Kneading", "Composing"]
 
 /** The share of the visible chat below its end that shows Scroll to end. */
 const SCROLL_TO_END_SHARE = 0.25
+
+/** How many rows down from the top of the view are looked for when the archive lands. */
+const ANCHORS = 8
 
 /** Whether more than a quarter of the visible chat sits below the log's end. */
 const offEnd = (scroller: HTMLElement) =>
@@ -233,39 +236,38 @@ export function ChatLog({
     if (!box || !scroller) return undefined
     return box.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top
   }
-  /** The row at the top of the reader's view and where it stood, for rows that change around it. */
-  const anchor = useRef<{ row: string; turn?: number; top: number }>(undefined)
-  /** Where a row stands under the scroller's top; a separator, or a row that draws nothing, nowhere. */
+  /** The messages at the top of the reader's view and where each stood, for rows that change around them. */
+  const anchors = useRef<(HeldRow & { top: number })[]>([])
+  /** Where a row stands under the scroller's top; a row that draws nothing, nowhere. */
   const topOf = (row: Element | null | undefined) => {
     const box = row?.firstElementChild
     const scroller = end.current?.closest("main")
-    if (!box || !scroller || box.getAttribute("role") === "separator") return undefined
+    if (!box || !scroller) return undefined
     return box.getBoundingClientRect().top - scroller.getBoundingClientRect().top
   }
-  // A row is named by its turn's place in the thread, and a turn put in above it moves that place:
-  // the turn is remembered by its row in the transcript, which stays.
+  const drawnRows = () => [...(log.current?.querySelectorAll(":scope > [data-row]") ?? [])]
   const markPlace = useEffectEvent(() => {
-    const scroller = end.current?.closest("main")
-    if (!log.current || !scroller) return
-    const edge = scroller.getBoundingClientRect().top
-    const drawnRows = log.current.querySelectorAll(":scope > [data-row]")
+    const boxes = drawnRows()
     // The rows stand in order, so the last to start at or above the edge is found by halving.
     let from = 0
-    let to = drawnRows.length - 1
+    let to = boxes.length - 1
     while (from < to) {
       const at = (from + to + 1) >> 1
-      const box = drawnRows[at].firstElementChild?.getBoundingClientRect()
-      if (box && box.top <= edge) from = at
+      if ((topOf(boxes[at]) ?? Infinity) <= 0) from = at
       else to = at - 1
     }
-    while (from < drawnRows.length && topOf(drawnRows[from]) === undefined) from++
-    const row = drawnRows[from]?.getAttribute("data-row")
-    const top = topOf(drawnRows[from])
-    const place = row?.match(/^t(-?\d+)-/)?.[1]
-    anchor.current =
-      row && top !== undefined
-        ? { row, turn: place ? turns[Number(place) - origin]?.row : undefined, top }
-        : undefined
+    // A few, since the first can be one the archive leaves out.
+    const held = shown.slice(from, from + ANCHORS).flatMap(({ row }, at) => {
+      const top = row.k === "me" || row.k === "bot" ? topOf(boxes[from + at]) : undefined
+      return top !== undefined && (row.k === "me" || row.k === "bot")
+        ? [{ row, below: shown.length - 1 - from - at, top }]
+        : []
+    })
+    // A turn put in right under a message whose end is all that shows would push down what is being
+    // read: one that starts in the upper half of the view is held before it.
+    const half = (end.current?.closest("main")?.clientHeight ?? 0) / 2
+    const starts = ({ top }: { top: number }) => top >= 0 && top < half
+    anchors.current = [...held.filter(starts), ...held.filter((one) => !starts(one))]
   })
   const drawn = rows.length > 0
   // Settled a beat after the host's first read: the render that brings the device's copy up to date
@@ -370,16 +372,18 @@ export function ChatLog({
   // The host's archive takes the place of rows already drawn, so it can add or drop some in the
   // middle of the log, above the reader or below: the row being read stays where it was.
   const keepPlace = useEffectEvent(() => {
-    const held = anchor.current
     const scroller = end.current?.closest("main")
-    if (pinned.current || !scroller || !held) return
-    const at = held.turn === undefined ? -1 : turns.findIndex((turn) => turn.row === held.turn)
-    if (at < 0 && held.turn !== undefined) return
-    const row = at < 0 ? held.row : held.row.replace(/^t-?\d+/, `t${origin + at}`)
-    const now = topOf(log.current?.querySelector(`:scope > [data-row="${CSS.escape(row)}"]`))
-    if (now === undefined) return
-    scroller.scrollTop += now - held.top
-    fromBottom.current = logEnd() ?? fromBottom.current
+    if (pinned.current || !scroller) return
+    const boxes = drawnRows()
+    const drawnNow = shown.map(({ row }) => row)
+    for (const held of anchors.current) {
+      const row = heldIn(held, drawnNow)
+      const now = row && topOf(boxes[drawnNow.indexOf(row)])
+      if (now === undefined) continue
+      scroller.scrollTop += now - held.top
+      fromBottom.current = logEnd() ?? fromBottom.current
+      return
+    }
   })
   const { archived } = thread
   useLayoutEffect(() => keepPlace(), [archived])

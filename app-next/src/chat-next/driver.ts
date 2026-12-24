@@ -263,7 +263,7 @@ export class ChatDriver {
       compacted(turns, this.compactions) &&
       this.archiveOwed(thread) &&
       !this.archiveSpent &&
-      !(thread.archived && this.earlier === "reading")
+      !(thread.archived?.length && this.earlier === "reading")
         ? this.earlier
         : undefined
     return {

@@ -669,3 +669,24 @@ export function withWork(rows: ChatRow[]) {
   return shown
 }
 
+/** A message on screen, and how many rows stood below it. */
+export interface HeldRow {
+  row: Extract<ChatRow, { k: "me" | "bot" }>
+  below: number
+}
+
+/**
+ * The row a message is drawn on once the host's archive has landed. Neither the row's id nor its
+ * turn's says: both count places, which a turn put in above moves, and the host writes a request it
+ * carried again under a new row. What was said stays, so the words find it; of two that say the same,
+ * the one written at the same time, else the one as far from the end as it was.
+ */
+export function heldIn({ row, below }: HeldRow, rows: ChatRow[]): ChatRow | undefined {
+  const same = rows.flatMap((one, at) =>
+    one.k === row.k && one.t === row.t
+      ? [{ one, off: Math.abs(rows.length - 1 - at - below) }]
+      : [],
+  )
+  const dated = same.filter(({ one }) => row.at !== undefined && one.at === row.at)
+  return (dated.length ? dated : same).toSorted((a, b) => a.off - b.off)[0]?.one
+}
