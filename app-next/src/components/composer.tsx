@@ -65,6 +65,10 @@ interface ComposerProps {
   listening?: boolean
   /** The host can't hear you yet: the mic is greyed, and pressing it says why. */
   micOff?: boolean
+  /** Optional coachmark anchors on the real composer and mic. */
+  micGuideAnchor?: string
+  draftGuideAnchor?: string
+  fieldGuideAnchor?: string
   /** Takes the form's place inside the box while you talk: the voice bar or local Dune panel. */
   voice?: ReactNode
   placeholder?: string
@@ -120,15 +124,18 @@ export const COMPOSER_TWO_ROW_HEIGHT = 40 + 50
 export function ComposerBox({
   files,
   className,
+  guideAnchor,
   children,
 }: {
   files?: ReactNode
   className?: string
+  guideAnchor?: string
   children: ReactNode
 }) {
   return (
     <div
       data-slot="composer-box"
+      data-setup-anchor={guideAnchor}
       className={cn(
         "flex flex-col rounded-[26px] bg-muted",
         // A box holding files pads its top so the chips sit on its own edge, not on its rim.
@@ -172,6 +179,7 @@ export function PromptForm({
   fieldClassName,
   multiline,
   fieldRef,
+  fieldGuideAnchor,
   marks,
   onPasteFiles,
 }: {
@@ -214,6 +222,7 @@ export function PromptForm({
   fieldClassName?: string
   /** The words field, handed out for a caller that needs its caret. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>
+  fieldGuideAnchor?: string
   /** Files a paste carried into the field; text pastes never call it. */
   onPasteFiles?: (files: File[]) => void
   /**
@@ -321,6 +330,7 @@ export function PromptForm({
         >
           <div className="relative">
             <textarea
+              data-setup-anchor={fieldGuideAnchor}
               ref={attachBox}
               rows={1}
               value={value}
@@ -513,6 +523,9 @@ export function Composer({
   onTalkPress,
   listening,
   micOff,
+  micGuideAnchor,
+  draftGuideAnchor,
+  fieldGuideAnchor,
   voice,
   placeholder,
   edge,
@@ -536,6 +549,7 @@ export function Composer({
       type="button"
       aria-label={micOff ? "Talk, not available yet" : listening ? "Stop listening" : "Talk"}
       aria-pressed={listening ?? undefined}
+      data-setup-anchor={micGuideAnchor}
       onPointerDown={onTalkPress}
       onClick={(event) => {
         // A pointer's press already started the take; a key's click has no pointer.
@@ -558,7 +572,7 @@ export function Composer({
   return (
     <div className={cn("relative flex flex-col gap-2 px-4", className)}>
       {edge}
-      <ComposerBox files={files} className="relative">
+      <ComposerBox files={files} className="relative" guideAnchor={draftGuideAnchor}>
         <Presence>
           {menu && (
             <Layer className="absolute inset-x-0 bottom-full z-20 mb-2" data-slot="composer-menu">
@@ -570,6 +584,7 @@ export function Composer({
           <PromptForm
             multiline
             fieldRef={fieldRef}
+            fieldGuideAnchor={fieldGuideAnchor}
             value={value}
             onChange={onChange}
             onCaret={onCaret}

@@ -244,14 +244,16 @@ export function SettingsSection({
   aside,
   note,
   children,
+  setupAnchor,
 }: {
   title: string
+  setupAnchor?: string
   aside?: string
   note?: string
   children: ReactNode
 }) {
   return (
-    <section className="flex flex-col gap-2">
+    <section data-setup-anchor={setupAnchor} className="flex flex-col gap-2">
       {/* A page's own settings, ahead of its sections, carry no caption. */}
       {(title || aside) && (
         /* Inset to where the card's 20 px corner ends, so the caption lines up with its flat edge. */
@@ -272,6 +274,7 @@ export function SettingsSection({
 export const NOT_SET = "Not set"
 
 interface SettingsRowProps {
+  setupAnchor?: string
   icon: LucideIcon
   title: string
   /** What the setting is for: only where the row drills in or its purpose isn't plain. */
@@ -305,6 +308,7 @@ export function SettingsRow({
   danger,
   accent,
   end,
+  setupAnchor,
 }: SettingsRowProps) {
   const toggle = checked !== undefined
   const body = (
@@ -347,7 +351,10 @@ export function SettingsRow({
   )
   if (toggle)
     return (
-      <label className="flex min-h-[60px] items-center gap-3 px-4 py-2">
+      <label
+        data-setup-anchor={setupAnchor}
+        className="flex min-h-[60px] items-center gap-3 px-4 py-2"
+      >
         {body}
         <Switch
           checked={checked}
@@ -361,7 +368,10 @@ export function SettingsRow({
   // A row that only says something isn't a button, so it reads and looks as text.
   if (!onClick)
     return (
-      <div className="flex min-h-[60px] items-center gap-3 px-4 py-2">
+      <div
+        data-setup-anchor={setupAnchor}
+        className="flex min-h-[60px] items-center gap-3 px-4 py-2"
+      >
         {body}
         {end}
       </div>
@@ -370,6 +380,7 @@ export function SettingsRow({
     <button
       type="button"
       onClick={onClick}
+      data-setup-anchor={setupAnchor}
       disabled={disabled}
       className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent disabled:opacity-50 disabled:hover:bg-transparent"
     >

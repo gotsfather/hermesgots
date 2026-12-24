@@ -190,16 +190,40 @@ const VISITS = [
   { site: "gemeente.nl", why: "Checked the bin calendar", when: "12 Dec" },
 ]
 
-export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileStart; bot?: Bot }) {
+export interface ProfileGuideDemo {
+  enabled: boolean
+  model: string
+  onToggle: (on: boolean) => void
+  onModel: () => void
+  onProviders: () => void
+}
+
+export function ProfileScreen({
+  start = "top",
+  bot: given,
+  guideDemo,
+}: {
+  start?: ProfileStart
+  bot?: Bot
+  guideDemo?: ProfileGuideDemo
+}) {
   const bot = given ?? BOTS[0]
   if (start === "advanced") return <AdvancedPage bot={bot} />
   if (start === "tab" || start === "taken") return <TabPage bot={bot} taken={start === "taken"} />
   if (SETTINGS_STARTS.includes(start))
     return <SettingsPage start={start as SettingsStart} bot={bot} />
-  return <ProfileBody start={start} bot={bot} />
+  return <ProfileBody start={start} bot={bot} guideDemo={guideDemo} />
 }
 
-function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
+function ProfileBody({
+  start,
+  bot,
+  guideDemo,
+}: {
+  start: ProfileStart
+  bot: Bot
+  guideDemo?: ProfileGuideDemo
+}) {
   const [tab, setTab] = useState<ProfileTab>(
     start === "upcoming" || start === "upcomingreading"
       ? "upcoming"
@@ -283,7 +307,13 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                   <SettingsSection title="Models">
                     <SettingsRow icon={CpuIcon} title="Model" value="claude-sonnet" />
                     <SettingsRow icon={LifeBuoyIcon} title="Fallback model" value="gpt-5-mini" />
-                    <SettingsRow icon={AudioLinesIcon} title="Speech to text" value="local/base" />
+                    <SettingsRow
+                      icon={AudioLinesIcon}
+                      title="Speech to text"
+                      setupAnchor={guideDemo ? "host-stt-model" : undefined}
+                      value={guideDemo?.model ?? "local/base"}
+                      onClick={guideDemo?.onModel}
+                    />
                   </SettingsSection>
                 </>
               )}
@@ -297,13 +327,17 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                     <SettingsRow icon={WrenchIcon} title="Tools" value="18" />
                     <SettingsRow icon={GlobeIcon} title="Browser" />
                   </SettingsSection>
-                  <SettingsSection title="Dictation">
+                  <SettingsSection
+                    title="Dictation"
+                    setupAnchor={guideDemo ? "host-stt-dictation-card" : undefined}
+                  >
                     <SettingsRow
                       icon={AudioLinesIcon}
-                      title="Use Dictation"
-                      sub="Speech turns into text on its host"
-                      checked={dictation}
-                      onCheckedChange={setDictation}
+                      title="Host STT"
+                      sub="Speech turns into text through Hermes"
+                      checked={guideDemo?.enabled ?? dictation}
+                      setupAnchor={guideDemo ? "host-stt-enable" : undefined}
+                      onCheckedChange={guideDemo?.onToggle ?? setDictation}
                     />
                   </SettingsSection>
                   <SettingsSection title="Providers">
@@ -314,7 +348,12 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                       title="Groq (speech-to-text)"
                       value="Key ending 7c11"
                     />
-                    <SettingsRow icon={PlusIcon} title="Add new provider" />
+                    <SettingsRow
+                      icon={PlusIcon}
+                      title="Add new provider"
+                      setupAnchor={guideDemo ? "host-stt-add-provider" : undefined}
+                      onClick={guideDemo?.onProviders}
+                    />
                   </SettingsSection>
                 </>
               )}

@@ -1840,6 +1840,134 @@ test("the mic opens the voice bar, and Stop puts the host's words in the box", a
   await db.profiles.clear()
 })
 
+const hostPracticeScreen = (lineup = false) => (
+  <MemoryRouter
+    initialEntries={[
+      {
+        pathname: "/bot/p1/threads/new",
+        state: {
+          practice: "host-stt",
+          hubTrail: { root: lineup ? "/all/chat" : "/bot/p1/chat", depth: 2, backTo: "Profile" },
+        },
+      },
+    ]}
+  >
+    <Routes>
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+test("Host STT guide opens the real unsent new-thread composer and records only when asked", async () => {
+  await db.profiles.bulkPut([
+    profile,
+    { ...profile, id: "p2", botId: "p2", name: "Scout", baseUrl: "https://scout.invalid/v1" },
+  ])
+  const fake = host()
+  mic()
+  // The user's existing device setting can be on. The host walkthrough must still test the host.
+  const globalShell = globalThis as { __TAURI_INTERNALS__?: unknown }
+  const realShell = globalShell.__TAURI_INTERNALS__
+  const native: string[] = []
+  globalShell.__TAURI_INTERNALS__ = {
+    invoke: async (command: string) => {
+      native.push(command)
+      if (command === "dictation_state")
+        return {
+          recommended: "lite",
+          selected: "lite",
+          models: [{ id: "lite", phase: "ready" }],
+          cleanup: "normal",
+        }
+      if (command === "hold_settings")
+        return { enabled: false, key: ["AltRight"], look: "dune", localTranscription: true }
+      if (command === "dictation_set_smart_switch") return undefined
+      throw new Error(command)
+    },
+  }
+  try {
+    await mount(hostPracticeScreen(true), async () => {
+      await until(() => Boolean(find("[data-setup-tip]")), "Host STT practice appears")
+      assert.ok(find('[data-setup-anchor="host-stt-mic"]'))
+      assert.match(find("[data-setup-tip]")?.textContent ?? "", /Try dictation/)
+      assert.equal((find("form textarea") as HTMLTextAreaElement).value, "")
+      assert.ok(
+        find('textarea[aria-label="Message Hermes"]'),
+        "the selected bot’s new-thread composer is open, including in Lineup",
+      )
+      assert.equal(voiceBar(), null, "the guide does not turn the mic on")
+      assert.ok(
+        !fake.seen.some((line) => /POST .*dictation.*(?:piece|confirm|live)/.test(line)),
+        fake.seen.join("; "),
+      )
+      await click(find('[data-setup-anchor="host-stt-mic"]'))
+      await settle()
+      assert.ok(voiceBar(), "host mic starts, even with local model enabled")
+      assert.ok(find('[data-setup-anchor="host-stt-stop"]'))
+      assert.equal(inBar("Send"), null, "a practice recording can only become draft text")
+      await click(inBar("Stop"))
+      await until(
+        () =>
+          (find("form textarea") as HTMLTextAreaElement | null)?.value === "turn the heating down",
+        "the host’s final transcript appears in the actual composer",
+      )
+      assert.match(find("[data-setup-tip]")?.textContent ?? "", /You’ve dictated a draft/)
+      assert.ok(
+        fake.seen.some((line) => /dictation\/[^/]+\/piece\?index=0/.test(line)),
+        fake.seen.join("; "),
+      )
+      assert.deepEqual(fake.bodies.confirm, { pieces: 1 })
+      assert.ok(
+        !fake.seen.some((line) => /POST https:\/\/scout.invalid.*dictation/.test(line)),
+        "no recording reaches the other bot",
+      )
+      assert.ok(
+        !fake.seen.some(
+          (line) =>
+            line === "POST /v1/runs" || (line.startsWith("POST") && line.endsWith("/dictations")),
+        ),
+        fake.seen.join("; "),
+      )
+      assert.equal(await db.conversations.count(), 0, "no chat exists until it is sent")
+      // Other mounted settings hooks may read the model; the take itself must never use it.
+      assert.ok(!native.includes("dictation_transcribe"), native.join("; "))
+      const done = Array.from(document.querySelectorAll("[data-setup-tip] button")).find(
+        (b) => b.textContent === "Done",
+      )
+      await click(done ?? null)
+      await until(() => !find("[data-setup-tip]"), "the guide closes")
+      assert.equal((find("form textarea") as HTMLTextAreaElement).value, "turn the heating down")
+    })
+  } finally {
+    globalShell.__TAURI_INTERNALS__ = realShell
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("leaving the Host STT guide cancels a recording and restores the ordinary new-thread controls", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  mic()
+  await mount(hostPracticeScreen(), async () => {
+    await until(() => Boolean(find("[data-setup-tip]")), "Host STT practice appears")
+    await click(find('[data-setup-anchor="host-stt-mic"]'))
+    await settle()
+    assert.ok(voiceBar())
+    await click(find('[aria-label="Exit setup guide"]'))
+    await until(() => !find("[data-setup-tip]") && !voiceBar(), "both guide and recorder close")
+    assert.equal(find('[data-setup-anchor="host-stt-mic"]'), null)
+    assert.equal((find("form textarea") as HTMLTextAreaElement).value, "")
+    assert.ok(!fake.seen.some((line) => line.endsWith("/confirm") || line === "POST /v1/runs"))
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    assert.ok(inBar("Send"), "normal dictation is back")
+    await click(inBar("Cancel"))
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("selected live cloud provider uses the real Dune and immediately permits another take", async () => {
   await db.profiles.put(profile)
   let allowLive!: () => void

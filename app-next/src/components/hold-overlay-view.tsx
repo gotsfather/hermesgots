@@ -97,12 +97,16 @@ export function HoldOverlayView({
       {phase === "outcome" ? (
         <div
           role="status"
+          data-hold-card
           className="rounded-full bg-card px-4 py-2.5 text-sm font-medium shadow-lg ring-1 ring-border"
         >
           {note}
         </div>
       ) : look === "dune" && shown ? (
-        <div className="w-full max-w-[560px] overflow-hidden rounded-[26px] bg-card shadow-xl ring-1 ring-border">
+        <div
+          data-hold-card
+          className="w-full max-w-[560px] overflow-hidden rounded-[26px] bg-card shadow-xl ring-1 ring-border"
+        >
           <DictationDune
             look="glyphs"
             words={words}
@@ -135,14 +139,21 @@ export function HoldOverlayView({
           />
         </div>
       ) : shown ? (
-        <div className="flex h-12 w-[320px] items-center gap-3 rounded-full bg-card pr-4 pl-3 shadow-lg ring-1 ring-border">
+        <div
+          data-hold-card
+          className="relative flex h-12 w-[320px] items-center gap-3 rounded-full bg-card pr-4 pl-3 shadow-lg ring-1 ring-border"
+        >
           <Destination target={target} />
           <div
             aria-live="polite"
             className="flex h-6 min-w-0 flex-1 items-center justify-center gap-[3px] overflow-hidden"
           >
             {hearing ? (
-              <span className="flex items-center gap-2 text-sm text-muted-foreground">
+              // Centred on the pill, not between the icon and the clock it no longer shows.
+              <span
+                data-slot="hold-status"
+                className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground"
+              >
                 <Spinner className="size-3.5" />
                 {status}
               </span>

@@ -30,6 +30,9 @@ const SLIDE_CANCEL_PX = 80
 /** How long the box's edge keeps the reason a mic can't hear you: one line, read once. */
 const MIC_NOTE_MS = 8_000
 
+/** Host STT practice explicitly chooses its host, independent of the device preference. */
+export type VoicePractice = { route: "host" }
+
 export interface VoiceTakeOptions {
   botId: string
   botName: string
@@ -51,6 +54,11 @@ export interface VoiceTakeOptions {
   onCancelFirst?: () => boolean
   /** The mic was pressed with no bot to hear it, and the phone's own model is off. */
   onNoHost?: () => void
+  /** A practice take never writes dictation history and never sends directly. */
+  practice?: VoicePractice
+  onPracticeResult?: (words: string) => void
+  stopGuideAnchor?: string
+  retryGuideAnchor?: string
 }
 
 export interface VoiceTake {
@@ -60,6 +68,9 @@ export interface VoiceTake {
   onTalkPress: (event: PointerEvent<HTMLButtonElement>) => void
   /** Whether a take is being heard now, before Stop or Send. */
   listening: boolean
+  /** Current recorder state for an optional coachmark. */
+  phase?: VoiceState
+  cancel: () => void
   /** Ends the take and sends it, for a caller that draws Send itself. */
   onSendTake: () => void
   /** Ends the take and leaves its words in the draft. */
@@ -82,6 +93,10 @@ export function useVoiceTake({
   end,
   onCancelFirst,
   onNoHost,
+  practice,
+  onPracticeResult,
+  stopGuideAnchor,
+  retryGuideAnchor,
 }: VoiceTakeOptions): VoiceTake {
   const server = connection?.server
   const key = connection?.key
@@ -153,7 +168,8 @@ export function useVoiceTake({
     let live = true
     void (async () => {
       const answer = await readDictation({ server, key }).catch(() => undefined)
-      const setup = await localTakeSetup()
+      const setup =
+        practice?.route === "host" ? { local: false, problem: undefined } : await localTakeSetup()
       if (!live) return
       const next = !setup.local
         ? answer
@@ -166,7 +182,7 @@ export function useVoiceTake({
     return () => {
       live = false
     }
-  }, [server, key])
+  }, [server, key, practice?.route])
   // The note is a passing sentence, not a state of the screen: a host that can hear again takes it
   // away, and so does the clock, since nothing here has to be acted on.
   useEffect(() => {
@@ -216,10 +232,13 @@ export function useVoiceTake({
     await release.current
     if (!active()) return
     dictationAt.current = fieldRef?.current?.selectionStart ?? null
-    const setup = await localTakeSetup().catch(() => ({
-      local: true,
-      problem: "Couldn’t read transcription settings.",
-    }))
+    const setup =
+      practice?.route === "host"
+        ? { local: false, problem: undefined }
+        : await localTakeSetup().catch(() => ({
+            local: true,
+            problem: "Couldn’t read transcription settings.",
+          }))
     if (!active()) return
     // A previous async start/cancel may have completed while setup was being read.
     starting.current = false
@@ -301,7 +320,10 @@ export function useVoiceTake({
         setLocalWords([])
         setLocalStage("writing")
       }
-      if (active()) tell(micError(error))
+      if (active()) {
+        if (practice) setMicNote(micError(error))
+        else tell(micError(error))
+      }
       return
     }
     // Cancelled while the mic was being asked for.
@@ -331,6 +353,7 @@ export function useVoiceTake({
     const current = take.current
     if (!current || finishing.current === current) return
     finishing.current = current
+    if (practice) sendIt = false
     sendsTake.current = sendIt
     setLocalStage("writing")
     setMic("hearing")
@@ -343,9 +366,13 @@ export function useVoiceTake({
       setLive(false)
       setLocalWords([])
       setLocalStage("writing")
-      if (!result.text) return void tell("Nothing was heard. Try again.")
       const heard = result.text.trim()
-      keepTake(result, current instanceof LocalTake)
+      if (!heard) {
+        if (practice) setMicNote("Nothing was heard. Try again.")
+        else tell("Nothing was heard. Try again.")
+        return
+      }
+      if (!practice) keepTake(result, current instanceof LocalTake)
       const typed = draft.get()
       if (sendIt) {
         sendNow.current(typed.trim() ? `${typed.trimEnd()} ${heard}` : heard)
@@ -362,6 +389,7 @@ export function useVoiceTake({
       while (landed[caret] === " ") caret += 1
       caretAfter.current = caret
       draft.set(landed)
+      if (practice) onPracticeResult?.(heard)
     } catch (error) {
       if (take.current !== current) return
       const said =
@@ -434,7 +462,8 @@ export function useVoiceTake({
           onCancel={cancelBar}
           onStop={() => void endTake(false)}
           onSend={() => void endTake(true)}
-          end={end}
+          end={end ?? (practice ? <span aria-hidden /> : undefined)}
+          stopGuideAnchor={stopGuideAnchor}
         />
       ) : (
         <VoiceBar
@@ -446,13 +475,17 @@ export function useVoiceTake({
           onStop={() => void endTake(false)}
           onSend={() => void endTake(true)}
           onRetry={() => void endTake(sendsTake.current)}
-          end={end}
+          retryGuideAnchor={retryGuideAnchor}
+          end={end ?? (practice ? <span aria-hidden /> : undefined)}
+          stopGuideAnchor={stopGuideAnchor}
         />
       )
     ) : undefined,
     onTalk: () => void startTake(),
     onTalkPress: pressMic,
     listening: mic === "listening",
+    phase: mic,
+    cancel: cancelTake,
     onSendTake: () => void endTake(true),
     onStopTake: () => void endTake(false),
     micOff: hears !== undefined && !hears.ready,

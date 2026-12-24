@@ -349,6 +349,9 @@ export const DEFAULT_PROFILE = {
 /** Today's app's default character, for records it reads. */
 export const DEFAULT_BOT_ID = "bubble"
 
+/** First successful bot speech setup, remembered only on this device. */
+export const speechSetupKey = (botId: string) => `speech-setup:${botId}`
+
 export async function writeSetting(key: string, value: unknown) {
   await db.settings.put({ key, value })
 }
@@ -477,6 +480,7 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
     "rw",
     [
       db.profiles,
+      db.settings,
       db.conversations,
       db.tombstones,
       db.meetingRecordings,
@@ -509,6 +513,7 @@ export async function deleteProfile(id: string, { remote = false } = {}) {
           await db.hostAnswers.where("host").equals(profile.baseUrl).delete()
         }
       }
+      await db.settings.delete(speechSetupKey(id))
       await db.profiles.delete(id)
       if (!remote)
         await db.tombstones.put({ id: `bot:${id}`, profileId: id, deletedAt: Date.now() })

@@ -7,27 +7,105 @@
 //! words back to `hold_deliver`, which copies them and pastes them into the app in front.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
 use gots_dictation::hold::Action;
+use gots_dictation::overlay::{MAX_ZOOM, MIN_ZOOM};
 use gots_dictation::settings::{HoldSettings, SettingsFile};
 use gots_dictation::{Cleaned, Dictation, ModelsState};
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Runtime, WebviewUrl,
+    WebviewWindowBuilder,
 };
 
 pub const OVERLAY: &str = "hold";
-/// The overlay's size in points: room for the Dune view, which the compact bar sits at the foot of.
-/// The page is laid out at 640 × 240 and drawn at `OVERLAY_ZOOM`, so the window is that much smaller.
-const OVERLAY_ZOOM: f64 = 0.75;
-const OVERLAY_WIDTH: f64 = 640.0 * OVERLAY_ZOOM;
-const OVERLAY_HEIGHT: f64 = 240.0 * OVERLAY_ZOOM;
+/// The overlay page's size in CSS pixels: room for the Dune view, which the compact bar sits at the
+/// foot of. It is drawn at a zoom, so the window is the page times the zoom, in points.
+const PAGE_WIDTH: f64 = 640.0;
+const PAGE_HEIGHT: f64 = 240.0;
+/// The zoom an overlay starts at, before it is resized by a corner.
+const START_ZOOM: f64 = 0.375;
+/// The gap between the overlay's card and the Dock where it starts, in points.
+const DOCK_GAP: f64 = 12.0;
+/// The page's own inset around the card, in CSS pixels (`p-4` in `hold-overlay-view.tsx`).
+const PAGE_INSET: f64 = 16.0;
 
 pub struct State {
     pub dictation: Arc<Dictation>,
     pub settings: SettingsFile,
+    pub overlay: Mutex<Overlay>,
+    overlay_file: PathBuf,
+}
+
+/// Where the person left the overlay and the zoom they gave it; no place until it is first dragged.
+#[derive(Debug, Clone, Copy, Serialize, serde::Deserialize)]
+pub struct Placement {
+    #[serde(default)]
+    pub x: Option<f64>,
+    #[serde(default)]
+    pub y: Option<f64>,
+    pub zoom: f64,
+}
+
+/// The overlay as it stands: its placement, its window's top left while it shows, and where the page
+/// says its card is, in CSS pixels, so a press can be told to be on it.
+#[derive(Debug, Clone, Copy)]
+pub struct Overlay {
+    pub placement: Placement,
+    origin: Option<LogicalPosition<f64>>,
+    card: Option<(f64, f64, f64, f64)>,
+    /// The origin and zoom a drag started from.
+    start: Option<(LogicalPosition<f64>, f64)>,
+}
+
+impl Overlay {
+    fn size(&self) -> LogicalSize<f64> {
+        LogicalSize::new(
+            PAGE_WIDTH * self.placement.zoom,
+            PAGE_HEIGHT * self.placement.zoom,
+        )
+    }
+
+    /// The card on screen, for the tap.
+    #[cfg(target_os = "macos")]
+    fn on_screen(&self) -> Option<crate::mac::Card> {
+        let (origin, (x, y, width, height)) = (self.origin?, self.card?);
+        let zoom = self.placement.zoom;
+        Some(crate::mac::Card {
+            x: origin.x + x * zoom,
+            y: origin.y + y * zoom,
+            width: width * zoom,
+            height: height * zoom,
+        })
+    }
+}
+
+fn read_placement(path: &PathBuf) -> Placement {
+    std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Placement>(&bytes).ok())
+        .map(|placement| Placement {
+            zoom: placement.zoom.clamp(MIN_ZOOM, MAX_ZOOM),
+            ..placement
+        })
+        .unwrap_or(Placement {
+            x: None,
+            y: None,
+            zoom: START_ZOOM,
+        })
+}
+
+fn write_placement(path: &PathBuf, placement: &Placement) {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(bytes) = serde_json::to_vec(placement)
+        && let Err(error) = std::fs::write(path, bytes)
+    {
+        log::warn!("couldn't keep the overlay's place: {error}");
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -105,17 +183,27 @@ pub fn state<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<State> {
         ),
         Err(_) => dictation,
     };
+    let overlay_file = config.join("hold-overlay.json");
     Ok(State {
         dictation: Arc::new(dictation),
         settings: SettingsFile::new(config.join("hold.json")),
+        overlay: Mutex::new(Overlay {
+            placement: read_placement(&overlay_file),
+            origin: None,
+            card: None,
+            start: None,
+        }),
+        overlay_file,
     })
 }
 
 /// Makes the overlay window, hidden, and starts listening for the key when hold to dictate is on.
 pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let overlay = *app.state::<State>().overlay.lock().unwrap();
+    let size = overlay.size();
     WebviewWindowBuilder::new(app, OVERLAY, WebviewUrl::App("hold.html".into()))
         .title("Gots dictation")
-        .inner_size(OVERLAY_WIDTH, OVERLAY_HEIGHT)
+        .inner_size(size.width, size.height)
         .resizable(false)
         .decorations(false)
         .transparent(true)
@@ -127,12 +215,16 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .focusable(false)
         .visible(false)
         .build()?
-        .set_zoom(OVERLAY_ZOOM)?;
+        .set_zoom(overlay.placement.zoom)?;
     let settings = app.state::<State>().settings.read();
     #[cfg(target_os = "macos")]
     {
         let handle = app.clone();
-        crate::mac::listen(move |action| on_action(&handle, action));
+        let dragging = app.clone();
+        crate::mac::listen(
+            move |action| on_action(&handle, action),
+            move |dragged| on_drag(&dragging, dragged),
+        );
         crate::mac::set_key(listened(&settings));
     }
     #[cfg(not(target_os = "macos"))]
@@ -172,29 +264,160 @@ fn on_action<R: Runtime>(app: &AppHandle<R>, action: Action) {
     );
 }
 
-/// Shows the overlay at the bottom centre of the screen the pointer is on, or hides it; never focused.
+/// A card dragged or resized from a corner: the window follows the pointer, or grows and shrinks
+/// about its bottom centre; letting go keeps where it is and its size for the next take.
+#[cfg(target_os = "macos")]
+fn on_drag<R: Runtime>(app: &AppHandle<R>, dragged: crate::mac::Dragged) {
+    let Some(window) = app.get_webview_window(OVERLAY) else {
+        return;
+    };
+    let state = app.state::<State>();
+    // The window is moved with the lock let go: a sync command (`hold_card`) runs on the main
+    // thread, which the window's own calls may wait on.
+    let mut guard = state.overlay.lock().unwrap();
+    let overlay = &mut *guard;
+    let Some(origin) = overlay.origin else {
+        return;
+    };
+    let mut resized = None;
+    let (from, from_zoom) = *overlay
+        .start
+        .get_or_insert((origin, overlay.placement.zoom));
+    match dragged.drag {
+        crate::mac::Drag::Move => {
+            overlay.origin = Some(LogicalPosition::new(
+                from.x + dragged.dx,
+                from.y + dragged.dy,
+            ));
+        }
+        crate::mac::Drag::Resize { side, rise } => {
+            let (x, y, width, height) = overlay.card.unwrap_or((
+                PAGE_INSET,
+                PAGE_INSET,
+                PAGE_WIDTH - 2.0 * PAGE_INSET,
+                PAGE_HEIGHT - 2.0 * PAGE_INSET,
+            ));
+            let card = gots_dictation::overlay::Card {
+                x,
+                y,
+                width,
+                height,
+            };
+            let zoom = gots_dictation::overlay::zoom_after(
+                from_zoom,
+                width * from_zoom,
+                height * from_zoom,
+                (side, rise),
+                dragged.dx,
+                dragged.dy,
+            );
+            // The card's own bottom centre holds still, not the window's, which sits under the
+            // page's inset.
+            let (x, y) =
+                gots_dictation::overlay::origin_after((from.x, from.y), from_zoom, card, zoom);
+            overlay.placement.zoom = zoom;
+            overlay.origin = Some(LogicalPosition::new(x, y));
+            resized = Some((overlay.size(), zoom));
+        }
+    }
+    let origin = overlay.origin.unwrap_or(origin);
+    crate::mac::set_card(overlay.on_screen());
+    let kept = dragged.done.then(|| {
+        overlay.start = None;
+        overlay.placement.x = Some(origin.x);
+        overlay.placement.y = Some(origin.y);
+        overlay.placement
+    });
+    drop(guard);
+    if let Some((size, zoom)) = resized {
+        let _ = window.set_size(size);
+        let _ = window.set_zoom(zoom);
+    }
+    let _ = window.set_position(origin);
+    if let Some(placement) = kept {
+        write_placement(&state.overlay_file, &placement);
+    }
+}
+
+/// Shows the overlay where it was left, or at the bottom centre of the screen the pointer is on, or
+/// hides it; never focused.
 fn show_overlay<R: Runtime>(app: &AppHandle<R>, visible: bool) -> tauri::Result<()> {
     let Some(window) = app.get_webview_window(OVERLAY) else {
         return Ok(());
     };
+    let state = app.state::<State>();
     if visible {
-        let pointer = app.cursor_position().ok();
-        let monitor = match pointer {
-            Some(at) => app.monitor_from_point(at.x, at.y)?,
+        // Read and written in two short holds: the monitor and window calls between them wait on
+        // the main thread, where a sync command like `hold_card` would be waiting on this lock.
+        let placement = state.overlay.lock().unwrap().placement;
+        let size = LogicalSize::new(PAGE_WIDTH * placement.zoom, PAGE_HEIGHT * placement.zoom);
+        let saved = match (placement.x, placement.y) {
+            (Some(x), Some(y)) => Some(LogicalPosition::new(x, y)),
+            _ => None,
+        };
+        // A place on a screen that is gone is forgotten for the bottom centre of this one.
+        let saved = match saved {
+            Some(at) => {
+                let monitors = app.available_monitors()?;
+                monitors
+                    .iter()
+                    .any(|monitor| {
+                        let scale = monitor.scale_factor();
+                        let area = monitor.work_area();
+                        let (x, y) = (
+                            area.position.x as f64 / scale,
+                            area.position.y as f64 / scale,
+                        );
+                        let (w, h) = (
+                            area.size.width as f64 / scale,
+                            area.size.height as f64 / scale,
+                        );
+                        let (cx, cy) = (at.x + size.width / 2.0, at.y + size.height / 2.0);
+                        cx >= x && cx <= x + w && cy >= y && cy <= y + h
+                    })
+                    .then_some(at)
+            }
             None => None,
+        };
+        let origin = match saved {
+            Some(at) => Some(at),
+            None => {
+                let pointer = app.cursor_position().ok();
+                let monitor = match pointer {
+                    Some(at) => app.monitor_from_point(at.x, at.y)?,
+                    None => None,
+                }
+                .or(app.primary_monitor()?);
+                monitor.map(|monitor| {
+                    let scale = monitor.scale_factor();
+                    let area = monitor.work_area();
+                    let left = area.position.x as f64 / scale;
+                    let top = area.position.y as f64 / scale;
+                    let width = area.size.width as f64 / scale;
+                    let height = area.size.height as f64 / scale;
+                    // The page's own inset is part of the gap above the Dock.
+                    let lift = (DOCK_GAP - PAGE_INSET * placement.zoom).max(0.0);
+                    LogicalPosition::new(
+                        left + (width - size.width) / 2.0,
+                        top + height - size.height - lift,
+                    )
+                })
+            }
+        };
+        if let Some(origin) = origin {
+            window.set_size(size)?;
+            window.set_position(origin)?;
         }
-        .or(app.primary_monitor()?);
-        if let Some(monitor) = monitor {
-            let scale = monitor.scale_factor();
-            let area = monitor.work_area();
-            let width = (OVERLAY_WIDTH * scale) as i32;
-            let height = (OVERLAY_HEIGHT * scale) as i32;
-            let x = area.position.x + (area.size.width as i32 - width) / 2;
-            // The window sits on the Dock's edge; the page's own 12px padding is the gap, and
-            // room for the card's shadow.
-            let y = area.position.y + area.size.height as i32 - height;
-            window.set_position(PhysicalPosition::new(x, y))?;
-        }
+        let mut overlay = state.overlay.lock().unwrap();
+        overlay.origin = origin;
+        #[cfg(target_os = "macos")]
+        crate::mac::set_card(overlay.on_screen());
+    } else {
+        let mut overlay = state.overlay.lock().unwrap();
+        overlay.origin = None;
+        overlay.start = None;
+        #[cfg(target_os = "macos")]
+        crate::mac::set_card(None);
     }
     #[cfg(target_os = "macos")]
     {
@@ -363,6 +586,17 @@ pub fn hold_request_permission(which: String) {
 #[tauri::command]
 pub fn hold_restart<R: Runtime>(app: AppHandle<R>) {
     app.restart();
+}
+
+/// Where the page drew its card, in CSS pixels from the overlay's top left, so a press on it drags it.
+#[tauri::command]
+pub fn hold_card(state: tauri::State<'_, State>, x: f64, y: f64, width: f64, height: f64) {
+    let mut overlay = state.overlay.lock().unwrap();
+    overlay.card = (width > 0.0 && height > 0.0).then_some((x, y, width, height));
+    #[cfg(target_os = "macos")]
+    if overlay.origin.is_some() {
+        crate::mac::set_card(overlay.on_screen());
+    }
 }
 
 #[tauri::command]
