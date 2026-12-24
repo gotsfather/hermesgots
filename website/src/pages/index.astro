@@ -1,33 +1,13 @@
 ---
 import Base from "../layouts/Base.astro"
 import Bot from "../components/Bot.astro"
-import Coin from "../components/Coin.astro"
 import GitHub from "../components/GitHub.astro"
-import GotsHero from "../components/hero/GotsHero.tsx"
+import Shot from "../components/Shot.astro"
 import { PROVIDERS } from "../lib/providers"
 
-// Lucide's paths for the drawn app, so each card wears the app's own glyphs
+// Lucide's paths, for the few glyphs the page draws itself
 const I = {
-  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
-  sort: '<path d="m3 16 4 4 4-4M7 20V4M11 4h10M11 8h7M11 12h4"/>',
-  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
-  pr: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12"/>',
-  x: '<path d="M18 6 6 18M6 6l12 12"/>',
-  stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
-  up: '<path d="m5 12 7-7 7 7M12 19V5"/>',
-  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   plus: '<path d="M5 12h14M12 5v14"/>',
-  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>',
-  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/>',
-  frame: '<path d="M22 6H2M22 18H2M6 2v20M18 2v20"/>',
-  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/>',
-  back: '<path d="m12 19-7-7 7-7M19 12H5"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
-  wave: '<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>',
-  chev: '<path d="m6 9 6 6 6-6"/>',
-  check: '<path d="M20 6 9 17l-5-5"/>',
 }
 const ic = (name: keyof typeof I, cls = "") => `<svg class="ai ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[name]}</svg>`
 
@@ -45,67 +25,32 @@ const bots = [
   { face: "Blush", about: "Glass, dot eyes" },
 ] as const
 
-// A few bots, each given one job, as the bots section's tabs show them
-const jobs = [
-  {
-    face: "Pine",
-    state: "working",
-    role: "Inbox",
-    line: "Reads the inbox every hour and only flags what needs you.",
-    ask: "Every weekday at 8, tell me what needs a reply.",
-    reply: "Done. It runs at 8:00 on weekdays on your host, so it runs with the app closed.",
-    result: { icon: "clock", title: "Weekday inbox", meta: "Weekdays at 8:00 AM" },
-    model: { provider: "Ollama", name: "qwen3:8b" },
-  },
-  {
-    face: "Cobalt",
-    state: "tool",
-    role: "Engineer",
-    line: "Works on a branch of its own and comes back with a pull request.",
-    ask: "Fix the flaky upload test and open a PR.",
-    reply: "Fixed. The retry waited on a timer the test never moved. The draft is up and its checks pass.",
-    result: { icon: "pr", title: "Fix the flaky upload test", meta: "Draft #212 · Checks passing" },
-    model: { provider: "Anthropic", name: "Claude Opus 5.5" },
-  },
-  {
-    face: "Plum",
-    state: "thinking",
-    role: "Researcher",
-    line: "Reads the web for you and cites every sentence it writes.",
-    ask: "What do the studies actually say about standing desks?",
-    reply: "Less than the ads do. I read 14 sources, and the two claims nobody backs up are flagged.",
-    result: { icon: "book", title: "Standing desks, honestly", meta: "Learn & understand · 14 sources" },
-    model: { provider: "OpenRouter", name: "Kimi K2" },
-  },
-  {
-    face: "Marigold",
-    state: "writing",
-    role: "Home",
-    line: "Keeps the house running: meals, lists, bills and the boiler's service date.",
-    ask: "Plan dinners for the week and keep a shopping list.",
-    reply: "Here's the week. The list sits beside this chat, and I'll tick things off as you tell me.",
-    result: { icon: "frame", title: "Shopping list", meta: "Canvas · 14 items" },
-    model: { provider: "OpenAI", name: "GPT-5" },
-  },
-  {
-    face: "Sky",
-    state: "listening",
-    role: "Notes",
-    line: "Hears your meetings and keeps what was decided.",
-    ask: "What did we decide on yesterday's kitchen call?",
-    reply: "The second quote, if they can start in May. Two to-dos are yours, each linked to the moment it was said.",
-    result: { icon: "wave", title: "Kitchen quotes call", meta: "Meeting · Notes ready" },
-    model: { provider: "Anthropic", name: "Claude Sonnet 5.6" },
-  },
+// The hero's bots, all one size, each at something
+const heroBots = [
+  { face: "Plum", state: "ready" },
+  { face: "Lagoon", state: "thinking" },
+  { face: "Pine", state: "ready" },
+  { face: "Marigold", state: "writing" },
+  { face: "Cobalt", state: "ready" },
 ] as const
 
-const providerPath = (name: string) => PROVIDERS.find((p) => p.name === name)?.path ?? ""
-
-const yours = [
-  { title: "Runs on your host", body: "Chats, runs and keys stay with your Hermes agent. Gots is the window onto it." },
-  { title: "Sealed sync", body: "Your devices sync through an end-to-end encrypted vault. The server never holds a key that opens it." },
-  { title: "Open source", body: "MIT licensed. Read it, run it, change it." },
+// The grid's cards, each over a piece of the real app (components/Shot.astro)
+const cards = [
+  { shot: "code", title: "Code", icon: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>', body: "Sessions work on their own branch and come back as a draft pull request. Leave AFK on and they work through your labelled issues." },
+  { shot: "research", title: "Research", icon: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>', body: "Missions read the web and check every claim against its page. Anything without a source gets flagged." },
+  { shot: "dictation", title: "Dictation", icon: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>', body: "Talk instead of typing, in Gots or in any app on Android. Your own bot hears it and tidies it up." },
+  { shot: "routines", title: "Routines", icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', body: "Jobs on a schedule, run by your bot. See every run at a glance and read what each one found." },
+  { shot: "rooms", title: "Rooms", icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', body: "Put several bots in one conversation. Each answers in its own voice." },
 ]
+
+// A few bots, each given one job, as the bots section's tabs show them on the real chat screen
+const jobs = [
+  { role: "Inbox", shot: "inbox", line: "Reminds you, sends the morning brief and only flags what needs you." },
+  { role: "Engineer", shot: "engineer", line: "Fixes the build and asks before it runs anything that matters." },
+  { role: "Home", shot: "home", line: "Gets the quotes, hands the legwork to a sub-agent and comes back when they're in." },
+  { role: "Ops", shot: "ops", line: "Watches the backups and tells you why one ran slow." },
+  { role: "Explainer", shot: "explainer", line: "Answers how something works, with a diagram when words aren't enough." },
+] as const
 
 const coming = [
   { face: "Marigold", state: "listening", title: "Calling", body: "Ring a bot and talk it through, or let it ring you when something is waiting on you." },
@@ -117,20 +62,20 @@ const coming = [
 ] as const
 
 // The closing crew: a few faces, each at something
+// The closing crew: one size, each turned a little and at something
 const crew = [
-  { face: "Plum", state: "ready", size: 72 },
-  { face: "Sky", state: "thinking", size: 72 },
-  { face: "Pickle", state: "ready", size: 72 },
-  { face: "Cobalt", state: "done", size: 112 },
-  { face: "Lagoon", state: "writing", size: 72 },
-  { face: "Blush", state: "ready", size: 72 },
-  { face: "Marigold", state: "needs", size: 72 },
+  { face: "Pine", state: "ready" },
+  { face: "Plum", state: "done" },
+  { face: "Lagoon", state: "thinking" },
+  { face: "Marigold", state: "ready" },
+  { face: "Cobalt", state: "writing" },
+  { face: "Blush", state: "done" },
 ] as const
 
 const faq = [
   {
     q: "Do I need a Hermes host?",
-    a: "Yes. Gots is the app for a Hermes agent, and the agent runs on a machine you control. That's true on both plans. Free means running your own copy of Gots too, with notifications through ntfy and cross-device sync only after extra setup. Connected is Gots run for you, with sync and push notifications ready to go, and it's on the waiting list.",
+    a: "Yes. Gots is the app for a Hermes agent, and the agent runs on a machine you control. That's true on both plans. Free includes cross-device sync and push notifications through ntfy. Connected adds the community leaderboard, native push notifications and research missions you can share by link, and it's on the waiting list.",
   },
   {
     q: "Where does it run?",
@@ -154,7 +99,7 @@ const faq = [
   },
   {
     q: "Which features are ready?",
-    a: "Chats, coding sessions, research missions, meetings, canvases and their LLM Wiki backups, rooms, dictation and routines work today. Calling, an iPhone app, Gots as your Android assistant, Android Auto, your phone's data and a Raycast extension are coming soon.",
+    a: "Chats, coding sessions, research missions, meetings, canvases, rooms, dictation and routines work today. Calling, an iPhone app, Gots as your Android assistant, Android Auto, your phone's data and a Raycast extension are coming soon.",
   },
 ]
 ---
@@ -181,17 +126,12 @@ const faq = [
         <p class="meta" data-reveal style="--d:180ms">Web app · Android · Hermes 0.22.5+</p>
       </div>
 
-      <figure class="hero-scene" aria-label="Leaving the office, dictating a text and asking Nova to plan a weekend in Lisbon on the phone, answering its question from the lock screen, then opening the finished plan on the laptop at home">
-        <div class="perch" aria-hidden="true">
-          <Bot face="Cobalt" state="ready" size={64} />
-          <Bot face="Marigold" state="ready" size={84} />
-          <Bot face="Plum" state="ready" size={64} />
-        </div>
-        <GotsHero client:only="react" />
-      </figure>
+      <div class="hero-bots" aria-hidden="true" data-reveal style="--d:240ms">
+        {heroBots.map((b, i) => <Bot face={b.face} state={b.state} size={128} style={`--i:${i}`} />)}
+      </div>
     </section>
 
-    <!-- Features: one lead card, then a grid of cards, each a drawn piece of the app over its name -->
+    <!-- Features: one lead card, then a grid of cards, each a piece of the real app over its name -->
     <section id="features" class="features" aria-labelledby="features-title">
       <div class="wrap">
         <h2 id="features-title" class="fc-title" data-reveal>Ask for anything.<br /><span class="soft">Your bots build it, ship it and keep it running.</span></h2>
@@ -199,171 +139,31 @@ const faq = [
         <article class="fc fc-lead" data-reveal>
           <div class="fc-copy">
             <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 6H2M22 18H2M6 2v20M18 2v20"/></svg>Canvas</h3>
-            <p>Ask for a tracker, a dashboard or a checklist. Your bot builds it, keeps it beside your chats and updates it whenever you ask.</p>
+            <p>Ask for a tracker, a dashboard or a checklist. Your bot builds it, keeps every version and changes it whenever you ask.</p>
           </div>
-          <div class="fc-panel" aria-hidden="true">
-            <div class="app app-canvas">
-              <div class="cv-lane">
-                <div class="app-bar"><span class="cv-mark" set:html={ic("frame")} /><b>Reading list</b><span class="app-round" set:html={ic("undo")} /></div>
-                <div class="cv-thread">
-                  <p class="app-mine">Add a progress bar to each book.</p>
-                  <p class="app-reply">Done. Each book shows how far in you are, and Piranesi is at 64%.</p>
-                </div>
-                <div class="app-composer"><span>Message Nova…</span><span class="app-composer-row"><i set:html={ic("plus")} /><span class="app-send" set:html={ic("up")} /></span></div>
-              </div>
-              <div class="cv-page">
-                <div class="cv-head"><b>Reading list</b><span>12 books · 3 this month</span></div>
-                <div class="cv-grid">
-                  <span class="cv-card c1"><b>Dune</b><small>Frank Herbert</small><i style="--p:100%"></i></span>
-                  <span class="cv-card c2"><b>Piranesi</b><small>Susanna Clarke</small><i style="--p:64%"></i></span>
-                  <span class="cv-card c3"><b>Klara and the Sun</b><small>Kazuo Ishiguro</small><i style="--p:22%"></i></span>
-                </div>
-                <div class="cv-rows">
-                  <span><b>Next up</b><em>The Left Hand of Darkness</em></span>
-                  <span><b>Finished</b><em>9 of 12</em></span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <div class="fc-panel" aria-hidden="true"><Shot name="canvas" /></div>
         </article>
 
         <div class="fc-grid">
-          <article class="fc" data-reveal>
-            <div class="fc-visual" aria-hidden="true">
-              <div class="app app-list">
-                <div class="app-bar"><b class="app-h">Code</b><span class="app-icon" set:html={ic("search")} /><span class="app-icon" set:html={ic("sort")} /></div>
-                <p class="app-group">Waiting for You <b class="warn">1</b></p>
-                <div class="app-row is-open"><span class="app-roundic warn" set:html={ic("alert")} /><Coin face="Cobalt" class="app-face" /><span class="app-rowtext"><b>Migrate the lights to the new hub</b><small>Home · Plan ready for review</small></span><em>2m</em></div>
-                <p class="app-group">Working <b>2</b></p>
-                <div class="app-row"><span class="app-roundic"><span class="app-spin"></span></span><Coin face="Cobalt" state="working" class="app-face" /><span class="app-rowtext"><b>Add retries to the uploader <i class="app-chip">AFK</i></b><small>hermesgots · Running tests</small></span><em>now</em></div>
-                <div class="app-row"><span class="app-roundic"><span class="app-spin"></span></span><Coin face="Pickle" state="working" class="app-face" /><span class="app-rowtext"><b>Fix the flaky retry test</b><small>hermesgots · Editing retry.test.ts</small></span><em>now</em></div>
-                <p class="app-group">Idle <b>1</b></p>
-                <div class="app-row"><span class="app-roundic ok" set:html={ic("pr")} /><Coin face="Cobalt" class="app-face" /><span class="app-rowtext"><b>Dark mode for settings</b><small>hermesgots · Draft #209 · Checks passing</small></span><em>1h</em></div>
-              </div>
-            </div>
-            <div class="fc-copy">
-              <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>Code</h3>
-              <p>Sessions work on their own branch and come back as a draft pull request. Leave AFK on and they work through your labelled issues.</p>
-            </div>
-          </article>
-          <article class="fc" data-reveal style="--d:80ms">
-            <div class="fc-visual" aria-hidden="true">
-              <div class="app app-mission">
-                <div class="app-bar"><b class="app-t">How attention replaced recurrence</b><span class="app-pill">14 sources</span></div>
-                <p class="ms-meta">Learn &amp; understand · Pixel</p>
-                <h4>Why it won</h4>
-                <p class="ms-text">Attention lets every word look at every other word at once<span class="cite">3</span>, so a sentence is read in one step rather than one word at a time<span class="cite">4</span>. <span class="flagged">It also halves the cost of training.</span><span class="noflag"><i set:html={ic("flag")} />No source</span></p>
-                <h4>What it costs</h4>
-                <p class="ms-text">The work grows with the square of the length<span class="cite">7</span>, which is why long documents</p>
-              </div>
-            </div>
-            <div class="fc-copy">
-              <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>Research</h3>
-              <p>Missions read the web and cite every sentence. Anything without a source gets flagged.</p>
-            </div>
-          </article>
-          <article class="fc" data-reveal>
-            <div class="fc-visual" aria-hidden="true">
-              <div class="app app-voice">
-                <p class="app-mine">Remind me to book the dentist.</p>
-                <p class="app-reply">Sure. Which day works best for you?</p>
-                <div class="vbar">
-                  <span class="vb-round" set:html={ic("x")} />
-                  <span class="vb-wave">{Array.from({ length: 34 }, (_, i) => <i style={`--h:${18 + ((i * 41) % 76)}%;--i:${i}`}></i>)}</span>
-                  <span class="vb-time">0:07</span>
-                  <span class="vb-round" set:html={ic("stop")} />
-                  <span class="vb-send" set:html={ic("up")} />
+          {
+            cards.map((c, i) => (
+              <article class="fc" data-reveal style={i % 2 ? "--d:80ms" : undefined}>
+                <div class="fc-visual" aria-hidden="true"><Shot name={c.shot} /></div>
+                <div class="fc-copy">
+                  <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true" set:html={c.icon} />{c.title}</h3>
+                  <p>{c.body}</p>
                 </div>
-              </div>
-            </div>
-            <div class="fc-copy">
-              <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>Dictation</h3>
-              <p>Talk instead of typing, in Gots or in any app on Android. Your own bot hears it and tidies it up.</p>
-            </div>
-          </article>
-          <article class="fc" data-reveal style="--d:80ms">
-            <div class="fc-visual" aria-hidden="true">
-              <div class="app app-routines">
-                <div class="app-pills"><span class="on">All</span><span>Healthy</span><span>Paused</span><span>Failing</span></div>
-                <div class="rt-card">
-                  <div class="rt-top"><b>Inbox triage</b><span class="badge ok">Healthy</span><span class="app-icon" set:html={ic("more")} /></div>
-                  <small>Every hour</small>
-                  <div class="rt-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="bad"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="run"></i></div>
-                  <div class="rt-foot"><span>4 min. ago</span><span>Next in 56 min.</span></div>
-                </div>
-                <div class="rt-card">
-                  <div class="rt-top"><b>Morning digest</b><span class="badge bad">Failing</span><span class="app-icon" set:html={ic("more")} /></div>
-                  <small>Weekdays at 8:00 AM</small>
-                  <div class="rt-bars"><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="bad"></i><i class="bad"></i></div>
-                </div>
-              </div>
-            </div>
-            <div class="fc-copy">
-              <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Routines</h3>
-              <p>Jobs on a schedule, run by your bot. See every run at a glance and read what each one found.</p>
-            </div>
-          </article>
-          <article class="fc" data-reveal>
-            <div class="fc-visual" aria-hidden="true">
-              <div class="app app-room">
-                <div class="app-bar"><span class="rm-faces"><Coin face="Plum" /><Coin face="Copper" /><Coin face="Cobalt" /></span><span class="rm-title"><b>Kitchen renovation</b><small>Pixel, Wink and Byte</small></span></div>
-                <p class="app-mine">Which quote should we take?</p>
-                <div class="rm-msg"><Coin face="Plum" /><span><b>Pixel</b>The second. Same work, £1,400 less.</span></div>
-                <div class="rm-msg"><Coin face="Copper" /><span><b>Wink</b>Unless the first can start in May.</span></div>
-                <p class="rm-working"><Coin face="Cobalt" state="working" size={16} />Byte is working</p>
-              </div>
-            </div>
-            <div class="fc-copy">
-              <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Rooms</h3>
-              <p>Put several bots in one conversation. Each answers in its own voice.</p>
-            </div>
-          </article>
-          <article class="fc" data-reveal style="--d:80ms">
-            <div class="fc-visual" aria-hidden="true">
-              <div class="app app-wiki">
-                <div class="wk-sheet">
-                  <p class="wk-head"><span class="cv-mark" set:html={ic("frame")} /><b>Reading list</b></p>
-                  <div class="wk-rows">
-                    <span>Pin to sidebar<i class="sw"></i></span>
-                    <span>Archive<i class="sw"></i></span>
-                    <span class="on">Back up to a wiki<i class="sw is-on"></i></span>
-                  </div>
-                </div>
-                <div class="wk-note">
-                  <p class="wk-path">llm-wiki / books / <b>dune.md</b></p>
-                  <pre><span class="fm">---</span>
-<span class="k">type:</span> canvas.document
-<span class="k">title:</span> Dune
-<span class="k">author:</span> Frank Herbert
-<span class="k">progress:</span> 100
-<span class="fm">---</span></pre>
-                </div>
-                <div class="wk-files"><span>index.md</span><span class="is-on">dune.md</span><span>piranesi.md</span><span>klara-and-the-sun.md</span><span>my-notes.md</span></div>
-              </div>
-            </div>
-            <div class="fc-copy">
-              <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 6 4 14M12 6v14M8 8v12M4 4v16"/></svg>LLM Wiki backups</h3>
-              <p>Switch it on and a canvas's data is copied to your host as markdown notes. Edit them and they stay yours.</p>
-            </div>
-          </article>
+              </article>
+            ))
+          }
         </div>
+
         <article class="fc fc-lead" data-reveal>
           <div class="fc-copy">
-            <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>Meetings</h3>
+            <h3><svg class="fc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>Meetings</h3>
             <p>Record or upload a meeting. Get back what was decided, what's yours to do and a timeline to check it against.</p>
           </div>
-          <div class="fc-panel" aria-hidden="true">
-            <div class="app app-mission">
-              <div class="app-bar"><b class="app-t">Kitchen quotes call</b><span class="app-pill">Notes ready</span></div>
-              <p class="ms-meta">32 minutes · Nova</p>
-              <h4>What was decided</h4>
-              <div class="mt-rows">
-                <span><em>04:12</em><span><b>Decided</b>Go with the second quote.</span></span>
-                <span><em>11:40</em><span><b>To-do</b>Ask whether they can start in May.</span></span>
-                <span><em>19:05</em><span><b>Open</b>Who takes the old units away?</span></span>
-              </div>
-            </div>
-          </div>
+          <div class="fc-panel" aria-hidden="true"><Shot name="meetings" /></div>
         </article>
       </div>
     </section>
@@ -379,7 +179,6 @@ const faq = [
             {
               jobs.map((j, i) => (
                 <button class="job-tab" type="button" role="tab" id={`job-tab-${i}`} aria-controls={`job-${i}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>
-                  <Coin face={j.face} size={22} />
                   {j.role}
                 </button>
               ))
@@ -389,24 +188,10 @@ const faq = [
             jobs.map((j, i) => (
               <div class:list={["job", { "is-on": i === 0 }]} role="tabpanel" id={`job-${i}`} aria-labelledby={`job-tab-${i}`}>
                 <div class="job-who">
-                  <Bot face={j.face} state={j.state} size={120} />
-                  <h3>{j.face}</h3>
+                  <h3>{j.role}</h3>
                   <p>{j.line}</p>
                 </div>
-                <div class="job-chat" aria-hidden="true">
-                  <div class="app app-job">
-                    <p class="app-mine">{j.ask}</p>
-                    <div class="job-reply"><Coin face={j.face} size={20} /><p class="app-reply">{j.reply}</p></div>
-                    <div class="job-result">
-                      <span class="app-roundic ok" set:html={ic(j.result.icon)} />
-                      <span class="app-rowtext"><b>{j.result.title}</b><small>{j.result.meta}</small></span>
-                    </div>
-                    <div class="job-model">
-                      <span>Model</span>
-                      <span class="job-pill"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={providerPath(j.model.provider)} /></svg>{j.model.name}</span>
-                    </div>
-                  </div>
-                </div>
+                <div class="job-chat" aria-hidden="true"><Shot name={`job-${j.shot}`} /></div>
               </div>
             ))
           }
@@ -437,7 +222,7 @@ const faq = [
           <p class="sub" data-reveal>Each bot keeps a default of its own. Switch models for one chat from the composer, and the bot carries on with the same work.</p>
           <ul class="providers" data-reveal>
             {
-              PROVIDERS.map((p) => (
+              PROVIDERS.filter((p) => !["Qwen", "Mistral"].includes(p.name)).map((p) => (
                 <li>
                   <span class="pv-mark"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={p.path} /></svg></span>
                   <span><b>{p.name}</b><small>{p.local ? "On your machine" : "Your key"}</small></span>
@@ -451,43 +236,7 @@ const faq = [
           </ul>
         </div>
 
-        <div class="models-visual" aria-hidden="true" data-reveal style="--d:80ms">
-          <div class="app app-picker">
-            <p class="app-mine">Draft the launch post for Thursday.</p>
-            <div class="job-reply"><Coin face="Blush" size={20} /><p class="app-reply">Three beats: what it does, who it's for, and how to try it. Want a shorter one too?</p></div>
-            <div class="pk-sheet">
-              <p class="pk-head">Model</p>
-              <p class="pk-group">This chat</p>
-              <span class="pk-row is-on"><svg viewBox="0 0 24 24" fill="currentColor"><path d={providerPath("Anthropic")} /></svg><b>Claude Opus 5.5</b><i set:html={ic("check")} /></span>
-              <p class="pk-group">Recent</p>
-              <span class="pk-row"><svg viewBox="0 0 24 24" fill="currentColor"><path d={providerPath("OpenAI")} /></svg><b>GPT-5</b><small>OpenAI</small></span>
-              <span class="pk-row"><svg viewBox="0 0 24 24" fill="currentColor"><path d={providerPath("DeepSeek")} /></svg><b>DeepSeek V3.2</b><small>OpenRouter</small></span>
-              <span class="pk-row"><svg viewBox="0 0 24 24" fill="currentColor"><path d={providerPath("Ollama")} /></svg><b>qwen3:8b</b><small>Ollama</small></span>
-            </div>
-            <div class="app-composer">
-              <span>Message Blush…</span>
-              <span class="app-composer-row"><i set:html={ic("plus")} /><span class="pk-pill"><svg viewBox="0 0 24 24" fill="currentColor"><path d={providerPath("Anthropic")} /></svg>Claude Opus 5.5<i set:html={ic("chev")} /></span><span class="app-send" set:html={ic("up")} /></span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Dark band -->
-    <section class="band" aria-labelledby="band-title">
-      <div class="band-bot" aria-hidden="true"><Bot face="Pine" state="working" size={160} /></div>
-      <div class="wrap band-inner">
-        <h2 id="band-title" data-reveal>Your phone sleeps.<br />Your bot doesn't.</h2>
-        <ul class="yours">
-          {
-            yours.map((y, i) => (
-              <li data-reveal style={`--d:${i * 80}ms`}>
-                <h3>{y.title}</h3>
-                <p>{y.body}</p>
-              </li>
-            ))
-          }
-        </ul>
+        <div class="models-visual" aria-hidden="true" data-reveal style="--d:80ms"><Shot name="picker" /></div>
       </div>
     </section>
 
@@ -508,13 +257,14 @@ const faq = [
             ))
           }
         </ul>
+        <p class="coming-more" data-reveal>Got an idea? <a href="https://github.com/gotsfather/hermesgots/issues/429" rel="noreferrer">Browse the parking lot on GitHub</a>, or pick one up.</p>
       </div>
     </section>
 
     <!-- Pricing -->
     <section id="pricing" class="pricing" aria-labelledby="pricing-title">
       <div class="wrap">
-        <h2 id="pricing-title" class="title" data-reveal>One app, two plans.<br /><span class="soft">Sync is the difference.</span></h2>
+        <h2 id="pricing-title" class="title" data-reveal>One app, two plans.<br /><span class="soft">Connected adds what needs a server.</span></h2>
 
         <div class="plans">
           <article class="plan" data-reveal>
@@ -524,22 +274,22 @@ const faq = [
             <ul class="ticks">
               <li>Every feature in the app</li>
               <li>Your chats, runs and keys stay on your host</li>
-              <li>Notifications through ntfy</li>
+              <li>Cross-device sync</li>
+              <li>Push notifications through ntfy</li>
               <li>Open source, MIT licensed</li>
-              <li class="no">Cross-device sync (requires extra setup)</li>
             </ul>
             <a class="btn btn-glass btn-block" href="https://github.com/gotsfather/hermesgots" rel="noreferrer"><GitHub /> Get it on GitHub</a>
           </article>
 
           <article id="waitlist" class="plan plan-featured" data-reveal style="--d:100ms">
-            <Bot face="Pine" state="done" size={72} class="plan-bot" />
             <h3>Connected</h3>
             <p class="plan-sub">The same app, run for you.</p>
             <p class="price price-word">Waiting list</p>
             <ul class="ticks">
               <li>Everything in Free</li>
-              <li>Cross-device sync, ready to go</li>
-              <li>Push notifications, nothing to set up</li>
+              <li>The community leaderboard</li>
+              <li>Native push notifications</li>
+              <li>Share research missions with anyone, by link</li>
             </ul>
             <form class="waitlist" name="waitlist" method="POST" action="/" data-netlify="true" netlify-honeypot="bot-field" data-waitlist>
               <input type="hidden" name="form-name" value="waitlist" />
@@ -576,7 +326,7 @@ const faq = [
     <section class="closing" aria-labelledby="closing-title">
       <div class="wrap">
         <div class="crew" aria-hidden="true" data-reveal>
-          {crew.map((c) => <Bot face={c.face} state={c.state} size={c.size} />)}
+          {crew.map((c, i) => <Bot face={c.face} state={c.state} size={88} style={`--i:${i};--r:${[-9, 6, -4, 8, -7, 5][i]}deg`} />)}
         </div>
         <h2 id="closing-title" class="title" data-reveal>Your bots are waiting.</h2>
         <div class="cta" data-reveal style="--d:80ms">

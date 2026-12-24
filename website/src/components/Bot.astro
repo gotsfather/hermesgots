@@ -10,12 +10,13 @@ interface Props {
   hover?: CoinState
   size?: number
   class?: string
+  style?: string
 }
 
-const { face, state = "ready", hover, size = 96, class: extra } = Astro.props
+const { face, state = "ready", hover, size = 96, class: extra, style = "" } = Astro.props
 ---
 
-<span class:list={["bot", extra, { "bot-swap": hover }]} style={`--s:${size}px`} aria-hidden="true">
+<span class:list={["bot", extra, { "bot-swap": hover }]} style={`--s:${size}px;${style}`} aria-hidden="true">
   <span set:html={coinSvg(face, state, { size })} />
   {hover && <span class="bot-alt" set:html={coinSvg(face, hover, { size })} />}
 </span>

@@ -1,0 +1,15 @@
+---
+// A piece of the real app, captured from its Storybook with the stories' own sample data
+// (public/shots, light and dark), shown in the system's mode.
+interface Props {
+  name: string
+  alt?: string
+  class?: string
+}
+const { name, alt = "", class: extra } = Astro.props
+---
+
+<picture class:list={["shot", extra]}>
+  <source srcset={`/shots/${name}-dark.webp`} media="(prefers-color-scheme: dark)" />
+  <img src={`/shots/${name}-light.webp`} alt={alt} loading="lazy" decoding="async" />
+</picture>
