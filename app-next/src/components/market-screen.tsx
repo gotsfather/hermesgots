@@ -39,6 +39,7 @@ export type MarketStart =
   | "skills"
   | "mcp"
   | "plugins"
+  | "canvases"
   | "shelf"
   | "search"
   | "nomatch"
@@ -74,12 +75,13 @@ const scout = botById("scout")
 const courier = botById("courier")
 const LINEUP: readonly MarketStart[] = ["lineup", "bots", "everywhere", "installed", "failed"]
 const HOME: MarketPage = { on: "home" }
-const TABS: MarketTab[] = ["discover", "skills", "mcp", "plugins"]
+const TABS: MarketTab[] = ["discover", "skills", "mcp", "plugins", "canvases"]
 
 const FIRST_TAB: Partial<Record<MarketStart, MarketTab>> = {
   skills: "skills",
   mcp: "mcp",
   plugins: "plugins",
+  canvases: "canvases",
   nomatch: "mcp",
   custom: "mcp",
   command: "mcp",
@@ -218,6 +220,8 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
         ]
       : [],
     own: true,
+    imports: true,
+    onImport: () => setToast("Imported. It runs locked down until you trust it."),
     stateOf: (item) =>
       adding === item.id
         ? "adding"

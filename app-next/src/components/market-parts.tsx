@@ -15,6 +15,8 @@ import type { ReactNode, Ref } from "react"
 
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
+import { hueOf } from "./canvas-data"
+import { CanvasMark } from "./canvas-parts"
 import { CoinFace } from "./coin-face"
 import { KIND_NAME, type MarketItem, type MarketTab, type Shelf, type Tint } from "./market-item"
 import { MARKET_MARKS, type MarketMark } from "./market-marks"
@@ -49,6 +51,16 @@ export function ItemIcon({
   const mark: MarketMark | undefined = item.mark && MARKET_MARKS[item.mark]
   const Glyph = item.glyph ?? PlusIcon
   const picture = usePicture(item)
+  // A canvas wears the mark it wears in Canvas, on the hue its slug gives it there.
+  if (item.kind === "canvas")
+    return (
+      <CanvasMark
+        mark={item.canvasMark}
+        hue={hueOf(item.id.slice("canvas:".length))}
+        size={size}
+        className={className}
+      />
+    )
   // Other people's artwork keeps its own colours in every theme: DESIGN.md's one exception to tokens.
   return (
     <span
@@ -368,6 +380,7 @@ const TAB_NAME: Record<MarketTab, string> = {
   skills: "Skills",
   mcp: "MCP servers",
   plugins: "Plugins",
+  canvases: "Canvases",
 }
 
 /** The switch between the kinds. */
