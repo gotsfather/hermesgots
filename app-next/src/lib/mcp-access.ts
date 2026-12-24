@@ -4,7 +4,7 @@
  * on goes back to the host, which finishes the grant.
  *
  * The provider hands back only its `state`, so which bot a flow was started for is kept on this
- * device under it. A browser with no such record (Android's own, where the app started the flow)
+ * device under it. A browser with no such record (the phone's or the Mac's own, where the app started the flow)
  * hands the whole address to the app through `gots://mcp?url=`.
  */
 import { db } from "@/lib/db"

@@ -59,8 +59,8 @@ permissions:
 jobs:
   dmg:
     name: Build the dmg
-    runs-on: macos-latest
-    timeout-minutes: 45
+    runs-on: self-hosted
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -126,6 +126,9 @@ jobs:
       - name: Package the app
         working-directory: app-next
         env:
+          # The site a server's sign-in comes back to, as in android.yml: the page there hands the
+          # answer to the app (ADR 0324). The shell's own page is no address a browser can open.
+          VITE_SITE_URL: ${{ vars.MEMENTO_CANDIDATE_URL || vars.MEMENTO_SITE_URL }}
           TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}

@@ -32,7 +32,8 @@ stops answering, its shelf and its search results go and nothing else does.
 **A server signs in through the app's own address**, `/mcp/callback/<server>`. The flow's `state` is
 kept on the device that started it, and an address with a state this device never made is turned away.
 On Android the browser hands the address to the app as `gots://mcp`. The Mac app can't be handed one,
-so it says to sign in from the web or a phone.
+so it says to sign in from the web or a phone. *Amended by ADR 0324:* the Mac app takes `gots://mcp`
+as well, and signs in where it is.
 
 **Lineup has no bot picker.** Its Marketplace is every bot's: what any of them has is shown once, with
 the bots that have it, and every add asks which bots it is for. Each bot's add is its own job on its own

@@ -135,7 +135,7 @@ ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
 
 `app-next/android/app/build.gradle` signs a release build only when `ANDROID_KEYSTORE_PATH` is set; without it the APK comes out unsigned, and it takes the code and the name from `ANDROID_VERSION_CODE` and `ANDROID_VERSION_NAME`. The code is when the build was made, not what it is a version of, and nothing derives one from the app's version: every build — a workflow's or yours — stamps the minute it was built, through the one leaf above (`docs/adr/0182-a-builds-version-code-is-when-it-was-built.md`), and a hand build names its own `ANDROID_VERSION_NAME`.
 
-`VITE_SITE_URL` is read only by the native build — the web app uses whatever origin served it — and it names your deployment's legacy Netlify site for migration and the deprecated app's registry.
+`VITE_SITE_URL` is read only by the native builds, Android and Mac — the web app uses whatever origin served it — and it names your deployment's legacy Netlify site for migration and the deprecated app's registry, and the site a server's sign-in returns to.
 
 ### Building it in CI instead
 
@@ -170,8 +170,8 @@ looks like a code bug — a candidate deploy with no `SHARE_CANDIDATE_URL` refus
 | `NETLIFY_SITE_ID` | secret | `deploy.yml` | the app site's own id: a merge's `candidate`, a hand-run candidate and a promotion all deploy there. Unset, the app isn't deployed. |
 | `NETLIFY_SHARE_SITE_ID` | secret | `deploy.yml` | the share page's own site. Unset, no run can publish or stage that page, so a new link opens nowhere. |
 | `NETLIFY_WEBSITE_SITE_ID` | secret | `deploy-website.yml` | the website's own site. Unset, the website isn't deployed; the app is unaffected. |
-| `MEMENTO_SITE_URL` | variable | `tests.yml`, `deploy.yml`, `android.yml`, `android-release.yml` | production's app address. The share page proxies `/api/share` to it and a release APK points at it. Unset, the app and share gates fail: the share page's build needs it. |
-| `MEMENTO_CANDIDATE_URL` | variable | `deploy.yml`, `android.yml` | the app's `candidate` alias, `https://candidate--<app site>.netlify.app`, which `deploy.yml` deploys. The staging share page proxies to it and the tester APK signs in through it. Unset, a merge stages no share page — the run stays green and says what it skipped — and the tester APK uses production. |
+| `MEMENTO_SITE_URL` | variable | `tests.yml`, `deploy.yml`, `android.yml`, `android-release.yml`, `macos.yml`, `macos-release.yml` | production's app address. The share page proxies `/api/share` to it, and a release APK and Mac app point at it. Unset, the app and share gates fail: the share page's build needs it. A Mac build without it has no site to name, so signing in to a server is refused there. |
+| `MEMENTO_CANDIDATE_URL` | variable | `deploy.yml`, `android.yml`, `macos.yml` | the app's `candidate` alias, `https://candidate--<app site>.netlify.app`, which `deploy.yml` deploys. The staging share page proxies to it and the tester APK and Mac app sign in through it. Unset, a merge stages no share page — the run stays green and says what it skipped — and the tester APK and Mac app use production. |
 | `SHARE_URL` | variable | `tests.yml`, `deploy.yml`, `android.yml` | production's share address, baked into the app as `VITE_SHARE_URL`. Unset, the app gates fail and production has no page to link to. |
 | `SHARE_CANDIDATE_URL` | variable | `tests.yml`, `deploy.yml`, `android.yml` | the share page's `candidate` alias, `https://candidate--<share site>.netlify.app`, baked in as `VITE_SHARE_CANDIDATE_URL`. Unset, a candidate deploy stages no page and makes no links: sharing there says *"This build of Gots has no share site to make a link on."* |
 | `PUBLIC_COMMUNITY_URL` | variable | `tests.yml`, `deploy-website.yml` | the app deployment's base URL, which the website's leaderboard reads. Unset, the leaderboard ships its marked sample data. |
@@ -201,7 +201,7 @@ no sharing: there is no share page to link to.
 - [ ] `FIREBASE_SERVICE_ACCOUNT` set, if you want Android push.
 - [ ] `hermes gots link --url https://your-host.example --origin https://your-site.example` ran on the default profile; `API_SERVER_ENABLED=true`, `API_SERVER_KEY` and `API_SERVER_CORS_ORIGINS` are in its `.env`, with the gateway restarted after.
 - [ ] QR code scanned (or address and key entered in Gots) and the host shows in the app.
-- [ ] Android build has `VITE_SITE_URL` pointing at the same address.
+- [ ] Android and Mac builds have `VITE_SITE_URL` pointing at the same address.
 - [ ] If you build in CI: the secrets and variables it reads are set — [the list](#5-the-secrets-and-variables-ci-reads) says which, and what an unset one costs.
 
 ## When it doesn't work

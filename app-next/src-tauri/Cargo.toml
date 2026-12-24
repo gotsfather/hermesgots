@@ -26,6 +26,8 @@ serde_json = "1"
 tauri = { version = "2.13.1", features = ["macos-private-api"] }
 tauri-plugin-log = "2"
 tauri-plugin-opener = "2"
+# `gots://` links, which a sign-in in the browser comes back through (ADR 0324).
+tauri-plugin-deep-link = "2"
 # The updater and the restart question it asks (`update.rs`, ADR 0311).
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
