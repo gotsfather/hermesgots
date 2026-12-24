@@ -17,7 +17,8 @@ from typing import Any, Dict, List, Optional
 from unittest import mock
 from unittest.mock import patch
 
-from plugin import PREFIX, builds, canvas_checks, canvases, chats, events, outbox, progress, push
+from plugin import PREFIX, attachments, builds, canvas_checks, canvases, chats, events, outbox
+from plugin import progress, push
 from plugin.store import connect, db_path
 from plugin.tests._helpers import (
     FakeWeb,
@@ -974,6 +975,8 @@ class CheckedBeforePublishTest(unittest.TestCase):
         self.assertEqual(self.host.record()["flag"], canvas_checks.PASSING)
         self.assertEqual(self.host.record()["summary"], SUMMARY, "the run's own reply is kept")
         self.assertEqual(self.host.newest()["rounds"], 1)
+        shots = attachments.folder(self.host.home, session) / "check-1"
+        self.assertFalse(shots.exists(), "no report names the screenshots, so none are left")
 
     def test_a_check_with_anything_to_read_keeps_its_report_turn(self) -> None:
         def noisy(request: Dict[str, Any]) -> Dict[str, Any]:

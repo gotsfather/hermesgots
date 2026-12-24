@@ -24,6 +24,7 @@ import base64
 import hashlib
 import json
 import logging
+import shutil
 import sqlite3
 import threading
 import uuid
@@ -983,6 +984,8 @@ def _checked(
     if stopped_session(path, build["session_id"]):
         return
     if _clean(path, build, draft, report):
+        # No report names these screenshots, and nothing sweeps a build's session folder.
+        shutil.rmtree(folder, ignore_errors=True)
         # A request sent while the check ran is the build's next turn, as one sent mid-run is.
         if not _owed(path, build):
             publish(path, home, build["id"], _summary(session_id), draft=draft)
