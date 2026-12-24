@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { keepAnswer } from "@/lib/host-answers"
 import { widgetSourceOf } from "@/lib/widget-snapshot"
@@ -20,6 +20,8 @@ import { db, type Profile } from "@/lib/db"
 import { getSettings } from "@/lib/device-settings"
 import { canvasPlaceId } from "@/lib/place-order"
 import { BotHubScreen } from "@/screens/bot-hub"
+import { LineupScreen } from "@/screens/lineup-hub"
+import { LINEUP_ID, setLayout } from "@/lib/layout-choice"
 import { act } from "react"
 
 import { click, find, mount, paste, settle, until } from "./component-kit"
@@ -982,7 +984,9 @@ test("Pin to sidebar puts a canvas in the bot's Places, and Unpin from sidebar t
         await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
         await press("Canvas options")
         assert.ok(
-          [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Unpin from top"),
+          [...document.querySelectorAll("button")].some(
+            (b) => b.textContent?.trim() === "Unpin from top",
+          ),
           "the home's own pin stays its own row",
         )
         await press("Pin to sidebar")
@@ -1021,5 +1025,88 @@ test("Pin to sidebar puts a canvas in the bot's Places, and Unpin from sidebar t
     )
   } finally {
     await db.settings.clear()
+  }
+})
+
+test("in Lineup, Pin to sidebar puts the canvas in Lineup's Places, and it opens from there", async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = host(["canvas", "canvas_builds"], [RECORD], (path) =>
+    path.startsWith("/canvases/c1?")
+      ? new Response(
+          JSON.stringify({ canvas: { ...RECORD, html: "<p>Plants</p>", tools: [], grants: [] } }),
+        )
+      : undefined,
+  )
+  setLayout("lineup")
+  let at = ""
+  function Where() {
+    at = useLocation().pathname
+    return null
+  }
+  const press = async (name: string) => {
+    const b = [...document.querySelectorAll<HTMLElement>("button")].find(
+      (x) => x.textContent?.trim() === name || x.getAttribute("aria-label") === name,
+    )
+    assert.ok(b, `${name} is offered`)
+    await click(b)
+  }
+  const place = canvasPlaceId("p1", "c1")
+  try {
+    await db.profiles.bulkPut([
+      profile("lineup-pin"),
+      {
+        ...profile("lineup-pin-2"),
+        id: "p2",
+        botId: "p2",
+        name: "Scout",
+        createdAt: 2,
+      },
+    ])
+    await mount(
+      <MemoryRouter initialEntries={["/all/canvas"]}>
+        <Where />
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+          <Route path="/all/*" element={<LineupScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        for (let i = 0; i < 4; i++) await settle()
+        // A canvas opens from Lineup's Canvas, on its bot's own page.
+        // Both bots' hosts answer the same list here; Hermes's card comes first.
+        const card = () =>
+          [...document.querySelectorAll("main button")].find((b) =>
+            b.textContent?.includes("Plant log"),
+          ) ?? null
+        await until(() => Boolean(card()), "Lineup's Canvas lists it")
+        await click(card())
+        await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
+        await press("Canvas options")
+        await press("Pin to sidebar")
+        let lineup: string[] = []
+        for (let i = 0; i < 40 && !lineup.includes(place); i++) {
+          await settle()
+          lineup = (await getSettings()).botPlaceOrders?.[LINEUP_ID] ?? []
+        }
+        assert.ok(lineup.includes(place), "Lineup's Places keep it")
+        assert.ok(
+          !((await getSettings()).botPlaceOrders?.p1 ?? []).includes(place),
+          "and the bot's own Places don't",
+        )
+        await press("Back to Canvas")
+        await until(
+          () => Boolean(find('nav[aria-label="Places"] button[aria-label="Plant log"]')),
+          "Lineup's places draw it",
+        )
+        await press("Plant log")
+        await until(() => at === "/bot/p1/canvas/c1", "it opens on its bot's Canvas")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    setLayout("lineup")
+    await db.profiles.clear()
+    await db.settings.clear()
+    localStorage.clear()
   }
 })

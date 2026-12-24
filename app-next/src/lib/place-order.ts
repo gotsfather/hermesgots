@@ -95,19 +95,18 @@ export function isDefaultPlaceOrder(order: readonly PlaceId[]): boolean {
  * The order with a canvas added to Places or taken out. One added joins the pinned shortcuts as
  * pinning does (`pinNavigationPlace`: at four, it takes the last shortcut's slot and that one moves
  * to More); one taken out leaves the order and the pin count stands, so the place it pushed into
- * More comes back.
+ * More comes back. With `MAX_PLACE_CANVASES` already in, nothing is added and `full` says why, so
+ * a sync never drops one the reader kept.
  */
 export function withCanvasPlace(
   order: readonly PlaceId[],
   pinCount: number,
   place: CanvasPlaceId,
   on: boolean,
-): { order: PlaceId[]; pinCount: number } {
-  const at = order.indexOf(place)
-  if (!on) {
-    if (at < 0) return { order: [...order], pinCount }
-    return { order: order.filter((id) => id !== place), pinCount }
-  }
-  if (at >= 0) return { order: [...order], pinCount }
+): { order: PlaceId[]; pinCount: number; full?: true } {
+  if (!on) return { order: order.filter((id) => id !== place), pinCount }
+  if (order.includes(place)) return { order: [...order], pinCount }
+  if (order.filter(isCanvasPlace).length >= MAX_PLACE_CANVASES)
+    return { order: [...order], pinCount, full: true }
   return pinNavigationPlace<PlaceId>([...order, place], place, pinCount)
 }

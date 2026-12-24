@@ -184,10 +184,16 @@ test("a canvas added to Places draws with its title, opens its page, and hides o
         budget,
         canvasPlaceId("p2", "theirs"),
         ...DEFAULT_PLACE_ORDER.slice(2),
+        canvasPlaceId("p1", "unseen"),
       ],
     },
     botPlacePinCounts: { p1: 4 },
   })
+  // Seen once, then gone from a later read: deleted. "unseen" was pinned elsewhere since.
+  notePlaceCanvases("p1", [
+    { id: "budget", title: "Budget", mark: "wallet" },
+    { id: "gone", title: "Gone" },
+  ])
   notePlaceCanvases("p1", [{ id: "budget", title: "Budget", mark: "wallet" }])
   let at = ""
   function Where() {
@@ -210,6 +216,12 @@ test("a canvas added to Places draws with its title, opens its page, and hides o
           ["Chat", "Canvas", "Budget", "Research"],
           "a gone canvas and another bot's give their slots to the next places",
         )
+        await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
+        assert.ok(
+          find('#places-expanded-dock [data-more-place="canvas:p1/unseen"]'),
+          "one this device hasn't seen yet stays, drawn as a canvas until its bot is read",
+        )
+        await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
         await click(find('nav[aria-label="Places"] button[aria-label="Budget"]'))
         await until(() => at === "/bot/p1/canvas/budget", "the canvas's page opens")
       },

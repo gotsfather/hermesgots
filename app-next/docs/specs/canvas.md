@@ -126,8 +126,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   and ink with no plate of its own, and named by its title; it can be moved, pinned and unpinned in Edit places like any place, and **Unpin
   from sidebar** takes it out and gives its slot back. The words say sidebar on every screen, the
   phone's dock included. In Lineup it goes in Lineup's Places.
-  The arrangement syncs with the rest of Places, up to 12 canvases; a canvas deleted, or one whose
-  bot is gone, leaves Places. Its open page stays a nested screen: no dock under it on a phone.
+  The arrangement syncs with the rest of Places, up to 12 canvases: a 13th is refused with a note,
+  never swapped for one already in. A canvas this device saw and a later read no longer has, or one
+  whose bot is gone, leaves Places; one pinned on another device and not read here yet stays, drawn
+  with the frame and named Canvas. Its open page stays a nested screen: no dock under it on a phone.
 
 ### The widget sheet
 

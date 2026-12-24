@@ -88,6 +88,7 @@ import {
   canvasOfPlace,
   canvasPlaceId,
   isCanvasPlace,
+  MAX_PLACE_CANVASES,
   withCanvasPlace,
 } from "@/lib/place-order"
 import { canvasLines, shownPlaces, usePlaceCanvases } from "@/lib/place-canvases"
@@ -307,6 +308,7 @@ function BotHubFor({
   /** Adds the canvas to the Places this hub draws, or takes it out. */
   const placeIt = (id: string, on: boolean) => {
     const next = withCanvasPlace(order, pinCount, canvasPlaceId(bot.id, id), on)
+    if (next.full) return tell.error(`The sidebar holds ${MAX_PLACE_CANVASES} canvases at most.`)
     saveOrder(next.order, next.pinCount)
   }
   const [wideMoreOpen, saveWideMoreOpen] = useWidePlacesMore()
@@ -743,7 +745,7 @@ function BotHubFor({
       if (leaving) void leaving.then(run)
       else run()
     },
-    [bot.id, fromRoot, lineup],
+    [bot.id, fromRoot, lineup, setRosterOpen, setQuery, setDrawer],
   )
 
   /** Goes to a top-level page, fading it through unless the phone's menu covers the move. */

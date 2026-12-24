@@ -88,3 +88,14 @@ test("a canvas added to Places joins the shortcuts, and taken out, gives its slo
   const inMore = [...base, a]
   assert.deepEqual(withCanvasPlace(inMore, 4, a, false), { order: base, pinCount: 4 })
 })
+
+test("a canvas past the most a Places arrangement keeps is refused, not swapped for another", () => {
+  const kept = Array.from({ length: MAX_PLACE_CANVASES }, (_, i) =>
+    canvasPlaceId("hermes", `c${i}`),
+  )
+  const order = [...DEFAULT_PLACE_ORDER, ...kept]
+  const next = withCanvasPlace(order, 4, canvasPlaceId("hermes", "one more"), true)
+  assert.equal(next.full, true)
+  assert.deepEqual(next.order, order, "every canvas already in stays")
+  assert.equal(withCanvasPlace(order, 4, kept[0], true).full, undefined, "one already in is no add")
+})

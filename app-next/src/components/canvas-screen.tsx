@@ -17,6 +17,7 @@ import {
   canvasOfPlace,
   canvasPlaceId,
   isCanvasPlace,
+  MAX_PLACE_CANVASES,
   withCanvasPlace,
   type PlaceId,
 } from "@/lib/place-order"
@@ -638,9 +639,14 @@ export function CanvasScreen({
           inPlaces={places.order.includes(canvasPlaceId(current.bot, current.id))}
           onPlaces={(on) => {
             setSheet("")
-            setPlaces((was) =>
-              withCanvasPlace(was.order, was.pinCount, canvasPlaceId(current.bot, current.id), on),
+            const next = withCanvasPlace(
+              places.order,
+              places.pinCount,
+              canvasPlaceId(current.bot, current.id),
+              on,
             )
+            if (next.full) return say(`The sidebar holds ${MAX_PLACE_CANVASES} canvases at most.`)
+            setPlaces(next)
             say(on ? "Pinned to sidebar" : "Unpinned from sidebar")
           }}
           onSettings={() => setSheet("settings")}
