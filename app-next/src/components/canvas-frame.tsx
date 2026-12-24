@@ -1,8 +1,9 @@
 /**
  * A canvas's page, live: the version's document drawn in a locked-down frame with the app's theme
  * and its own classes compiled, and the bridge that answers its calls. Its data is read from the host
- * into memory as it opens (`lib/canvas-copy.ts`); a write goes to the host; a host read or a tool
- * waits on the reader's OK where the host asks for one. A library the page asks for is loaded from
+ * into memory as it opens, but for a collection too big or too heavy, read as the page asks
+ * (`lib/canvas-copy.ts`); a write goes to the host; a host read or a tool waits on the reader's OK
+ * where the host asks for one. A library the page asks for is loaded from
  * the app's own sources and inlined where the ask stood; a name this build doesn't carry is left
  * absent so the rest of the page still draws.
  */

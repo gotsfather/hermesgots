@@ -71,44 +71,56 @@ test("a write made while the sweep reads lands after it, once, with the count it
 })
 
 const PHOTO = 170_000
+const inIdOrder = (docs: CanvasDoc[]) => docs.sort((a, b) => (a.id < b.id ? -1 : 1))
 
 /** A host holding light notes and heavy photos, answering as the plugin's data routes do. */
 function album(
   photos: number,
-  { weighs = true, hold }: { weighs?: boolean; hold?: Promise<void> } = {},
+  {
+    weighs = true,
+    bytes = PHOTO,
+    hold,
+  }: { weighs?: boolean; bytes?: number; hold?: Promise<void> } = {},
 ) {
   const held = new Map<string, CanvasDoc[]>([
     ["notes", [{ collection: "notes", id: "n1", doc: {}, at: 1 }]],
     [
       "photos",
-      Array.from({ length: photos }, (_, i) => ({
-        collection: "photos",
-        id: `p${String(i).padStart(3, "0")}`,
-        doc: { n: i },
-        at: 1,
-      })),
+      inIdOrder(
+        Array.from({ length: photos }, (_, i) => ({
+          collection: "photos",
+          id: `p${String(i).padStart(3, "0")}`,
+          doc: { n: i },
+          at: 1,
+        })),
+      ),
     ],
   ])
   const calls: string[] = []
+  /** Holds a catalogue the host has already read, as a slow network does. */
+  const late: { catalogue?: Promise<void> } = {}
   const realFetch = globalThis.fetch
   const answer = (body: unknown) => new Response(JSON.stringify(body))
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     const route = url.pathname.slice(url.pathname.indexOf("/c1/") + 4)
     calls.push(route + url.search)
-    if (route === "data")
-      return answer({
+    if (route === "data") {
+      const catalogue = answer({
         collections: [...held].map(([collection, docs]) => ({
           collection,
           count: docs.length,
-          ...(weighs ? { bytes: docs.length * (collection === "photos" ? PHOTO : 100) } : {}),
+          ...(weighs ? { bytes: docs.length * (collection === "photos" ? bytes : 100) } : {}),
         })),
       })
+      await late.catalogue
+      return catalogue
+    }
     if (route === "call") {
       const { shape, args } = JSON.parse(String(init?.body))
       const rest = held.get(args.collection)!.filter((d) => d.id !== args.id)
       const row = { collection: args.collection, id: args.id, doc: args.doc, at: 9 }
-      held.set(args.collection, shape === "data.put" ? [...rest, row] : rest)
+      held.set(args.collection, inIdOrder(shape === "data.put" ? [...rest, row] : rest))
       return answer({ result: shape === "data.put" ? row : { removed: true } })
     }
     const all = held.get(route.slice("data/".length))!
@@ -122,7 +134,7 @@ function album(
     const next = past.length > 20 ? documents.at(-1)!.id : null
     return answer({ documents, next, count: all.length })
   }) as typeof fetch
-  return { calls, restore: () => (globalThis.fetch = realFetch) }
+  return { calls, late, restore: () => (globalThis.fetch = realFetch) }
 }
 
 test("a heavy collection is left on the host, and one document of it is one read", async (t) => {
@@ -192,5 +204,38 @@ test("a heavy collection listed whole is read once, with a write made meanwhile 
   assert.equal(await copy.count("photos"), 100)
   assert.equal(host.calls.length, read)
   assert.equal(host.calls.filter((c) => c.startsWith("data/photos")).length, 5)
+  copy.close()
+})
+
+test("reads after a write to a remote collection all wait for the host's new count", async (t) => {
+  const host = album(100)
+  t.after(host.restore)
+  const copy = onlineCopy(HOST, "c1")
+  const put = (id: string) => copy.write({ method: "put", collection: "photos", id, doc: { n: 1 } })
+  await put("p998")
+  const before = host.calls.length
+  assert.deepEqual(await Promise.all([copy.count("photos"), copy.count("photos")]), [101, 101])
+  assert.equal(host.calls.length - before, 1)
+  // A write landing while the host counts makes that count an old one.
+  await put("p998")
+  let release = () => {}
+  host.late.catalogue = new Promise((r) => (release = r))
+  const counting = copy.count("photos")
+  await put("p999")
+  release()
+  assert.deepEqual(await Promise.all([counting, copy.count("photos")]), [102, 102])
+  copy.close()
+})
+
+test("a collection of too many documents still pages from the host after a write", async (t) => {
+  const host = album(5_001, { bytes: 100 })
+  t.after(host.restore)
+  const copy = onlineCopy(HOST, "c1")
+  await copy.write({ method: "put", collection: "photos", id: "p000", doc: { n: -1 } })
+  const page = await copy.page("photos", null, 200)
+  assert.ok(page.rows.length > 1)
+  assert.deepEqual(page.rows[0].doc, { n: -1 })
+  assert.equal(page.next, page.rows.at(-1)?.id)
+  assert.equal(await copy.count("photos"), 5_001)
   copy.close()
 })

@@ -66,11 +66,10 @@ WEIGHT = (
 COLLECTIONS = f"""SELECT collection, COUNT(*), MAX(at), SUM({WEIGHT})
                   FROM canvas_docs WHERE canvas_id = ? GROUP BY collection ORDER BY collection"""
 
-# Every row with what it weighs, for the whole-array read a device from before the paged route
-# makes: the same measure, one document to a row, so the read is cut where the next document would
-# pass the bound rather than after it.
-WEIGHED = f"""SELECT collection, id, value, at, {WEIGHT}
-              FROM canvas_docs WHERE canvas_id = ? ORDER BY collection, id"""
+# Every row with what it weighs, for the reads that are cut by weight: a page, and the whole-array
+# read a device from before the paged route makes. The same measure, one document to a row, so a read
+# is cut where the next document would pass the bound rather than after it.
+WEIGHED = f"SELECT collection, id, value, at, {WEIGHT} FROM canvas_docs WHERE canvas_id = ?"
 
 
 def weight(conn: sqlite3.Connection, collection: str, doc_id: str, value: str) -> int:
@@ -210,12 +209,11 @@ def page(
 
     ``limit`` is clamped to ``PAGE_MAX`` rather than refused, since the answer still says whether
     another page follows; a page is also cut before the document that would take it past
-    ``PAGE_BYTES``, and says so the same way. ``count`` is the whole collection's, not the page's, so a reader can say
-    how far it has to go.
+    ``PAGE_BYTES``, and says so the same way. ``count`` is the whole collection's, not the page's,
+    so a reader can say how far it has to go.
     """
     limit = max(1, min(int(limit), PAGE_MAX))
-    query = f"""SELECT collection, id, value, at, {WEIGHT}
-                FROM canvas_docs WHERE canvas_id = ? AND collection = ?"""
+    query = f"{WEIGHED} AND collection = ?"
     args: List[Any] = [DOC_BYTES, canvas_id, collection]
     if after is not None:
         query += " AND id > ?"
@@ -410,7 +408,7 @@ def upto(conn: sqlite3.Connection, canvas_id: str, cap: int) -> List[Dict[str, A
     """
     held: List[Dict[str, Any]] = []
     total = 0
-    for row in conn.execute(WEIGHED, (DOC_BYTES, canvas_id)):
+    for row in conn.execute(f"{WEIGHED} {ORDER}", (DOC_BYTES, canvas_id)):
         if total + row[4] > cap:
             break
         total += row[4]

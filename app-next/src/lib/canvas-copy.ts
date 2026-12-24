@@ -53,8 +53,11 @@ export function onlineCopy(host: HostConnection, id: string): OnlineCopy {
   const remote = new Set<string>()
   /** The remote ones being read whole, for a page that lists one. */
   const reading = new Map<string, Promise<void>>()
-  /** The remote ones written since they were counted: only the host knows what a write replaced. */
-  const recount = new Set<string>()
+  /**
+   * The remote ones written since they were counted, since only the host knows what a write replaced:
+   * the count under way that every reader waits for, or null until one asks.
+   */
+  const recount = new Map<string, Promise<void> | null>()
   let weighs = false
   let whole = false
   const signal = () => AbortSignal.any([stop.signal, AbortSignal.timeout(READ_TIMEOUT_MS)])
@@ -127,6 +130,24 @@ export function onlineCopy(host: HostConnection, id: string): OnlineCopy {
     return read
   }
 
+  /** Counts a written remote collection on the host, once for every reader waiting on it. */
+  const countAgain = (name: string) => {
+    const current = () => recount.get(name) === read
+    const read: Promise<void> = catalogue().then(
+      (now) => {
+        if (!current()) return
+        counts.set(name, now.find((c) => c.name === name)?.count ?? 0)
+        recount.delete(name)
+      },
+      (error) => {
+        if (current()) recount.set(name, null)
+        throw error
+      },
+    )
+    recount.set(name, read)
+    return read
+  }
+
   const of = (collection: string) => rows.filter((r) => r.collection === collection)
   return {
     async docs(collection) {
@@ -155,16 +176,8 @@ export function onlineCopy(host: HostConnection, id: string): OnlineCopy {
     },
     async count(collection) {
       await swept
-      if (recount.has(collection)) {
-        recount.delete(collection)
-        try {
-          const now = (await catalogue()).find((c) => c.name === collection)
-          counts.set(collection, now?.count ?? 0)
-        } catch (error) {
-          recount.add(collection)
-          throw error
-        }
-      }
+      // Again where a write landed meanwhile, since the count under way may be from before it.
+      while (recount.has(collection)) await (recount.get(collection) ?? countAgain(collection))
       return counts.get(collection) ?? of(collection).length
     },
     async whole() {
@@ -185,7 +198,7 @@ export function onlineCopy(host: HostConnection, id: string): OnlineCopy {
       // A collection being read whole takes the write once its pages, which may be older, are in.
       await reading.get(call.collection)?.catch(() => {})
       if (remote.has(call.collection)) {
-        recount.add(call.collection)
+        recount.set(call.collection, null)
         return value
       }
       const next = applyWrite(rows, call, value)
