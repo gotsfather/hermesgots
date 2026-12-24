@@ -145,6 +145,8 @@ interface NewThread {
   mentions?: Mention[]
   /** The Threads box's mic: the new thread opens with the mic on. */
   with?: "talk"
+  /** Guide explicitly opted into a new unsent Host STT practice thread. */
+  practice?: "host-stt"
 }
 
 /** `/`, and any address that isn't a bot's: the bot this device was in last. */
@@ -401,6 +403,14 @@ function BotHubFor({
     sendMentions: starting?.mentions,
     sessionName: starting?.projectName,
     opensWith: starting?.with,
+    hostSttPractice: starting?.practice === "host-stt",
+    onExitHostSttPractice: () => {
+      if (starting?.practice !== "host-stt") return
+      navigate(location.pathname + location.search + location.hash, {
+        replace: true,
+        state: { ...starting, practice: undefined },
+      })
+    },
     starts:
       starting && (starting.projectId || starting.modelChoice !== undefined)
         ? {
@@ -713,7 +723,7 @@ function BotHubFor({
     },
     onBack: () => morphPage(back, "back"),
     onThreads: () => go("threads"),
-    onNewChat: (words) => openThread("new", { quote: words }),
+    onNewChat: (words, practice) => openThread("new", { quote: words, practice }),
     onRoutine: (id) => {
       changePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), "forward", 1)
     },
