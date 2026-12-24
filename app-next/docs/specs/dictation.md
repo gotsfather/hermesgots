@@ -98,8 +98,10 @@ unlike its line here fails the tests.
   cleanup choice wears a tick. No transcription model is chosen without a press: the Model row reads
   “Not selected” until one is. Normal is the default cleanup, and deleting Smart returns the choice
   to Normal. The Smart model is Coot Scribe 0.8B's Q4_K_M GGUF (0.5 GB,
-  `Coot-AI/coot-scribe-0.8b`), run on the phone through llama.cpp and a separate cleanup step from
-  the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
+  `Coot-AI/coot-scribe-0.8b`) unless Developer › Dictation › Smart model picks Muesli Cleanup 0.8B
+  (0.5 GB) or Emberon-2 350M (0.2 GB) on a phone (ADR 0317); Smart keeps its name and its row either
+  way, and its size follows the model behind it. It runs on the phone through llama.cpp as a separate
+  cleanup step from the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
   off by default (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it
   on returns every surface as it was. Downloads continue in the background with an ongoing
   notification showing progress and Cancel, and resume after a dropped connection. Fluid Speech Pro
@@ -108,8 +110,11 @@ unlike its line here fails the tests.
   20 s windows and the texts joined. In the composer a local take also ends a piece at a short
   pause, so each heard phrase streams into the Dune panel while the reader is still talking.
   Normal types Fluid Speech Pro's words as heard. Smart sends the finished words into the cleanup
-  model with Coot Scribe's own prompt from `res/raw/smart_cleanup_prompt.txt` and the model card's
-  `<transcript>…</transcript>` user wrapper, CPU-only, greedy and thinking off. A deterministic pass,
+  model in the turn that model was trained on (`SmartTurn`): Coot Scribe's own prompt from
+  `res/raw/smart_cleanup_prompt.txt` and the model card's `<transcript>…</transcript>` user wrapper,
+  Muesli's one user turn, or Emberon's system message, CPU-only, greedy and thinking off. The fixed
+  instructions are read once per load, and prompt lookup decoding proposes tokens from the take
+  itself, keeping only those greedy decoding would pick. A deterministic pass,
   `SmartPass`, sits around the model and writes the shapes it cannot (ADR 0287): a list the speaker
   names becomes one `- ` item a line (or `1. ` for one the speaker counts, "Number one"), a correction
   said between two items replaces the one before it, and a counted run said as words lands as digits.
@@ -117,11 +122,12 @@ unlike its line here fails the tests.
   local takes and on the Bubble's, once over the joined words. It falls back to the words as heard
   when the model is missing, fails or answers nothing; the bundled llama.cpp runtime ships for
   arm64-v8a, so another ABI takes that fallback.
-  A phone holds one on-device model at a time: the cleanup model is released before the next take is
-  transcribed, and the transcription model is released before the cleanup model loads, so neither
-  load has to find room beside the other (ADR 0284).
-  Before release, `python3 -m bench.smart_cleanup` runs the same prompt, pass and model over the
-  fixtures and `--eval` suite in `bench/smart_cleanup/`, and `--no-pass` runs the model alone.
+  The other on-device model stays loaded across a load only while the phone has room for both, by
+  its own free-memory reading with a margin; otherwise it is released first, and both are released
+  when the system asks for memory (ADR 0317, superseding ADR 0284's one-at-a-time rule).
+  Before release, `python3 -m bench.smart_cleanup --engine <coot|muesli|emberon>` runs the same
+  prompt, turn, pass and model over the fixtures and `--eval` suite in `bench/smart_cleanup/`, through
+  the phone's own turn built for the host, and `--no-pass` runs the model alone.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are
   grouped under Today, Yesterday, then the day and month (“Dec 15”), each row the first two lines of
   the words over “<bot> · <N> words”. 25 rows load at a time; the next 25 load when the bottom

@@ -5,7 +5,7 @@
  */
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
-import type { CleanupMode, LocalModelId, LocalModelsState } from "@/lib/local-model"
+import type { CleanupMode, LocalModelId, LocalModelsState, SmartEngineId } from "@/lib/local-model"
 import { isDesktop } from "@/lib/desktop"
 import { desktopModelBridge } from "@/lib/desktop-dictation"
 import { isNative } from "@/lib/platform"
@@ -18,6 +18,7 @@ interface LocalSttPlugin {
   remove(options: { model: LocalModelId }): Promise<void>
   select(options: { model: LocalModelId }): Promise<void>
   setCleanup(options: { mode: CleanupMode }): Promise<void>
+  setSmartEngine(options: { engine: SmartEngineId }): Promise<void>
   transcribe(options: { wav: string }): Promise<{ text: string }>
   clean(options: { text: string }): Promise<{ text: string; smart?: boolean }>
 }
@@ -39,6 +40,17 @@ export interface LocalModelBridge {
 
 export function localModelAvailable() {
   return isNative() && Capacitor.isPluginAvailable(PLUGIN)
+}
+
+/**
+ * Mirrors Developer's Smart model to the phone, which keeps each engine's file in a folder of its
+ * own: Smart then reads as downloaded or not for the engine now behind it. The Mac runs Coot only.
+ */
+export async function setPhoneSmartEngine(engine: SmartEngineId) {
+  if (!localModelAvailable()) return
+  await LocalStt.setSmartEngine({ engine }).catch((error: unknown) =>
+    console.debug("[gots] setting the Smart model", error),
+  )
 }
 
 const phoneLocalModelBridge: LocalModelBridge = {

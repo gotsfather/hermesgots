@@ -2,6 +2,10 @@
 status: accepted
 ---
 
+**Superseded on the one-model rule by [ADR 0317](0317-smart-cleanup-keeps-both-models-where-the-phone-has-room.md)**:
+the other model now stays loaded where the phone has room for both. The failure it describes, the
+load logs and the CPU-only retry stand.
+
 # One on-device model at a time
 
 The phone hears a take with Fluid Speech Pro (0.6 GB for Lite, 1.2 GB for Full) and tidies it with

@@ -49,6 +49,21 @@ object Llama {
         parseResult(json)
     }
 
+    /**
+     * One turn the caller writes out in full (no chat template): `prefix` is kept between calls and
+     * restored when the next call's prefix is the same, `body` is read after it. Greedy decoding;
+     * `lookup` proposes tokens from the turn itself and keeps only those greedy decoding would pick.
+     */
+    suspend fun completeTurn(
+        model: LlamaModel,
+        prefix: String,
+        body: String,
+        maxTokens: Int,
+        lookup: Boolean = true,
+    ): LlamaResult = withContext(Dispatchers.Default) {
+        parseResult(LlamaJNI.nativeCompleteTurn(model.requireHandle(), prefix, body, maxTokens, lookup))
+    }
+
     /** Embed `text` into a vector (for search / RAG / clustering). */
     suspend fun embed(model: LlamaModel, text: String): FloatArray =
         withContext(Dispatchers.Default) {
@@ -76,6 +91,10 @@ object Llama {
             tokensPerSecond = o.optDouble("tokensPerSecond", 0.0).toFloat(),
             promptEvalTimeMs = o.optLong("promptEvalTimeMs"),
             generateTimeMs = o.optLong("generateTimeMs"),
+            promptTokens = o.optInt("promptTokens"),
+            cachedTokens = o.optInt("cachedTokens"),
+            drafted = o.optInt("drafted"),
+            accepted = o.optInt("accepted"),
         )
     }
 }

@@ -160,6 +160,52 @@ export interface LocalModelsState {
   models: LocalModelStatus[]
   /** Whether a local take's words are tidied by the Smart model or typed as heard. */
   cleanup: CleanupMode
+  /** Which model stands behind Smart on this phone (Developer › Smart model); unset on a Mac. */
+  smartEngine?: SmartEngineId
+}
+
+/** A model Smart can run, picked in Developer: Smart stays one row wherever a reader sees it. */
+export type SmartEngineId = "coot" | "muesli" | "emberon"
+
+export interface SmartEngine {
+  id: SmartEngineId
+  title: string
+  detail: string
+  sizeLabel: string
+}
+
+/** The phone's Smart engines, as `LocalSttModels.SMART_ENGINES` names them; Coot Scribe first. */
+export const SMART_ENGINES: SmartEngine[] = [
+  {
+    id: "coot",
+    title: "Coot Scribe 0.8B",
+    detail: "Qwen3.5-0.8B fine-tune, MIT",
+    sizeLabel: "0.5 GB",
+  },
+  {
+    id: "muesli",
+    title: "Muesli Cleanup 0.8B",
+    detail: "Qwen3.5-0.8B fine-tune, Apache-2.0",
+    sizeLabel: "0.5 GB",
+  },
+  {
+    id: "emberon",
+    title: "Emberon-2 350M",
+    detail: "LFM2.5-350M fine-tune, LFM licence",
+    sizeLabel: "0.2 GB",
+  },
+]
+
+/** The engine `id` names, or Coot Scribe for an unknown or unset one. */
+export function smartEngine(id: string | undefined): SmartEngine {
+  return SMART_ENGINES.find((one) => one.id === id) ?? SMART_ENGINES[0]
+}
+
+/** The Smart row as this device draws it: its size follows the engine behind it. */
+export function smartModelFor(state: LocalModelsState | undefined): LocalModel | undefined {
+  const smart = localModel(SMART_MODEL_ID)
+  if (!smart || !state?.smartEngine) return smart
+  return { ...smart, sizeLabel: smartEngine(state.smartEngine).sizeLabel }
 }
 
 export function statusOf(state: LocalModelsState | undefined, id: LocalModelId) {

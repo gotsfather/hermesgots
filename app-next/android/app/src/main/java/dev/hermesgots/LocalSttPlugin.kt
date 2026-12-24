@@ -1,9 +1,10 @@
 package dev.hermesgots
 
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
-import android.util.Log
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -20,6 +21,19 @@ import org.json.JSONObject
  */
 @CapacitorPlugin(name = "LocalStt")
 class LocalSttPlugin : Plugin() {
+    private val trim = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) = LocalSttEngine.onTrim(level)
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = LocalSttEngine.onTrim(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+    }
+
+    override fun load() {
+        context.applicationContext.registerComponentCallbacks(trim)
+    }
+
 
     @PluginMethod
     fun state(call: PluginCall) {
@@ -92,12 +106,7 @@ class LocalSttPlugin : Plugin() {
         Thread(
             {
                 try {
-                    // One on-device model at a time: Coot Scribe holds about 0.9 GB after a cleaned
-                    // take, and this transcription needs 0.6–1.2 GB of its own (see LocalSmartEngine).
-                    if (LocalSmartEngine.isLoaded()) {
-                        Log.i("gots-smart", "Releasing the cleanup model to make room for the transcription.")
-                        LocalSmartEngine.close()
-                    }
+                    LocalSttEngine.makeRoom(context)
                     val bytes = Base64.decode(wav, Base64.DEFAULT)
                     val text = LocalSttEngine.transcribeWav(context, bytes).text
                     Handler(Looper.getMainLooper()).post { call.resolve(JSObject().put("text", text)) }
@@ -160,6 +169,18 @@ class LocalSttPlugin : Plugin() {
         call.resolve()
     }
 
+    /** Points Smart at another engine (Developer › Smart model); its download is the Model sheet's. */
+    @PluginMethod
+    fun setSmartEngine(call: PluginCall) {
+        val engine = call.getString("engine").orEmpty()
+        if (LocalSttModels.SMART_ENGINES.none { it.id == engine }) {
+            call.reject("Unknown Smart model.")
+            return
+        }
+        LocalModelStore.setSmartEngine(context, engine)
+        call.resolve()
+    }
+
     private fun stateObject(): JSObject {
         val state = LocalModelStore.state(context)
         val models = JSArray()
@@ -174,5 +195,6 @@ class LocalSttPlugin : Plugin() {
             .put("selected", state.selected ?: JSONObject.NULL)
             .put("models", models)
             .put("cleanup", state.cleanup)
+            .put("smartEngine", BubbleConfig.smartEngine(context).id)
     }
 }

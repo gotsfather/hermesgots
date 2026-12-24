@@ -41,7 +41,7 @@ git -C "$WORK/llama.cpp" checkout --detach FETCH_HEAD
 # The JNI bridge, its CMakeLists and the Kotlin that calls it are vendored from llama-android
 # (MIT): the wrapper is what gives the app `Llama.loadModel` / `Llama.complete`.
 mkdir -p "$WORK/jni"
-cp "$APP/jni/llama_jni.cpp" "$APP/jni/CMakeLists.txt" "$WORK/jni/"
+cp "$APP/jni/llama_jni.cpp" "$APP/jni/smart_complete.h" "$APP/jni/CMakeLists.txt" "$WORK/jni/"
 cd "$WORK"
 
 cmake -S jni -B build \

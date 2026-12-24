@@ -5,6 +5,7 @@
 // Native entry points (must match LlamaJNI.kt):
 //   nativeLoadModel(path, nCtx, nThreads, nGpuLayers)                 -> jlong handle
 //   nativeComplete(handle, prompt, system, maxTokens, temp, topP, topK, seed) -> jstring (JSON)
+//   nativeCompleteTurn(handle, prefix, body, maxTokens, lookup)       -> jstring (JSON)
 //   nativeEmbed(handle, text)                                         -> jfloatArray
 //   nativeReleaseModel(handle)                                        -> void
 //   nativeGetSystemInfo()                                             -> jstring
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "llama.h"
+#include "smart_complete.h"
 
 #define LOG_TAG "llama-jni"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
@@ -25,6 +27,8 @@ struct LlamaCtx {
     llama_model *model = nullptr;
     llama_context *ctx = nullptr;
     int n_threads = 4;
+    // Smart cleanup's turn: the saved prefix state lives here, beside the context it belongs to.
+    smart::Session session;
 };
 
 bool g_backend_ready = false;
@@ -135,6 +139,8 @@ Java_dev_ffmpegkit_llama_LlamaJNI_nativeLoadModel(
     cp.n_ctx = (uint32_t) nCtx;
     cp.n_threads = nThreads;
     cp.n_threads_batch = nThreads;
+    // Room to roll back a rejected lookup draft on a hybrid model (smart_complete.h).
+    cp.n_rs_seq = smart::ROLLBACK_STATES;
     h->ctx = llama_init_from_model(h->model, cp);
     if (!h->ctx) {
         LOGE("failed to create context");
@@ -142,6 +148,8 @@ Java_dev_ffmpegkit_llama_LlamaJNI_nativeLoadModel(
         delete h;
         return 0;
     }
+    h->session.model = h->model;
+    h->session.ctx = h->ctx;
     return reinterpret_cast<jlong>(h);
 }
 
@@ -196,6 +204,32 @@ Java_dev_ffmpegkit_llama_LlamaJNI_nativeComplete(
         ",\"tokensPerSecond\":" + std::to_string(tps) +
         ",\"promptEvalTimeMs\":" + std::to_string(prompt_ms) +
         ",\"generateTimeMs\":" + std::to_string(gen_ms) + "}";
+    return env->NewStringUTF(json.c_str());
+}
+
+// One Smart cleanup turn, written out in full by the caller with no chat template, answered greedily;
+// `lookup` turns on prompt lookup decoding. See smart_complete.h.
+JNIEXPORT jstring JNICALL
+Java_dev_ffmpegkit_llama_LlamaJNI_nativeCompleteTurn(
+        JNIEnv *env, jobject, jlong handle, jstring prefix, jstring body, jint maxTokens,
+        jboolean lookup) {
+    auto *h = reinterpret_cast<LlamaCtx *>(handle);
+    if (!h || !h->ctx) return env->NewStringUTF("{}");
+    const smart::Result r = smart::complete(h->session, jstr(env, prefix), jstr(env, body),
+                                            (int) maxTokens, lookup == JNI_TRUE);
+    if (!r.ok) {
+        return env->NewStringUTF(("{\"text\":\"\",\"error\":\"" + json_escape(r.error) + "\"}").c_str());
+    }
+    const float tps = r.generate_ms > 0 ? (r.generated * 1000.0f / r.generate_ms) : 0.0f;
+    std::string json = "{\"text\":\"" + json_escape(r.text) +
+        "\",\"tokensGenerated\":" + std::to_string(r.generated) +
+        ",\"promptTokens\":" + std::to_string(r.prompt_tokens) +
+        ",\"cachedTokens\":" + std::to_string(r.cached_tokens) +
+        ",\"drafted\":" + std::to_string(r.drafted) +
+        ",\"accepted\":" + std::to_string(r.accepted) +
+        ",\"tokensPerSecond\":" + std::to_string(tps) +
+        ",\"promptEvalTimeMs\":" + std::to_string(r.prompt_ms) +
+        ",\"generateTimeMs\":" + std::to_string(r.generate_ms) + "}";
     return env->NewStringUTF(json.c_str());
 }
 

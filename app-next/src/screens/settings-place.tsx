@@ -61,6 +61,7 @@ import { LEADERBOARD_URL } from "@/lib/community"
 import { setLayout, useLayout } from "@/lib/layout-choice"
 import { useSyncServer } from "@/lib/link-host-runtime"
 import { linkedHostSummaries, type LinkedHostSummary } from "@/lib/linked-hosts"
+import { localModelAvailable } from "@/lib/local-model-bridge"
 import { openNotificationSettings } from "@/lib/native"
 import {
   disablePush,
@@ -341,6 +342,8 @@ function DeveloperPage() {
     <DeveloperPanel
       settings={settings}
       onSmartCleanup={(on) => void saveSettings({ smartCleanup: on })}
+      smartEngines={localModelAvailable() && !isDesktop()}
+      onSmartEngine={(engine) => void saveSettings({ smartEngine: engine })}
       onComposerModelPicker={(on) => void saveSettings({ composerModelPicker: on })}
       onOpenaiAnthropicAgents={(on) => void saveSettings({ openaiAnthropicAgents: on })}
       onKimiWebBridge={(on) => void saveSettings({ kimiWebBridge: on })}
