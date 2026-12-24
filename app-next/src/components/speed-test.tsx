@@ -40,8 +40,8 @@ import {
   type SpeedDraft,
   type SpeedSession,
   type SpeedTest,
+  rangeWords,
   testTitle,
-  type Spread,
 } from "@/lib/speed-test"
 import { momentWords } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -118,11 +118,6 @@ function Figure({ title, children }: { title: string; children: ReactNode }) {
     </div>
   )
 }
-
-const rangeWords = (spread: Spread, words: (n: number) => string) =>
-  spread.n > 1 && spread.min !== spread.max
-    ? `${words(spread.min)}–${words(spread.max)}`
-    : undefined
 
 /** A test's figures, compared provider by provider, and a row per contestant for its sessions. */
 export function SpeedResults({

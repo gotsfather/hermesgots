@@ -8,6 +8,7 @@ import {
   leader,
   modelKey,
   passLeader,
+  rangeWords,
   sameModelElsewhere,
   sessionLine,
   stateWords,
@@ -16,7 +17,11 @@ import {
 
 const menu = {
   providers: [
-    { slug: "anthropic", name: "Anthropic", models: ["claude-sonnet-4-5-20250929", "claude-haiku-4-5"] },
+    {
+      slug: "anthropic",
+      name: "Anthropic",
+      models: ["claude-sonnet-4-5-20250929", "claude-haiku-4-5"],
+    },
     { slug: "openrouter", name: "OpenRouter", models: ["anthropic/claude-sonnet-4.5", "x/y"] },
     { slug: "bedrock", name: "Bedrock", models: ["anthropic.claude-haiku"] },
     { slug: "copilot", name: "Copilot", models: ["claude-sonnet-4.5:thinking"] },
@@ -65,8 +70,16 @@ test("a figure's leader is the one best median, by the figure's own direction", 
   const field = [contestant(30, 50, 5), contestant(20, 80, 4), contestant(undefined, 60, 5)]
   assert.equal(leader(field, "job_s", "low"), 1)
   assert.equal(leader(field, "tokens_per_s", "high"), 1)
-  assert.equal(leader([contestant(20, 50, 1), contestant(20, 50, 1)], "job_s", "low"), undefined, "a tie leads nothing")
-  assert.equal(leader([contestant(20, 50, 1), contestant(undefined, 50, 1)], "job_s", "low"), undefined, "one value leads nothing")
+  assert.equal(
+    leader([contestant(20, 50, 1), contestant(20, 50, 1)], "job_s", "low"),
+    undefined,
+    "a tie leads nothing",
+  )
+  assert.equal(
+    leader([contestant(20, 50, 1), contestant(undefined, 50, 1)], "job_s", "low"),
+    undefined,
+    "one value leads nothing",
+  )
   assert.equal(passLeader(field), undefined, "two tie on five")
   assert.equal(passLeader([contestant(1, 1, 3), contestant(1, 1, 2)]), 0)
   assert.equal(passLeader([contestant(1, 1, 0), contestant(1, 1, 0)]), undefined)
@@ -76,13 +89,41 @@ test("a test and a session are put in words", () => {
   assert.equal(stateWords({ state: "running", done: 3, total: 10 }), "Running · 3 of 10")
   assert.equal(stateWords({ state: "interrupted", done: 3, total: 10 }), "Interrupted")
   assert.equal(
-    sessionLine({ n: 1, state: "passed", started_at: 100, ended_at: 142, calls: 6,
-      figures: { first_token_s: 0.6, tokens_per_s: 71.2, cache: 0.64 } }),
+    sessionLine({
+      n: 1,
+      state: "passed",
+      started_at: 100,
+      ended_at: 142,
+      calls: 6,
+      figures: { first_token_s: 0.6, tokens_per_s: 71.2, cache: 0.64 },
+    }),
     "42 s · 6 calls · 0.60 s first token · 71 tok/s · 64% cached",
   )
   assert.equal(sessionLine({ n: 2, state: "queued" }), "")
-  const same = { contestants: [{ provider: "anthropic", model: "a/claude" }, { provider: "openrouter", model: "claude" }] }
+  const same = {
+    contestants: [
+      { provider: "anthropic", model: "a/claude" },
+      { provider: "openrouter", model: "claude" },
+    ],
+  }
   assert.equal(testTitle(same, menu), "claude · 2 providers")
-  const mixed = { contestants: [{ provider: "anthropic", model: "a" }, { provider: "openrouter", model: "b" }] }
+  const mixed = {
+    contestants: [
+      { provider: "anthropic", model: "a" },
+      { provider: "openrouter", model: "b" },
+    ],
+  }
   assert.equal(testTitle(mixed, menu), "Anthropic, OpenRouter")
+})
+
+test("a range says its unit once where both ends share it", () => {
+  const rate = (r) => `${Math.round(r)} tok/s`
+  assert.equal(rangeWords({ median: 60, min: 53, max: 68, n: 5 }, rate), "53–68 tok/s")
+  assert.equal(rangeWords({ median: 60, min: 49, max: 85, n: 5 }, formatSeconds), "49 s–1 min 25 s")
+  assert.equal(
+    rangeWords({ median: 90, min: 70, max: 85, n: 5 }, formatSeconds),
+    "1 min 10 s–1 min 25 s",
+  )
+  assert.equal(rangeWords({ median: 60, min: 60, max: 60, n: 5 }, rate), undefined)
+  assert.equal(rangeWords({ median: 60, min: 53, max: 68, n: 1 }, rate), undefined)
 })

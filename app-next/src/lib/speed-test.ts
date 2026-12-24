@@ -132,6 +132,17 @@ export function formatCost(usd: number) {
   return `$${usd.toFixed(usd < 1 ? 3 : 2)}`
 }
 
+/** The lowest and highest of a figure, its unit said once where both ends share it: "53–68 tok/s". */
+export function rangeWords(spread: Spread, words: (n: number) => string) {
+  if (spread.n < 2 || spread.min === spread.max) return undefined
+  const low = words(spread.min)
+  const high = words(spread.max)
+  const unit = [" tok/s", "%", " s"].find((one) => low.endsWith(one) && high.endsWith(one))
+  const minutes = low.includes(" min") || high.includes(" min")
+  const bare = unit && !minutes ? low.slice(0, -unit.length) : low
+  return `${bare}–${high}`
+}
+
 /** The figures a test is compared on, in the order the page draws them. */
 export const METRICS = [
   { id: "job_s", title: "Job time", better: "low", words: formatSeconds },
