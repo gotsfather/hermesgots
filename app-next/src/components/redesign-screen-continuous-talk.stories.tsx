@@ -72,6 +72,15 @@ export const Muted: Story = {
     </Screen>
   ),
 }
+export const Earpiece: Story = {
+  name: "Phone call mode",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ContinuousTalkPreview start="earpiece" />
+    </Screen>
+  ),
+}
 export const Reconnecting: Story = {
   name: "Reconnecting",
   tags: ["new-in-the-app"],

@@ -7,6 +7,8 @@ export type TalkSignal =
   | "reconnecting"
   | "ended"
   | "error"
+/** Where a phone plays the call: out loud, or at the ear. */
+export type TalkRoute = "speaker" | "earpiece"
 export type TalkView = "call" | "transcript" | "activity"
 export interface TalkJob {
   id: string

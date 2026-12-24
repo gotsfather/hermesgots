@@ -7,6 +7,7 @@ import { RealtimeTalk, wireCommentary } from "@/lib/continuous-talk-realtime"
 import { SocketTalk, socketUrl } from "@/lib/continuous-talk-socket"
 import { ContinuousTalkSurface, type TalkJob } from "@/components/continuous-talk"
 import { BOTS } from "@/components/bots"
+import { callDevices } from "@/lib/call-sound"
 import { click, mount } from "./component-kit"
 
 test("silent PCM never opens a speech session; pre-roll preserves speech before the VAD trigger", () => {
@@ -437,4 +438,155 @@ test("a dropped foreground run finishes and delivers its reply even while the do
     if (hidden) Object.defineProperty(document, "hidden", hidden)
     else delete (document as unknown as Record<string, unknown>).hidden
   }
+})
+
+const input = (label: string) => ({ kind: "audioinput" as const, label, deviceId: `id:${label}` })
+const PHONE = [input("Speakerphone"), input("Headset earpiece")]
+
+test("a speaker choice is offered only where a phone lists both routes and no headset", () => {
+  assert.deepEqual(callDevices(PHONE), {
+    speaker: "id:Speakerphone",
+    earpiece: "id:Headset earpiece",
+  })
+  assert.equal(callDevices([...PHONE, input("Bluetooth headset")]), undefined)
+  assert.equal(callDevices([input("Default"), input("MacBook Pro Microphone")]), undefined)
+})
+
+/** A phone whose mics can be counted, and a call that is already up on it. */
+async function phoneCall(
+  run: (phone: {
+    call: TalkController
+    opened: { device?: string; track: { stopped: boolean; enabled: boolean } }[]
+    list: ReturnType<typeof input>[]
+    change: () => void
+    refuse: (yes: boolean) => void
+    heard: unknown[]
+  }) => Promise<void>,
+  live = false,
+) {
+  const had = Object.getOwnPropertyDescriptor(navigator, "mediaDevices")
+  const opened: { device?: string; track: { stopped: boolean; enabled: boolean } }[] = []
+  const list = [...PHONE]
+  let refusing = false
+  let change = () => {}
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: {
+      enumerateDevices: async () => list,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getUserMedia: async ({ audio }: { audio: { deviceId?: { exact: string } } }) => {
+        if (refusing) throw new DOMException("busy", "NotReadableError")
+        const track = {
+          stopped: false,
+          enabled: true,
+          stop() {
+            track.stopped = true
+          },
+        }
+        opened.push({ device: audio.deviceId?.exact, track })
+        return { getTracks: () => [track], getAudioTracks: () => [track] }
+      },
+    },
+  })
+  const call = new TalkController({ baseUrl: "https://example.invalid/v1", apiKey: "" }, "bot")
+  const inside = call as unknown as {
+    starting: boolean
+    stream: unknown
+    realtime?: unknown
+    fitDevices(): Promise<void>
+    onDevices(): void
+    state(signal: string): void
+  }
+  const heard: unknown[] = []
+  try {
+    inside.stream = await navigator.mediaDevices.getUserMedia({ audio: {} })
+    await inside.fitDevices()
+    if (live)
+      inside.realtime = {
+        mute: () => {},
+        close: () => {},
+        replaceInput: async (stream: unknown) => heard.push(stream),
+      }
+    inside.starting = false
+    inside.state("listening")
+    change = () => inside.onDevices()
+    await run({ call, opened, list, change, refuse: (yes) => (refusing = yes), heard })
+  } finally {
+    call.end()
+    localStorage.removeItem("gots-next:talk-route")
+    if (had) Object.defineProperty(navigator, "mediaDevices", had)
+    else Reflect.deleteProperty(navigator, "mediaDevices")
+  }
+  assert.ok(
+    opened.every(({ track }) => track.stopped),
+    "the call lets go of every mic it opened",
+  )
+}
+const settled = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+test("a call starts out loud, moves to the ear with a new mic, and keeps the choice", async () => {
+  await phoneCall(async ({ call, opened, heard }) => {
+    assert.equal(call.get().route, "speaker")
+    assert.equal(opened.length, 1, "starting out loud opens no second mic")
+    assert.equal(await call.setRoute("earpiece"), true)
+    assert.equal(call.get().route, "earpiece")
+    assert.equal(opened[1].device, "id:Headset earpiece")
+    assert.ok(opened[0].track.stopped)
+    assert.equal(heard.length, 1, "the voice hears the new mic")
+    assert.equal(localStorage.getItem("gots-next:talk-route"), "earpiece")
+  }, true)
+})
+
+test("a refused switch keeps the call on the route and mic it had", async () => {
+  await phoneCall(async ({ call, opened, refuse }) => {
+    refuse(true)
+    assert.equal(await call.setRoute("earpiece"), false)
+    assert.equal(call.get().route, "speaker")
+    assert.ok(!opened[0].track.stopped)
+    assert.equal(localStorage.getItem("gots-next:talk-route"), null)
+  })
+})
+
+test("a headset takes the call and hides the choice, and the kept one returns after it", async () => {
+  await phoneCall(async ({ call, opened, list, change }) => {
+    await call.setRoute("earpiece")
+    list.push(input("Bluetooth headset"))
+    change()
+    await settled()
+    assert.equal(call.get().route, undefined)
+    assert.equal(opened.at(-1)?.device, undefined, "the phone picks the headset itself")
+    list.pop()
+    change()
+    await settled()
+    assert.equal(call.get().route, "earpiece")
+    assert.equal(opened.at(-1)?.device, "id:Headset earpiece")
+  })
+})
+
+test("muting a live call at the ear silences the mic but keeps it, so the bot stays private", async () => {
+  await phoneCall(async ({ call, opened }) => {
+    await call.setRoute("earpiece")
+    await call.mute()
+    assert.deepEqual([opened[1].track.stopped, opened[1].track.enabled], [false, false])
+    await call.setRoute("speaker")
+    assert.equal(call.get().signal, "muted")
+    assert.ok(opened[1].track.stopped, "out loud, a muted call lets go of its mic")
+    assert.equal(opened.length, 2)
+    await call.setRoute("earpiece")
+    assert.deepEqual([opened[2].track.stopped, opened[2].track.enabled], [false, false])
+    await call.mute()
+    assert.equal(call.get().signal, "listening")
+    assert.ok(opened[2].track.stopped)
+    assert.ok(opened[3].track.enabled)
+  }, true)
+})
+
+test("muting while the sound is moving still mutes", async () => {
+  await phoneCall(async ({ call, opened }) => {
+    const moving = call.setRoute("earpiece")
+    await Promise.all([moving, call.mute()])
+    assert.equal(call.get().signal, "muted")
+    assert.ok(opened.every(({ track }) => track.stopped))
+  })
 })

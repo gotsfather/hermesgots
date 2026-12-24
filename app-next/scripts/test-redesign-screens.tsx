@@ -1320,6 +1320,15 @@ test("Continuous Talk shows the latest line and stops the bot from its face", as
     assert.ok(!document.querySelector('[data-talk-panel] [aria-label="Stop Hermes"]'))
   })
 })
+test("Continuous Talk's Speaker is on out loud and off at the ear", async () => {
+  await mount(at("phone", <ContinuousTalkPreview start="earpiece" />), async () => {
+    const speaker = () =>
+      document.querySelector<HTMLElement>('[data-talk-panel] [aria-label="Speaker"]')!
+    assert.equal(speaker().getAttribute("aria-pressed"), "false")
+    await click(speaker())
+    assert.equal(speaker().getAttribute("aria-pressed"), "true")
+  })
+})
 test("Continuous Talk has exactly two width-appropriate presentations", async () => {
   const previous = Object.getOwnPropertyDescriptor(window, "innerWidth")
   try {

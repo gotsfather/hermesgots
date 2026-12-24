@@ -11,6 +11,7 @@ import {
   Minimize2Icon,
   PhoneOffIcon,
   SearchIcon,
+  Volume2Icon,
   XIcon,
 } from "lucide-react"
 import { useState, useSyncExternalStore, type ReactNode } from "react"
@@ -30,9 +31,16 @@ import {
   type TalkJob,
   type TalkView,
   type TalkLine,
+  type TalkRoute,
   type TalkMeter,
 } from "@/lib/continuous-talk-types"
-export type { TalkSignal, TalkJob, TalkView, TalkLine } from "@/lib/continuous-talk-types"
+export type {
+  TalkSignal,
+  TalkJob,
+  TalkView,
+  TalkLine,
+  TalkRoute,
+} from "@/lib/continuous-talk-types"
 export interface TalkSurfaceProps {
   bot: Bot
   signal: TalkSignal
@@ -46,6 +54,9 @@ export interface TalkSurfaceProps {
   onWork: (job: TalkJob) => void
   /** Stops the bot mid-sentence, where the call's own playback can be stopped. */
   onInterrupt?: () => void
+  /** Where a phone plays the call; absent where there is nothing to choose. */
+  route?: TalkRoute
+  onRoute?: (route: TalkRoute) => void
   jobs: TalkJob[]
   lines: TalkLine[]
   caption?: string
@@ -88,6 +99,8 @@ export function ContinuousTalkSurface({
   onClose,
   onWork,
   onInterrupt,
+  route,
+  onRoute,
   jobs,
   lines,
   caption,
@@ -320,6 +333,18 @@ export function ContinuousTalkSurface({
               full && "pb-[max(24px,env(safe-area-inset-bottom))]",
             )}
           >
+            {route && onRoute && (
+              <Control label="Speaker">
+                <CallButton
+                  label="Speaker"
+                  pressed={route === "speaker"}
+                  disabled={signal === "connecting"}
+                  onClick={() => onRoute(route === "speaker" ? "earpiece" : "speaker")}
+                >
+                  <Volume2Icon />
+                </CallButton>
+              </Control>
+            )}
             <Control label={signal === "muted" ? "Unmute" : "Mute"}>
               <MuteButton signal={signal} onMute={onMute} />
             </Control>

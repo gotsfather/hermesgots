@@ -9,6 +9,7 @@ import {
   ContinuousTalkSurface,
   type TalkJob,
   type TalkLine,
+  type TalkRoute,
   type TalkSignal,
 } from "./continuous-talk"
 import { Button } from "./ui/button"
@@ -23,6 +24,7 @@ export type TalkStart =
   | "reconnecting"
   | "muted"
   | "ended"
+  | "earpiece"
 const bot = BOTS[0]
 const lines: TalkLine[] = [
   { who: "You", text: "Start a code session for the Storybook redesign." },
@@ -64,6 +66,7 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
         ? start
         : "listening",
   )
+  const [route, setRoute] = useState<TalkRoute>(start === "earpiece" ? "earpiece" : "speaker")
   const [compact, setCompact] = useState(start === "compact")
   const [hidden, setHidden] = useState(false)
   const [destination, setDestination] = useState("home")
@@ -117,6 +120,8 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
           elapsed="04:32"
           compact={compact}
           onCompact={setCompact}
+          route={full ? route : undefined}
+          onRoute={setRoute}
           onMute={() => setSignal((s) => (s === "muted" ? "listening" : "muted"))}
           onEnd={() => setHidden(true)}
           onInterrupt={() => setSignal("listening")}

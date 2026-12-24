@@ -32,6 +32,9 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
   Code approval board after minimizing. Never treat a generic spoken yes as permission.
 - **Microphone muted** · `muted` · New in the app · phone
   Unambiguous muted signal and action to unmute; the call and unrelated work continue.
+- **Phone call mode** · `earpiece` · New in the app · phone
+  Speaker is off and the call plays at the ear. On the Android app the screen goes dark while the
+  phone is held there.
 - **Reconnecting** · `reconnecting` · New in the app · tablet
   Show a truthful connection state rather than a live listening cue; end remains available.
 - **Call interrupted** · `ended` · New in the app · desktop
@@ -49,6 +52,9 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
   still uses its existing breakpoints; a compact pill clears the dock on upright tablets.
   The medium panel is nonmodal. Expand restores the width-appropriate presentation without
   restarting the conversation. No intermediate floating phone card or fullscreen tablet mode.
+- A phone that lists both a loudspeaker and an earpiece adds Speaker, on or off as in a phone call.
+  It starts out loud and then keeps the last choice. With a headset on, or anywhere else, there is
+  no choice and no button.
 - Three controls: mute/unmute, transcript, end. The latest line is always under the status, muted
   when it is yours; the whole transcript is on demand. No provider names and no copy that explains
   what the call is doing: the status word and the coin say it.
@@ -62,4 +68,4 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
   (ephemeral WebSocket credentials). Hosts without that upstream helper use continuous local turn
   detection with the selected Hermes speech-to-text and speech output. Mute releases input, end releases
   media, and a denied mic or failed voice connection stops the call without stopping the work. A transient GPT-Live disconnect shows Reconnecting and allows ten seconds for recovery; foreground voice turns continue recovering while the app is hidden. Fast-arriving socket audio stays queued in order until playback or interruption. Real vendor
-  credentials and physical-device audio focus are not part of fixture validation. Calls end after two hours or an explicit disconnect; the host and client enforce the same limit. Mute stops the mic track and unmute obtains a new one. Background work polling runs only while visible and work is active or needs a refresh.
+  credentials and physical-device audio focus are not part of fixture validation. Calls end after two hours or an explicit disconnect; the host and client enforce the same limit. Mute stops the mic track and unmute obtains a new one, except with a live provider at the ear, where the silenced mic stays held so the phone does not move the bot to the loudspeaker. Background work polling runs only while visible and work is active or needs a refresh.
