@@ -2,7 +2,7 @@
  * What Places draws for a canvas added to it: its title and mark as this device last read them, per
  * bot. A canvas's list is read only while Canvas shows, so Places keeps its own copy and draws from it
  * on every screen. A canvas this device saw and a later read no longer had is gone, and kept marked
- * so; one it has never seen (made and pinned on another device since the last read) is not, and
+ * so; one it has never seen (made and added on another device since the last read) is not, and
  * draws with the frame until the bot's list is read again.
  */
 import { useSyncExternalStore } from "react"

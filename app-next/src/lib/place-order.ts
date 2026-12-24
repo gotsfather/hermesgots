@@ -1,5 +1,3 @@
-import { pinNavigationPlace } from "./places-navigation.ts"
-
 /** The default catalog also seeds devices without an existing saved arrangement. */
 export const DEFAULT_PLACE_ORDER = [
   "chat",
@@ -92,11 +90,10 @@ export function isDefaultPlaceOrder(order: readonly PlaceId[]): boolean {
 }
 
 /**
- * The order with a canvas added to Places or taken out. One added joins the pinned shortcuts as
- * pinning does (`pinNavigationPlace`: at four, it takes the last shortcut's slot and that one moves
- * to More); one taken out leaves the order and the pin count stands, so the place it pushed into
- * More comes back. With `MAX_PLACE_CANVASES` already in, nothing is added and `full` says why, so
- * a sync never drops one the reader kept.
+ * The order with a canvas added to Places or taken out. One added goes to the end of the order, the
+ * foot of the sidebar, and the pins are left as they were: it is the reader's to move from there.
+ * One taken out leaves the order and the pin count stands. With `MAX_PLACE_CANVASES` already in,
+ * nothing is added and `full` says why, so a sync never drops one the reader kept.
  */
 export function withCanvasPlace(
   order: readonly PlaceId[],
@@ -108,5 +105,5 @@ export function withCanvasPlace(
   if (order.includes(place)) return { order: [...order], pinCount }
   if (order.filter(isCanvasPlace).length >= MAX_PLACE_CANVASES)
     return { order: [...order], pinCount, full: true }
-  return pinNavigationPlace<PlaceId>([...order, place], place, pinCount)
+  return { order: [...order, place], pinCount }
 }
