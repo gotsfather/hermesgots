@@ -43,7 +43,7 @@ import {
   type SideGroup,
 } from "./menu-data"
 import { FacedKind } from "./faced-kind"
-import { DEFAULT_PLACE_ORDER, hubPlace, type HubPlaceId } from "./places"
+import { DEFAULT_PLACE_ORDER, hubPlace, isHubPlace, type PlaceId } from "./places"
 import { splitPlaces } from "@/lib/places-navigation"
 import { usePlacesChrome } from "./use-places-chrome"
 import { CountBadge } from "./status-marks"
@@ -154,12 +154,12 @@ export function PlaceList({
   /** The bot card, or in Lineup the app's name. */
   head?: ReactNode
   /** The current destination, if the sidebar should mark one as selected. */
-  current?: HubPlaceId
+  current?: PlaceId
   editor?: PlaceEditor
-  lines?: Partial<Record<HubPlaceId, PlaceLine>>
+  lines?: Partial<Record<PlaceId, PlaceLine>>
   /** The ordered shortcuts. */
-  places?: readonly HubPlaceId[]
-  onGo?: (p: HubPlaceId) => void
+  places?: readonly PlaceId[]
+  onGo?: (p: PlaceId) => void
   onEditPlaces?: () => void
   editButtonRef?: React.RefObject<HTMLButtonElement | null>
   editingPlaces?: boolean
@@ -370,9 +370,9 @@ export function DockedSidebar({
   onCard?: () => void
   /** Roster, when the screen opens it inside the sidebar under the card. */
   roster?: ReactNode
-  place?: HubPlaceId
-  lines: Partial<Record<HubPlaceId, PlaceLine>>
-  onGo?: (p: HubPlaceId) => void
+  place?: PlaceId
+  lines: Partial<Record<PlaceId, PlaceLine>>
+  onGo?: (p: PlaceId) => void
   initialPlaces?: "more" | "edit"
 }) {
   // A bot that's away has only its last day to show.
@@ -559,18 +559,18 @@ export function NewChatButton({
 function RailPlace({
   id, bot, current, line, editor, overflowPlace, onGo,
 }: {
-  id: HubPlaceId
+  id: PlaceId
   bot: Bot
-  current?: HubPlaceId
+  current?: PlaceId
   line?: PlaceLine
   editor?: PlaceEditor
   overflowPlace?: boolean
-  onGo?: (p: HubPlaceId) => void
+  onGo?: (p: PlaceId) => void
 }) {
   const name = line?.name ?? hubPlace(id).name
   const closing = useClosing()
   const on = !closing && id === current
-  const L = line ?? NO_LINES[id]
+  const L = line ?? (isHubPlace(id) ? NO_LINES[id] : { line: "" })
   return (
     <button
       data-more-place={overflowPlace ? id : undefined}
@@ -647,14 +647,14 @@ export function Rail({
   bot: Bot
   editor?: PlaceEditor
   editingPlaces?: boolean
-  current?: HubPlaceId
-  lines?: Partial<Record<HubPlaceId, PlaceLine>>
+  current?: PlaceId
+  lines?: Partial<Record<PlaceId, PlaceLine>>
   /** The ordered shortcuts. */
-  places?: readonly HubPlaceId[]
-  railMorePlaces?: readonly HubPlaceId[]
+  places?: readonly PlaceId[]
+  railMorePlaces?: readonly PlaceId[]
   railMoreOpen?: boolean
   railSurface?: React.RefObject<HTMLDivElement | null>
-  onGo?: (p: HubPlaceId) => void
+  onGo?: (p: PlaceId) => void
   onEditPlaces?: () => void
   editButtonRef?: React.RefObject<HTMLButtonElement | null>
   overflow?: ReactNode
@@ -674,7 +674,7 @@ export function Rail({
   const drawn = face ?? (
     <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} cue={false} />
   )
-  const tile = (id: HubPlaceId, overflowPlace = false) => (
+  const tile = (id: PlaceId, overflowPlace = false) => (
     <RailPlace key={id} id={id} bot={bot} current={current} line={lines[id]} editor={editor} overflowPlace={overflowPlace} onGo={onGo} />
   )
   return (

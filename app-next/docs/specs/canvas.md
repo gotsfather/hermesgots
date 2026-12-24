@@ -41,7 +41,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Point at a part** · `point` · Works today · phone
   Tap a part of the page, then say what to change.
 - **Options** · `options` · Works today · phone
-  The … menu: widget, show as widget or card, pin, settings, home screen, archive, delete.
+  The … menu: widget, show as widget or card, pin, Places, settings, home screen, archive, delete.
 - **Settings** · `settings` · Works today · phone
   Mark, wiki backup, tools it may use, export.
 
@@ -84,6 +84,11 @@ named, tagged or started unlike its line here fails the tests.
 - **Every bot’s canvases** · `everyone` · New in the app · desktop
   Picked in the Roster. Coins show whose canvas it is, on cards and widgets alike.
 
+### In Places
+
+- **In Places** · `places` · New in the app · desktop
+  Added from its … menu, a canvas stands among the sidebar's places and the phone's dock under its title and mark, and opens from there.
+
 ## Rules
 
 The board's own measures and rules for this screen, as the canvas wrote them.
@@ -115,6 +120,16 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   A build under way is the edit button's to show on a phone and History's on a wider screen; the
   version is History's.
 - Pinning a canvas puts it first in your order; it can be dragged elsewhere after.
+- **Pin to sidebar** is a different thing from **Pin to the top**: it puts the canvas in the bot's Places, the
+  sidebar's and the phone dock's shortcuts, as a pin there would take a slot (the fourth, when four
+  are pinned, moving that one to More). It is drawn as the places are, its own mark at their icon's size
+  and ink with no plate of its own, and named by its title; it can be moved, pinned and unpinned in Edit places like any place, and **Unpin
+  from sidebar** takes it out and gives its slot back. The words say sidebar on every screen, the
+  phone's dock included. In Lineup it goes in Lineup's Places.
+  The arrangement syncs with the rest of Places, up to 12 canvases: a 13th is refused with a note,
+  never swapped for one already in. A canvas this device saw and a later read no longer has, or one
+  whose bot is gone, leaves Places; one pinned on another device and not read here yet stays, drawn
+  with the frame and named Canvas. Its open page stays a nested screen: no dock under it on a phone.
 
 ### The widget sheet
 

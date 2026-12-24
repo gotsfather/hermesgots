@@ -11,6 +11,17 @@ import { FrameIcon, LayoutGridIcon, PlusIcon } from "lucide-react"
 import { WIDGET_DEFAULT_REFRESH_MINUTES, WIDGET_DEFAULT_SIZE } from "@/lib/canvas-widget"
 import type { CanvasMode } from "@/lib/canvas-document"
 import { orderKey, setCanvasOrder, toFront, useCanvasOrder } from "@/lib/canvas-order"
+import { canvasLines, notePlaceCanvases, type PlaceCanvases } from "@/lib/place-canvases"
+import {
+  DEFAULT_PLACE_ORDER,
+  canvasOfPlace,
+  canvasPlaceId,
+  isCanvasPlace,
+  MAX_PLACE_CANVASES,
+  withCanvasPlace,
+  type PlaceId,
+} from "@/lib/place-order"
+import { QUICK_PLACES } from "@/lib/places-navigation"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { Toast } from "./hub"
@@ -82,6 +93,7 @@ export type CanvasStart =
   | "loading"
   | "foreign"
   | "everyone"
+  | "places"
 
 type Seeded = CanvasView & { drawn: Drawn }
 type Sheet = CanvasSheet
@@ -99,6 +111,7 @@ const OPEN: Partial<Record<CanvasStart, string>> = {
   changes: "energy",
   building: "energy",
   foreign: "tip",
+  places: "energy",
 }
 
 const SHEET: Partial<Record<CanvasStart, Sheet>> = {
@@ -202,6 +215,15 @@ export function CanvasScreen({
   const [pointing, setPointing] = useState(start === "point")
   const [pointAt, setPointAt] = useState("")
   const order = useCanvasOrder()
+  /** This screen's own Places, which a canvas joins from its menu; the sample keeps them in memory. */
+  const [places, setPlaces] = useState<{ order: PlaceId[]; pinCount: number }>(() =>
+    withCanvasPlace(
+      [...DEFAULT_PLACE_ORDER],
+      QUICK_PLACES,
+      canvasPlaceId("hermes", "energy"),
+      start === "places",
+    ),
+  )
   const [ask, setAsk] = useState("")
   const [startFiles, setStartFiles] = useState<string[]>([])
   const [startPlus, setStartPlus] = useState(false)
@@ -354,6 +376,20 @@ export function CanvasScreen({
 
   // the home
   const mine = everyone ? canvases : canvases.filter((c) => c.bot === bot.id)
+  /** What Places draws for each canvas, as the live place notes it when its list is read. */
+  const placeLabels: PlaceCanvases = {}
+  for (const c of canvases)
+    (placeLabels[c.bot] ??= {})[c.id] = c.mark
+      ? { title: c.title, mark: c.mark }
+      : { title: c.title }
+  const labelsKey = JSON.stringify(placeLabels)
+  useEffect(() => {
+    for (const [owner, list] of Object.entries(JSON.parse(labelsKey) as PlaceCanvases))
+      notePlaceCanvases(
+        owner,
+        Object.entries(list).map(([id, c]) => ({ id, ...c })),
+      )
+  }, [labelsKey])
   const building = mine.filter((c) => c.build && c.build.phase !== "waiting")
   const waiting = mine.filter((c) => c.build?.phase === "waiting")
   const shown = shownCanvases(mine, order)
@@ -600,6 +636,19 @@ export function CanvasScreen({
               )
             patch(current.id, { pinned: !current.pinned })
           }}
+          inPlaces={places.order.includes(canvasPlaceId(current.bot, current.id))}
+          onPlaces={(on) => {
+            setSheet("")
+            const next = withCanvasPlace(
+              places.order,
+              places.pinCount,
+              canvasPlaceId(current.bot, current.id),
+              on,
+            )
+            if (next.full) return say(`The sidebar holds ${MAX_PLACE_CANVASES} canvases at most.`)
+            setPlaces(next)
+            say(on ? "Pinned to sidebar" : "Unpinned from sidebar")
+          }}
           onSettings={() => setSheet("settings")}
           onArchive={() => {
             setSheet("")
@@ -717,9 +766,20 @@ export function CanvasScreen({
     )
   }
 
+  const openPlace = current ? canvasPlaceId(current.bot, current.id) : undefined
   return (
     <PageFrame
       place="canvas"
+      current={openPlace && places.order.includes(openPlace) ? openPlace : undefined}
+      order={places.order}
+      pinCount={places.pinCount}
+      onOrder={(next, pinCount) => setPlaces({ order: next, pinCount })}
+      onGo={(next) => {
+        const of = isCanvasPlace(next) ? canvasOfPlace(next) : undefined
+        if (of) setOpen(of.id)
+        else if (next === "canvas") setOpen(null)
+      }}
+      lines={canvasLines(places.order, placeLabels)}
       bot={bot}
       superAgent={everyone}
       placeLines={{

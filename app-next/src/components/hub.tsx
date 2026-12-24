@@ -20,7 +20,7 @@ import { FloatingFoot, FootFade, useHeight } from "./floating-foot"
 import { FloatingHeader } from "./floating-header"
 import { HubScope } from "./hub-scope"
 import { AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
-import { type HubPlaceId } from "./places"
+import { type PlaceId } from "./places"
 import type { LaterRow, Thread } from "./threads-data"
 import { useDevice } from "./responsive"
 import { usePlacesChrome } from "./use-places-chrome"
@@ -34,7 +34,7 @@ interface FrameProps {
   bot: Bot
   others?: number
   /** The place open now: Chat when left out, none (`null`) on a page with no place. */
-  place?: HubPlaceId | null
+  place?: PlaceId | null
   /** Roster, or anything else that hangs from the face, or on a wider screen from the bot card. */
   roster?: ReactNode
   rosterOpen?: boolean
@@ -57,16 +57,16 @@ interface FrameProps {
   /** The compact pill the face wears on the main chat: what the bot is doing, or its name. */
   activity?: ReactNode
   /** Bot-specific order and persistence; Storybook uses a local sample order. */
-  order?: readonly HubPlaceId[]
-  onOrder?: (next: HubPlaceId[], pinCount: number) => void
+  order?: readonly PlaceId[]
+  onOrder?: (next: PlaceId[], pinCount: number) => void
   pinCount?: number
   /** Device-level browsing state, only used in wide layouts. */
   wideMoreOpen?: boolean
   onWideMoreOpen?: (open: boolean) => void
   placesScope?: string
   initialPlaces?: "more" | "edit"
-  lines?: Partial<Record<HubPlaceId, PlaceLine>>
-  onGo?: (place: HubPlaceId) => void
+  lines?: Partial<Record<PlaceId, PlaceLine>>
+  onGo?: (place: PlaceId) => void
   onSearch?: () => void
   /** Leaves out search, the threads list and Profile while none is built. */
   noSearch?: boolean

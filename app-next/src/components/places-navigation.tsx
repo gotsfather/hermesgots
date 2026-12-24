@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils"
 import { useAnchoredClose } from "@/lib/anchor-place"
 import { QUICK_PLACES, splitPlaces, sortByAttention } from "@/lib/places-navigation"
 import { PlaceMark } from "./place-mark"
-import { hubPlace, type HubPlaceId } from "./places"
+import { hubPlace, type PlaceId } from "./places"
 import { TONE_CLASS, type PlaceLine } from "./menu-data"
 import { useOverlayLayer } from "./overlay"
 import { Layer, Presence } from "./presence"
@@ -29,7 +29,7 @@ import { useClosing } from "@/lib/motion"
 import { useMouseRest } from "@/lib/use-mouse-rest"
 import { PLACE_WIGGLE_ANIMATION, placeEditTone, type PlaceEditor } from "./use-places-editor"
 
-type Lines = Partial<Record<HubPlaceId, PlaceLine>>
+type Lines = Partial<Record<PlaceId, PlaceLine>>
 const dotTone = (line?: PlaceLine) =>
   line?.tone === "danger"
     ? "bg-destructive"
@@ -39,7 +39,7 @@ const dotTone = (line?: PlaceLine) =>
         ? "bg-info"
         : undefined
 
-function urgentSummary(ids: readonly HubPlaceId[], lines: Lines) {
+function urgentSummary(ids: readonly PlaceId[], lines: Lines) {
   const urgent = ids.filter(
     (id) => lines[id]?.tone === "danger" || lines[id]?.tone === "info" || lines[id]?.dot,
   )
@@ -50,7 +50,7 @@ function urgentSummary(ids: readonly HubPlaceId[], lines: Lines) {
   return { urgent, dot, label, tone } as const
 }
 
-function PlaceIcon({ id, line, size = 20 }: { id: HubPlaceId; line?: PlaceLine; size?: number }) {
+function PlaceIcon({ id, line, size = 20 }: { id: PlaceId; line?: PlaceLine; size?: number }) {
   const dot = dotTone(line)
   return (
     <span className="relative shrink-0">
@@ -93,10 +93,10 @@ function DockPlace({
   overflow,
   editor,
 }: {
-  id: HubPlaceId
-  current: HubPlaceId | null
+  id: PlaceId
+  current: PlaceId | null
   line?: PlaceLine
-  onGo: (id: HubPlaceId) => void
+  onGo: (id: PlaceId) => void
   overflow?: boolean
   editor?: PlaceEditor
 }) {
@@ -167,11 +167,11 @@ export function PlacesDock({
   dockSurface,
   editor,
 }: {
-  order: readonly HubPlaceId[]
+  order: readonly PlaceId[]
   pinCount?: number
-  current: HubPlaceId | null
+  current: PlaceId | null
   lines: Lines
-  onGo: (id: HubPlaceId) => void
+  onGo: (id: PlaceId) => void
   onMore: () => void
   moreOpen: boolean
   moreRef?: RefObject<HTMLButtonElement | null>
@@ -260,10 +260,10 @@ export function DesktopPlaceRow({
   editor,
   overflow,
 }: {
-  id: HubPlaceId
-  current?: HubPlaceId | null
+  id: PlaceId
+  current?: PlaceId | null
   line?: PlaceLine
-  onGo?: (id: HubPlaceId) => void
+  onGo?: (id: PlaceId) => void
   editor?: PlaceEditor
   overflow?: boolean
 }) {
@@ -396,12 +396,12 @@ function BesideSidebar({
             alignOffset={-4}
             collisionPadding={8}
             positionMethod="fixed"
-            className="z-40"
+            className="z-40 before:absolute before:inset-y-0 before:right-full before:w-9"
           >
             <PreviewCard.Popup
               role="group"
               aria-label="Other places"
-              className="m-menu relative flex w-64 flex-col gap-1 rounded-2xl bg-popover p-1 text-popover-foreground shadow-xl ring-1 ring-border before:absolute before:inset-y-0 before:right-full before:w-9"
+              className="m-menu flex max-h-[var(--available-height)] w-64 flex-col gap-1 overflow-y-auto overscroll-contain rounded-2xl bg-popover p-1 text-popover-foreground shadow-xl ring-1 ring-border"
             >
               {children}
             </PreviewCard.Popup>
@@ -427,14 +427,14 @@ export function SideMoreSection({
   onToggle,
   onGo,
 }: {
-  order: readonly HubPlaceId[]
+  order: readonly PlaceId[]
   pinCount?: number
-  current: HubPlaceId | null
+  current: PlaceId | null
   lines: Lines
   open: boolean
   editor?: PlaceEditor
   onToggle: () => void
-  onGo: (id: HubPlaceId) => void
+  onGo: (id: PlaceId) => void
 }) {
   const { more } = splitPlaces(order, pinCount)
   const hidden = open ? [] : more.filter((id) => id !== current)
@@ -566,9 +566,9 @@ export function RailMoreToggle({
   onReset,
   canReset,
 }: {
-  order: readonly HubPlaceId[]
+  order: readonly PlaceId[]
   pinCount?: number
-  current: HubPlaceId | null
+  current: PlaceId | null
   lines: Lines
   open: boolean
   onToggle: () => void
@@ -636,15 +636,15 @@ export function PhonePlacesRow({
   canReset,
   onClose,
 }: {
-  order: readonly HubPlaceId[]
+  order: readonly PlaceId[]
   pinCount: number
-  current: HubPlaceId | null
+  current: PlaceId | null
   lines: Lines
   trigger: RefObject<HTMLButtonElement | null>
   dockSurface: RefObject<HTMLElement | null>
   editor?: PlaceEditor
   onEdit: () => void
-  onGo: (id: HubPlaceId) => void
+  onGo: (id: PlaceId) => void
   onReset: () => void
   canReset: boolean
   onClose: () => void
