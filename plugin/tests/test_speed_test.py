@@ -206,14 +206,8 @@ class FakeServer:
         status = self.agent(Path(self.cwds[body["session_id"]]), body)
         self._run_statuses[run_id].update(status, updated_at=time.time() + 0.5)
 
-    async def _ensure_store_async(self):
-        server = self
-
-        class Db:
-            def delete_session(self, session_id):
-                server.deleted.append(session_id)
-
-        return Db()
+    async def forget(self, adapter, profile, session_id, authorization):
+        self.deleted.append(session_id)
 
 
 class EngineTest(unittest.TestCase):
@@ -237,7 +231,7 @@ class EngineTest(unittest.TestCase):
             made = await asyncio.to_thread(
                 speed_test.create, self.path, {"contestants": contestants, "runs": runs, "mode": mode}
             )
-            speed_test.spawn(server, self.path, made["id"], None, "Bearer k", await speed_test.store(server))
+            speed_test.spawn(server, self.path, made["id"], None, "Bearer k")
             engine = speed_test._engines[speed_test._key(self.path, made["id"])]
             if stop_after is not None:
                 await asyncio.sleep(stop_after)
@@ -247,7 +241,8 @@ class EngineTest(unittest.TestCase):
 
         with mock.patch.object(outbox, "post", server.post), \
                 mock.patch.object(speed_test.sessions, "apply_cwd", apply_cwd), \
-                mock.patch.object(speed_test.sessions, "_clear_cwd", lambda _id: None):
+                mock.patch.object(speed_test.sessions, "_clear_cwd", lambda _id: None), \
+                mock.patch.object(speed_test, "_forget_session", server.forget):
             test_id = asyncio.run(main())
         return speed_test.test(self.path, test_id)
 

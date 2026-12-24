@@ -444,13 +444,10 @@ def order(test: Dict[str, Any]) -> List[List[Tuple[int, int]]]:
     return [[(c, n) for n in range(test["runs"]) for c in range(count)]]
 
 
-def spawn(
-    adapter: Any, path: Path, test_id: str, profile: Optional[str], authorization: Optional[str], db: Any = None
-) -> None:
-    """Starts the test's engine on the running loop; the request that asked has its answer already.
-    ``db`` is the profile's session store, which each session's record is deleted from."""
+def spawn(adapter: Any, path: Path, test_id: str, profile: Optional[str], authorization: Optional[str]) -> None:
+    """Starts the test's engine on the running loop; the request that asked has its answer already."""
     key = _key(path, test_id)
-    task = asyncio.ensure_future(_run(adapter, path, test_id, profile, authorization, db))
+    task = asyncio.ensure_future(_run(adapter, path, test_id, profile, authorization))
     with _lock:
         _engines[key] = task
 
@@ -467,9 +464,7 @@ def _stopped(path: Path, test_id: str) -> bool:
         return _key(path, test_id) in _stopping
 
 
-async def _run(
-    adapter: Any, path: Path, test_id: str, profile: Optional[str], authorization: Optional[str], db: Any
-) -> None:
+async def _run(adapter: Any, path: Path, test_id: str, profile: Optional[str], authorization: Optional[str]) -> None:
     try:
         held = await asyncio.to_thread(_read, path, test_id)
 
@@ -477,7 +472,7 @@ async def _run(
             for c, n in slots:
                 if _stopped(path, test_id):
                     return
-                await _session(adapter, path, test_id, held["contestants"][c], c, n, profile, authorization, db)
+                await _session(adapter, path, test_id, held["contestants"][c], c, n, profile, authorization)
 
         await asyncio.gather(*(lane(slots) for slots in order(held)))
     except Exception:
@@ -577,25 +572,21 @@ def _cost(home: Path, session_id: str) -> Optional[float]:
     return None
 
 
-async def store(adapter: Any) -> Any:
-    """The profile's Hermes session store, opened on the loop thread of the request that started the
-    test (the profile's scope is only visible there), or None."""
-    for name in ("_ensure_store_async", "_ensure_session_db_async"):
-        open_db = getattr(adapter, name, None)
-        if callable(open_db):
-            try:
-                return await open_db()
-            except Exception:
-                logger.debug("gots: couldn't open Hermes's session store", exc_info=True)
-    return None
+async def _forget_session(adapter: Any, profile: Optional[str], session_id: str, authorization: Optional[str]) -> None:
+    """Deletes the session through Hermes's own ``DELETE /api/sessions/{id}``, best effort: the
+    route scopes the profile, refuses a session mid-turn and drops its routing, so a test leaves no
+    chats behind without this module knowing how Hermes keeps them."""
+    import aiohttp
 
-
-async def _forget_session(db: Any, session_id: str) -> None:
-    """Deletes the session's Hermes record, best effort: a test leaves no chats behind."""
+    if not authorization:
+        return
     try:
-        delete = getattr(db, "delete_session", None)
-        if callable(delete):
-            await asyncio.to_thread(delete, session_id)
+        timeout = aiohttp.ClientTimeout(total=outbox.POST_TIMEOUT_SECONDS)
+        async with aiohttp.ClientSession(timeout=timeout) as client:
+            url = f"{outbox.loopback(adapter, profile)}/api/sessions/{session_id}"
+            async with client.delete(url, headers={"Authorization": authorization}) as resp:
+                if resp.status >= 300:
+                    logger.debug("gots: Hermes kept speed-test session %s (%s)", session_id, resp.status)
     except Exception:
         logger.debug("gots: couldn't delete speed-test session %s", session_id, exc_info=True)
 
@@ -609,7 +600,6 @@ async def _session(
     n: int,
     profile: Optional[str],
     authorization: Optional[str],
-    db: Any = None,
 ) -> None:
     session_id = f"{ID_PREFIX}{uuid.uuid4().hex[:16]}"
     workspace = _work(path) / test_id / f"{c + 1}-{n + 1}"
@@ -676,4 +666,4 @@ async def _session(
         except Refused:
             pass
         await asyncio.to_thread(shutil.rmtree, workspace, True)
-        await _forget_session(db, session_id)
+        await _forget_session(adapter, profile, session_id, authorization)

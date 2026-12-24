@@ -1797,7 +1797,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     answer["id"],
                     _request_profile(),
                     request.headers.get("Authorization"),
-                    await speed_test.store(adapter),
                 )
                 answer = speed_test.view(path, answer)
             if isinstance(answer, list):
