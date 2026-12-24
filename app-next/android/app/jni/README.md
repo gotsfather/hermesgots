@@ -5,8 +5,15 @@ This directory and the `dev/ffmpegkit/llama` package next to it are copied from
 (`llama_jni.cpp`), the CMake project that builds it, and the Kotlin wrapper that gives the app
 `Llama.loadModel`, `Llama.complete` and `LlamaResult`.
 
-The Kotlin and the bridge are unchanged, so `LocalSmartEngine` calls the same API it always did. What
-changed is the llama.cpp underneath: the published AAR pins a July 2026 build, and that build refuses
+Gots adds one call to that API (ADR 0317), and the rest of the bridge and the Kotlin is upstream's:
+
+- `smart_complete.h`: a whole cleanup turn, which keeps the fixed prompt's state between takes and
+  decodes with prompt lookup.
+- `llama_jni.cpp`: `nativeCompleteTurn` over it, and a context made with the rollback states it needs.
+- `Llama.completeTurn` and the counts it adds to `LlamaResult`: what `LocalSmartEngine` calls.
+- `smart_cli.cpp`: the same turn as a host program, for `bench/smart_cleanup`. It is not in the APK.
+
+The llama.cpp underneath differs too: the published AAR pins a July 2026 build, and that build refuses
 Coot Scribe's GGUF —
 
 ```

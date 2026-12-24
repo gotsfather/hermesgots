@@ -9,6 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 
 /**
  * The phone's copy of the Fluid Speech Pro files: downloads them from the model repository into
@@ -111,6 +112,7 @@ object LocalModelStore {
     /**
      * Points Smart at another engine. A Smart download in flight is stopped first, since it was
      * fetching the other engine's file; its part stays behind and resumes if that engine comes back.
+     * The engine left behind is released, since nothing would run it again until it is picked.
      */
     fun setSmartEngine(context: Context, id: String) {
         if (LocalSttModels.smartEngine(id).id == BubbleConfig.smartEngine(context).id) return
@@ -120,7 +122,15 @@ object LocalModelStore {
             cancelled.remove(LocalSttModels.SMART_ID)
             BubbleConfig.setSmartEngine(context, id)
         }
+        // Off this thread: a take being tidied holds the engine until it is done.
+        thread(name = "gots-smart-switch") {
+            LocalSmartEngine.closeUnless(BubbleConfig.smartEngine(context).id)
+        }
     }
+
+    /** Where one Smart engine's file lives. */
+    fun smartDir(context: Context, engine: LocalSttModels.SmartEngine): File =
+        File(File(context.filesDir, DIR), engine.folder)
 
     /** Whether every file is present at its stated size and the set was fully verified. */
     fun isReady(context: Context, id: String): Boolean {

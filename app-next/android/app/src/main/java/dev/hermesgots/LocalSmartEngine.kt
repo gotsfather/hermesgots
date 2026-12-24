@@ -64,6 +64,12 @@ object LocalSmartEngine {
         engineId = null
     }
 
+    /** Releases the engine where it is not `id`: Developer picked another, so its weights only take room. */
+    @Synchronized
+    fun closeUnless(id: String) {
+        if (engine != null && engineId != id) close()
+    }
+
     /**
      * Tidies `words` with Coot Scribe, and the pass around it. Returns the tidied words, or `null`
      * when the model cannot answer or answers nothing. Every `null` says why in the log as it is
@@ -73,20 +79,22 @@ object LocalSmartEngine {
     @Synchronized
     fun clean(context: Context, words: String): String? {
         if (words.isBlank()) return null
+        // Read once: Developer can pick another engine mid-take, and one take's weights and turn
+        // format have to be the same engine's.
+        val chosen = BubbleConfig.smartEngine(context)
         if (!LocalModelStore.isReady(context, LocalSttModels.SMART_ID)) {
             Log.w(TAG, "Smart cleanup was asked for a take, but the model is not on this phone.")
             return null
         }
         return try {
-            val chosen = BubbleConfig.smartEngine(context)
             makeRoom(context, chosen)
             val active = try {
-                ensureLoaded(context, gpuLayers = 0)
+                ensureLoaded(context, chosen, gpuLayers = 0)
             } catch (first: Throwable) {
                 // The bundled runtime's CPU-only path hands llama.cpp an empty device list, and the
                 // other path leaves it at the default: if one cannot load this GGUF, the other may.
                 Log.w(TAG, "Smart cleanup: the CPU-only load failed; trying the default device list.", first)
-                ensureLoaded(context, gpuLayers = 1)
+                ensureLoaded(context, chosen, gpuLayers = 1)
             }
             // The list a take names is written as lines before the model reads it: Coot keeps a
             // list it is given and never makes one from prose.
@@ -136,11 +144,14 @@ object LocalSmartEngine {
         LocalSttEngine.close()
     }
 
-    private fun ensureLoaded(context: Context, gpuLayers: Int): LlamaModel {
-        val chosen = BubbleConfig.smartEngine(context)
+    private fun ensureLoaded(
+        context: Context,
+        chosen: LocalSttModels.SmartEngine,
+        gpuLayers: Int,
+    ): LlamaModel {
         engine?.let { if (engineId == chosen.id) return it }
         close()
-        val model = File(LocalModelStore.dir(context, LocalSttModels.SMART_ID), chosen.file.name)
+        val model = File(LocalModelStore.smartDir(context, chosen), chosen.file.name)
         if (!model.isFile) throw IllegalStateException("Smart model is missing: ${model.path}")
         // What the load has to land in, and what it is running on: a load that fails on a phone says
         // neither by itself, and llama.cpp's own reason goes to a stderr this app cannot read.

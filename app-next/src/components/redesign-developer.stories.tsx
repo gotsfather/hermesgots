@@ -1,7 +1,7 @@
 /** Settings › Developer, on its own: its Dictation (with a phone's Smart model row), Composer, External agents, Browser and Widgets groups with their switches off and on. */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { DeveloperSettings } from "./developer-settings"
+import { DeveloperSettings, SmartEngineSheet } from "./developer-settings"
 import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
 
@@ -71,6 +71,25 @@ export const ComposerOnly: Story = {
         refreshes="14 of 15 drawn, last 14:05"
         onCopyRefreshes={noop}
       />
+    </HubScope>
+  ),
+}
+
+/** The Smart model row pressed: the sheet over the page, with the engine behind Smart checked. */
+export const SmartModel: Story = {
+  render: () => (
+    <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
+      <DeveloperSettings
+        settings={{ developer: true, smartCleanup: true, smartEngine: "muesli" }}
+        onSmartCleanup={noop}
+        smartEngines
+        onSmartEngine={noop}
+        onComposerModelPicker={noop}
+        onOpenaiAnthropicAgents={noop}
+        onKimiWebBridge={noop}
+        onPhoneWidgets={noop}
+      />
+      <SmartEngineSheet chosen="muesli" onPick={noop} onClose={noop} />
     </HubScope>
   ),
 }

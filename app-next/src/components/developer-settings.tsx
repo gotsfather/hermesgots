@@ -131,7 +131,7 @@ export function DeveloperSettings({
 }
 
 /** The models Smart can run; the one picked is downloaded from the Model sheet like any other. */
-function SmartEngineSheet({
+export function SmartEngineSheet({
   chosen,
   onPick,
   onClose,
