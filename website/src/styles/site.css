@@ -500,12 +500,23 @@ kbd:not(:where(.ss-stage *)) {
   width: min(100% - 2rem, 1040px);
   margin: clamp(2rem, 5vw, 3rem) auto 0;
   aspect-ratio: 1040 / 560;
+  /* The stage stands at its design size until it is fitted, and must not stretch the slot */
+  min-height: 0;
+  overflow: clip;
 }
 
 @media (max-width: 671px) {
   .hero-scene {
     aspect-ratio: 358 / 640;
     max-width: 358px;
+  }
+}
+
+/* The page is built with the hero at its full width, so a narrower screen waits for the script to fit
+   it (Astro drops `ssr` as the island starts) rather than flash a crop of the wide design */
+@media (max-width: 1071px) {
+  .js .hero-scene astro-island[ssr] {
+    visibility: hidden;
   }
 }
 
