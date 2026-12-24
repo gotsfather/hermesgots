@@ -1073,6 +1073,32 @@ class MediaInfoTest(unittest.TestCase):
             )
 
 
+class AnotherProfileTest(unittest.TestCase):
+    """A host serving several profiles runs every profile's routes from the launch profile's plugin,
+    whose ``ctx.media`` refuses the others. Their reads come from their own config instead."""
+
+    def test_a_served_profile_reads_its_own_speech_config(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            launch, served = Path(root, "default"), Path(root, "profiles", "work")
+            launch.mkdir()
+            served.mkdir(parents=True)
+            home = [launch]
+            constants = types.ModuleType("hermes_constants")
+            constants.get_hermes_home = lambda: home[0]
+            media = FakeMedia(provider="local")
+            media.settings_error = PermissionError("Media belongs to another profile")
+            tt, modules = hermes(_get_provider=lambda cfg: "groq")
+            with mock.patch.dict("sys.modules", {"hermes_constants": constants}), modules:
+                with media_host(media):
+                    home[0] = served
+                    state = dictation.info()
+                    self.assertEqual(dictation.provider_name({}), "groq")
+                    home[0] = launch
+                    self.assertIs(hermes_media.client(), media)
+        self.assertTrue(state["ready"])
+        self.assertEqual(state["provider"], {"name": "groq", "backend": None, "cloud": True})
+
+
 class MediaTakeTest(TakeCase):
     @contextmanager
     def host(self, media=None, **options):

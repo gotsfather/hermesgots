@@ -113,6 +113,24 @@ class DetectionTest(AdapterCase):
         self.assertFalse(hermes_media.available())
 
 
+class OwnerProfileTest(AdapterCase):
+    def test_media_answers_only_the_profile_that_registered_it(self):
+        home = ["/hermes"]
+        constants = types.ModuleType("hermes_constants")
+        constants.get_hermes_home = lambda: home[0]
+        with mock.patch.dict(sys.modules, {"hermes_constants": constants}):
+            media, _ = self.with_media()
+            self.assertIs(hermes_media.client(), media)
+            home[0] = "/hermes/profiles/work"
+            self.assertIsNone(hermes_media.client())
+            self.assertFalse(hermes_media.available())
+            self.assertIsNone(hermes_media.settings())
+            self.assertIsNone(hermes_media.transcribe_result("/tmp/a.wav"))
+            home[0] = "/hermes"
+            self.assertTrue(hermes_media.available())
+        self.assertEqual(media.calls, [])
+
+
 class SettingsTest(AdapterCase):
     def test_settings_are_the_hosts_own(self):
         media, _ = self.with_media(provider="groq", language="fr")
