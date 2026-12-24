@@ -10,7 +10,7 @@ import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { Acts, type Act } from "./page-frame"
 import { useDevice } from "./responsive"
-import { PickMark, PICKED, usePick } from "./selection"
+import { PICKED, usePick } from "./selection"
 import { GREEN_TEXT, RunHistory, RunStrip, WorkSpinner, type Run } from "./work-marks"
 
 /** A routine that keeps failing: why, the server's own words, its last runs, and the ways out. */
@@ -178,7 +178,6 @@ export function RoutineRow({
           pickable && pick.picked && PICKED,
         )}
       >
-        {pickable && pick.selecting && <PickMark picked={pick.picked} />}
         <span className="flex w-[76px] shrink-0 flex-col">
           {spin ? (
             <WorkSpinner tone={day === "Setting up" ? "info" : "green"} className="size-5" />

@@ -8,7 +8,7 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { PillButton } from "./page-frame"
-import { PickMark, PICKED, usePick } from "./selection"
+import { PICKED, usePick } from "./selection"
 import {
   KIND,
   KIND_ORDER,
@@ -334,14 +334,7 @@ export function MeetingCard({
         pickable && pick.picked && PICKED,
       )}
     >
-      {pickable && pick.selecting ? (
-        <span className="flex items-center gap-2 text-sm text-muted-foreground">
-          <PickMark picked={pick.picked} />
-          {meta}
-        </span>
-      ) : (
-        <span className="text-sm text-muted-foreground">{meta}</span>
-      )}
+      <span className="text-sm text-muted-foreground">{meta}</span>
       <span className="text-[17px] font-semibold">{title}</span>
       <span className="line-clamp-2 text-sm text-foreground/75">{summary}</span>
       <TopicBar topics={topics} />

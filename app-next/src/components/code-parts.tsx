@@ -53,7 +53,7 @@ import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import type { Device } from "./responsive"
 import { Acts, type Act } from "./page-frame"
-import { PickMark, PICKED, usePick } from "./selection"
+import { PICKED, usePick } from "./selection"
 import {
   doneOf,
   stepOf,
@@ -184,7 +184,6 @@ export function NeedView({
         {...(pickable ? pick.props : { onClick: onOpen })}
         className="-m-2 flex items-start gap-3 rounded-2xl p-2 text-left"
       >
-        {pickable && pick.selecting && <PickMark picked={pick.picked} />}
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-[13px] font-semibold text-info">
             <Icon aria-hidden className="size-4" />
@@ -299,7 +298,6 @@ export function WorkingRow({
         pickable && pick.picked && PICKED,
       )}
     >
-      {pickable && pick.selecting && <PickMark picked={pick.picked} />}
       <span aria-hidden className="relative shrink-0">
         {steps?.total ? (
           <StepRing done={steps.done} total={steps.total} size={44} />
@@ -370,7 +368,6 @@ export function SessionRow({
           pickable && pick.picked && PICKED,
         )}
       >
-        {pickable && pick.selecting && <PickMark picked={pick.picked} />}
         <span
           aria-hidden
           className={cn(

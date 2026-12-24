@@ -10,7 +10,7 @@ import { useRef } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
-import { PickMark, PICKED, useSelectionScope } from "./selection"
+import { PICKED, useSelectionScope } from "./selection"
 import { useHold } from "./use-hold"
 import { CoinFace } from "./coin-face"
 import { KIND_ICON, type Thread } from "./threads-data"
@@ -74,7 +74,6 @@ export function ThreadRow(props: ThreadRowProps) {
         picked && PICKED,
       )}
     >
-      {selecting && <PickMark picked={!!picked} />}
       {bot ? (
         <span aria-hidden className="relative inline-flex size-11 shrink-0">
           <CoinFace

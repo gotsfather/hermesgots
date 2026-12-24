@@ -24,7 +24,7 @@ import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
 import { Markdown } from "./markdown"
 import { useDevice } from "./responsive"
-import { PickMark, PICKED, usePick } from "./selection"
+import { PICKED, usePick } from "./selection"
 import { BottomSheet, SheetHead } from "./sheets"
 
 /**
@@ -102,7 +102,6 @@ export function RoomRow({
         pickable && pick.picked && PICKED,
       )}
     >
-      {pickable && pick.selecting && <PickMark picked={pick.picked} />}
       <MemberBox faces={room.faces} />
       <span className="min-w-0 flex-1">
         <span className={cn("block truncate", room.needs ? "font-semibold" : "font-medium")}>

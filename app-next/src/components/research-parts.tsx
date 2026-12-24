@@ -10,7 +10,7 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { Acts, PillButton, type Act } from "./page-frame"
 import { useDevice } from "./responsive"
-import { PickMark, PICKED, usePick } from "./selection"
+import { PICKED, usePick } from "./selection"
 import {
   KINDS,
   VERDICT_TONE,
@@ -392,7 +392,6 @@ export function LibraryCard({
       )}
     >
       <span className="flex w-full items-center gap-2">
-        {pickable && pick.selecting && <PickMark picked={pick.picked} />}
         <KindPill kind={kind} />
         <span className="flex-1" />
         {verdict && <VerdictPill verdict={verdict} />}

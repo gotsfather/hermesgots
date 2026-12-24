@@ -9,7 +9,7 @@
  * `SelectionScope`, so a row drawn by a part of its own — each bot's place in Lineup — reads the same
  * one (`usePick`).
  */
-import { CheckIcon, Trash2Icon, XIcon, type LucideIcon } from "lucide-react"
+import { Trash2Icon, XIcon, type LucideIcon } from "lucide-react"
 import {
   createContext,
   useCallback,
@@ -163,26 +163,12 @@ export function usePick(key: string, open?: () => void) {
   }
 }
 
-/** The round mark a picked row wears at its start while the list is selecting. */
-export function PickMark({ picked }: { picked: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "inline-flex size-6 shrink-0 items-center justify-center rounded-full",
-        picked
-          ? "bg-(--hub) text-primary-foreground"
-          : "ring-2 ring-muted-foreground/40 ring-inset",
-      )}
-    >
-      {picked && <CheckIcon className="size-4" />}
-    </span>
-  )
-}
-
-/** The tint a picked row wears. */
+/**
+ * What a picked row wears: its bot's soft tint and an outline in the bot's colour, so a pick reads by
+ * shape as well as colour. A row not picked wears nothing, even while the list is selecting.
+ */
 // oxlint-disable-next-line react/only-export-components
-export const PICKED = "bg-(--hub-soft)"
+export const PICKED = "bg-(--hub-soft) ring-2 ring-(--hub) ring-inset"
 
 export function BarButton({
   ref,
