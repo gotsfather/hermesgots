@@ -70,6 +70,7 @@ import {
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
+import { useProfile } from "@/lib/shared-records"
 import { useHostList, type ListCache } from "@/screens/host-list"
 
 export interface ShelfPlaceOptions {
@@ -128,7 +129,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const { onScreen, open, answerId, onAnswer, onOpen, onChat, onThread, onResearch, backTo, onBack, onSearch, homeRow, lineup } = options
   const device = useDevice()
   const phone = device === "phone"
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   const baseUrl = profile?.baseUrl
   const apiKey = profile?.apiKey
   const host = useMemo<HostConnection | undefined>(

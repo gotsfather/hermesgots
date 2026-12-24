@@ -35,6 +35,9 @@ export function setLayout(next: Layout) {
   announce()
 }
 
+/** The layout as it stands, for code outside a component. */
+export const layoutNow = readLayout
+
 /** The layout picked on this device, Lineup until one is. */
 export function useLayout(): Layout {
   return useSyncExternalStore(subscribe, readLayout)

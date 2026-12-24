@@ -36,8 +36,17 @@ import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
 import type { FaceChoice } from "./use-send-face"
 import { useThreadStart, type ThreadsSend } from "./thread-start"
+import { NearRows } from "./near-rows"
 import { ThreadRow } from "./thread-row"
-import { PILLS, THREADS, dateGroup, pillFilter, type Pill, type Thread } from "./threads-data"
+import {
+  PILLS,
+  THREADS,
+  dateGroup,
+  pillFilter,
+  threadRowHeight,
+  type Pill,
+  type Thread,
+} from "./threads-data"
 
 export type ThreadsStart =
   | "today"
@@ -642,7 +651,13 @@ function AllView({ rows, pill, picked, selecting, onOpen, onHold }: AllViewProps
       )}
       {groups.map((g) => (
         <Group key={g} title={g}>
-          {rest.filter((t) => groupOf(t) === g).map(row)}
+          <NearRows
+            rows={rest.filter((t) => groupOf(t) === g)}
+            row={row}
+            height={threadRowHeight}
+            gap={4}
+            className="flex flex-col gap-1"
+          />
         </Group>
       ))}
     </>

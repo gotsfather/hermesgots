@@ -75,6 +75,8 @@ unlike its line here fails the tests.
 
 ### Empty, and later
 
+- **Reading the research** · `loading` · Works today · phone
+  The host’s missions aren’t read yet: skeleton rows under the title, then the list fades in.
 - **Nothing yet** · `empty` · New in the app · desktop
   The start box stays at the bottom, with one plain sentence on how it works.
 - **Everyone’s research** · `super` · New in the app · desktop

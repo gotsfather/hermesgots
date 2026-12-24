@@ -28,6 +28,7 @@ import { Toast } from "./hub"
 import { HubScope } from "./hub-scope"
 import { BriefForm, ScopeForm } from "./research-forms"
 import { LibraryCard, NeedCard, WorkCard, type ResearchAct } from "./research-parts"
+import { Skeleton } from "./skeleton"
 import { StartBox, StartSend, useStartChoice } from "./start-box"
 import {
   MissionPage,
@@ -125,6 +126,7 @@ export type ResearchStart =
   | "missed"
   | "failed"
   | "empty"
+  | "loading"
   | "super"
   | "super-fan"
   | "shared"
@@ -219,7 +221,7 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
   const wide = !phone
   const superAgent = start === "super" || start === "super-fan"
   const [missions, setMissions] = useState<Mission[]>(() =>
-    start === "empty"
+    start === "empty" || start === "loading"
       ? []
       : superAgent
         ? [...MISSIONS.slice(0, 5), ...OTHERS_MISSIONS, ...MISSIONS.slice(5)]
@@ -373,8 +375,11 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
     start === "select" ? (groups[0]?.cards.slice(0, 2).map((m) => m.id) ?? []) : [],
   )
 
+  const loading = start === "loading"
   const lead: { t: string; tone?: "info" | "green" }[] = !missions.length
-    ? [{ t: "Nothing researched yet." }]
+    ? loading
+      ? []
+      : [{ t: "Nothing researched yet." }]
     : [
         ...(needs.length
           ? [
@@ -549,7 +554,8 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
             </div>
           </div>
         ))}
-        {!groups.length && (
+        {loading && <Skeleton label="Reading research…" />}
+        {!groups.length && !loading && (
           <div className="flex flex-col items-center gap-2 rounded-3xl bg-muted/50 px-5 py-10 text-center">
             <h2 className="text-xl font-semibold">
               {done.length ? "Nothing of this kind yet" : "No finished research yet"}

@@ -61,6 +61,8 @@ unlike its line here fails the tests.
 
 ### Empty, and later
 
+- **Reading the meetings** · `loading` · Works today · phone
+  The host’s meetings aren’t read yet and nothing is being written up: skeleton rows under the title, then the list fades in.
 - **No meetings yet** · `empty` · New in the app · desktop
   One plain sentence on what you get back, with the start box at the bottom offering Record, Upload and Ask with No project.
 - **Everyone’s meetings** · `super` · Works today · desktop

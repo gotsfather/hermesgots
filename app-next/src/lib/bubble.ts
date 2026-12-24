@@ -34,6 +34,7 @@ import type { KeptTake } from "@/lib/dictation-take"
 import { readSyncServer, subscribeSyncServer } from "@/lib/link-host"
 import { isNative } from "@/lib/platform"
 import { pluginCall, pluginInfo } from "@/lib/plugin-info"
+import { useAllProfiles } from "@/lib/shared-records"
 
 const PLUGIN = "Bubble"
 
@@ -303,7 +304,7 @@ export function useBubbleMirror() {
   useEffect(() => {
     if (engine) void setPhoneSmartEngine(engine)
   }, [engine])
-  const bots = useLiveQuery(() => db.profiles.toArray(), [])
+  const bots = useAllProfiles()
   const server = useSyncExternalStore(subscribeSyncServer, readSyncServer)
   // The block is written for the bot it dictates with and for the log a local take's row goes to, which
   // moves with the bots and the sync server rather than with the picked bot alone (ADR 0288).
@@ -323,7 +324,7 @@ export function useBubbleMirror() {
  * it: a take kept while Gots was warm is written before the next cold start, not at it.
  */
 export function useBubbleTakeaways() {
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const ids = (profiles ?? []).map((one) => one.id).join(",")
   useEffect(() => {
     if (!ids) return

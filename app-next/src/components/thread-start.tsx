@@ -1,12 +1,11 @@
 /** The shared first-message composer for Threads, Code and New code session. */
-import { useLiveQuery } from "dexie-react-hooks"
 import { CodeXmlIcon, FolderGit2Icon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import type { Connection } from "@/chat-next/api"
 import { stage, type Staged } from "@/chat-next/attach"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { Draft, useDraftWith } from "@/lib/draft"
-import { db, updateProfile, type ModelChoice } from "@/lib/db"
+import { updateProfile, type ModelChoice } from "@/lib/db"
 import type { Mention } from "@/lib/mention-marker"
 import { storedPick, withRecent } from "@/lib/model-pick"
 import { DEFAULT_MODE, MODE_WORDS, type SessionMode } from "@/lib/session-work"
@@ -16,6 +15,7 @@ import { useThinking } from "@/lib/use-thinking"
 import { usePicks } from "@/screens/use-picks"
 import { useVoiceTake } from "@/screens/use-voice-take"
 import { cn } from "@/lib/utils"
+import { useProfile } from "@/lib/shared-records"
 import type { Bot } from "./bots"
 import { COMPOSER_CONTROLS_PAD, EdgeNote } from "./composer"
 import { ModelChooser, ModelPill } from "./model-picker"
@@ -128,7 +128,7 @@ export function useThreadStart({
   )
   const modelMenu = useModelMenu(modelHost, modelPicker && shown)
   const thinking = useThinking(modelServer, modelKey)
-  const profile = useLiveQuery(() => db.profiles.get(profileId), [profileId])
+  const profile = useProfile(profileId)
   /** The model this box starts its chat on; `used` separates a pick from the bot's own. */
   const [modelPick, setModelPick] = useState<{ used: boolean; pick?: ModelChoice }>()
   const [modelOpen, setModelOpen] = useState(false)

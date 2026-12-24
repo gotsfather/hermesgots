@@ -61,6 +61,8 @@ unlike its line here fails the tests.
 
 ### Empty, and later
 
+- **Reading the projects** · `loading` · Works today · phone
+  The host’s projects aren’t read yet: skeleton rows under the title, then the cards fade in.
 - **No projects yet** · `empty` · New in the app · desktop
   One plain sentence on what a project is, and one button.
 - **A super agent** · `super` · Future · desktop

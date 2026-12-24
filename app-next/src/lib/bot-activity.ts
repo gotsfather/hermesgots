@@ -4,21 +4,21 @@
  * the face's count and Roster can tell the reader another bot has news without leaving the one they
  * are with; the current bot's own rows stay the threads list's, which reads the same rule.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { useMemo } from "react"
 
 import type { Bot } from "@/components/bots"
 import { livePresence, newsOf } from "@/lib/attention"
-import { db, type Conversation, type Profile } from "@/lib/db"
+import type { Conversation, Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { seats } from "@/lib/rooms"
+import { useAllChats } from "@/lib/shared-records"
 
 const NO_CHATS: Conversation[] = []
 
 export function useBotsActivity(bots: Bot[], profiles: Profile[]): Bot[] {
   const live = useLiveRuns(profiles)
-  const chats = useLiveQuery(() => db.conversations.toArray(), [])
+  const chats = useAllChats()
   const news = useNoticeNews()
   return useMemo(() => {
     const allChats = chats ?? NO_CHATS

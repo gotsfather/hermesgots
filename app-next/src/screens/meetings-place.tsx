@@ -89,6 +89,7 @@ import { AskOnce, SheetRow } from "@/components/sheets"
 import { COMPOSER_SINGLE_ROW } from "@/components/composer"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
 import { EmptyState, FilterChips, LeadParts, type Tone } from "@/components/work-marks"
+import { Skeleton } from "@/components/skeleton"
 import { db, type MeetingRecording } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
@@ -135,6 +136,7 @@ import { eachSideBySide, pickKey } from "@/lib/selection"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
+import { useProfile } from "@/lib/shared-records"
 
 export interface MeetingsPlaceOptions {
   onScreen: boolean
@@ -237,7 +239,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const tag = lineup ? `${bot.name} · ` : ""
   const device = useDevice()
   const phone = device === "phone"
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   const baseUrl = profile?.baseUrl
   const apiKey = profile?.apiKey
   const host = useMemo<HostConnection | undefined>(
@@ -681,6 +683,9 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       )}
       {missing ?? (
         <>
+          {!listed && !read.failed && !workParts.length && (
+            <Skeleton label="Reading meetings…" />
+          )}
           {workParts.length > 0 && (
             <section aria-label="In progress" className="flex flex-col gap-3">
               <SectionHead

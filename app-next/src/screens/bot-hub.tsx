@@ -295,7 +295,7 @@ function BotHubFor({
     : page === "profile" ? "Profile"
     : HUB_PLACES.find((p) => p.id === page)?.name
       ?? (page === "settings" ? "Settings" : "Search")
-  const { visit: navigate, back, fromRoot, backTo } = useHubNavigation(
+  const { visit: navigate, back, fromRoot, passing, backTo } = useHubNavigation(
     lineup ? lineupPath() : botPath(bot.id),
     lineup && page === "chat" ? bot.name : pageLabel,
   )
@@ -393,7 +393,7 @@ function BotHubFor({
   const profileTabBody = useRef<RefObject<HTMLDivElement | null>>(undefined)
   const chat = useChatPlace(bot, {
     opens,
-    onScreen: page === "chat" || (page === "threads" && Boolean(thread)),
+    onScreen: !passing && (page === "chat" || (page === "threads" && Boolean(thread))),
     onAgent: (agent) => openAgentRef.current(agent.session),
     start: starting?.quote,
     startFiles: starting?.files,
@@ -544,7 +544,7 @@ function BotHubFor({
   }
   const projectsPath = botPath(bot.id, "projects")
   const useProjectsRun = () => useProjectsPlace(bot, bots, {
-    onScreen: page === "projects",
+    onScreen: !passing && page === "projects",
     homeRow: projectsHome,
     open: page === "projects" ? thread : undefined,
     onOpen: boardOpener(projectsPath),
@@ -557,7 +557,7 @@ function BotHubFor({
     onSearch: () => go("search"),
   })
   const useCodeRun = () => useCodePlace(bot, {
-    onScreen: page === "code",
+    onScreen: !passing && page === "code",
     homeRow: codeHome,
     newSession: newCode,
     onThread: (id) => {
@@ -581,7 +581,7 @@ function BotHubFor({
   })
   const routinesPath = botPath(bot.id, "routines")
   const routinesPage = useRoutinesPlace(bot, {
-    onScreen: page === "routines",
+    onScreen: !passing && page === "routines",
     homeRow: routinesHome,
     open: page === "routines" ? thread : undefined,
     openRun: page === "routines" ? runId : undefined,
@@ -599,7 +599,7 @@ function BotHubFor({
   })
   const meetingsPath = botPath(bot.id, "meetings")
   const useMeetingsRun = () => useMeetingsPlace(bot, {
-    onScreen: page === "meetings",
+    onScreen: !passing && page === "meetings",
     homeRow: pageHome,
     open: page === "meetings" ? thread : undefined,
     onOpen: boardOpener(meetingsPath),
@@ -612,7 +612,7 @@ function BotHubFor({
   })
   const researchPath = botPath(bot.id, "research")
   const useResearchRun = () => useResearchPlace(bot, {
-    onScreen: page === "research",
+    onScreen: !passing && page === "research",
     homeRow: pageHome,
     open: page === "research" ? thread : undefined,
     onOpen: boardOpener(researchPath),
@@ -625,7 +625,7 @@ function BotHubFor({
   const canvasStandalone =
     page === "canvas" && Boolean(thread) && standsAlone(new URLSearchParams(location.search))
   const useCanvasRun = () => useCanvasPlace(bot, {
-    onScreen: page === "canvas",
+    onScreen: !passing && page === "canvas",
     homeRow: pageHome,
     open: page === "canvas" ? thread : undefined,
     standalone: canvasStandalone,
@@ -638,7 +638,7 @@ function BotHubFor({
   })
   const shelfPath = botPath(bot.id, "shelf")
   const useShelfRun = () => useShelfPlace(bot, {
-    onScreen: page === "shelf",
+    onScreen: !passing && page === "shelf",
     homeRow: pageHome,
     open: page === "shelf" ? thread : undefined,
     backTo,
@@ -662,7 +662,7 @@ function BotHubFor({
   const market = page === "market" ? marketAt(thread, location.search) : undefined
   const marketPath = botPath(bot.id, "market")
   const roomsPage = useRoomsPlace(bot, bots, profiles, {
-    onScreen: page === "rooms",
+    onScreen: !passing && page === "rooms",
     open: page === "rooms" ? thread : undefined,
     homeRow: pageHome && page === "rooms" && !thread,
     backTo,
@@ -682,7 +682,7 @@ function BotHubFor({
   })
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
   const useProfileRun = () => useProfilePlace(bot, bots, {
-    onScreen: page === "profile",
+    onScreen: !passing && page === "profile",
     tab: profileTab,
     counts: todayCounts(threads.rows, threads.later),
     jobs: threads.jobs,
@@ -1239,7 +1239,7 @@ function BotHubFor({
       }
     >
       <TopOnNewPage page={opens !== undefined ? `${page}:open` : location.pathname} />
-      {page === "chat" ? (
+      {passing ? null : page === "chat" ? (
         chat.log
       ) : opens !== undefined ? (
         chat.log

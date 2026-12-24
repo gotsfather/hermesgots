@@ -1530,6 +1530,12 @@
   background-color: var(--muted);
   animation: m-skeleton-pulse 1600ms var(--ease-standard) infinite alternate;
 }
+/* Rows of a long list not drawn yet (`NearRows`): a face and two lines for each, which a hard fling
+   can reach. A still picture, since hundreds can stand off screen. */
+.rows-away {
+  --face: radial-gradient(circle 22px at 30px 32px, var(--muted) 97%, transparent);
+  background: var(--face) repeat-y;
+}
 .m-loaded {
   animation: m-fade-in var(--dur-short3) var(--ease-standard-decelerate) both;
 }
