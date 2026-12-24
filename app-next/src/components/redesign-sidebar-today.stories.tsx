@@ -41,7 +41,7 @@ export const SpotlightProposed: Story = { args: { layout: "spotlight" } }
 export const PhoneNow: Story = { args: { frame: "phone", version: "now" } }
 export const PhoneProposed: Story = { args: { frame: "phone" } }
 
-/** A row swiped left: Snooze and Done under it. */
+/** A row swiped right: Snooze and Done under it. */
 export const PhoneSwiped: Story = { args: { frame: "phone", actionsOn: "porto" } }
 
 export const PhoneSnoozeSheet: Story = {

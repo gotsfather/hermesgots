@@ -10,7 +10,7 @@
  *    idle or done today fold into one row, which carries the news dot when one of them is unread.
  * 3. Triage in place. A row that needs you, or is idle, can be snoozed (it moves to Later with its
  *    time) or marked done (a session resolves, a chat archives) without opening it: hover on a wide
- *    screen, swipe left on a phone. Each action leaves an Undo.
+ *    screen, swipe right on a phone, since a swipe left closes the menu. Each action leaves an Undo.
  */
 import {
   AlarmClockIcon,
@@ -539,7 +539,7 @@ const SWIPE = 112
 
 /**
  * A Today row. Given triage, it offers Snooze and Done: beside the row on hover or focus on a wide
- * screen, and under it, uncovered by a swipe to the left, on a phone.
+ * screen, and under it, uncovered by a swipe to the right, on a phone, where a swipe to the left closes the menu.
  */
 function TodayRow({
   row,
@@ -566,8 +566,10 @@ function TodayRow({
   const triage = Boolean(onDone && onSnooze)
   const [drag, setDrag] = useState<number | null>(null)
   const start = useRef<{ x: number; y: number; from: number } | null>(null)
+  // A mouse sends a click after its drag; a finger does not.
+  const dragged = useRef(false)
   const [sheet, setSheet] = useState(Boolean(snoozing && phone))
-  const offset = drag ?? (swiped ? -SWIPE : 0)
+  const offset = drag ?? (swiped ? SWIPE : 0)
 
   const body = (
     <>
@@ -666,7 +668,10 @@ function TodayRow({
   return (
     <div className="relative overflow-hidden rounded-xl">
       <div
-        className={cn("absolute inset-y-0 right-0 flex", offset === 0 && "invisible")}
+        className={cn(
+          "absolute inset-y-0 left-0 flex flex-row-reverse",
+          offset === 0 && "invisible",
+        )}
         aria-hidden={!swiped}
       >
         <button
@@ -691,7 +696,8 @@ function TodayRow({
       <button
         type="button"
         onPointerDown={(e) => {
-          start.current = { x: e.clientX, y: e.clientY, from: swiped ? -SWIPE : 0 }
+          dragged.current = false
+          start.current = { x: e.clientX, y: e.clientY, from: swiped ? SWIPE : 0 }
         }}
         onPointerMove={(e) => {
           const s = start.current
@@ -703,17 +709,22 @@ function TodayRow({
             return
           }
           e.currentTarget.setPointerCapture(e.pointerId)
-          setDrag(Math.min(0, Math.max(-SWIPE, s.from + dx)))
+          dragged.current = true
+          setDrag(Math.max(0, Math.min(SWIPE, s.from + dx)))
+        }}
+        onPointerCancel={() => {
+          setDrag(null)
+          start.current = null
         }}
         onPointerUp={() => {
-          if (drag !== null) onSwipe?.(drag < -SWIPE / 2)
+          if (drag !== null) onSwipe?.(drag > SWIPE / 2)
           setDrag(null)
           start.current = null
         }}
         onClick={(e) => {
           // A swipe's release is no tap; a tap on a swiped row only closes it.
-          if (swiped) {
-            e.preventDefault()
+          if (dragged.current || swiped) e.preventDefault()
+          if (swiped && !dragged.current) {
             onSwipe?.(false)
           }
         }}
