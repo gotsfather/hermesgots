@@ -10,14 +10,13 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { db } from "@/lib/db"
 import { useAllProfiles } from "@/lib/shared-records"
 import { BotHubScreen } from "@/screens/bot-hub"
-import { mount, until } from "./component-kit"
+import { find, mount, until } from "./component-kit"
 
 globalThis.fetch = (async () => new Response("{}", { status: 404 })) as typeof fetch
 
-let trail: { depth: number } | undefined
 function Address() {
-  trail = (useLocation().state as { hubTrail?: { depth: number } } | null)?.hubTrail
-  return null
+  const { hubTrail } = (useLocation().state ?? {}) as { hubTrail?: { depth: number } }
+  return <output>{hubTrail?.depth}</output>
 }
 /** Mounts the whole app beneath it only once the bots are held, so its first draw has them. */
 function Held({ children }: { children: React.ReactNode }) {
@@ -49,7 +48,7 @@ test("a link opens its page in an app whose first draw has its bots", async () =
         () => document.querySelector("main h1")?.textContent === "Projects",
         "the page is drawn",
       )
-      assert.equal(trail?.depth, 1, "with its root behind it")
+      assert.equal(find("output")?.textContent, "1", "with its root behind it")
     },
   )
 })

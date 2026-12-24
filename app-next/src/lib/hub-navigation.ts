@@ -92,6 +92,7 @@ export function useHubNavigation(root: string, label: string) {
     noteHistoryLocation(location.pathname + location.search)
     const held = trailOf(location.state)
     if (!heard && !held?.depth) {
+      // oxlint-disable-next-line react/set-state-in-effect -- only a commit says the router listens
       setHeard(true)
       return
     }

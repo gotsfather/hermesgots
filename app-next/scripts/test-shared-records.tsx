@@ -5,11 +5,11 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act, useState } from "react"
+import { useState } from "react"
 
 import { db, type Conversation } from "@/lib/db"
 import { useAllChats } from "@/lib/shared-records"
-import { mount, until } from "./component-kit"
+import { click, find, mount, until } from "./component-kit"
 
 const chat = (id: string, title = id): Conversation => ({
   id,
@@ -26,13 +26,12 @@ function Reader({ log = false }: { log?: boolean }) {
   if (log) seen.push(chats)
   return <p>{chats?.map((one) => one.title).join()}</p>
 }
-let open: () => void
 function Two() {
   const [second, setSecond] = useState(false)
-  open = () => setSecond(true)
   return (
     <>
       <Reader />
+      <button onClick={() => setSecond(true)} />
       {second && <Reader log />}
     </>
   )
@@ -44,7 +43,7 @@ test("a second screen opens on the rows held, and a write changes only its own r
   seen = []
   await mount(<Two />, async () => {
     await until(says("a,b"), "the first screen reads the chats")
-    await act(async () => open())
+    await click(find("button"))
     assert.equal(seen[0]?.length, 2, "the second has them in its first draw")
     const [a, b] = seen.at(-1)!
     await db.conversations.update("b", { title: "renamed" })

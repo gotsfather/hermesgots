@@ -8,16 +8,14 @@ import test from "node:test"
 import { act, useState } from "react"
 
 import { useHostList, type ListCache } from "@/screens/host-list"
-import { mount, settle, until } from "./component-kit"
+import { click, find, mount, settle, until } from "./component-kit"
 
 const host = { baseUrl: "https://h.invalid/v1", apiKey: "k" }
 const cache: ListCache<string, never> = new Map()
 const answers: ((items: string[]) => void)[] = []
-let show: (on: boolean) => void
 
 function Place() {
   const [onScreen, setOnScreen] = useState(true)
-  show = setOnScreen
   const list = useHostList<string, never>(host, cache, {
     onScreen,
     busy: () => false,
@@ -26,14 +24,14 @@ function Place() {
       return (was) => ({ ...was, items })
     },
   })
-  return <p>{list.held?.items?.join()}</p>
+  return <button onClick={() => setOnScreen(!onScreen)}>{list.held?.items?.join()}</button>
 }
 
 test("a place come back to before its host answered reads its list again", async () => {
   await mount(<Place />, async () => {
     await until(() => answers.length === 1, "the place asks as it opens")
-    await act(async () => show(false))
-    await act(async () => show(true))
+    await click(find("button")) // left
+    await click(find("button")) // and come back to
     await until(() => answers.length === 2, "coming back asks again at once")
     await act(async () => answers[0](["old"]))
     await act(async () => answers[1](["new"]))
