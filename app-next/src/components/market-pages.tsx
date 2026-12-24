@@ -226,8 +226,9 @@ export function ItemPage({
   )
   // A listing with no file of its own to read has its publisher's description instead.
   const said = item.text ?? item.about
+  // The file is wrapped where its author's editor wrapped it, so a line's end is only a space here.
   const words = said ? (
-    <Markdown text={said} className="text-base leading-[1.65]" />
+    <Markdown text={said} className="text-base leading-[1.65] [&_:is(p,li)]:whitespace-normal" />
   ) : reading ? (
     <Skeleton count={3} label="Reading it" />
   ) : null

@@ -536,7 +536,7 @@ test("the open overflow moment keeps Shelf selected above collapsed More on both
       await click(more)
       assert.equal(more.getAttribute("aria-expanded"), "true")
       assert.equal(nav.querySelectorAll('[data-more-place="shelf"]').length, 1)
-      assert.equal(nav.querySelectorAll("[data-more-place]").length, 6)
+      assert.equal(nav.querySelectorAll("[data-more-place]").length, 7)
     })
   }
 })

@@ -36,6 +36,7 @@ with no row fails the gates.
 | `code` | cached | A code session is a chat over the same transcripts and its own host reads, so it opens from the copy chat and projects keep. |
 | `routines` | cached | The routine list and its recent runs open from the last answer; changes require the host. |
 | `rooms` | cached | The room list is the chat list's own room records, and a visited room's page of the Host's log is kept on the device (ADR 0116), so both open offline; sending, answering and making a room need the host. |
+| `market` | online-only | A shop of things to add is only worth reading from the host that would add them; what it answered stands while the app runs, and with the host away the page says so. |
 
 ### screen
 
@@ -90,6 +91,8 @@ with no row fails the gates.
 | `src/lib/sync-server.ts` | local | The six documents are merged into rows this device keeps; a pass that cannot reach the server leaves them as they are. |
 | `src/lib/thread-marks.ts` | local | A pin, mute, rename, archive or delete is written here first and travels to the host afterwards. |
 | `src/lib/browse-host.ts` | online-only | The tabs open in your Chrome and a picture of one: both are only true now, and driving a page needs the host. |
+| `src/lib/mcp-access.ts` | online-only | Signing a bot in to a tool server is an exchange between the host, the server's own page and this app; there is nothing to keep. |
+| `src/lib/market-host.ts` | online-only | The marketplace's shelves, listings and pictures come from the bot's host, which reads the sources; adding, switching off and removing are writes and are refused with it away. |
 | `src/lib/webbridge-host.ts` | cached | The WebBridge setting keeps the host's last answer in place of the separate local-storage copy it kept before (step 5). |
 | `src/chat-next/api.ts` | cached | The chat's own reads: the newest page of a transcript, an older page, the archive, and the run a turn is following. The chat store keeps the rows the chat and code session drivers read, so a visited chat opens without its host; the sub-agent and routine callers still need their step 6 copy. |
 | `src/chat-next/attach.ts` | online-only | A file a message is sent with goes up to the host before the turn starts, so a send with an attachment has nothing to keep and no host to save it on. |

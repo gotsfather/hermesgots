@@ -277,6 +277,7 @@ class AddTests(Sources):
             should_allow_install=lambda result, force: (verdicts[1 if force else 0], ""),
         )
         for patch in (
+            mock.patch.object(market, "_added_skills", lambda profile: []),
             mock.patch.object(sources, "skill_row", return_value={"_identifier": "a/b/c"}),
             mock.patch.object(sources, "resolve_skill", return_value=(None, bundle, None, "a/b/c")),
             mock.patch.object(market.skill_catalog, "_clear_caches", lambda: None),
@@ -302,6 +303,23 @@ class AddTests(Sources):
         self.skill([False], (True, True))
         job = self.settled("skill:a/b/c")
         self.assertEqual((job["state"], job["reason"]), ("failed", "Could not fetch it."))
+
+    def test_a_skill_added_back_is_on_though_hermes_still_had_it_switched_off(self):
+        self.skill([True], (True, True))
+        switched = []
+        held = [{"id": "skill:a/b/c", "local": "c", "on": False}, {"id": "skill:a/b/d", "local": "d", "on": False}]
+        with mock.patch.object(market, "_added_skills", lambda profile: held), \
+                mock.patch.object(market.skill_catalog, "set_enabled", lambda *args: switched.append(args)):
+            self.assertEqual(self.settled("skill:a/b/c")["state"], "added")
+        self.assertEqual(switched, [("bot", "c", True)])
+
+    def test_the_plugins_every_hermes_comes_with_are_not_ones_the_bot_was_given(self):
+        self.hermes(load_config=lambda: {"_default_plugins_installed": ["google"]})
+        held = {"google": ("google", True), "spotify": ("spotify", False)}
+        with mock.patch.object(market, "_installed_plugins", lambda: held), \
+                mock.patch.object(sources, "plugin_row", side_effect=MarketError("gone", 404)):
+            rows = market._added_plugins("bot")
+        self.assertEqual([(row["local"], row["on"]) for row in rows], [("spotify", False)])
 
     def test_one_bots_adds_are_no_other_bots_and_an_old_one_is_let_go(self):
         market._settle("bot", "skill:a/b/c", "added")

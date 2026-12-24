@@ -441,8 +441,14 @@ def _installed_plugins() -> Dict[str, Tuple[str, bool]]:
 def _added_plugins(profile: Optional[str]) -> List[Dict[str, Any]]:
     with _scope(profile):
         held = _installed_plugins()
+        config = load("hermes_cli.config", "load_config")() or {}
+    # The ones Hermes puts on every install aren't something anyone added to this bot.
+    came_with = config.get("_default_plugins_installed")
+    came_with = set(came_with) if isinstance(came_with, list) else set()
     rows = []
     for name, (key, on) in sorted(held.items()):
+        if key in came_with:
+            continue
         try:
             listed = sources.plugin_row(name)
         except MarketError:
@@ -612,6 +618,10 @@ def _add_skill(profile: Optional[str], key: str, _values: Dict[str, str], anyway
     if done is False:
         said = _SAID.search(heard.getvalue())
         raise MarketError(said.group(1).strip()[:400] if said else "Hermes couldn't add that skill.", 502)
+    # Hermes keeps a skill's name on its off list after a removal, so one added back starts off.
+    for held in _added_skills(profile):
+        if held["id"] == f"skill:{key}" and not held["on"]:
+            _said(lambda: skill_catalog.set_enabled(profile, held["local"], True))
     return "added", {}
 
 

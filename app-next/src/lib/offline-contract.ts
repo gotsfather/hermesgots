@@ -93,6 +93,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     contract: "cached",
     note: "The room list is the chat list's own room records, and a visited room's page of the Host's log is kept on the device (ADR 0116), so both open offline; sending, answering and making a room need the host.",
   },
+  {
+    item: "market",
+    kind: "place",
+    contract: "online-only",
+    note: "A shop of things to add is only worth reading from the host that would add them; what it answered stands while the app runs, and with the host away the page says so.",
+  },
 
   // The screens the hub pushes rather than lists as places.
   {
@@ -360,6 +366,18 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     kind: "host-read",
     contract: "online-only",
     note: "The tabs open in your Chrome and a picture of one: both are only true now, and driving a page needs the host.",
+  },
+  {
+    item: "src/lib/mcp-access.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "Signing a bot in to a tool server is an exchange between the host, the server's own page and this app; there is nothing to keep.",
+  },
+  {
+    item: "src/lib/market-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "The marketplace's shelves, listings and pictures come from the bot's host, which reads the sources; adding, switching off and removing are writes and are refused with it away.",
   },
   {
     item: "src/lib/webbridge-host.ts",
