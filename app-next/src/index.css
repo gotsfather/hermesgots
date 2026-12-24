@@ -813,6 +813,31 @@
     clip-path: inset(100% -3rem -3rem -3rem);
   }
 }
+/* One beside its button comes out along x, sliding as it is uncovered, its rows following. */
+@keyframes m-menu-right-in {
+  from {
+    clip-path: inset(-3rem 100% -3rem -3rem);
+    transform: translateX(-0.75rem);
+  }
+  to {
+    clip-path: inset(-3rem);
+  }
+}
+@keyframes m-menu-row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-1rem);
+  }
+}
+@keyframes m-menu-right-out {
+  from {
+    clip-path: inset(-3rem);
+  }
+  to {
+    clip-path: inset(-3rem 100% -3rem -3rem);
+    transform: translateX(-0.75rem);
+  }
+}
 .m-scrim,
 .m-fade {
   animation: m-fade-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
@@ -823,12 +848,21 @@
 .m-card {
   animation: m-fade-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
 }
-/* An anchored menu grows from the edge its button faces: down from the top, up from the bottom. */
+/* An anchored menu grows from the edge its button faces: down from the top, up from the bottom, right
+ * from the left. */
 .m-menu {
   animation: m-menu-down-in var(--dur-short4) var(--ease-emphasized-decelerate) both;
 }
 .m-menu[data-side="up"] {
   animation-name: m-menu-up-in;
+}
+.m-menu[data-side="right"] {
+  animation-name: m-menu-right-in;
+  animation-duration: var(--dur-medium2);
+}
+.m-menu[data-side="right"] > * {
+  animation: m-menu-row-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+  animation-delay: calc(var(--i, 0) * 24ms);
 }
 .m-drawer {
   animation: m-slide-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
@@ -951,6 +985,10 @@
 }
 [data-closing] .m-menu[data-side="up"] {
   animation-name: m-menu-up-out;
+}
+[data-closing] .m-menu[data-side="right"] {
+  animation-name: m-menu-right-out;
+  animation-duration: var(--dur-short3);
 }
 [data-closing] .m-drawer {
   animation: m-slide-out var(--dur-short4) var(--ease-emphasized-accelerate) both;
@@ -1431,7 +1469,8 @@
   .m-roster {
     animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
   }
-  .m-roster-row {
+  .m-roster-row,
+  .m-menu[data-side="right"] > * {
     animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
     animation-delay: 0ms !important;
   }

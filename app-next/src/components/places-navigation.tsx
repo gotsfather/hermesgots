@@ -9,7 +9,14 @@ import {
   GripVerticalIcon,
   SlidersHorizontalIcon,
 } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { cn } from "@/lib/utils"
 import { useAnchoredClose } from "@/lib/anchor-place"
 import { QUICK_PLACES, splitPlaces, sortByAttention } from "@/lib/places-navigation"
@@ -513,25 +520,30 @@ export function SideMoreSection({
           {
             <ChevronDownIcon
               aria-hidden
-              className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")}
+              // Points at what More opens: beside it, then up once it stands above. Both turn the same way.
+              className={cn(
+                "size-4 shrink-0 transition-[rotate] duration-[var(--dur-short4)] ease-[var(--ease-emphasized-decelerate)] motion-reduce:transition-none",
+                open ? "-rotate-180" : resting && "-rotate-90",
+              )}
             />
           }
         </button>
         <Presence>
           {resting && (
             <BesideSidebar row={toggleRow}>
-              {sortByAttention(hidden, lines).map((id) => (
-                <DesktopPlaceRow
-                  key={id}
-                  id={id}
-                  current={current}
-                  line={lines[id]}
-                  onGo={(next) => {
-                    dismiss()
-                    onGo(next)
-                  }}
-                  overflow
-                />
+              {sortByAttention(hidden, lines).map((id, i) => (
+                <div key={id} style={{ "--i": i } as CSSProperties}>
+                  <DesktopPlaceRow
+                    id={id}
+                    current={current}
+                    line={lines[id]}
+                    onGo={(next) => {
+                      dismiss()
+                      onGo(next)
+                    }}
+                    overflow
+                  />
+                </div>
               ))}
             </BesideSidebar>
           )}
