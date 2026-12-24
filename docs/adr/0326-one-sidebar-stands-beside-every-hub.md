@@ -15,7 +15,7 @@ then the wide one.
 That is how it grew, not a choice. The hub started as one bot's screen, and the sidebar showed that
 bot's card, places and threads, so it was drawn by the screen that knew them. Lineup (ADR 0309) came
 later as a second screen beside it rather than a route inside it, and it drew its own copy of the
-frame. Draft #511 cached two of the sidebar's reads to hide the cost; this removes the cause.
+frame. #511 cached two of the sidebar's reads to hide the cost; this removes the cause.
 
 **The app draws the frame once.** `HubShell` (`components/hub.tsx`) stands around every hub's
 route. It measures the device once and, on a tablet or desktop, draws the one rail or sidebar

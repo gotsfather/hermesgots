@@ -175,7 +175,7 @@ function LocalHub(props: HubProps) {
 /**
  * A wide hub inside the app's shell: the shell keeps the one sidebar or rail, and this hub tells it
  * what to show, so a move to another hub (Lineup to a bot's canvas and back) redraws its rows rather
- * than mounting a new sidebar (ADR 0324).
+ * than mounting a new sidebar (ADR 0326).
  */
 function ShelledHub({ host, ...props }: HubProps & { host: SideHost<HubProps> }) {
   const device = useDevice()

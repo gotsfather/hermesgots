@@ -1,5 +1,5 @@
 /**
- * The app's one sidebar (ADR 0324): moving between Lineup and a bot's screens on a wide screen keeps
+ * The app's one sidebar (ADR 0326): moving between Lineup and a bot's screens on a wide screen keeps
  * the same sidebar element and changes only what it shows; a screen with no hub draws none, and a
  * phone draws none beside its page.
  */

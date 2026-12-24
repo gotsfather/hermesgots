@@ -1,5 +1,5 @@
 /**
- * Where a wide screen's sidebar or rail is kept, once for the whole app (ADR 0324). A hub hands it
+ * Where a wide screen's sidebar or rail is kept, once for the whole app (ADR 0326). A hub hands it
  * what to draw on every draw; the shell draws it beside whichever hub's page is showing, so moving
  * between Lineup and a bot's screens changes what the sidebar shows without drawing a new one.
  */
