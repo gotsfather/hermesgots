@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react"
 import { useLocation, useParams } from "react-router"
 import { useHubNavigation } from "@/lib/hub-navigation"
@@ -25,6 +26,7 @@ import { useHubNavigation } from "@/lib/hub-navigation"
 import { needYou, type Bot } from "@/components/bots"
 import type { ProfileTab } from "@/components/profile-parts"
 import { Hub } from "@/components/hub"
+import { InSlot, type Slots } from "@/components/lineup-gather"
 import { FaceButton } from "@/components/face-button"
 import { FaceBar, StartBack, ThreadBar } from "@/components/thread-bar"
 import { Mark, Redirect } from "@/components/mark"
@@ -95,6 +97,11 @@ const PAGES: Page[] = [
 const PROFILE_TABS: ProfileTab[] = ["upcoming", "browser"]
 const isProfileTab = (sub: string | undefined): sub is ProfileTab =>
   PROFILE_TABS.some((t) => t === sub)
+
+/** The places drawn by `Place` from their first visit, rather than by the hub on every draw. */
+const HOSTED = ["profile", "projects", "code", "meetings", "research", "canvas", "shelf"] as const
+const isHosted = (page: Page): page is (typeof HOSTED)[number] =>
+  (HOSTED as readonly Page[]).includes(page)
 
 const botPath = (id: string, page: Page = "chat") => `/bot/${encodeURIComponent(id)}/${page}`
 const threadPath = (id: string, thread: string) =>
@@ -329,6 +336,27 @@ function BotHubFor({
   const starting = (opens === null ? location.state : undefined) as NewThread | undefined
   /** A coding session draws a sub-agent in its work panel instead of the chat's sheet. */
   const openAgentRef = useRef<(session: string) => boolean>(() => false)
+  /**
+   * The places drawn so far. A place's hook runs from its first visit, not before: the hub runs every
+   * other place's hook on each draw, so opening one chat (from Lineup, a fresh hub each time) ran all
+   * eleven. Once drawn, a place stays, so it keeps what it holds when you come back.
+   */
+  const [visited, setVisited] = useState<{ bot: string; pages: ReadonlySet<Page> }>(() => ({
+    bot: bot.id,
+    pages: new Set([page]),
+  }))
+  // Another bot starts from its own first visits, not from the last bot's.
+  if (visited.bot !== bot.id) setVisited({ bot: bot.id, pages: new Set([page]) })
+  else if (!visited.pages.has(page)) setVisited({ bot: bot.id, pages: new Set([...visited.pages, page]) })
+  /** Whether the hosted place on screen has a box: one without (Profile, a detail) draws no foot. */
+  const [hostedDock, setHostedDock] = useState(false)
+  const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null)
+  const [overSlot, setOverSlot] = useState<HTMLElement | null>(null)
+  const slots = { dock: dockSlot, over: overSlot }
+  /** What a hosted place tells the hub: Canvas's width, Shelf's unread count, Profile's tab body. */
+  const [canvasWide, setCanvasWide] = useState<"fill" | "scroll">("scroll")
+  const [shelfUnread, setShelfUnread] = useState(0)
+  const profileTabBody = useRef<RefObject<HTMLDivElement | null>>(undefined)
   const chat = useChatPlace(bot, {
     opens,
     onScreen: page === "chat" || (page === "threads" && Boolean(thread)),
@@ -473,7 +501,7 @@ function BotHubFor({
     else backPage()
   }
   const projectsPath = botPath(bot.id, "projects")
-  const projectsPage = useProjectsPlace(bot, bots, {
+  const useProjectsRun = () => useProjectsPlace(bot, bots, {
     onScreen: page === "projects",
     homeRow: projectsHome,
     open: page === "projects" ? thread : undefined,
@@ -486,7 +514,7 @@ function BotHubFor({
     onBack: () => backPage("top"),
     onSearch: () => go("search"),
   })
-  const codePage = useCodePlace(bot, {
+  const useCodeRun = () => useCodePlace(bot, {
     onScreen: page === "code",
     homeRow: codeHome,
     newSession: newCode,
@@ -528,7 +556,7 @@ function BotHubFor({
     onSearch: () => go("search"),
   })
   const meetingsPath = botPath(bot.id, "meetings")
-  const meetingsPage = useMeetingsPlace(bot, {
+  const useMeetingsRun = () => useMeetingsPlace(bot, {
     onScreen: page === "meetings",
     homeRow: pageHome,
     open: page === "meetings" ? thread : undefined,
@@ -541,7 +569,7 @@ function BotHubFor({
     },
   })
   const researchPath = botPath(bot.id, "research")
-  const researchPage = useResearchPlace(bot, {
+  const useResearchRun = () => useResearchPlace(bot, {
     onScreen: page === "research",
     homeRow: pageHome,
     open: page === "research" ? thread : undefined,
@@ -554,7 +582,7 @@ function BotHubFor({
   const canvasPath = botPath(bot.id, "canvas")
   const canvasStandalone =
     page === "canvas" && Boolean(thread) && standsAlone(new URLSearchParams(location.search))
-  const canvasPage = useCanvasPlace(bot, {
+  const useCanvasRun = () => useCanvasPlace(bot, {
     onScreen: page === "canvas",
     homeRow: pageHome,
     open: page === "canvas" ? thread : undefined,
@@ -565,7 +593,7 @@ function BotHubFor({
     onSearch: () => go("search"),
   })
   const shelfPath = botPath(bot.id, "shelf")
-  const shelfPage = useShelfPlace(bot, {
+  const useShelfRun = () => useShelfPlace(bot, {
     onScreen: page === "shelf",
     homeRow: pageHome,
     open: page === "shelf" ? thread : undefined,
@@ -607,7 +635,7 @@ function BotHubFor({
     onLeave: leaveRoom,
   })
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
-  const profilePage = useProfilePlace(bot, bots, {
+  const useProfileRun = () => useProfilePlace(bot, bots, {
     onScreen: page === "profile",
     tab: profileTab,
     counts: todayCounts(threads.rows, threads.later),
@@ -682,7 +710,7 @@ function BotHubFor({
       // Another tab of the page on screen is a place on the same page, as its own tabs are.
       if (tab && tab !== thread && next === "profile") {
         const dir = PROFILE_TAB_ORDER.indexOf(tab) > PROFILE_TAB_ORDER.indexOf(profileTab) ? 1 : -1
-        swapTabs(() => void navigate(to, { replace: true }), dir, profilePage.tabBody.current)
+        swapTabs(() => void navigate(to, { replace: true }), dir, profileTabBody.current?.current ?? null)
       }
       // Threads again from an open thread: back to the list. A thread pushed over Chat gives its
       // place to the list, which then sits over Chat as any page does, so Chat is still a step back.
@@ -834,8 +862,8 @@ function BotHubFor({
     ...NO_LINES,
     routines: routinesLine(threads.jobs),
     // Known once Shelf has been open: it reads the host only while it shows.
-    ...(shelfPage.unread > 0 && {
-      shelf: { line: `${shelfPage.unread} unread`, tone: "info", dot: true },
+    ...(shelfUnread > 0 && {
+      shelf: { line: `${shelfUnread} unread`, tone: "info", dot: true },
     }),
     ...(unreadChats > 0 && { threads: { line: `${unreadChats} unread`, tone: "info", dot: true } }),
     ...(roomsPage.needing > 0 && {
@@ -963,8 +991,7 @@ function BotHubFor({
   if (canvasStandalone) {
     return (
       <div className="fixed inset-0 flex min-h-0 flex-col bg-background text-foreground">
-        {canvasPage.body}
-        {canvasPage.over}
+        <Place useRun={useCanvasRun} shown inline slots={slots} />
       </div>
     )
   }
@@ -1007,20 +1034,16 @@ function BotHubFor({
       noRow={(lineup && page === "chat") || detailed || opens !== undefined || page === "settings" || page === "profile"}
       wide={
         page === "projects"
-          ? projectsPage.wide
+          ? thread ? "fill" : "scroll"
           : page === "code"
-            ? codePage.wide
+            ? newCode ? "fill" : "scroll"
             : page === "routines"
               ? routinesPage.wide
-              : page === "meetings"
-                ? meetingsPage.wide
-                : page === "research"
-                  ? researchPage.wide
-                  : page === "canvas"
-                    ? canvasPage.wide
-                    : page === "shelf"
-                      ? shelfPage.wide
-                      : undefined
+              : page === "canvas"
+                ? canvasWide
+                : page === "meetings" || page === "research" || page === "shelf"
+                  ? "scroll"
+                  : undefined
       }
       lane={page === "rooms" ? roomsPage.lane : undefined}
       aside={
@@ -1055,22 +1078,13 @@ function BotHubFor({
           )
         ) : page === "threads" ? (
           threads.dock
-        ) : page === "projects" ? (
-          projectsPage.dock
-        ) : page === "code" ? (
-          codePage.dock
         ) : page === "routines" ? (
           routinesPage.dock
-        ) : page === "meetings" ? (
-          meetingsPage.dock
-        ) : page === "research" ? (
-          researchPage.dock
         ) : page === "rooms" ? (
           roomsPage.dock
-        ) : page === "canvas" ? (
-          canvasPage.dock
-        ) : page === "shelf" ? (
-          shelfPage.dock
+        ) : isHosted(page) && hostedDock ? (
+          // A hosted place puts its box here itself.
+          <div ref={setDockSlot} />
         ) : undefined
       }
       rosterOpen={rosterOpen}
@@ -1142,15 +1156,9 @@ function BotHubFor({
             {(page === "chat" || opens !== undefined) && chat.sheetWith({ mode: codeSession.mode })}
           </Presence>
           {page === ALL_THREADS && threads.over}
-          {page === "profile" && profilePage.over}
-          {page === "code" && codePage.over}
-          {page === "projects" && projectsPage.over}
+          <div ref={setOverSlot} className="contents" />
           {page === "routines" && routinesPage.over}
-          {page === "meetings" && meetingsPage.over}
-          {page === "research" && researchPage.over}
           {page === "rooms" && roomsPage.over}
-          {page === "canvas" && canvasPage.over}
-          {page === "shelf" && shelfPage.over}
           {opens !== undefined && codeSession.over}
           <Presence>
             {newBot && (
@@ -1184,26 +1192,52 @@ function BotHubFor({
           onOpenHost={openHost}
           onBack={leaveSettings}
         />
-      ) : page === "profile" ? (
-        profilePage.body
-      ) : page === "projects" ? (
-        projectsPage.body
-      ) : page === "code" ? (
-        codePage.body
-      ) : page === "routines" ? (
+      ) : isHosted(page) ? null : page === "routines" ? (
         routinesPage.body
-      ) : page === "meetings" ? (
-        meetingsPage.body
-      ) : page === "research" ? (
-        researchPage.body
       ) : page === "rooms" ? (
         roomsPage.body
-      ) : page === "canvas" ? (
-        canvasPage.body
-      ) : page === "shelf" ? (
-        shelfPage.body
       ) : (
         <UnbuiltPage page={page} />
+      )}
+      {/* In one order, so a place that's drawn keeps its spot, and its state, as others join it. */}
+      {visited.pages.has("profile") && (
+        <Place
+          useRun={useProfileRun}
+          shown={page === "profile"}
+          slots={slots}
+          onDock={setHostedDock}
+          onRun={(r) => {
+            profileTabBody.current = r.tabBody
+          }}
+        />
+      )}
+      {visited.pages.has("projects") && (
+        <Place useRun={useProjectsRun} shown={page === "projects"} slots={slots} onDock={setHostedDock} />
+      )}
+      {visited.pages.has("code") && <Place useRun={useCodeRun} shown={page === "code"} slots={slots} onDock={setHostedDock} />}
+      {visited.pages.has("meetings") && (
+        <Place useRun={useMeetingsRun} shown={page === "meetings"} slots={slots} onDock={setHostedDock} />
+      )}
+      {visited.pages.has("research") && (
+        <Place useRun={useResearchRun} shown={page === "research"} slots={slots} onDock={setHostedDock} />
+      )}
+      {visited.pages.has("canvas") && (
+        <Place
+          useRun={useCanvasRun}
+          shown={page === "canvas"}
+          slots={slots}
+          onDock={setHostedDock}
+          onRun={(r) => setCanvasWide(r.wide)}
+        />
+      )}
+      {visited.pages.has("shelf") && (
+        <Place
+          useRun={useShelfRun}
+          shown={page === "shelf"}
+          slots={slots}
+          onDock={setHostedDock}
+          onRun={(r) => setShelfUnread(r.unread)}
+        />
       )}
     </Hub>
   )
@@ -1274,4 +1308,57 @@ function routinesLine(jobs: unknown[] | undefined): PlaceLine {
   if (!jobs) return { line: "" }
   const failing = routinesOf({ jobs }).filter((r) => isFailing(r) && !isPaused(r)).length
   return failing ? { line: `${failing} failing`, tone: "danger" } : { line: "" }
+}
+
+interface PlaceRun {
+  body: ReactNode
+  dock?: ReactNode
+  over?: ReactNode
+}
+
+/**
+ * Runs one place's hook in a part of its own and draws it while it is the page: its body in the
+ * column, its box and sheets in the hub's own dock and layer. `onRun` hands the hub what it shows
+ * from the place, after each draw. `inline` draws the body and sheets where it stands (a canvas
+ * standing alone, with no hub around it).
+ */
+function Place<R extends PlaceRun>({
+  useRun,
+  shown,
+  inline,
+  slots,
+  onDock,
+  onRun,
+}: {
+  useRun: () => R
+  shown: boolean
+  inline?: boolean
+  slots: Slots
+  /** Told, while the place is the page, whether it has a box for the hub's foot. */
+  onDock?: (has: boolean) => void
+  onRun?: (run: R) => void
+}) {
+  const run = useRun()
+  const hasDock = run.dock !== undefined && run.dock !== null && run.dock !== false
+  useLayoutEffect(() => {
+    if (shown) onDock?.(hasDock)
+  }, [shown, hasDock, onDock])
+  useLayoutEffect(() => {
+    onRun?.(run)
+  })
+  if (!shown) return null
+  if (inline)
+    return (
+      <>
+        {run.body}
+        {run.over}
+      </>
+    )
+  return (
+    <>
+      {run.body}
+      <InSlot slot={slots.dock}>{run.dock}</InSlot>
+      <InSlot slot={slots.over}>{run.over}</InSlot>
+    </>
+  )
 }

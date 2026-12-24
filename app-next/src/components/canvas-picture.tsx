@@ -7,7 +7,9 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { LocalWidgetFrame } from "@/components/local-widget-frame"
 import { LocalWidgetLayout } from "@/components/local-widget-layout"
-import { readWidgetSource, widgetAuthKey, type WidgetSource } from "@/lib/widget-source"
+import { readWidgetSource, widgetAuthKey } from "@/lib/widget-source"
+import type { WidgetSource } from "@/lib/widget-snapshot"
+import { usePhoneWidgets } from "@/lib/use-developer-settings"
 import { onReconnect } from "@/lib/reach"
 import { pluginInfo, PluginRefused } from "@/lib/plugin-info"
 import { cachedMedia, rememberMediaBlob, forgetCached } from "@/lib/media-cache"
@@ -125,8 +127,18 @@ function LegacyPicture({
   )
 }
 
+/** A widget this device couldn't draw, where there is no host picture to stand in. */
+function NotDrawn({ title }: { title: string }) {
+  return (
+    <span className="flex size-full items-center justify-center p-3 text-center text-[13px] text-muted-foreground">
+      {`Couldn’t draw ${title}`}
+    </span>
+  )
+}
+
 /** Local source preferred; legacy host rasterization stays available for old gateways and
- * HTML widgets whose tools or unusual markup need the supplied compatibility renderer. */
+ * HTML widgets whose tools or unusual markup need the supplied compatibility renderer. With Developer › Draw on this device, everything is drawn here from the
+ * widget's own HTML and the host is never asked for a picture (ADR 0315). */
 export function HostPicture(props: {
   host: HostConnection
   id: string
@@ -137,7 +149,8 @@ export function HostPicture(props: {
   refreshNow?: number
 }) {
   const { host, id, size, mode, stamp, title } = props
-  const identity = `${host.baseUrl}\n${host.apiKey}\n${id}`
+  const phone = usePhoneWidgets()
+  const identity = `${host.baseUrl}\n${host.apiKey}\n${id}\n${phone}`
   const [back, setBack] = useState(0)
   const [held, setHeld] = useState<{
     identity: string
@@ -151,6 +164,8 @@ export function HostPicture(props: {
   const [fallback, setFallback] = useState("")
   useEffect(() => onReconnect(() => setBack((n) => n + 1)), [])
   useEffect(() => {
+    // Which way to draw isn't known until the settings are read, and a guess could ask the host.
+    if (phone === undefined) return
     let live = true
     pluginInfo(host)
       .then((info) => {
@@ -159,7 +174,7 @@ export function HostPicture(props: {
           setHeld({ identity, stamp, legacy: true })
           return
         }
-        return readWidgetSource(host, id)
+        return readWidgetSource(host, id, phone)
       })
       .then(
         (answer) => {
@@ -185,7 +200,7 @@ export function HostPicture(props: {
     return () => {
       live = false
     }
-  }, [host, id, identity, stamp, back])
+  }, [host, id, identity, stamp, back, phone])
   const value = held?.identity === identity ? held : undefined
   const source = value?.source
   const localKey = `${identity}:${value?.stamp}:${size}:${mode}`
@@ -195,11 +210,12 @@ export function HostPicture(props: {
         Widget unavailable
       </span>
     )
-  if (value?.legacy || fallback === localKey) return <LegacyPicture {...props} />
+  if (value?.legacy || fallback === localKey)
+    return phone ? <NotDrawn title={title} /> : <LegacyPicture {...props} />
   if (source)
     return (
       <span className="relative block size-full" data-local-widget>
-        {source.layout ? (
+        {source.layout && !(phone && source.whole) ? (
           <LocalWidgetLayout
             layout={source.layout}
             documents={source.documents}
@@ -216,6 +232,7 @@ export function HostPicture(props: {
             size={size}
             mode={mode}
             stale={Boolean(value?.stale)}
+            phone={phone}
             onFallback={() => setFallback(localKey)}
           />
         )}
