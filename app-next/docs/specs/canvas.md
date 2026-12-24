@@ -122,8 +122,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Pinning a canvas puts it first in your order; it can be dragged elsewhere after.
 - **Pin to sidebar** is a different thing from **Pin to the top**: it puts the canvas in the bot's Places, the
   sidebar's and the phone dock's shortcuts, as a pin there would take a slot (the fourth, when four
-  are pinned, moving that one to More). It is drawn with its own mark on its hue's square and named
-  by its title; it can be moved, pinned and unpinned in Edit places like any place, and **Unpin
+  are pinned, moving that one to More). It is drawn as the places are, its own mark at their icon's size
+  and ink with no plate of its own, and named by its title; it can be moved, pinned and unpinned in Edit places like any place, and **Unpin
   from sidebar** takes it out and gives its slot back. The words say sidebar on every screen, the
   phone's dock included. In Lineup it goes in Lineup's Places.
   The arrangement syncs with the rest of Places, up to 12 canvases; a canvas deleted, or one whose

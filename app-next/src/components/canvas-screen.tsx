@@ -378,11 +378,9 @@ export function CanvasScreen({
   /** What Places draws for each canvas, as the live place notes it when its list is read. */
   const placeLabels: PlaceCanvases = {}
   for (const c of canvases)
-    (placeLabels[c.bot] ??= {})[c.id] = {
-      title: c.title,
-      hue: c.hue,
-      ...(c.mark ? { mark: c.mark } : {}),
-    }
+    (placeLabels[c.bot] ??= {})[c.id] = c.mark
+      ? { title: c.title, mark: c.mark }
+      : { title: c.title }
   const labelsKey = JSON.stringify(placeLabels)
   useEffect(() => {
     for (const [owner, list] of Object.entries(JSON.parse(labelsKey) as PlaceCanvases))

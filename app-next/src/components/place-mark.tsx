@@ -1,11 +1,10 @@
 /** The icon of a destination, including the current bot's own static Chat mark and a canvas's own. */
 import { createElement, useContext } from "react"
-import { canvasOfPlace, isCanvasPlace, type CanvasPlaceId } from "@/lib/place-order"
+import { isCanvasPlace, type CanvasPlaceId } from "@/lib/place-order"
 import { placeCanvas, usePlaceCanvases } from "@/lib/place-canvases"
 import { BOTS, type Bot } from "./bots"
 import { StaticBotMark } from "./bot-coin"
-import { hueOf, isEmoji, markIcon } from "./canvas-data"
-import { CANVAS_HUE_CLASS, canvasHueStyle } from "./canvas-hue"
+import { isEmoji, markIcon } from "./canvas-data"
 import { HubBotContext } from "./hub-bot-context"
 import { hubPlace, type PlaceId } from "./places"
 
@@ -25,23 +24,25 @@ export function PlaceMark({
   return <Icon style={{ width: size, height: size }} className="shrink-0" aria-hidden />
 }
 
-/** A canvas added to Places wears its own mark on its hue's square, as its card does. */
+/**
+ * A canvas added to Places wears its own mark as the places wear theirs: the same size and ink, on
+ * no plate of its own, so it reads as one of them. An emoji mark is drawn at the icon's size.
+ */
 function CanvasPlaceMark({ id, size }: { id: CanvasPlaceId; size: number }) {
-  const known = placeCanvas(usePlaceCanvases(), id)
-  const mark = known?.mark
-  const hue = known?.hue ?? hueOf(canvasOfPlace(id)?.id ?? id)
-  const box = size + 4
-  return (
-    <span
-      aria-hidden
-      className={`${CANVAS_HUE_CLASS} inline-flex shrink-0 items-center justify-center rounded-[30%] bg-(--cv-pale) text-(--cv-ink)`}
-      style={{ ...canvasHueStyle(hue), width: box, height: box }}
-    >
-      {isEmoji(mark) ? (
-        <span style={{ fontSize: box * 0.6 }}>{mark}</span>
-      ) : (
-        createElement(markIcon(mark), { style: { width: box * 0.6, height: box * 0.6 } })
-      )}
-    </span>
-  )
+  const mark = placeCanvas(usePlaceCanvases(), id)?.mark
+  if (isEmoji(mark))
+    return (
+      <span
+        aria-hidden
+        className="inline-flex shrink-0 items-center justify-center leading-none"
+        style={{ width: size, height: size, fontSize: size * 0.85 }}
+      >
+        {mark}
+      </span>
+    )
+  return createElement(markIcon(mark), {
+    style: { width: size, height: size },
+    className: "shrink-0",
+    "aria-hidden": true,
+  })
 }

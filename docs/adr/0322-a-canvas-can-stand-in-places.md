@@ -20,7 +20,8 @@ to them: a bot's in Spotlight, Lineup's in Lineup.
 
 A canvas's list is read only while Canvas shows, so Places keeps what it draws on this device
 (`place-canvases`): each bot's canvases' titles and marks as last read. A canvas in Places is drawn
-with its own mark on its hue's square and named by its title. A bot whose list this device has
+as the places are, its own mark at their icon's size and ink with no plate or hue of its own, and
+named by its title, so it reads as one of them. A bot whose list this device has
 read says which canvases are gone, and those leave Places; a bot not read yet here (an order
 synced from another device) draws its canvases with the frame and the word Canvas until it is. A
 canvas deleted from its menu leaves Places at once. One arrangement keeps at most 12 canvases, so

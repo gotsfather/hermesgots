@@ -12,8 +12,6 @@ import { canvasOfPlace, isCanvasPlace, type PlaceId } from "@/lib/place-order"
 export interface PlaceCanvas {
   title: string
   mark?: string
-  /** Its own hue, where it has one; else the one its id gives, as its card's. */
-  hue?: number
 }
 
 /** Per bot, its canvases by id, as last read. */
@@ -37,16 +35,12 @@ function read(): PlaceCanvases {
 /** One bot's canvases as just read. Unchanged, nothing is written. */
 export function notePlaceCanvases(
   bot: string,
-  canvases: readonly { id: string; title: string; mark?: string; hue?: number }[],
+  canvases: readonly { id: string; title: string; mark?: string }[],
 ) {
   const was = read()
   const next: Record<string, PlaceCanvas> = {}
   for (const c of canvases)
-    next[c.id] = {
-      title: c.title,
-      ...(c.mark ? { mark: c.mark } : {}),
-      ...(c.hue !== undefined ? { hue: c.hue } : {}),
-    }
+    next[c.id] = c.mark ? { title: c.title, mark: c.mark } : { title: c.title }
   if (JSON.stringify(was[bot]) === JSON.stringify(next)) return
   held = { ...was, [bot]: next }
   writeLocal(KEY, JSON.stringify(held))
