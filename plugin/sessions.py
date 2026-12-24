@@ -1361,7 +1361,18 @@ def _bot_chat_authority(home: Path) -> Any:
 
 def is_chat(home: Path, session_id: str) -> bool:
     """Whether a session is a Gots chat's: the app minted its id, one of its ancestors' — or it is
-    a turn in the profile's own Main.
+    a turn in the profile's own Main. ``chat_kind`` says which, and this is whether it is either.
+    """
+    return chat_kind(home, session_id) is not None
+
+
+def chat_kind(home: Path, session_id: str) -> Optional[str]:
+    """``"app"`` for a chat the app minted (the id or one of its ancestors'), ``"main"`` for a turn
+    in the profile's own Main, None for a session that is no Gots chat's.
+
+    Main is told apart because its turns come from another surface: a Bot Chat is a local session
+    the gateway's owner runs, so a turn the app sent there ends as ``desktop``'s (or the TUI's), never
+    as ``api_server``'s, and a hook that only listens to the API server would miss every one.
 
     An app-minted id is answered before the store is opened, so the common path — every call in a
     Gots chat's own session — costs no read; only an id with no ``ID_PREFIXES`` prefix is walked.
@@ -1385,16 +1396,16 @@ def is_chat(home: Path, session_id: str) -> bool:
     that waits no longer than ``LINEAGE_TIMEOUT_S``: this is asked inside Hermes's hooks, on a
     push's thread, so a store another writer holds has to answer quickly or not at all.
 
-    False when the store can't answer — missing, empty, corrupt or locked — as well as when no row
+    None when the store can't answer — missing, empty, corrupt or locked — as well as when no row
     on the ancestry carries an ``ID_PREFIXES`` prefix and none of them is the profile's Bot Chat.
     Fail closed: a push for another surface's session is a nuisance, while one for a session that
     isn't a chat's is the leak this stops.
     """
     if session_id.startswith(ID_PREFIXES):
-        return True
+        return "app"
     conn = _open_state(home, timeout=LINEAGE_TIMEOUT_S)
     if conn is None:
-        return False
+        return None
     try:
         with closing(conn):
             rows = conn.execute(
@@ -1412,9 +1423,9 @@ def is_chat(home: Path, session_id: str) -> bool:
             ).fetchall()
             ids = [row["id"] for row in rows if isinstance(row["id"], str)]
             if any(one.startswith(ID_PREFIXES) for one in ids):
-                return True
+                return "app"
             if not ids:
-                return False
+                return None
             # Which columns this store has, asked of the statement it compiles: one prepared
             # statement, no row read, and the same read `list_state` makes of its own store.
             columns = {held[0] for held in conn.execute("SELECT * FROM sessions LIMIT 0").description}
@@ -1426,11 +1437,11 @@ def is_chat(home: Path, session_id: str) -> bool:
             ).fetchall()
     except sqlite3.Error:
         logger.debug("gots: couldn't read a session's ancestry", exc_info=True)
-        return False
+        return None
     # Main's rule, not a copy of it: `bot_chat` answers off this very function, so a column the store
     # lacks is one both readings skip together, and a Bot Chat an ancestry holds is Main however the
     # store spells its archive.
-    return _bot_chat_row(walked, columns) is not None
+    return "main" if _bot_chat_row(walked, columns) is not None else None
 
 
 def chat_root(home: Path, session_id: str) -> str:
