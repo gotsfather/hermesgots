@@ -127,7 +127,7 @@ test("hold to dictate: its overlay page, window, permissions and runtime are wir
   const vite = readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8")
   assert.match(vite, /hold: path\.resolve\(import\.meta\.dirname, "hold\.html"\)/)
   // Tauri's CLI sets this for the `beforeBuildCommand` it runs; the site's build leaves the page out.
-  assert.match(vite, /input: process\.env\.TAURI_ENV_PLATFORM\b/)
+  assert.match(vite, /\.\.\.\(process\.env\.TAURI_ENV_PLATFORM\s*\? \{ hold:/)
   assert.ok(existsSync(new URL("../hold.html", import.meta.url)))
   assert.match(
     read("src/dictation.rs"),

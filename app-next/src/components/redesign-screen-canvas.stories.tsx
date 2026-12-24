@@ -119,16 +119,6 @@ export const Settings: Story = {
   ),
 }
 
-export const NewWidget: Story = {
-  name: "New widget, from the board",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <CanvasScreen start="newwidget" />
-    </Screen>
-  ),
-}
-
 export const MakeWidget: Story = {
   name: "A canvas without a widget",
   tags: ["works-today"],
@@ -139,12 +129,22 @@ export const MakeWidget: Story = {
   ),
 }
 
-export const Edit: Story = {
+export const Cards: Story = {
+  name: "Every canvas as its card",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CanvasScreen start="cards" />
+    </Screen>
+  ),
+}
+
+export const Arrange: Story = {
   name: "Arrange the board",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <CanvasScreen start="edit" />
+      <CanvasScreen start="arrange" />
     </Screen>
   ),
 }
@@ -236,7 +236,7 @@ export const WidgetMissingLayout: Story = {
 }
 
 export const CachedLoading: Story = {
-  name: "Saved board while reading",
+  name: "Saved faces while reading",
   tags: ["works-today"],
   render: (_, context) => (
     <Screen>
@@ -249,7 +249,7 @@ export const CachedLoading: Story = {
 }
 
 export const CachedAway: Story = {
-  name: "Saved board while away",
+  name: "Saved faces while away",
   tags: ["works-today"],
   render: (_, context) => (
     <Screen>

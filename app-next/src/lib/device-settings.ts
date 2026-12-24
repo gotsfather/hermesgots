@@ -37,6 +37,8 @@ export interface DeviceSettings {
   openaiAnthropicAgents?: boolean
   /** Developer › Browser › Kimi WebBridge: off by default (ADR 0306). */
   kimiWebBridge?: boolean
+  /** Developer › Widgets › Draw on this device: off by default (ADR 0315). */
+  phoneWidgets?: boolean
   /**
    * A dictation model chosen before it was downloaded: the transcription model to select, and
    * whether Smart cleanup is to be turned on, once its download lands (`use-local-models.ts`).

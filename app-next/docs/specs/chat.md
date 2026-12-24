@@ -114,6 +114,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - A small centred loader sits above the rows while older pages load.
 - A reader partway up keeps the row they were on when older pages land above them, even as the composer grows: the thread's place is measured from its own end, never from the scroller's height the composer's padding sits in, so typing in the box never moves the thread.
 - A compacted chat reads the rows the compaction archived once the top of the log is in view, from the host's display order, and puts them back in the thread, once. Nothing asks for a press: the same small loader as older pages shows meanwhile, and only a read that failed offers _Couldn’t load earlier messages. Try again_.
+- What this device drew before a compaction stays on screen when it lands: its own rows stand above the summary at once, a message the host wrote again is drawn once, and the host's archive takes their place behind them without the reader's place moving. An undo keeps nothing: where the read can't rule one out for the newest of those turns, they wait for the host's archive, which is read at once.
 - The host's compaction draws a Compaction divider between the messages either side of it. A bot's Main draws none: it is one long chat by design, so the split is the host's business.
 
 ### Scrolling

@@ -161,6 +161,7 @@ export function SheetRow({
   danger,
   checked,
   role,
+  disabled,
   onClick,
 }: {
   icon: LucideIcon
@@ -172,6 +173,8 @@ export function SheetRow({
   checked?: boolean
   /** "menuitem" inside a menu, which `InMenu` also sets; a plain button otherwise. */
   role?: "menuitem"
+  /** Shown but unavailable for now, such as while a build runs. */
+  disabled?: boolean
   onClick?: () => void
 }) {
   const inMenu = useContext(InMenu)
@@ -180,6 +183,7 @@ export function SheetRow({
     "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
     "data-highlighted:bg-accent",
     danger && "text-destructive-ink",
+    disabled && "pointer-events-none opacity-50",
   )
   const content = (
     <>
@@ -229,6 +233,7 @@ export function SheetRow({
         checked !== undefined ? "menuitemcheckbox" : (role ?? (inMenu ? "menuitem" : undefined))
       }
       aria-checked={checked}
+      disabled={disabled}
       onClick={onClick}
       className={className}
     >
@@ -326,7 +331,7 @@ export function PlusSheet({
           />
           <p
             aria-live="polite"
-            className="flex max-[379px]:min-h-9 items-start justify-center gap-2 px-2 text-center text-[13px] leading-[18px] text-muted-foreground"
+            className="flex items-start justify-center gap-2 px-2 text-center text-[13px] leading-[18px] text-muted-foreground max-[379px]:min-h-9"
           >
             <ModeLineIcon mode={shown} />
             {MODE_LINES[shown]}
@@ -416,10 +421,7 @@ export function ProjectSheet({
               )}
             </>
           ) : (
-            <DropdownMenuItem
-              disabled
-              className="text-muted-foreground data-disabled:opacity-100"
-            >
+            <DropdownMenuItem disabled className="text-muted-foreground data-disabled:opacity-100">
               <Spinner className="size-4" /> Reading projects…
             </DropdownMenuItem>
           )}

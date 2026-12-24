@@ -1,10 +1,10 @@
-# Canvas, a board of widgets over the pages a bot makes
+# Canvas, the pages a bot makes, each wearing its card or its widget
 
-Ask for a page and your bot builds it, checks it and keeps it current. Any canvas can have a widget.
-Canvas opens on a board of your widgets from every bot, then every canvas, with a start box at the
-bottom offering Page and Widget. A canvas opens full
-size, with its changes beside it on a wide screen and over it on a phone. The same widgets sit on
-the Android home screen.
+Ask for a page and your bot builds it, checks it and keeps it current. Any canvas can have a widget,
+and a canvas with one can show it in Canvas's list in place of its card, at the widget's own size,
+if you choose. Canvas opens on every canvas in one grid, with a start box at the bottom offering
+Page and Widget. A canvas opens full size, with its changes beside it on a wide screen and over it
+on a phone. The same widgets sit on the Android home screen.
 
 - **Screen:** `CanvasScreen` in `src/components/canvas-screen.tsx`
 - **Stories:** `Redesign/Screens/Canvas` in `src/components/redesign-screen-canvas.stories.tsx`
@@ -22,15 +22,15 @@ named, tagged or started unlike its line here fails the tests.
 ### On a phone
 
 - **Canvas** · `home` · New in the app · phone
-  Your board of live widgets, then every canvas, with the bottom box offering Page and Widget and a + sheet of ideas and files.
+  Every canvas in one grid: most as their card, the ones you chose as their live widget, with the bottom box offering Page and Widget and a + sheet of ideas and files.
 - **No canvases yet** · `empty` · New in the app · phone
-  The home keeps its board and Canvases sections, each with one line in place of its tiles or cards, and the start box at the foot.
+  The home keeps its title and Gallery, with one line in place of the grid, and the start box at the foot.
 - **A canvas** · `page` · Works today · phone
   The page the bot wrote, full screen. Change it or open its widget.
 - **Standalone** · `standalone` · Works today · phone
   Opened from its home-screen shortcut, the page is the whole screen: no head, no list, edge to edge.
 - **Its widget** · `widget` · Works today · phone
-  Size, refresh, on the board, home screen. The declarative layout draws from saved data in both modes.
+  The widget on a 4×4 home screen grid drawn in lines: drag its corner and it snaps to 2×2, 4×2 or 4×4. Refresh as a stepper under it, then its actions as list rows.
 - **Upgrade a widget** · `widgetlegacy` · Works today · phone
   A legacy HTML widget can keep its gateway PNG refresh or request a new local layout.
 - **Local layout needed** · `widgetmissing` · Works today · phone
@@ -45,33 +45,33 @@ named, tagged or started unlike its line here fails the tests.
 - **Point at a part** · `point` · Works today · phone
   Tap a part of the page, then say what to change.
 - **Options** · `options` · Works today · phone
-  The … menu: widget, pin, settings, home screen, archive, delete.
+  The … menu: widget, show as widget or card, pin, settings, home screen, archive, delete.
 - **Settings** · `settings` · Works today · phone
   Mark, wiki backup, tools it may use, export.
 
 ### Widgets
 
-- **New widget, from the board** · `newwidget` · New in the app · phone
-  Say what it shows. It goes on a new canvas or one without a widget.
 - **A canvas without a widget** · `makewidget` · Works today · phone
   One box. The bot adds it and checks it like any change.
-- **Arrange the board** · `edit` · New in the app · phone
-  Take widgets off, step through the sizes the widget supports.
+- **Every canvas as its card** · `cards` · New in the app · phone
+  Nothing chosen yet: every canvas wears its card, a widget or not.
+- **Arrange the board** · `arrange` · New in the app · phone
+  Hold any tile: they wiggle, a drag moves the one held, a widget's corner handle makes it bigger or smaller, a press outside ends it.
 - **Choose a widget** · `picker` · Works today · phone
   Android’s picker when you add a Gots Canvas widget.
 
 ### On a desktop
 
 - **Canvas** · `home` · New in the app · desktop
-  Board, then canvases. The start box sits at the foot with Page and Widget, and the + sheet holds ideas and files.
+  Six cells across: cards take 4×2, faces their widget's size, small faces packed into the gaps. The start box sits at the foot with Page and Widget, and the + sheet holds ideas and files.
 - **Change it** · `changes` · Works today · desktop
   Page beside its changes: the box, the build, versions to go back to.
 - **Reading the canvases** · `loading` · Works today · desktop
-  Canvas waits on its host read when there is no saved board: skeleton cards then the content fades in.
-- **Saved board while reading** · `cachedloading` · Works today · desktop
-  The device-owned board stays visible with saved data while the host list loads; creation waits.
-- **Saved board while away** · `cachedaway` · Works today · desktop
-  The saved board stays visible with a host-away message, without a creation box.
+  Canvas waits on its host read when there are no saved faces: skeleton cards then the content fades in.
+- **Saved faces while reading** · `cachedloading` · Works today · desktop
+  The canvases shown as their widget stay visible with saved data while the host list loads; creation waits.
+- **Saved faces while away** · `cachedaway` · Works today · desktop
+  The saved faces stay visible with a host-away message, without a creation box.
 
 ### On a tablet
 
@@ -86,7 +86,7 @@ named, tagged or started unlike its line here fails the tests.
   Locked down until you trust it. A newer Gallery version shows with Update; one that needs a newer
   plugin says which.
 - **Every bot’s canvases** · `everyone` · New in the app · desktop
-  Picked in the Roster. Faces show whose canvas it is.
+  Picked in the Roster. Coins show whose canvas it is, on cards and widgets alike.
 
 ## Rules
 
@@ -95,13 +95,19 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - Widget tiles: 170 px a step, so 2×2 is 170 × 170, 4×2 is 356 × 170 and 4×4 is 356 × 356.
-- Board columns: 2 on a phone, 4 on a tablet, 5 on a desktop.
+- The widget sheet's grid: 4 × 4 cells of 77 px with 16 px gaps, so two cells are one 170 px step;
+  it scales down to fit a phone sheet.
+- One grid of square cells, about the 170 px a widget step is drawn at: 2 across on a phone, 4 on a
+  tablet, 6 on a desktop, each cell as tall as it is wide.
+- A card takes 4×2 cells. A face takes its widget's size: 2×2, 4×2 or 4×4.
+- The grid packs densely, so a 2×2 face fills a gap a card leaves.
 - Changes beside a page: 380 px. On a phone they cover the page.
 
 ### Where Canvas lives
 
 - Stays one of the places, after Threads.
-- Opens on the board, then the canvases.
+- Opens on the canvases: the title, its lead line and Gallery in one row, then the grid. No
+  second heading and no filters; archived canvases stand faded at the end of the grid.
 - A canvas opens full size. Changes sit beside it, or full screen on a phone.
 - Opened from its home-screen shortcut, a canvas stands on its own: no head, no list lane, no
   Places dock, edge to edge, and a back press arms the exit rather than stepping into the app.
@@ -112,19 +118,51 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   and nothing before its first version.
   A build under way is the edit button's to show on a phone and History's on a wider screen; the
   version is History's.
-- Pinned canvases come first in the list.
+- Pinning a canvas puts it first in your order; it can be dragged elsewhere after.
 
-### The board
+### The widget sheet
 
-- Your widgets from every bot, in one grid.
-- Sizes 2×2, 4×2 and 4×4, as the widget allows.
-- Edit: take one off, move it one place earlier, or step through its sizes. Plus adds a new one.
+- The widget stands on a home screen's grid, drawn as hairlines down the middle of the gaps between
+  cells, at the top left, drawn at its size.
+- Drag the corner: a frame follows the finger and the widget snaps to the nearest of 2×2, 4×2 and
+  4×4, drawn at that size as it goes. There is no tall 2×4. A tap on a cell sizes it to the smallest
+  size that reaches it, and the corner, 44 px whatever the grid's scale, takes the arrow keys.
+- No size label: the grid says it. A size the widget isn't made for is drawn faded inside a dashed
+  frame, with Not made yet over the grid and a line saying to ask for it in Change it.
+- Light or dark is one icon button over the grid. Under a divider, Refresh is a stepped slider from
+  15 min at one end to By hand at the other, the pace named in the accent colour. Under another, the
+  actions as Material 3 list rows with icons: Add to home screen, Enable local background refresh
+  (only for a legacy HTML widget, greyed while a build runs), Refresh now and Remove widget, the last
+  in the destructive colour. No buttons pinned at the foot.
+
+### A canvas's face
+
+- A canvas wears its card unless you choose its widget: **Show as widget** in its … menu.
+  **Show as card** puts the card back.
+- The face is the widget at the size the widget sheet picked, among the sizes the widget allows.
+- Tapping a face opens the canvas, as the card does. A plan waiting rings it, a build shows a
+  spinner in its corner; archived ones fade, as cards do. A pinned face shows its pin only by
+  standing first, since the widget's own head holds that corner.
+- A canvas asked for with the start box's Widget shows as its widget once the widget lands.
+- Losing its widget puts the card back. There is no separate board: the grid is the board.
+
+### Arranging
+
+- Hold any tile for about half a second to start arranging; the press that starts it opens
+  nothing. Every tile wiggles, a tap on a tile opens nothing, and a press anywhere else ends it.
+  There is no Done button.
+- Drag the held tile over another to move it there; the grid packs around it.
+- A face's corner handle drags it bigger or smaller among the sizes its widget allows (a tap on
+  the handle steps to the next size). A card stays 4×2: to make it small, show it as its widget.
+- The order is kept on this device. A canvas not placed yet stands first, so a new one is seen;
+  pinning a canvas puts it first in your order.
 - Prefer local widgets drawn from the versioned layout; HTML-only widgets use the sandbox locally where possible and keep the original gateway PNG fallback.
 
 ### What widgets do today
 
 - One widget per canvas, written by the bot.
-- The app draws layout v1 from saved canvas documents in light and dark. Android renders the same layout into a bitmap; HTML-only widgets retain host-rasterized background refresh.
+- The app draws layout v1 from saved canvas documents in light and dark. Android renders the same layout into a bitmap; HTML-only widgets retain host-rasterized background refresh, drawn at the launcher's own cell and density in the app's theme and font (ADR 0314).
+- With Developer › Widgets › Draw on this device on, every widget is drawn by this device, on the board, in the preview and on the Android home screen, and its host is never asked for a picture (ADR 0315). It is drawn from its own HTML where the host's plugin sends the whole source; an older plugin leaves a layout widget to its layout, and one that sends no source at all leaves nothing to draw. One that can't be drawn keeps its last picture, or says it couldn't be drawn.
 - Refresh every 15 minutes to a day, or by hand. Local launcher widgets can redraw the last cached snapshot without connectivity; Android schedules background work inexactly. Saved/partial data is marked and no new host data is invented.
 - Read-only data and allowed tools only. Tap opens the canvas.
 - Android home screen only.
@@ -140,7 +178,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Motion
 
-- Opening a card is a forward page change: the detail slides in from the right while the board fades, and Back slides it out to the right.
+- Opening a card is a forward page change: the detail slides in from the right while the home fades, and Back slides it out to the right.
 - Back from a canvas uses the backward slide.
 - Canvas while its host read is pending draws skeleton cards, and a canvas waiting on its page draws skeleton rows; the content fades in when it lands. Under reduced motion the rows do not pulse and the content appears without a fade.
 
@@ -149,9 +187,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Works today: making, its files on a new canvas, changing, the plan and its OK, pointing, versions, widgets and their
   pictures, the libraries a page can ask for, tools a page may use, the Gallery, import and export,
   wiki backup, pin and archive.
-- New in the app: the board, its layout and sizes, New widget, the new page chrome and every
-  bot’s canvases in one list (drawn, not reachable yet).
-- App-only for now: the board is kept on this device, so another phone or computer has its own.
+- New in the app: faces in the list, the grid, the new page chrome and every bot’s canvases in
+  one list.
+- App-only for now: which canvases show as their widget is kept on this device, so another phone
+  or computer chooses its own.
 - Not in the new app yet: a canvas needs its host, since the new app keeps no copy to use
   offline. Every bot's canvases in one list is drawn here but has no way in
   yet, since the new app's Roster doesn't open it.
@@ -161,7 +200,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Open choices, and what the app does until you pick
 
-- One board for all your devices, or one per device? One per device for now.
-- Does the board show every bot, or only the current one? Every bot.
+- Face choice for all your devices, or one per device? One per device for now.
+- One bot's Canvas shows only its own canvases' faces; every bot's widgets together are Lineup's
+  Canvas.
 - More than one widget per canvas? One, as the host keeps today.
-- Does Plus make a new canvas or pick one? Plus is New widget, which offers both.

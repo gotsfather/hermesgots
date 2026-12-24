@@ -1,6 +1,8 @@
 /**
- * Your board of widgets: which canvases' widgets, from which bots, at which size, in order. Kept on
- * this device, so another phone or computer has its own (the spec's honest needs say so).
+ * Which canvases show their widget in place of their card in Canvas's list, from which bots, and at
+ * which size. Kept on this device, so another phone or computer has its own (the spec's honest needs
+ * say so). It is stored under the key the board of widgets used, so the widgets a device had on its
+ * board become the canvases that show as their widget.
  */
 import { useSyncExternalStore } from "react"
 
@@ -21,6 +23,8 @@ export interface BoardTile {
   docsAt?: number
   at?: number
   refresh?: number
+  /** Asked for as a widget from the start box: it shows as its widget once the widget lands. */
+  pending?: boolean
 }
 
 const KEY = "canvas-board"
@@ -45,6 +49,7 @@ function read(): BoardTile[] {
                   ...(typeof t.docsAt === "number" ? { docsAt: t.docsAt } : {}),
                   ...(typeof t.at === "number" ? { at: t.at } : {}),
                   ...(typeof t.refresh === "number" ? { refresh: t.refresh } : {}),
+                  ...(t.pending === true ? { pending: true } : {}),
                   ...(Array.isArray(t.sizes)
                     ? {
                         sizes: t.sizes.filter((s): s is WidgetSize => SIZES.has(s as string)),
@@ -98,7 +103,7 @@ export function syncBoard(
     version: number
     docsAt?: number
     at?: number
-    widget: { sizes: WidgetSize[]; refreshMinutes: number } | null
+    widget: { sizes: WidgetSize[]; refreshMinutes: number; defaultSize?: WidgetSize } | null
   }[],
 ) {
   setBoard((was) => {
@@ -106,13 +111,21 @@ export function syncBoard(
     const next = was.flatMap((t) => {
       if (t.bot !== bot) return [t]
       const c = canvases.find((x) => x.id === t.id)
+      if (c && !c.widget && t.pending) return [t]
       if (!c?.widget) {
         changed = true
         return []
       }
       const { sizes, refreshMinutes: refresh } = c.widget
-      const size = sizes.includes(t.size) ? t.size : (sizes[0] ?? t.size)
+      const landed = t.pending ? c.widget.defaultSize : undefined
+      const size =
+        landed && sizes.includes(landed)
+          ? landed
+          : sizes.includes(t.size)
+            ? t.size
+            : (sizes[0] ?? t.size)
       if (
+        !t.pending &&
         t.title === c.title &&
         size === t.size &&
         String(t.sizes) === String(sizes) &&
@@ -123,9 +136,10 @@ export function syncBoard(
       )
         return [t]
       changed = true
+      const { pending: _, ...kept } = t
       return [
         {
-          ...t,
+          ...kept,
           title: c.title,
           sizes: [...sizes],
           size,
@@ -138,13 +152,4 @@ export function syncBoard(
     })
     return changed ? next : was
   })
-}
-
-/** The list with the first item that matches moved one place earlier; unchanged when it is first. */
-export function moveEarlier<T>(all: T[], match: (t: T) => boolean): T[] {
-  const at = all.findIndex(match)
-  if (at < 1) return all
-  const next = [...all]
-  ;[next[at - 1], next[at]] = [next[at], next[at - 1]]
-  return next
 }
