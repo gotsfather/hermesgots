@@ -51,6 +51,8 @@ export interface VoiceTakeOptions {
   onCancelFirst?: () => boolean
   /** The mic was pressed with no bot to hear it, and the phone's own model is off. */
   onNoHost?: () => void
+  /** A wizard practice take never writes dictation history. */
+  practice?: "host" | "device"
 }
 
 export interface VoiceTake {
@@ -82,6 +84,7 @@ export function useVoiceTake({
   end,
   onCancelFirst,
   onNoHost,
+  practice,
 }: VoiceTakeOptions): VoiceTake {
   const server = connection?.server
   const key = connection?.key
@@ -153,7 +156,8 @@ export function useVoiceTake({
     let live = true
     void (async () => {
       const answer = await readDictation({ server, key }).catch(() => undefined)
-      const setup = await localTakeSetup()
+      const setup =
+        practice === "host" ? { local: false, problem: undefined } : await localTakeSetup()
       if (!live) return
       const next = !setup.local
         ? answer
@@ -166,7 +170,7 @@ export function useVoiceTake({
     return () => {
       live = false
     }
-  }, [server, key])
+  }, [server, key, practice])
   // The note is a passing sentence, not a state of the screen: a host that can hear again takes it
   // away, and so does the clock, since nothing here has to be acted on.
   useEffect(() => {
@@ -216,16 +220,21 @@ export function useVoiceTake({
     await release.current
     if (!active()) return
     dictationAt.current = fieldRef?.current?.selectionStart ?? null
-    const setup = await localTakeSetup().catch(() => ({
-      local: true,
-      problem: "Couldn’t read transcription settings.",
-    }))
+    const setup =
+      practice === "host"
+        ? { local: false, problem: undefined }
+        : await localTakeSetup().catch(() => ({
+            local: true,
+            problem: "Couldn’t read transcription settings.",
+          }))
     if (!active()) return
     // A previous async start/cancel may have completed while setup was being read.
     starting.current = false
     if (!link && !setup.local) return onNoHost?.()
     heardBy.current = { botId, connection }
     let next: Take | LocalTake
+    if (practice === "device" && !setup.local)
+      return void setMicNote("On-device transcription is no longer enabled.")
     if (setup.local) {
       // Settings' Local Transcription switch is on: the phone's model hears the take, and the
       // sentence says what is missing rather than the mic quietly going to the host.
@@ -301,7 +310,10 @@ export function useVoiceTake({
         setLocalWords([])
         setLocalStage("writing")
       }
-      if (active()) tell(micError(error))
+      if (active()) {
+        if (practice) setMicNote(micError(error))
+        else tell(micError(error))
+      }
       return
     }
     // Cancelled while the mic was being asked for.
@@ -343,9 +355,13 @@ export function useVoiceTake({
       setLive(false)
       setLocalWords([])
       setLocalStage("writing")
-      if (!result.text) return void tell("Nothing was heard. Try again.")
+      if (!result.text) {
+        if (practice) setMicNote("Nothing was heard. Try again.")
+        else tell("Nothing was heard. Try again.")
+        return
+      }
       const heard = result.text.trim()
-      keepTake(result, current instanceof LocalTake)
+      if (!practice) keepTake(result, current instanceof LocalTake)
       const typed = draft.get()
       if (sendIt) {
         sendNow.current(typed.trim() ? `${typed.trimEnd()} ${heard}` : heard)

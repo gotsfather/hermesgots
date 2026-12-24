@@ -281,12 +281,17 @@ export async function changeSpeech(
   hearing: string,
 ): Promise<SpeechRead> {
   if (provider === "local") {
-    return speechOf(
+    const answer = speechOf(
       await pluginCall(host, "/speech", {
         body: { model },
         signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
       }),
     )
+    if (hearing && hearing !== "local" && hearing !== "none") {
+      await writeSetting(host, "stt.provider", "local")
+      return readSpeech(host, AbortSignal.timeout(WRITE_TIMEOUT_MS))
+    }
+    return answer
   }
   if (hearing !== provider) await writeSetting(host, "stt.provider", provider)
   if (model) await writeSetting(host, modelKey(provider), model)

@@ -26,6 +26,7 @@ import { chatSeed } from "@/components/chat-seed"
 import { ContinuousTalkPreview } from "@/components/continuous-talk-preview"
 import { CodeScreen } from "@/components/code-screen"
 import { FACT_TAG } from "@/components/facts"
+import { SpeechSetupPreview } from "@/components/speech-setup-preview"
 import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { HostsScreen } from "@/components/hosts-screen"
@@ -55,6 +56,7 @@ import { HOLD_MS } from "@/lib/press-hold"
 import { act, isValidElement, useState } from "react"
 
 import * as chatStories from "@/components/redesign-screen-chat.stories"
+import * as speechSetupStories from "@/components/redesign-screen-speech-setup.stories"
 import * as dictationStories from "@/components/redesign-screen-dictation.stories"
 import * as talkStories from "@/components/redesign-screen-continuous-talk.stories"
 import * as codeStories from "@/components/redesign-screen-code.stories"
@@ -114,6 +116,7 @@ const BOARDS: Board[] = [
   board("canvas-build", (start) => <CanvasBuildBoard start={start} />, canvasBuildStories),
   board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
+  board("speech-setup", (start) => <SpeechSetupPreview start={start} />, speechSetupStories),
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
   board("hosts", (start) => <HostsScreen start={start} />, hostsStories),
   board("rooms", (start) => <RoomsScreen start={start} />, roomsStories),

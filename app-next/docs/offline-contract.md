@@ -89,6 +89,7 @@ with no row fails the gates.
 | `src/lib/shelf-host.ts` | cached | The shelf's rows and a visited document keep their last answer; saving, asking and changing are refused (step 5). |
 | `src/lib/skills-host.ts` | cached | The skill list and a skill's own file keep their last answer; switching one on or off is refused (step 5). |
 | `src/lib/speech-host.ts` | cached | The speech and provider blocks keep their last answer; a pick is a write and is refused (step 5). |
+| `src/lib/speech-setup.ts` | online-only | The current host catalogue and readiness require the host; device-local setup is independent. |
 | `src/lib/stt-host.ts` | cached | A provider's masked key and address keep their last answer; writing one is refused (step 5). |
 | `src/lib/sync-server.ts` | local | The six documents are merged into rows this device keeps; a pass that cannot reach the server leaves them as they are. |
 | `src/lib/thread-marks.ts` | local | A pin, mute, rename, archive or delete is written here first and travels to the host afterwards. |

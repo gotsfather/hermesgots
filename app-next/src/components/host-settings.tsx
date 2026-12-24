@@ -62,12 +62,15 @@ export function HostSettings({
   host,
   tab,
   lead,
+  beforeWrite,
 }: {
   name: string
   host: HostConnection
   tab: ConfigTab
   /** A row the page leads with that the host keeps outside the page's keys, drawn once it's read. */
   lead?: ReactNode
+  /** Returns true when another surface handles this write (such as first dictation setup). */
+  beforeWrite?: (key: string, value: unknown) => Promise<boolean>
 }) {
   const title = CONFIG_TABS[tab].title
   const [round, setRound] = useState(0)
@@ -98,6 +101,7 @@ export function HostSettings({
     async (key: string, value: unknown) => {
       setSaving(key)
       try {
+        if (await beforeWrite?.(key, value)) return false
         const next = await writeConfig(host, tab, key, value)
         if (!next) throw new Error("The host answered without its settings.")
         setAnswer({ round, read: { state: "read", block: next } })
@@ -109,7 +113,7 @@ export function HostSettings({
         setSaving(undefined)
       }
     },
-    [host, tab, round],
+    [host, tab, round, beforeWrite],
   )
 
   return (

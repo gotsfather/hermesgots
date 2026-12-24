@@ -27,7 +27,7 @@ import {
   SparklesIcon,
   WrenchIcon,
 } from "lucide-react"
-import { useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useMemo, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { Banner } from "@/components/banner"
@@ -71,6 +71,8 @@ import {
   deleteHostBots,
   deleteProfile,
   updateProfile,
+  writeSetting,
+  speechSetupKey,
   type ModelChoice,
   type Profile,
 } from "@/lib/db"
@@ -99,6 +101,8 @@ import {
   type SpeechRead,
 } from "@/lib/speech-host"
 import { rowOn } from "@/lib/settings-values"
+import { SPEECH_ENABLED } from "@/lib/speech-setup"
+import type { GeneralSettings } from "@/lib/general-settings"
 import { useRead, type Read } from "@/lib/use-read"
 import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 import { MCP_FEATURES } from "@/lib/mcp-host"
@@ -127,7 +131,9 @@ import { useModelMenu } from "@/lib/use-model-menu"
 import { useHostRead } from "@/screens/host-reads"
 
 /** The host key Dictation's switch writes. */
-const DICTATION_KEY = "stt.enabled"
+const DICTATION_KEY = SPEECH_ENABLED
+// oxlint-disable-next-line react/only-export-components -- this profile hook owns its lazy overlay
+const SpeechSetupLive = lazy(() => import("@/components/speech-setup-live"))
 /** The model chooser's heading for each row that opens it. */
 const CHOOSER_TITLES = {
   model: "Model",
@@ -151,6 +157,7 @@ type Sheet =
   | { kind: "fallback" }
   | { kind: "subagent" }
   | { kind: "speech" }
+  | { kind: "speechSetup" }
   | { kind: "delete" }
 
 export interface ProfilePlaceOptions {
@@ -351,17 +358,51 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       tell.error(words(error, "Couldn’t change its speech model."))
     }
   }
+  const setupOffered = has(CONFIG_TABS.stt.feature) && has(SPEECH_MODEL) && has("stt_settings")
+  const setupSeen = useLiveQuery(
+    async () => onScreen ? Boolean((await db.settings.get(speechSetupKey(bot.id)))?.value) : false,
+    [bot.id, onScreen],
+  )
+  const firstSetup =
+    setupOffered &&
+    !!hears &&
+    setupSeen === false &&
+    (!rowOn(hears, DICTATION_KEY) || shownSpeech?.provider.name === "none")
   const [hearSaving, setHearSaving] = useState(false)
+  const [sttRevision, setSttRevision] = useState(0)
+  const rememberSetup = () =>
+    db.transaction("rw", db.profiles, db.settings, async () => {
+      if (await db.profiles.get(bot.id)) await writeSetting(speechSetupKey(bot.id), true)
+    })
+  const interceptSetup = async (key: string, value: unknown) => {
+    if (key !== DICTATION_KEY || !setupOffered) return false
+    if (value === false) {
+      // Turning an existing enabled setting off proves this bot was already configured.
+      await rememberSetup()
+      return false
+    }
+    if (value === true && !(await db.settings.get(speechSetupKey(bot.id)))?.value) {
+      setSheet({ kind: "speechSetup" })
+      return true
+    }
+    return false
+  }
   const setHearing = async (on: boolean) => {
     if (!host) return
     setHearSaving(true)
     try {
+      if (await interceptSetup(DICTATION_KEY, on)) return
       stt.keep(await writeConfig(host, "stt", DICTATION_KEY, on))
     } catch (error) {
       tell.error(words(error, "Couldn’t change dictation."))
     } finally {
       setHearSaving(false)
     }
+  }
+  const hostEnabled = (block: GeneralSettings) => {
+    stt.keep(block)
+    speechModel.again()
+    setSttRevision((n) => n + 1)
   }
   const keyed =
     providers.read.state === "read" ? providerRows(providers.read.value).filter((r) => r.value) : []
@@ -450,7 +491,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         <AdvancedSettingsList ntfy={ntfy} pages={pages} onOpen={onSettings} />
       ) : (
         <HostSettings
-          key={`${bot.id}:${page}`}
+          key={`${bot.id}:${page}:${page === "stt" ? sttRevision : 0}`}
+          beforeWrite={page === "stt" ? interceptSetup : undefined}
           name={name}
           host={host!}
           tab={page}
@@ -547,7 +589,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   title="Speech to text"
                   value={speechWords(speechModel.read)}
                   disabled={!shownSpeech}
-                  onClick={() => setSheet({ kind: "speech" })}
+                  onClick={() => setSheet({ kind: firstSetup ? "speechSetup" : "speech" })}
                 />
               )}
             </SettingsSection>
@@ -575,14 +617,23 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
           )}
           {hears && (
             <SettingsSection title="Dictation">
-              <SettingsRow
-                icon={AudioLinesIcon}
-                title="Use Dictation"
-                sub="Speech turns into text on its host"
-                checked={rowOn(hears, DICTATION_KEY)}
-                disabled={hearSaving}
-                onCheckedChange={(on) => void setHearing(on)}
-              />
+              {firstSetup ? (
+                <SettingsRow
+                  icon={AudioLinesIcon}
+                  title="Set up speech-to-text"
+                  sub="Choose a model and try dictation"
+                  onClick={() => setSheet({ kind: "speechSetup" })}
+                />
+              ) : (
+                <SettingsRow
+                  icon={AudioLinesIcon}
+                  title="Use Dictation"
+                  sub="Speech turns into text on its host"
+                  checked={rowOn(hears, DICTATION_KEY)}
+                  disabled={hearSaving || (setupOffered && setupSeen === undefined)}
+                  onCheckedChange={(on) => void setHearing(on)}
+                />
+              )}
             </SettingsSection>
           )}
           {(has(LLM_PROVIDERS) || speechOn) && (
@@ -650,8 +701,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             </SettingsSection>
           )}
         </>
-        )
-      )}
+            ))}
       {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
       {tab === "browser" &&
         (host && has(BROWSE_FEATURE) ? (
@@ -832,6 +882,31 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
           </BottomSheet>
         )}
       </Presence>
+      {sheet?.kind === "speechSetup" && host && setupOffered && (
+        <Suspense
+          fallback={
+            <BottomSheet label="Set up speech-to-text" onClose={close}>
+              <p data-lazy-fallback className="p-4 text-sm text-muted-foreground">
+                Opening setup…
+              </p>
+            </BottomSheet>
+          }
+        >
+          <SpeechSetupLive
+            key={bot.id}
+            host={host}
+            botId={bot.id}
+            name={name}
+            canWriteKeys={has(STT_KEYS)}
+            onHostEnabled={hostEnabled}
+            onHostReady={() => {
+              void rememberSetup().catch(() => undefined)
+              speech.again()
+            }}
+            onClose={close}
+          />
+        </Suspense>
+      )}
       <Presence>
         {sheet?.kind === "delete" && deleting && (
           <AskOnce
