@@ -1,0 +1,387 @@
+---
+// A second take on the landing page, in a terminal's voice: one dark page, mono type, a condensed
+// display face for the name, and one green that marks what matters. Each section is a label on the
+// left and a small working piece on the right. Not linked from anywhere yet; it is a draft to compare.
+import "@fontsource/anton"
+import "@fontsource-variable/jetbrains-mono"
+import "../styles/coin.css"
+import "../styles/mono.css"
+import Bot from "../components/Bot.astro"
+import { PROVIDERS } from "../lib/providers"
+import type { FaceName } from "../lib/coin"
+
+const install = "hermes plugins install gotsfather/hermesgots/plugin --enable"
+const agentAsk = "Install the Gots plugin from https://github.com/gotsfather/hermesgots/tree/main/plugin and show me the link code."
+
+const faces: { face: FaceName; job: string }[] = [
+  { face: "Pine", job: "inbox" },
+  { face: "Cobalt", job: "engineer" },
+  { face: "Plum", job: "researcher" },
+  { face: "Marigold", job: "home" },
+  { face: "Sky", job: "notes" },
+  { face: "Ember", job: "writer" },
+  { face: "Copper", job: "money" },
+  { face: "Pickle", job: "ops" },
+  { face: "Lagoon", job: "travel" },
+  { face: "Blush", job: "friend" },
+]
+
+// One day of an hourly routine: ok, failed or still running
+const runs = (fails: number[], skip = 0) =>
+  Array.from({ length: 24 }, (_, i) => (i < skip ? "none" : i === 23 ? "run" : fails.includes(i) ? "bad" : "ok"))
+
+const routines = [
+  { name: "inbox triage", when: "every hour", runs: runs([13]), last: "4 min ago" },
+  { name: "morning digest", when: "weekdays 8:00", runs: runs([22, 21], 10), last: "failed twice" },
+  { name: "backup check", when: "every hour", runs: runs([]), last: "12 min ago" },
+]
+
+const coming = [
+  ["calling", "ring a bot, or let it ring you."],
+  ["iphone app", "your chats and pushes in your pocket."],
+  ["android assistant", "ask your bot from anywhere on the phone."],
+  ["android auto", "a thought on the drive is moving before you park."],
+  ["your phone's data", "calendar, contacts and health, only when you allow it."],
+  ["raycast", "ask and check on your bots from your mac."],
+]
+
+const faq = [
+  ["do i need a hermes host?", "yes. gots is the app for a hermes agent, and the agent runs on a machine you control, on both plans."],
+  ["what happens when i close the app?", "nothing stops. work that has to keep going runs in the plugin on your host, so you can ask, close the app and find it done."],
+  ["which models can i use?", "any model your host is set up for: openai, anthropic, gemini, openrouter, deepseek, kimi, qwen, mistral, ollama on your own machine, or any openai-compatible endpoint."],
+  ["does gots train on what i send?", "no. gots runs no model of its own. your bots use the providers you set up, under their terms."],
+  ["is it free?", "the app is open source and free to run yourself. connected, which runs sync and push for you, is on the waiting list."],
+]
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0b0b0b" />
+    <title>Gots: Hermes Bots that got your back</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body class="m">
+    <header class="m-top">
+      <a href="#bots">bots <span class="m-count">[10]</span></a>
+      <a href="#pricing">pricing</a>
+      <a href="/community">community</a>
+    </header>
+
+    <main class="m-wrap">
+      <section class="m-hero">
+        <h1 class="m-name">
+          <Bot face="Pine" state="ready" size={76} />
+          <span>GOTS</span>
+        </h1>
+        <p class="m-lede">
+          the app for your <b class="hl">hermes agent</b>, on your phone and laptop. <br />
+          <b class="hl">code</b>, <b class="hl">research</b>, <b class="hl">canvases</b> and <b class="hl">routines</b> that keep going <br />
+          with the app <b class="hl">closed</b>. it only pings you when it matters.
+        </p>
+        <p class="m-note"><em>public beta.</em> free to run yourself. connected is on the waiting list.</p>
+
+        <div class="m-tabs" data-tabs>
+          <div class="m-tablist" role="tablist" aria-label="Install">
+            <button role="tab" aria-selected="true">agent</button>
+            <button role="tab" aria-selected="false">terminal</button>
+          </div>
+          <div class="m-panel m-copybox" role="tabpanel">
+            <p>Install the Gots plugin from <a href="https://github.com/gotsfather/hermesgots/tree/main/plugin">https://github.com/gotsfather/hermesgots/tree/main/plugin</a> and show me the link code.</p>
+            <button type="button" class="m-copy" data-copy={agentAsk}>copy</button>
+          </div>
+          <div class="m-panel m-copybox" role="tabpanel" hidden>
+            <p><span class="m-dim">$</span> {install}</p>
+            <button type="button" class="m-copy" data-copy={install}>copy</button>
+          </div>
+        </div>
+
+        <p class="m-links">
+          <a href="https://github.com/gotsfather/hermesgots" rel="noreferrer">github ↗</a>
+          <a href="https://discord.gg/ZfHdrEPVA" rel="noreferrer">discord ↗</a>
+          <a href="#pricing">waiting list ↓</a>
+        </p>
+      </section>
+
+      <!-- Keeps going: a morning's timeline, with the app shut for most of it -->
+      <section class="m-sec">
+        <div class="m-label">
+          <h2>keeps going</h2>
+          <p>ask, close the app, come back to it done. the work runs in the plugin on your host, never in the app.</p>
+        </div>
+        <div class="m-body">
+          <p class="m-hint">a flaky test, fixed while you commute. <span class="m-tri">▸</span> <b>the app is shut from 08:03.</b></p>
+          <ol class="m-line">
+            <li><time>08:02</time><span>you ask cobalt to fix the flaky upload test</span></li>
+            <li class="is-off"><time>08:03</time><span>app closed</span></li>
+            <li class="is-off"><time>08:11</time><span>found it: the retry waits on a timer the test never moves</span></li>
+            <li class="is-off"><time>08:26</time><span>tests pass on its own branch</span></li>
+            <li class="is-off"><time>08:31</time><span>draft #212 opened, checks running</span></li>
+            <li class="is-hit"><time>08:40</time><span><b class="hl">push</b> draft #212 is ready for you</span></li>
+          </ol>
+          <pre class="m-code"><span class="m-dim">// what stays on your host</span>
+session  <b>fix-flaky-upload</b>
+branch   cobalt/flaky-upload
+runs     <b>3</b>
+app      <span class="m-g">not needed</span></pre>
+        </div>
+      </section>
+
+      <!-- Code -->
+      <section class="m-sec">
+        <div class="m-label">
+          <h2>code</h2>
+          <p>sessions work on a branch of their own and come back as a draft pull request. leave afk on and they take your labelled issues.</p>
+        </div>
+        <div class="m-body m-tabs" data-tabs>
+          <div class="m-tablist" role="tablist" aria-label="Code">
+            <button role="tab" aria-selected="true">working</button>
+            <button role="tab" aria-selected="false">waiting</button>
+            <button role="tab" aria-selected="false">done</button>
+          </div>
+          <div class="m-panel" role="tabpanel">
+            <table class="m-table">
+              <thead><tr><th>session</th><th>progress</th><th>now</th></tr></thead>
+              <tbody>
+                <tr><td>add retries to the uploader <b class="hl hl-s">afk</b></td><td><i class="m-bar" style="--p:72%"></i></td><td class="m-g">running tests</td></tr>
+                <tr><td>dark mode for settings</td><td><i class="m-bar" style="--p:40%"></i></td><td>editing theme.ts</td></tr>
+                <tr><td>migrate lights to the new hub</td><td><i class="m-bar" style="--p:18%"></i></td><td>reading the docs</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="m-panel" role="tabpanel" hidden>
+            <table class="m-table">
+              <thead><tr><th>session</th><th>needs</th><th>since</th></tr></thead>
+              <tbody>
+                <tr><td>migrate lights to the new hub</td><td><b class="hl hl-s">plan ready</b></td><td>2m</td></tr>
+                <tr><td>rotate the api keys</td><td>approve <span class="m-dim">rm -rf ./old-keys</span></td><td>14m</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="m-panel" role="tabpanel" hidden>
+            <table class="m-table">
+              <thead><tr><th>session</th><th>result</th><th>checks</th></tr></thead>
+              <tbody>
+                <tr><td>fix the flaky upload test</td><td>draft #212</td><td class="m-g">passing</td></tr>
+                <tr><td>speed up the photo grid</td><td>draft #209</td><td class="m-g">passing</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Research -->
+      <section class="m-sec">
+        <div class="m-label">
+          <h2>research</h2>
+          <p>missions read the web and cite every sentence. a sentence nobody backs up gets flagged.</p>
+        </div>
+        <div class="m-body">
+          <p class="m-hint">how attention replaced recurrence. <span class="m-tri">▸</span> <b>14 sources.</b></p>
+          <p class="m-prose">
+            attention lets every word look at every other word at once<sup>3</sup>, so a sentence is read in one step rather than
+            one word at a time<sup>4</sup>. <mark class="m-flag">it also halves the cost of training.</mark>
+            <span class="hl hl-s">no source</span> the work grows with the square of the length<sup>7</sup>, which is why long
+            documents are the hard case<sup>9</sup>.
+          </p>
+        </div>
+      </section>
+
+      <!-- Routines: a day of hourly runs per routine, like a bench table -->
+      <section class="m-sec">
+        <div class="m-label">
+          <h2>routines</h2>
+          <p>jobs on a schedule, run by your bot on the host. every run at a glance, and what each one found.</p>
+        </div>
+        <div class="m-body">
+          <p class="m-hint">the last 24 runs. <span class="m-tri">▸</span> <b>a failing run sends one push.</b></p>
+          <table class="m-table m-runs">
+            <thead><tr><th>routine</th><th>runs</th><th>last</th></tr></thead>
+            <tbody>
+              {
+                routines.map((r) => (
+                  <tr>
+                    <td>{r.name}<small>{r.when}</small></td>
+                    <td><span class="m-cells">{r.runs.map((k) => <i class={k} />)}</span></td>
+                    <td class:list={{ "m-bad": r.last.startsWith("failed") }}>{r.last}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Bots -->
+      <section class="m-sec" id="bots">
+        <div class="m-label">
+          <h2>bots</h2>
+          <p>every profile on your host is a bot, with its own face, model and memory. ten faces to start from, or make your own.</p>
+        </div>
+        <div class="m-body">
+          <p class="m-hint">give each one a job. <span class="m-tri">▸</span> <b>point at a face.</b></p>
+          <ul class="m-faces">
+            {
+              faces.map((f) => (
+                <li>
+                  <Bot face={f.face} hover="done" size={64} />
+                  <b>{f.face.toLowerCase()}</b>
+                  <small>{f.job}</small>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+      </section>
+
+      <!-- Models -->
+      <section class="m-sec">
+        <div class="m-label">
+          <h2>models</h2>
+          <p>any model your hermes runs. each bot keeps a default; switch for one chat from the composer.</p>
+        </div>
+        <div class="m-body">
+          <table class="m-table m-models">
+            <thead><tr><th>provider</th><th>how</th></tr></thead>
+            <tbody>
+              {
+                PROVIDERS.map((p) => (
+                  <tr>
+                    <td><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={p.path} /></svg>{p.name.toLowerCase()}</td>
+                    <td class:list={{ "m-g": p.local }}>{p.local ? "on your machine" : "your key"}</td>
+                  </tr>
+                ))
+              }
+              <tr><td><span class="m-plus">+</span>and more</td><td>any openai-compatible endpoint</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Yours -->
+      <section class="m-sec">
+        <div class="m-label">
+          <h2>yours</h2>
+          <p>your phone sleeps. your bot doesn't.</p>
+        </div>
+        <div class="m-body">
+          <dl class="m-dl">
+            <dt>runs on your host</dt><dd>chats, runs and keys stay with your hermes agent. gots is the window onto it.</dd>
+            <dt>sealed sync</dt><dd>devices sync through an end-to-end encrypted vault. the server never holds a key that opens it.</dd>
+            <dt>open source</dt><dd>mit licensed. read it, run it, change it.</dd>
+          </dl>
+        </div>
+      </section>
+
+      <!-- Pricing -->
+      <section class="m-sec" id="pricing">
+        <div class="m-label">
+          <h2>pricing</h2>
+          <p>one app, two plans. sync is the difference.</p>
+        </div>
+        <div class="m-body m-plans">
+          <div>
+            <h3>free <span class="m-dim">$0</span></h3>
+            <p>run your own copy. every feature, notifications through ntfy, sync after extra setup.</p>
+            <a href="https://github.com/gotsfather/hermesgots" rel="noreferrer">get it on github ↗</a>
+          </div>
+          <div>
+            <h3>connected <b class="hl hl-s">waiting list</b></h3>
+            <p>the same app, run for you. sync and push notifications, nothing to set up.</p>
+            <form class="m-form" name="waitlist" method="POST" action="/" data-netlify="true" netlify-honeypot="bot-field" data-waitlist>
+              <input type="hidden" name="form-name" value="waitlist" />
+              <p class="m-sr"><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off" /></label></p>
+              <label class="m-sr" for="m-email">Email</label>
+              <input id="m-email" type="email" name="email" placeholder="you@example.com" required autocomplete="email" />
+              <button type="submit">count me in</button>
+              <p class="m-thanks" role="status">you're on the list.</p>
+              <p class="m-error" role="alert">that didn't go through. try again in a moment.</p>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- Coming -->
+      <section class="m-sec">
+        <div class="m-label">
+          <h2>coming</h2>
+          <p>next in the room.</p>
+        </div>
+        <div class="m-body">
+          <dl class="m-dl">{coming.map(([t, d]) => (<><dt>{t} <span class="m-soon">soon</span></dt><dd>{d}</dd></>))}</dl>
+        </div>
+      </section>
+
+      <!-- Questions -->
+      <section class="m-sec">
+        <div class="m-label"><h2>questions</h2></div>
+        <div class="m-body m-faq">
+          {faq.map(([q, a]) => (<details><summary>{q}</summary><p>{a}</p></details>))}
+        </div>
+      </section>
+    </main>
+
+    <footer class="m-foot">
+      <span class="m-foot-name">GOTS</span>
+      <p>2026 gots · <a href="https://github.com/gotsfather/hermesgots" rel="noreferrer">github</a> · <a href="https://discord.gg/ZfHdrEPVA" rel="noreferrer">discord</a> · not affiliated with nous research · mit</p>
+    </footer>
+
+    <script>
+      // Tabs: a press or the arrow keys pick one; the panel beside each tab is the one at its index
+      document.querySelectorAll<HTMLElement>("[data-tabs]").forEach((box) => {
+        const tabs = [...box.querySelectorAll<HTMLButtonElement>(":scope > [role=tablist] > [role=tab]")]
+        const panels = [...box.querySelectorAll<HTMLElement>(":scope > [role=tabpanel]")]
+        const show = (n: number) => {
+          tabs.forEach((t, i) => {
+            t.setAttribute("aria-selected", String(i === n))
+            t.tabIndex = i === n ? 0 : -1
+          })
+          panels.forEach((p, i) => (p.hidden = i !== n))
+        }
+        tabs.forEach((t, i) => {
+          t.addEventListener("click", () => show(i))
+          t.addEventListener("keydown", (e) => {
+            const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0
+            if (!step) return
+            e.preventDefault()
+            const n = (i + step + tabs.length) % tabs.length
+            show(n)
+            tabs[n].focus()
+          })
+        })
+        show(0)
+      })
+
+      document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(button.dataset.copy ?? "")
+            button.textContent = "copied"
+            setTimeout(() => (button.textContent = "copy"), 1600)
+          } catch {
+            button.textContent = "select it"
+          }
+        })
+      })
+
+      document.querySelectorAll<HTMLFormElement>("[data-waitlist]").forEach((form) => {
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault()
+          form.classList.remove("is-failed")
+          try {
+            const body = new URLSearchParams(new FormData(form) as unknown as Record<string, string>)
+            const res = await fetch(form.action, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString() })
+            if (!res.ok) throw new Error(String(res.status))
+            form.classList.add("is-done")
+          } catch {
+            form.classList.add("is-failed")
+          }
+        })
+      })
+    </script>
+  </body>
+</html>
