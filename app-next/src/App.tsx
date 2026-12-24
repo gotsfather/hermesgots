@@ -100,7 +100,7 @@ function Arrivals() {
           })
         return true
       }
-      // Android's browser ended a server's sign-in and handed its address over.
+      // The device's browser ended a server's sign-in and handed its address over.
       const ended = handedOver(url)
       if (ended) {
         void Browser.close().catch(() => undefined)

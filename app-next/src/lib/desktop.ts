@@ -5,7 +5,7 @@
  *
  * The page is the web build, so `isNative()` stays false and each Capacitor path falls back to what
  * the browser does. Dictation is the one place the shell adds its own commands: the Mac's models and
- * hold to dictate (`desktop-dictation.ts`). `docs/agents/desktop.md` says what the shell does not
+ * hold to dictate (`desktop-dictation.ts`). `gots://` links the Mac is opened with come in here too. `docs/agents/desktop.md` says what the shell does not
  * carry yet.
  */
 
@@ -91,6 +91,33 @@ export function openLinksOutside(
   }
   doc.addEventListener("click", listener, true)
   return () => doc.removeEventListener("click", listener, true)
+}
+
+/** The launch link this window already took, which a reload must not take again. */
+const TOOK = "gots-launch-link"
+
+/**
+ * Hands over each `gots://` address the Mac app is opened with: the one that started it, and those
+ * that arrive while it runs.
+ */
+export async function onDesktopLink(take: (url: string) => void, runtime = shell()) {
+  if (!runtime) return
+  const heard = new Set<string>()
+  const { listen } = await import("@tauri-apps/api/event")
+  await listen<string[]>("deep-link://new-url", ({ payload }) => {
+    for (const url of payload) {
+      heard.add(url)
+      sessionStorage.setItem(TOOK, url)
+      take(url)
+    }
+  })
+  // The shell keeps answering the last link it was opened with, a reload of this page included.
+  const started = (await runtime.invoke("plugin:deep-link|get_current")) as string[] | null
+  for (const url of started ?? []) {
+    if (heard.has(url) || sessionStorage.getItem(TOOK) === url) continue
+    sessionStorage.setItem(TOOK, url)
+    take(url)
+  }
 }
 
 /** Wires the page to the shell, once, at boot: links leave through the browser. */

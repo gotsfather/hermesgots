@@ -1466,7 +1466,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         Optional, because a bot that is linked has that address on its own record, which is where the
         user really reaches it. An app that names a site is the one an unlinked bot has in front of
         it, and what it names is used only where the request's own origin bears it out — so a caller
-        can't register a redirect for a site it isn't. Anything else, a value that isn't an address
+        can't register a redirect for a site it isn't — or where that origin is the Android or Mac
+        app's own (``link.SHELL_ORIGINS``) and the site is https (ADR 0324). Anything else, a value that isn't an address
         included, is no claim at all: it falls through to the link record, and a bot with neither is
         refused rather than minting a flow with nowhere to return to.
         """
