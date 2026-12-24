@@ -110,6 +110,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The blue count on the card is the only place other bots show, so it stays calm.
 - A bot switched off in Settings › Hosts is in no list, as today.
 - Places Bar order and pin count synchronize per bot across devices. The old device-wide order seeds bots without a saved override.
+- A canvas added from its … menu stands among the places, under its title and with its own mark, and is edited like any of them; one deleted or whose bot is gone leaves (ADR 0320, `canvas.md`).
 
 ### What this needs, honestly
 

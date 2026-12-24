@@ -9,6 +9,7 @@
  * and hands the launcher's picker each bot's canvases (`lib/canvas-widget-native.ts`).
  */
 import { useLiveQuery } from "dexie-react-hooks"
+import { notePlaceCanvases } from "@/lib/place-canvases"
 import { FrameIcon, LayoutGridIcon, PlusIcon, RotateCcwIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
@@ -182,6 +183,10 @@ export interface CanvasPlaceOptions {
   standalone?: boolean
   /** Lineup shows this bot's canvases among every bot's, so each card wears its bot's face. */
   lineup?: boolean
+  /** Whether a canvas stands in the hub's Places; left out where the hub has no Places to add to. */
+  inPlaces?: (id: string) => boolean
+  /** Adds a canvas to the hub's Places or takes it out. */
+  onPlaces?: (id: string, on: boolean) => void
 }
 
 /** This bot's canvases for Lineup's page, which draws every bot's together. */
@@ -206,6 +211,7 @@ export const CANVAS_CHOICES = [
 
 export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const { onScreen, open, onOpen, backTo, onBack, onSearch, homeRow, standalone, lineup } = options
+  const { inPlaces, onPlaces } = options
   const device = useDevice()
   const phone = device === "phone"
   const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
@@ -493,6 +499,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       await forgetWidgetSource(host, c.id).catch(() => {})
       read.drop(c.id)
       setBoard((all) => all.filter((t) => !sameTile(t, { bot: bot.id, id: c.id })))
+      if (inPlaces?.(c.id)) onPlaces?.(c.id, false)
       setSheet("")
       onOpen(undefined)
     })
@@ -1154,6 +1161,15 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                 )
               patch(record, { pinned: !record.pinned })
             }}
+            inPlaces={inPlaces?.(record.id)}
+            onPlaces={
+              onPlaces
+                ? (on) => {
+                    setSheet("")
+                    onPlaces(record.id, on)
+                  }
+                : undefined
+            }
             onSettings={() => setSheet("settings")}
             onHomeShortcut={
               canPinCanvas()
@@ -1436,6 +1452,7 @@ function useCanvases(
       const signal = AbortSignal.any([stop, AbortSignal.timeout(READ_TIMEOUT_MS)])
       const list = await listCanvases(h, signal)
       syncBoard(owner.id, list)
+      notePlaceCanvases(owner.id, list)
       tellLauncher(owner, list)
       const record = open ? list.find((c) => c.id === open) : undefined
       const opened = record

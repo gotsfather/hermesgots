@@ -38,6 +38,7 @@ import {
   HUB_PLACES,
   isHubPlace,
   type HubPlaceId,
+  type PlaceId,
 } from "@/components/places"
 import { Presence } from "@/components/presence"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
@@ -83,6 +84,13 @@ import { LINEUP_ID, lineupPath, useLineup } from "@/lib/layout-choice"
 import { lineupLines } from "@/lib/lineup-lines"
 import { useLineupWork } from "@/lib/use-lineup-work"
 import { usePlaceOrder, useWidePlacesMore } from "@/lib/use-place-order"
+import {
+  canvasOfPlace,
+  canvasPlaceId,
+  isCanvasPlace,
+  withCanvasPlace,
+} from "@/lib/place-order"
+import { canvasLines, shownPlaces, usePlaceCanvases } from "@/lib/place-canvases"
 import { rosterOrder } from "@/components/roster-groups"
 import { UnbuiltPage } from "./unbuilt-page"
 
@@ -292,7 +300,15 @@ function BotHubFor({
   useBubbleMirror()
   useBubbleTakeaways()
   const device = useDevice()
-  const [order, saveOrder, pinCount] = usePlaceOrder(lineup ? LINEUP_ID : bot.id)
+  const [savedOrder, saveOrder, pinCount] = usePlaceOrder(lineup ? LINEUP_ID : bot.id)
+  const placeCanvases = usePlaceCanvases()
+  /** The canvases added to Places, less any this device knows are gone. */
+  const order = shownPlaces(savedOrder, placeCanvases, lineup ? bots.map((b) => b.id) : [bot.id])
+  /** Adds the canvas to the Places this hub draws, or takes it out. */
+  const placeIt = (id: string, on: boolean) => {
+    const next = withCanvasPlace(order, pinCount, canvasPlaceId(bot.id, id), on)
+    saveOrder(next.order, next.pinCount)
+  }
   const [wideMoreOpen, saveWideMoreOpen] = useWidePlacesMore()
   const [rosterOpen, setRosterOpen] = useState(false)
   /** Bumped to unmount Roster without its exit motion when a switch takes over from it. */
@@ -508,8 +524,16 @@ function BotHubFor({
   useEffect(() => {
     openAgentRef.current = (session) => codeSession.openAgent?.(session) ?? false
   })
-  // A coding session opens at threads/<id>; its place is Code, not Threads.
-  const place: HubPlaceId | null = pagePlace === "threads" && codeSession.on ? "code" : pagePlace
+  // A coding session opens at threads/<id>; its place is Code, not Threads. A canvas added to Places
+  // is its own place while it is open.
+  const openCanvasPlace =
+    page === "canvas" && thread ? canvasPlaceId(bot.id, thread) : undefined
+  const place: PlaceId | null =
+    pagePlace === "threads" && codeSession.on
+      ? "code"
+      : openCanvasPlace && order.includes(openCanvasPlace)
+        ? openCanvasPlace
+        : pagePlace
   const boardOpener = (path: string) => (id?: string) => {
     if (id) turnPage(() => navigate(`${path}/${encodeURIComponent(id)}`), "forward", 1)
     else backPage()
@@ -605,6 +629,8 @@ function BotHubFor({
     backTo,
     onBack: () => backPage("top"),
     onSearch: () => go("search"),
+    inPlaces: (id) => order.includes(canvasPlaceId(bot.id, id)),
+    onPlaces: placeIt,
   })
   const shelfPath = botPath(bot.id, "shelf")
   const useShelfRun = () => useShelfPlace(bot, {
@@ -760,6 +786,12 @@ function BotHubFor({
     turnPage(() => fromRoot(to, state), pattern)
   }
   const goRoot = (next: Page) => enter(lineup ? lineupPath(next) : botPath(bot.id, next))
+  /** A place from Places: a destination, or a canvas added to them, opened on its own bot's Canvas. */
+  const goPlace = (next: PlaceId) => {
+    if (!isCanvasPlace(next)) return goRoot(next)
+    const of = canvasOfPlace(next)
+    if (of) enter(`${botPath(of.bot, "canvas")}/${encodeURIComponent(of.id)}`)
+  }
   const sidebarThread = (id: string) => {
     if (lineup && id === "new") return enterBox("threads")
     if (id !== "new") void markRead(id)
@@ -1031,9 +1063,12 @@ function BotHubFor({
       wideMoreOpen={wideMoreOpen}
       onWideMoreOpen={saveWideMoreOpen}
       placesScope={device === "desktop" ? bot.id : `${bot.id}:${location.key}`}
-      lines={lineup ? lineupLines(work.rows, work.mains, work.jobs) : placeLines}
+      lines={{
+        ...(lineup ? lineupLines(work.rows, work.mains, work.jobs) : placeLines),
+        ...canvasLines(order, placeCanvases),
+      }}
       lineup={lineup}
-      onGo={goRoot}
+      onGo={goPlace}
       onSearch={() => goRoot("search")}
       waiting={threads.waiting}
       unread={unreadShare}

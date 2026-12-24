@@ -17,6 +17,8 @@ import { canvasOf, pageOf } from "@/lib/canvas-host"
 import { shownCanvases, updatedLine } from "@/components/canvas-data"
 import { ageWords, buildView, canvasView, historyOf } from "@/lib/canvas-view"
 import { db, type Profile } from "@/lib/db"
+import { getSettings } from "@/lib/device-settings"
+import { canvasPlaceId } from "@/lib/place-order"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { act } from "react"
 
@@ -956,5 +958,68 @@ test("Show as widget and Show as card in a canvas's menu, and none in its widget
     )
   } finally {
     setBoard(() => [])
+  }
+})
+
+test("Add to Places puts a canvas in the bot's Places, and Remove from Places takes it out", async () => {
+  const dock = () =>
+    [...(find('nav[aria-label="Places"]')?.querySelectorAll("button") ?? [])].map((b) =>
+      b.getAttribute("aria-label"),
+    )
+  const press = async (name: string) => {
+    const b = [...document.querySelectorAll<HTMLElement>("button")].find(
+      (x) => x.textContent?.trim() === name || x.getAttribute("aria-label") === name,
+    )
+    assert.ok(b, `${name} is offered`)
+    await click(b)
+  }
+  const saved = async () => (await getSettings()).botPlaceOrders?.p1 ?? []
+  try {
+    await onCanvas(
+      "places-menu",
+      ["canvas", "canvas_builds"],
+      async () => {
+        await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
+        await press("Canvas options")
+        assert.ok(
+          [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Unpin"),
+          "the home's own pin stays its own row",
+        )
+        await press("Add to Places")
+        const place = canvasPlaceId("p1", "c1")
+        let order: string[] = []
+        for (let i = 0; i < 40 && !order.includes(place); i++) {
+          await settle()
+          order = await saved()
+        }
+        assert.equal(order.indexOf(place), 3, "it takes the fourth shortcut, as a pin does")
+        // The open page is a nested screen, so the phone's dock is the home's.
+        await press("Back to Main chat")
+        await until(() => dock().includes("Plant log"), "the canvas stands in the shortcuts")
+        await press("Plant log")
+        await until(() => Boolean(find('button[aria-label="Canvas options"]')), "it opens again")
+        await press("Canvas options")
+        await press("Remove from Places")
+        for (let i = 0; i < 40 && order.includes(place); i++) {
+          await settle()
+          order = await saved()
+        }
+        assert.ok(!order.includes(place), "and Remove from Places takes it out")
+      },
+      [RECORD],
+      {
+        at: "/bot/p1/canvas/c1",
+        extra: (path) =>
+          path.startsWith("/canvases/c1?")
+            ? new Response(
+                JSON.stringify({
+                  canvas: { ...RECORD, html: "<p>Plants</p>", tools: [], grants: [] },
+                }),
+              )
+            : undefined,
+      },
+    )
+  } finally {
+    await db.settings.clear()
   }
 })
