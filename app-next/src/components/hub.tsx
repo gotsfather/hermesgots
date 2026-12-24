@@ -11,7 +11,7 @@
  *   card, search, the places, Today or All, then account actions — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
-import type { ReactNode } from "react"
+import { useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { COLUMN, PAGE } from "@/lib/layout"
 import { cn } from "@/lib/utils"
@@ -22,7 +22,8 @@ import { HubScope } from "./hub-scope"
 import { AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { type PlaceId } from "./places"
 import type { LaterRow, Thread } from "./threads-data"
-import { useDevice } from "./responsive"
+import { Responsive, useDevice } from "./responsive"
+import { createSideHost, SideHostContext, useSideHost, type SideHost } from "./side-host"
 import { usePlacesChrome } from "./use-places-chrome"
 import { PlacesPushFrame } from "./places-push-frame"
 import { GotsHead, RAIL_NAME } from "./mark"
@@ -122,7 +123,14 @@ type PlacesChrome = ReturnType<typeof usePlacesChrome>
 
 export function Hub(props: HubProps) {
   const device = useDevice()
-  const chrome = usePlacesChrome({
+  const host = useSideHost<HubProps>()
+  if (host && device !== "phone") return <ShelledHub {...props} host={host} />
+  return <LocalHub {...props} />
+}
+
+/** The options the places' controls are drawn from, which the sidebar, rail and dock share. */
+function chromeOf(props: HubProps): Parameters<typeof usePlacesChrome>[0] {
+  return {
     current: props.place === undefined ? "chat" : props.place,
     lines: props.lines ?? PLACE_LINES,
     order: props.order,
@@ -134,16 +142,93 @@ export function Hub(props: HubProps) {
     scope: props.placesScope ?? props.bot.id,
     initial: props.initialPlaces,
     noRow: props.noRow,
-  })
+  }
+}
+
+/** A hub that draws its own sidebar, as Storybook and the tests mount one on its own. */
+function LocalHub(props: HubProps) {
+  const device = useDevice()
+  const chrome = usePlacesChrome(chromeOf(props))
   return (
     <PlacesPushFrame bot={props.bot} tray={chrome.pushPanel}>
       {device === "phone" ? (
         <PhoneHub {...props} chrome={chrome} />
       ) : (
-        <WideHub {...props} chrome={chrome} rail={device === "tablet"} />
+        <WideFrame
+          {...props}
+          rail={device === "tablet"}
+          side={<WideSide {...props} chrome={chrome} rail={device === "tablet"} />}
+        />
       )}
     </PlacesPushFrame>
   )
+}
+
+/**
+ * A wide hub inside the app's shell: the shell keeps the one sidebar or rail, and this hub tells it
+ * what to show, so a move to another hub (Lineup to a bot's canvas and back) redraws its rows rather
+ * than mounting a new sidebar (ADR 0324).
+ */
+function ShelledHub({ host, ...props }: HubProps & { host: SideHost<HubProps> }) {
+  const device = useDevice()
+  const [owner] = useState(() => ({}))
+  // Every draw: the rows, the current place and the callbacks are this draw's.
+  useLayoutEffect(() => host.set(owner, props))
+  useLayoutEffect(() => () => host.release(owner), [host, owner])
+  return <WideFrame {...props} rail={device === "tablet"} />
+}
+
+/**
+ * The shell's sidebar or rail, drawn once beside every hub's page on a tablet or desktop, from what
+ * the hub on screen last handed it. Nothing stands there while no hub is showing (setup, a share, a
+ * canvas opened alone).
+ */
+function ShellSide({ host }: { host: SideHost<HubProps> }) {
+  const props = useSyncExternalStore(host.subscribe, host.get, host.get)
+  const device = useDevice()
+  if (!props || device === "phone") return null
+  return <ShellSideFor {...props} rail={device === "tablet"} />
+}
+
+function ShellSideFor({ rail, ...props }: HubProps & { rail: boolean }) {
+  const chrome = usePlacesChrome(chromeOf(props))
+  return (
+    <HubScope
+      bot={props.bot}
+      className="relative z-30 flex h-full shrink-0 bg-background pt-[var(--safe-top)] pb-[var(--safe-bottom)] text-foreground"
+    >
+      <WideSide {...props} chrome={chrome} rail={rail} />
+    </HubScope>
+  )
+}
+
+/**
+ * The app's frame for every hub: the one sidebar or rail on a wide screen, and beside it whatever
+ * route is open. It also measures the device once for all of them, so a new hub's first draw is
+ * already the wide one.
+ */
+export function HubShell({ children }: { children: ReactNode }) {
+  const [host] = useState(() => createSideHost<HubProps>())
+  return (
+    <SideHostContext value={host}>
+      <Responsive className="h-dvh">
+        <div className="flex size-full">
+          <ShellSide host={host} />
+          <div className="relative min-w-0 flex-1">{children}</div>
+        </div>
+      </Responsive>
+    </SideHostContext>
+  )
+}
+
+/**
+ * A hub's screen: inside the shell it fills the room beside the sidebar and takes the shell's
+ * device; mounted on its own it measures itself.
+ */
+export function HubScreen({ children }: { children: ReactNode }) {
+  const host = useSideHost()
+  if (host) return <div className="relative size-full">{children}</div>
+  return <Responsive className="h-dvh">{children}</Responsive>
 }
 
 function PhoneHub({
@@ -262,19 +347,15 @@ function PhoneHub({
   )
 }
 
-function WideHub({
+/** The sidebar or the rail: the places, the bot card or Gots, the threads and the account foot. */
+function WideSide({
   bot,
   onGo,
   others = 0,
-  roster,
   rosterOpen,
-  rosterAnchor = "side",
   onFaceHold,
   onFaceTap,
   onCard,
-  dock,
-  head,
-  over,
   chrome,
   onSearch,
   noSearch,
@@ -283,16 +364,74 @@ function WideHub({
   onNewThread,
   onNewCode,
   onSettings,
+  rail,
+  lineup,
+}: FrameProps & { rail: boolean; chrome: PlacesChrome }) {
+  // A click on the card does what the phone's hold does, and with Roster open what its tap does.
+  const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onCard ?? onFaceHold ?? onFaceTap)
+  return rail ? (
+    <Rail
+      bot={bot}
+      {...chrome.list}
+      face={lineup ? RAIL_NAME : undefined}
+      faceLabel={lineup ? "Gots, go to Bots" : undefined}
+      onFace={lineup ? () => onGo?.("chat") : card}
+      faceOpen={rosterOpen}
+      onNewThread={onNewThread}
+      onNewCode={onNewCode}
+      onSettings={onSettings}
+      onSearch={onSearch}
+    />
+  ) : (
+    <SidebarFrame
+      onNewThread={onNewThread}
+      onNewCode={onNewCode}
+      onSettings={onSettings}
+      onSearch={noSearch ? undefined : onSearch}
+    >
+      <PlaceList
+        {...chrome.list}
+        head={
+          lineup ? (
+            <GotsHead onHome={() => onGo?.("chat")} />
+          ) : (
+            <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
+          )
+        }
+      />
+      {!noThreads &&
+        (threads ? (
+          <SidebarThreads {...threads} />
+        ) : (
+          // A bot that is away has only its last day to show.
+          <ThreadGroups groups={bot.presence === "offline" ? AWAY : TODAY} />
+        ))}
+    </SidebarFrame>
+  )
+}
+
+/**
+ * A wide hub's page: its sidebar where it draws its own (`side`), the lane, the column, the work
+ * beside it, and Roster where the sidebar opens it.
+ */
+function WideFrame({
+  bot,
+  roster,
+  rosterOpen,
+  rosterAnchor = "side",
+  dock,
+  head,
+  over,
   wide,
   aside,
   lane,
   children,
   className,
   rail,
-  lineup,
-}: FrameProps & { rail: boolean; chrome: PlacesChrome }) {
-  // A click on the card does what the phone's hold does, and with Roster open what its tap does.
-  const card = rosterOpen ? (onFaceTap ?? onFaceHold) : (onCard ?? onFaceHold ?? onFaceTap)
+  side,
+}: FrameProps & { rail: boolean; side?: ReactNode }) {
+  // Roster hangs 12 px off the sidebar's or rail's edge, which is this frame's own edge in the shell.
+  const rosterLeft = (side ? (rail ? 80 : 320) : 0) + 12
   return (
     <HubScope
       bot={bot}
@@ -301,45 +440,7 @@ function WideHub({
         className,
       )}
     >
-      {rail ? (
-        <Rail
-          bot={bot}
-          {...chrome.list}
-          face={lineup ? RAIL_NAME : undefined}
-          faceLabel={lineup ? "Gots, go to Bots" : undefined}
-          onFace={lineup ? () => onGo?.("chat") : card}
-          faceOpen={rosterOpen}
-          onNewThread={onNewThread}
-          onNewCode={onNewCode}
-          onSettings={onSettings}
-          onSearch={onSearch}
-        />
-      ) : (
-        <SidebarFrame
-          onNewThread={onNewThread}
-          onNewCode={onNewCode}
-          onSettings={onSettings}
-          onSearch={noSearch ? undefined : onSearch}
-        >
-          <PlaceList
-            {...chrome.list}
-            head={
-              lineup ? (
-                <GotsHead onHome={() => onGo?.("chat")} />
-              ) : (
-                <BotCard bot={bot} others={others} open={rosterOpen} onClick={card} />
-              )
-            }
-          />
-          {!noThreads &&
-            (threads ? (
-              <SidebarThreads {...threads} />
-            ) : (
-              // A bot that is away has only its last day to show.
-              <ThreadGroups groups={bot.presence === "offline" ? AWAY : TODAY} />
-            ))}
-        </SidebarFrame>
-      )}
+      {side}
       {lane}
       <WideColumn
         dock={dock}
@@ -355,10 +456,8 @@ function WideHub({
       {roster && rosterAnchor !== "face" && (
         <div
           data-roster-at="side"
-          className={cn(
-            "absolute top-[calc(var(--safe-top)+0.75rem)] z-30",
-            rail ? "left-[92px]" : "left-[332px]",
-          )}
+          className="absolute top-[calc(var(--safe-top)+0.75rem)] z-30"
+          style={{ left: rosterLeft }}
         >
           {roster}
         </div>
