@@ -1,6 +1,6 @@
 /**
  * A list's selection as rules, with no React in them: how a pick changes, what a key names when a
- * list holds more than one bot's rows, and what a batch says once it is done (ADR 0245, ADR 0318).
+ * list holds more than one bot's rows, and what a batch says once it is done (ADR 0245, ADR 0319).
  * Import-free, so `scripts/test-selection.mjs` runs it as a pure rule.
  */
 

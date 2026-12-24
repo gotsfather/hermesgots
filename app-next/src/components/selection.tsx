@@ -1,5 +1,5 @@
 /**
- * A list's selection (ADR 0245, ADR 0318). A finger held on a row, a right-click or the menu key picks
+ * A list's selection (ADR 0245, ADR 0319). A finger held on a row, a right-click or the menu key picks
  * it; while anything is picked a tap picks or drops a row rather than opening it, the list's box gives
  * way to the bar, and back leaves the selection before it leaves the screen. A verb puts the
  * selection away at the press and runs behind it: the rows it takes away leave the list at once, and
