@@ -198,10 +198,15 @@ class Scope(unittest.TestCase):
         """What ``notify`` answered, and the pushes that reached the wire."""
         self.sent.clear()
         self.arrived.clear()
+        before = set(threading.enumerate())
         answer = push.notify(kind, session_id, path=self.path)
         if answer:
             # A False answer started no thread, so nothing can still be on its way.
             self.arrived.wait(self.WAIT_S)
+        # The delivery thread goes on writing under the profile's home after the send returns, so it
+        # is let finish before the case's folder is removed.
+        for thread in set(threading.enumerate()) - before:
+            thread.join(self.WAIT_S)
         return answer, self.sent
 
     # Hermes's own store: the columns the ancestry walk reads, and the title that makes a row the
