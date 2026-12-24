@@ -195,7 +195,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const sel = useSelection(
     undefined,
     true,
-    start === "select" ? resting.slice(0, 2).map((x) => x.id) : [],
+    start === "select" ? needs.slice(0, 2).map((x) => x.id) : [],
   )
   const project = CODE_PROJECTS[startIdx % CODE_PROJECTS.length]
   const blank = start === "new" || start === "repos"
