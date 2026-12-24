@@ -1,8 +1,8 @@
 /**
  * The on-device models Settings › Dictation offers: Fluid Speech Pro files from
- * `litert-community/fluid-speech-pro` that transcribe a take, and Coot Scribe 0.8B from
- * `Coot-AI/coot-scribe-0.8b` that tidies its words, with their sizes and SHA-256 checksums
- * and which transcription set this phone should download. Import-free so the unit tier pins the
+ * `litert-community/fluid-speech-pro` that transcribe a take, and Smart, which tidies its words, with
+ * their sizes and SHA-256 checksums and which transcription set this phone should download. Smart runs
+ * Coot Scribe 0.8B unless Developer picks Muesli Cleanup 0.8B or Emberon-2 350M (`SMART_ENGINES`). Import-free so the unit tier pins the
  * choice without a phone.
  */
 
@@ -58,7 +58,7 @@ export const ENCODER_F16_20S: LocalModelFile = {
   sha256: "b11618955cf618bb2a4f6a04bca1bee88db1af50f881fb76f3816d2f3a3ec3cc",
 }
 
-/** The Smart cleanup weights: Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B. */
+/** Smart's default weights: Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B. */
 export const SMART_MODEL_FILE: LocalModelFile = {
   name: "coot-scribe-0.8b-Q4_K_M.gguf",
   bytes: 534_701_696,
@@ -68,7 +68,11 @@ export const SMART_MODEL_FILE: LocalModelFile = {
 const SPEECH_REPO = "litert-community/fluid-speech-pro"
 const SMART_REPO = "Coot-AI/coot-scribe-0.8b"
 
-/** The speech model sets and the Smart cleanup model this phone can download. */
+/**
+ * The speech model sets and the Smart cleanup model this phone can download. Smart's row carries its
+ * default engine, Coot Scribe; `smartModelFor` gives it the size of the engine Developer picked, whose
+ * file and checksum the phone keeps (`LocalSttModels.SMART_ENGINES`).
+ */
 export const LOCAL_MODELS: LocalModel[] = [
   {
     id: "full",
@@ -160,6 +164,52 @@ export interface LocalModelsState {
   models: LocalModelStatus[]
   /** Whether a local take's words are tidied by the Smart model or typed as heard. */
   cleanup: CleanupMode
+  /** Which model stands behind Smart on this phone (Developer › Smart model); unset on a Mac. */
+  smartEngine?: SmartEngineId
+}
+
+/** A model Smart can run, picked in Developer: Smart stays one row wherever a reader sees it. */
+export type SmartEngineId = "coot" | "muesli" | "emberon"
+
+export interface SmartEngine {
+  id: SmartEngineId
+  title: string
+  detail: string
+  sizeLabel: string
+}
+
+/** The phone's Smart engines, as `LocalSttModels.SMART_ENGINES` names them; Coot Scribe first. */
+export const SMART_ENGINES: SmartEngine[] = [
+  {
+    id: "coot",
+    title: "Coot Scribe 0.8B",
+    detail: "Qwen3.5-0.8B fine-tune, MIT",
+    sizeLabel: "0.5 GB",
+  },
+  {
+    id: "muesli",
+    title: "Muesli Cleanup 0.8B",
+    detail: "Qwen3.5-0.8B fine-tune, Apache-2.0",
+    sizeLabel: "0.5 GB",
+  },
+  {
+    id: "emberon",
+    title: "Emberon-2 350M",
+    detail: "LFM2.5-350M fine-tune, LFM licence",
+    sizeLabel: "0.2 GB",
+  },
+]
+
+/** The engine `id` names, or Coot Scribe for an unknown or unset one. */
+export function smartEngine(id: string | undefined): SmartEngine {
+  return SMART_ENGINES.find((one) => one.id === id) ?? SMART_ENGINES[0]
+}
+
+/** The Smart row as this device draws it: its size follows the engine behind it. */
+export function smartModelFor(state: LocalModelsState | undefined): LocalModel | undefined {
+  const smart = localModel(SMART_MODEL_ID)
+  if (!smart || !state?.smartEngine) return smart
+  return { ...smart, sizeLabel: smartEngine(state.smartEngine).sizeLabel }
 }
 
 export function statusOf(state: LocalModelsState | undefined, id: LocalModelId) {

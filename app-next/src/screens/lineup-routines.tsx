@@ -21,11 +21,13 @@ import {
 import { allAway, LineupSub, useFaceChoice, type LineupPlaceProps } from "@/components/lineup-parts"
 import { PageTitle, PillButton, SectionHead } from "@/components/page-frame"
 import { useDevice } from "@/components/responsive"
+import { SelectionScope, useSelection, type Selection } from "@/components/selection"
 import { EmptyState, FilterChips, GREEN_FILL, type Tone } from "@/components/work-marks"
 import type { Kind } from "@/lib/routine-plan"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
 import { ROUTINE_CHIPS, RoutineList, useRoutinesPlace, type RoutinesBoard } from "./routines-place"
+import { useRoutinesBar } from "./routines-selection"
 
 interface With {
   chip: "all" | Kind
@@ -58,10 +60,13 @@ function RoutinesOf({
 
 export function LineupRoutines(props: LineupPlaceProps) {
   const [chip, setChip] = useState<"all" | Kind>("all")
+  const sel = useSelection()
   return (
-    <Gather bots={props.bots} one={RoutinesOf} with={{ chip, openIn: props.openIn }}>
-      {(boards) => <Page {...props} boards={boards} chip={chip} onChip={setChip} />}
-    </Gather>
+    <SelectionScope value={sel}>
+      <Gather bots={props.bots} one={RoutinesOf} with={{ chip, openIn: props.openIn }}>
+        {(boards) => <Page {...props} boards={boards} chip={chip} onChip={setChip} sel={sel} />}
+      </Gather>
+    </SelectionScope>
   )
 }
 
@@ -72,16 +77,22 @@ function Page({
   boards,
   chip,
   onChip,
+  sel,
 }: LineupPlaceProps & {
   boards: Gathered<RoutinesBoard>[]
   chip: "all" | Kind
   onChip: (chip: "all" | Kind) => void
+  sel: Selection
 }) {
   const device = useDevice()
   const phone = device === "phone"
   const now = useMinute()
   const [text, setText] = useState("")
   const faces = useFaceChoice(bots)
+  const picking = useRoutinesBar(
+    sel,
+    new Map(boards.map(({ bot, board }) => [bot.id, board.batch])),
+  )
 
   const midnight = new Date(now).setHours(24, 0, 0, 0)
   const heroes = boards.flatMap(({ board }) => board.hero ?? []).toSorted((a, b) => a.at - b.at)
@@ -166,25 +177,28 @@ function Page({
         {drawn}
       </RoutineList>
       <InSlot slot={slots.dock}>
-        <PlaceBox
-          faces={faces}
-          value=""
-          text={text}
-          onText={setText}
-          placeholder={phone ? "What, and when?" : "Every weekday at 8, sum up my unread mail"}
-          label="Ask for a routine"
-          onSend={(bot, words) => {
-            setText("")
-            boardOf(boards, bot)?.ask(words, () => setText(words))
-          }}
-          tail={(withBot) => (
-            <PillButton size={38} onClick={() => withBot((bot) => boardOf(boards, bot)?.form())}>
-              {phone ? "Form" : "Set it up yourself"}
-            </PillButton>
-          )}
-        />
+        {picking.bar ?? (
+          <PlaceBox
+            faces={faces}
+            value=""
+            text={text}
+            onText={setText}
+            placeholder={phone ? "What, and when?" : "Every weekday at 8, sum up my unread mail"}
+            label="Ask for a routine"
+            onSend={(bot, words) => {
+              setText("")
+              boardOf(boards, bot)?.ask(words, () => setText(words))
+            }}
+            tail={(withBot) => (
+              <PillButton size={38} onClick={() => withBot((bot) => boardOf(boards, bot)?.form())}>
+                {phone ? "Form" : "Set it up yourself"}
+              </PillButton>
+            )}
+          />
+        )}
       </InSlot>
       <InSlot slot={slots.over}>
+        {picking.over}
         {boards.map(({ bot, board }) => (
           <Fragment key={bot.id}>{board.over}</Fragment>
         ))}

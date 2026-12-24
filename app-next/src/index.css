@@ -372,6 +372,15 @@
       );
     }
   }
+  /*
+    A row a finger can hold to pick (`usePick`, `components/selection.tsx`): the hold is the pick, so
+    it never selects the row's words or opens the phone's own callout over it.
+  */
+  [data-pick] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
   body {
     @apply overscroll-none bg-background text-foreground;
   }

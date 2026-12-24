@@ -225,3 +225,13 @@ export const Disband: Story = {
     </Screen>
   ),
 }
+
+export const Select: Story = {
+  name: "Hold to select",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <RoomsScreen start="select" />
+    </Screen>
+  ),
+}

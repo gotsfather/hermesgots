@@ -20,6 +20,7 @@ import { allAway, LineupSub, useFaceChoice, type LineupPlaceProps } from "@/comp
 import { PageTitle, SectionHead } from "@/components/page-frame"
 import { KINDS } from "@/components/research-data"
 import { useDevice } from "@/components/responsive"
+import { SelectionScope, useDeleteBar, useSelection, type Selection } from "@/components/selection"
 import { EmptyState, FilterChips, type Tone } from "@/components/work-marks"
 import type { Kind } from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
@@ -58,10 +59,13 @@ function ResearchOf({
 }
 
 export function LineupResearch(props: LineupPlaceProps) {
+  const sel = useSelection()
   return (
-    <Gather bots={props.bots} one={ResearchOf} with={props.openIn}>
-      {(boards) => <Page {...props} boards={boards} />}
-    </Gather>
+    <SelectionScope value={sel}>
+      <Gather bots={props.bots} one={ResearchOf} with={props.openIn}>
+        {(boards) => <Page {...props} boards={boards} sel={sel} />}
+      </Gather>
+    </SelectionScope>
   )
 }
 
@@ -70,8 +74,17 @@ function Page({
   top,
   slots,
   boards,
-}: LineupPlaceProps & { boards: Gathered<ResearchBoard>[] }) {
+  sel,
+}: LineupPlaceProps & { boards: Gathered<ResearchBoard>[]; sel: Selection }) {
   const device = useDevice()
+  const picking = useDeleteBar(
+    sel,
+    new Map(boards.map(({ bot, board }) => [bot.id, board.remove])),
+    {
+      one: "mission",
+      body: "Their write-ups and sources go too, and any links to them stop working.",
+    },
+  )
   const [chip, setChip] = useState<"all" | Kind>("all")
   const [kind, setKind] = useKindChoice("lineup")
   const [ask, setAsk] = useState("")
@@ -167,20 +180,22 @@ function Page({
             </EmptyState>
           )}
       </section>
+      <InSlot slot={slots.over}>{picking.over}</InSlot>
       <InSlot slot={slots.dock}>
-        {able.length > 0 && (
-          <PlaceBox
-            faces={faces}
-            choices={KIND_CHOICES}
-            value={kind}
-            onChoice={setKind}
-            text={ask}
-            onText={setAsk}
-            placeholder={KINDS[kind].ex}
-            label={`Start research: ${KINDS[kind].short}`}
-            onSend={(bot, words) => boardOf(boards, bot)?.begin(words, kind, () => setAsk(""))}
-          />
-        )}
+        {picking.bar ??
+          (able.length > 0 && (
+            <PlaceBox
+              faces={faces}
+              choices={KIND_CHOICES}
+              value={kind}
+              onChoice={setKind}
+              text={ask}
+              onText={setAsk}
+              placeholder={KINDS[kind].ex}
+              label={`Start research: ${KINDS[kind].short}`}
+              onSend={(bot, words) => boardOf(boards, bot)?.begin(words, kind, () => setAsk(""))}
+            />
+          ))}
       </InSlot>
     </LineupWide>
   )

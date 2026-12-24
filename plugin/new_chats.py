@@ -42,6 +42,8 @@ def open_thread(
     title: Optional[str] = None,
     canvas_id: Optional[str] = None,
     chat_id: Optional[str] = None,
+    project_id: Optional[str] = None,
+    mode: Optional[str] = None,
 ) -> Tuple[str, str]:
     """Makes the chat record a new chat on the bot would have, and returns its id and session id.
 
@@ -70,6 +72,7 @@ def open_thread(
         "changedAt": now,
         **({"titleEdited": True} if title else {}),
         **({"canvasId": canvas_id} if canvas_id else {}),
+        **({"projectId": project_id, "mode": mode} if project_id else {}),
         **(
             {"opener": one_line(opener, MAX_TEXT), **({"openerAt": opener_at} if opener_at else {})}
             if opener

@@ -22,6 +22,7 @@ import type { Bot } from "@/components/bots"
 import { DraftComposer, EdgeNote } from "@/components/composer"
 import { OptionsMenu } from "@/components/options-menu"
 import { PageTopBar } from "@/components/page-frame"
+import { SelectionScope } from "@/components/selection"
 import { Layer, Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { Skeleton } from "@/components/skeleton"
@@ -74,6 +75,7 @@ import { tell } from "@/lib/tell"
 import { archiveThreads, removeThreads, renameThread, togglePin } from "@/lib/thread-marks"
 import { groupOf } from "@/lib/threads"
 import { useMinute } from "@/lib/use-minute"
+import { useRoomsSelection } from "./rooms-selection"
 import { useVoiceTake } from "./use-voice-take"
 import { usePreviewer } from "./use-previewer"
 
@@ -187,6 +189,16 @@ export function useRoomsPlace(
         .sort((a, b) => Number(a.archived) - Number(b.archived) || b.at - a.at),
     [rooms, faceById, now],
   )
+  const picking = useRoomsSelection(
+    rooms.map(({ room }) => ({
+      id: room.id,
+      archived: Boolean(room.archived),
+      by: answerer(room),
+      disbands: canWrite,
+    })),
+    onScreen && !open,
+  )
+  const shownItems = items.filter((room) => !picking.sel.gone.has(picking.keyFor(room.id)))
   const needing = items.filter((room) => room.needs && !room.archived).length
 
   // --- one room ---------------------------------------------------------------------------
@@ -560,13 +572,20 @@ export function useRoomsPlace(
       <RoomsHeading onNew={canRooms && canWrite ? onNew : undefined} />
       {all === undefined || (onScreen && info === undefined) ? (
         <Skeleton label="Loading rooms" />
-      ) : !canRooms || items.length === 0 ? (
+      ) : !canRooms || shownItems.length === 0 ? (
         <RoomsEmpty
           faces={emptyFaces.length ? emptyFaces : [bot]}
           onNew={canRooms && canWrite ? onNew : undefined}
         />
       ) : (
-        <RoomList rooms={items} current={open} onOpen={(item) => onOpen(item.id)} />
+        <SelectionScope value={picking.sel}>
+          <RoomList
+            rooms={shownItems}
+            current={open}
+            onOpen={(item) => onOpen(item.id)}
+            pickKeyOf={open ? undefined : (item) => picking.keyFor(item.id)}
+          />
+        </SelectionScope>
       )}
     </div>
   )
@@ -629,6 +648,7 @@ export function useRoomsPlace(
 
   const over = (
     <>
+      {picking.over}
       {filePicker}
       {previewer.node}
       {menu && chat && by && (
@@ -742,7 +762,7 @@ export function useRoomsPlace(
     },
     body,
     head,
-    dock: isNew ? newDock : roomDock,
+    dock: isNew ? newDock : (picking.bar ?? roomDock),
     over,
     /** The list kept beside an open room on a desktop. */
     lane: desktop && open ? <RoomLane>{list}</RoomLane> : undefined,

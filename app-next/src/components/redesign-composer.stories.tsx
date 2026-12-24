@@ -62,6 +62,10 @@ type Story = StoryObj<typeof meta>
 export const Empty: Story = {
   render: () => <ChatInteractiveDemo />,
 }
+/** Main chat with Continuous Talk enabled: the waveform opens a live conversation, while the mic remains dictation. */
+export const ContinuousTalk: Story = {
+  render: () => <Composer botName="Hermes" value="" onContinuousTalk={() => undefined} />,
+}
 /** The chip on the box's edge counts the files this chat has made (distinct from staged attachments inside the box). */
 export const ChatFiles: Story = {
   render: () => <ChatInteractiveDemo edge={<MadeChip label="2 files" />} />,

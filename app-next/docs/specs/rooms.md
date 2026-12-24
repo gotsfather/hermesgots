@@ -29,6 +29,8 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
   A blue dot on the room that waits on you, and the place line says 1 need you.
 - **Host without rooms** · `norooms` · Works today
   A host whose plugin offers no `rooms_write`: the empty state with no New room.
+- **Hold to select** · `select` · New in the app
+  Hold a room, or right-click it, to pick it; then a tap picks or drops a room. The selection bar holds the count, Archive (Unarchive when every pick is archived) and Disband, which asks once for the whole pick and is greyed where a host can't disband. Disbanded rooms leave the list at the press and any a host refused come back, said once. Lineup's list picks across bots, each room written as the bot it opens on.
 
 ### A room
 

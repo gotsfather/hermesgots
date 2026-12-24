@@ -20,6 +20,8 @@ unlike its line here fails the tests.
 
 - **Research** · `home` · New in the app · phone
   The bottom box with the five kind choices above it, then what needs you, then what’s being read, then the library. Today’s list has the same groups; the bottom start box is new.
+- **Hold to select** · `select` · New in the app · phone
+  Hold a finished mission's card, or right-click it, to pick it; then a tap picks or drops a card. The selection bar holds the count and Delete, which asks once for the whole pick and takes down any links to them. The missions leave the list at the press and any a host refused come back, said once. Lineup's list picks across bots, each mission deleted on its own bot's host.
 - **The brief** · `brief` · Works today · phone
   Title, goal, who it’s for, format and depth, then Confirm brief. Nothing is read until you confirm it. Today has the same brief and gate.
 - **A finished guide** · `guide` · New in the app · phone

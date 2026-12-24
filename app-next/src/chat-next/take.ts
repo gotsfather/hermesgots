@@ -37,6 +37,17 @@ export const canRecord = () =>
   typeof MediaRecorder === "function" && Boolean(globalThis.navigator?.mediaDevices?.getUserMedia)
 
 /** Why the mic couldn't be had, in today's app's words. */
+export function openMicrophone() {
+  return navigator.mediaDevices.getUserMedia({
+    audio: {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+  })
+}
+
 export function micError(error: unknown) {
   const name = error instanceof DOMException ? error.name : ""
   if (name === "NotAllowedError" || name === "SecurityError") return "Microphone access is blocked."
@@ -112,14 +123,7 @@ export class Take {
 
   /** Asks for the mic and starts recording; throws when the mic can't be had. */
   async start() {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    })
+    const stream = await openMicrophone()
     if (this.stopping) {
       for (const track of stream.getTracks()) track.stop()
       return

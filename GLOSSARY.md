@@ -680,6 +680,12 @@ _Avoid_: media link, token URL, blob URL, download link
 What this device keeps of the media it has drawn — a photo's bytes, and the first frame of a clip, since a clip is never played in the thread — so a photo drawn once draws again with no **Signed URL** and with the host away, and a clip's cell takes its frame without touching the clip. Bounded, oldest first, and read before the host is asked anything at all.
 _Avoid_: thumbnail cache, offline cache, image store, prefetch
 
+**Continuous Talk**:
+A live voice conversation pinned to a selected bot. In the phone layout it is fullscreen or compact;
+at tablet width and above it is a medium floating card or compact. Requests can become independent
+Code sessions, chats or research missions on that bot's host. Hanging up stops the conversation,
+not the work it started.
+
 ## Speech-to-text
 
 **Speech-to-text**:
@@ -747,12 +753,16 @@ How much Cleanup may change in one bot's takes: **None**, **Light**, **Medium** 
 _Avoid_: cleanup tier, style, strength, aggressiveness, mode, preset
 
 **Developer settings**:
-This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default. The unlock and each switch stay on the device and never sync (ADR 0279).
+This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default, and, on a phone while it is on, the **Smart model** row. The unlock, each switch and the Smart model stay on the device and never sync (ADR 0279, ADR 0318).
 _Avoid_: labs, experiments, feature toggles
 
 **Smart Cleanup**:
 The local model that tidies a local take's words on the phone. It is shown and runs only while Developer settings' **Smart Cleanup** switch is on — off, the Cleanup row and the Model sheet's Cleanup section (Normal and Smart) are hidden, local takes skip the Smart step, and the phone's Bubble refuses it; the stored choice and a downloaded model stay untouched. A dictation already logged keeps its **Cleaned up** block and its Smart level when the switch is off.
 _Avoid_: Smart mode, AI cleanup, local cleaning
+
+**Smart model**:
+Which model stands behind **Smart Cleanup** on this phone, picked in Developer settings: Coot Scribe (the default), Muesli Cleanup or Emberon-2. Each is a download of its own, and everywhere else the model is named *Smart*, with the size of the one picked (ADR 0318).
+_Avoid_: cleanup engine, Smart version
 
 **Vocabulary**:
 The words a bot's speech-to-text leans towards: names, product words, jargon. A short list, the bot's own, edited in its Speech-to-text settings; it is spelled as listed in the cleanup of every take, and it also biases what the host hears, since every local take is heard with the bot's **Hearing prompt**.

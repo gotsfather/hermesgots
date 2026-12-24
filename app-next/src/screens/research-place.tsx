@@ -46,6 +46,14 @@ import {
 } from "@/components/research-pages"
 import { LibraryCard, NeedCard, WorkCard, type ResearchAct } from "@/components/research-parts"
 import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
+import {
+  SelectionScope,
+  useDeleteBar,
+  useListed,
+  useSelection,
+  useSelectionScope,
+  type Remover,
+} from "@/components/selection"
 import { BottomSheet } from "@/components/sheets"
 import { EmptyState, FilterChips, LeadParts, type Tone } from "@/components/work-marks"
 import { db } from "@/lib/db"
@@ -103,6 +111,7 @@ import {
   useMissionShares,
   type ShareDays,
 } from "@/lib/research-share"
+import { eachSideBySide, pickKey } from "@/lib/selection"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { useModelMenu } from "@/lib/use-model-menu"
@@ -136,6 +145,8 @@ export interface ResearchBoard {
   done: (Part & { kind: Kind; group?: Mission["group"] })[]
   /** Starts a mission here; `taken` runs once the host has it. */
   begin: (question: string, kind: Kind, taken: () => void) => void
+  /** Deletes missions of this bot's, for Lineup's selection. */
+  remove: Remover
 }
 
 // oxlint-disable-next-line react/only-export-components
@@ -491,7 +502,13 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   )
   const needs = cards.filter(({ m }) => isNeed(m.stage))
   const working = cards.filter(({ m }) => WORKING.includes(m.stage))
-  const done = cards.filter(({ m }) => m.stage === "done")
+  // Lineup's selection is its page's, over every bot's missions; one bot's Research holds its own.
+  const outer = useSelectionScope()
+  const ownPick = useSelection(undefined, onScreen && !open && !lineup)
+  const sel = outer ?? ownPick
+  const keyOf = (id: string) => pickKey(bot.id, id)
+  useListed(sel, bot.id, live ? listed?.map((m) => keyOf(m.id)) : undefined)
+  const done = cards.filter(({ m }) => m.stage === "done" && !sel.gone.has(keyOf(m.id)))
   const shown = done.filter(({ m }) => chip === "all" || m.kind === chip)
   const groups = (
     [
@@ -628,6 +645,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
                         meta={`${tag}${m.at} · ${c.nsrc} sources`}
                         verdict={m.kind === "verify" ? c.verdict : undefined}
                         onOpen={() => onOpen(m.id)}
+                        pickKey={keyOf(m.id)}
                       />
                     )
   }
@@ -834,6 +852,18 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       {`Couldn’t read this research from ${bot.host}`}
     </EmptyState>
   )
+  const remove: Remover = async (ids) => {
+    if (!host) return ids
+    return eachSideBySide(ids, async (id) => {
+      await removeMission(host, id)
+      read.drop(id)
+      void takeDownShares(id)
+    })
+  }
+  const picking = useDeleteBar(ownPick, new Map([[bot.id, remove]]), {
+    one: "mission",
+    body: "Their write-ups and sources go too, and any links to them stop working.",
+  })
   const waiting = open && !x && !gone
   const body = !host
     ? null
@@ -847,7 +877,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         ? unreadable
           ? lost
           : null
-        : home
+        : <SelectionScope value={ownPick}>{home}</SelectionScope>
 
   // --- sheets -------------------------------------------------------------------------------
   const own = models.menu?.model
@@ -986,14 +1016,20 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       working: working.map((c) => part(c, workCard(c))),
       done: done.map((c) => ({ ...part(c, libraryCard(c)), kind: c.m.kind, group: c.m.group })),
       begin,
+      remove,
     }
   }
 
   return {
     board,
     body,
-    over,
-    dock: body === home ? startBox : undefined,
+    over: (
+      <>
+        {over}
+        {picking.over}
+      </>
+    ),
+    dock: host && !x && !waiting ? (picking.bar ?? startBox) : undefined,
     wide: "scroll" as const,
     /** Missions that wait on the person, for the sidebar's line. */
     needs: needs.length,

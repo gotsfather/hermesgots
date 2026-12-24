@@ -34,6 +34,7 @@ import { lenWords, stamp } from "@/components/meetings-data"
 import { PageSheet, PageTitle, SectionHead } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
+import { SelectionScope, useDeleteBar, useSelection, type Selection } from "@/components/selection"
 import { AskOnce } from "@/components/sheets"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
 import { EmptyState, FilterChips, type Tone } from "@/components/work-marks"
@@ -94,10 +95,13 @@ function MeetingsOf({
 }
 
 export function LineupMeetings(props: LineupPlaceProps) {
+  const sel = useSelection()
   return (
-    <Gather bots={props.bots} one={MeetingsOf} with={props.openIn}>
-      {(boards) => <Page {...props} boards={boards} />}
-    </Gather>
+    <SelectionScope value={sel}>
+      <Gather bots={props.bots} one={MeetingsOf} with={props.openIn}>
+        {(boards) => <Page {...props} boards={boards} sel={sel} />}
+      </Gather>
+    </SelectionScope>
   )
 }
 
@@ -106,8 +110,17 @@ function Page({
   top,
   slots,
   boards,
-}: LineupPlaceProps & { boards: Gathered<MeetingsBoard>[] }) {
+  sel,
+}: LineupPlaceProps & { boards: Gathered<MeetingsBoard>[]; sel: Selection }) {
   const device = useDevice()
+  const picking = useDeleteBar(
+    sel,
+    new Map(boards.map(({ bot, board }) => [bot.id, board.remove])),
+    {
+      one: "meeting",
+      body: "Their transcripts and everything written from them go too.",
+    },
+  )
   const now = useMinute()
   const faces = useFaceChoice(bots)
   const [choice, setChoice] = useStartChoice("lineup", "meetings", CHOICES)
@@ -397,8 +410,9 @@ function Page({
           at the time it was said
         </EmptyState>
       )}
-      <InSlot slot={slots.dock}>{box}</InSlot>
+      <InSlot slot={slots.dock}>{picking.bar ?? box}</InSlot>
       <InSlot slot={slots.over}>
+        {picking.over}
         {chooser(audioInput, RECORDING_TYPES, "audio")}
         {chooser(transcriptInput, TRANSCRIPT_TYPES, "transcript")}
         <Presence>

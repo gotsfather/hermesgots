@@ -24,6 +24,7 @@ import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
 import { Markdown } from "./markdown"
 import { useDevice } from "./responsive"
+import { PICKED, usePick } from "./selection"
 import { BottomSheet, SheetHead } from "./sheets"
 
 /**
@@ -79,20 +80,26 @@ export function RoomRow({
   room,
   current,
   onOpen,
+  pickKey,
 }: {
   room: RoomItem
   current?: boolean
   onOpen?: (room: RoomItem) => void
+  /** Its key in the selection drawn above it: a hold picks the row. */
+  pickKey?: string
 }) {
+  const pick = usePick(pickKey ?? "", () => onOpen?.(room))
+  const pickable = pickKey !== undefined
   return (
     <button
       type="button"
       aria-label={`Room, ${room.title}. ${room.names}.${room.line ? ` ${room.line}` : ""}${room.needs ? " Needs you." : ""}`}
       aria-current={current || undefined}
-      onClick={() => onOpen?.(room)}
+      {...(pickable ? pick.props : { onClick: () => onOpen?.(room) })}
       className={cn(
         "flex min-h-16 w-full items-center gap-3 rounded-[18px] px-2 py-2 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         current && "bg-accent",
+        pickable && pick.picked && PICKED,
       )}
     >
       <MemberBox faces={room.faces} />
@@ -116,16 +123,25 @@ export function RoomList({
   rooms,
   current,
   onOpen,
+  pickKeyOf,
 }: {
   rooms: RoomItem[]
   current?: string
   onOpen?: (room: RoomItem) => void
+  /** Each row's key in the selection drawn above the list, where it has one. */
+  pickKeyOf?: (room: RoomItem) => string
 }) {
   const pins = rooms.filter((room) => room.pinned)
   const rest = rooms.filter((room) => !room.pinned)
   const groups = [...new Set(rest.map((room) => room.group))]
   const row = (room: RoomItem) => (
-    <RoomRow key={room.id} room={room} current={room.id === current} onOpen={onOpen} />
+    <RoomRow
+      key={room.id}
+      room={room}
+      current={room.id === current}
+      onOpen={onOpen}
+      pickKey={pickKeyOf?.(room)}
+    />
   )
   return (
     <div className="flex flex-col gap-3">

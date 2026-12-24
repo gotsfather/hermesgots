@@ -77,6 +77,14 @@ import {
 import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { OptionsMenu } from "@/components/options-menu"
+import {
+  SelectionScope,
+  useDeleteBar,
+  useListed,
+  useSelection,
+  useSelectionScope,
+  type Remover,
+} from "@/components/selection"
 import { AskOnce, SheetRow } from "@/components/sheets"
 import { COMPOSER_SINGLE_ROW } from "@/components/composer"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
@@ -123,6 +131,7 @@ import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { words as said } from "@/lib/profile-words"
 import { readEach, useHostList, type ListCache } from "@/screens/host-list"
 import { useProjectList } from "@/screens/host-reads"
+import { eachSideBySide, pickKey } from "@/lib/selection"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
@@ -164,6 +173,8 @@ export interface MeetingsBoard {
   /** The meetings that can be asked about, newest first. */
   asks: { id: string; title: string; at: number; busy: boolean }[]
   ask: (id: string, words: string, failed: () => void) => void
+  /** Deletes meetings of this bot's, for Lineup's selection. */
+  remove: Remover
   upload: (file: Blob, name: string, projectId: string, saved?: string) => void
   transcript: (file: File, projectId: string) => void
   over: ReactNode
@@ -277,7 +288,16 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const mine = new Set(sending.map((s) => s.id).filter(Boolean))
   const shown = (listed ?? []).filter((m) => !mine.has(m.id))
   const full = (m: HostMeeting) => read.details[m.id] ?? m
-  const done = shown.filter(isReady).map(full)
+  // Lineup's selection is its page's, over every bot's meetings; one bot's Meetings holds its own.
+  const outer = useSelectionScope()
+  const own = useSelection(undefined, onScreen && !open && !lineup)
+  const sel = outer ?? own
+  const keyOf = (m: HostMeeting) => pickKey(bot.id, m.id)
+  useListed(sel, bot.id, listed?.map(keyOf))
+  const done = shown
+    .filter(isReady)
+    .filter((m) => !sel.gone.has(keyOf(m)))
+    .map(full)
   const askTarget = done.find((m) => m.id === askMeet) ?? done[0]
   const going = shown.filter((m) => !isReady(m))
   const current = open ? (listed ?? []).map(full).find((m) => m.id === open) : undefined
@@ -641,6 +661,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
                     topics={m.transcript ? topicsOf(m) : []}
                     moments={tallyOf(m)}
                     onOpen={() => onOpen(m.id)}
+                    pickKey={keyOf(m)}
                   />
   )
 
@@ -1025,8 +1046,20 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       </StartBox>
     ) : undefined
 
-  const dock =
-    !open && startBox ? (
+  const remove: Remover = async (ids) => {
+    if (!host) return ids
+    return eachSideBySide(ids, async (id) => {
+      await removeMeeting(host, id)
+      read.drop(id)
+    })
+  }
+  const picking = useDeleteBar(own, new Map([[bot.id, remove]]), {
+    one: "meeting",
+    body: "Their transcripts and everything written from them go too.",
+  })
+  const dock = picking.bar ? (
+    picking.bar
+  ) : !open && startBox ? (
       startBox
     ) : x && isReady(x) && x.notes && has(F.ask) ? (
       <div className={cn("flex flex-col gap-2", phone ? "px-4" : "")}>
@@ -1075,7 +1108,15 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     </EmptyState>
   )
   const waiting = open && !x && !gone
-  const body = !host ? null : x ? page : waiting ? (unreadable ? lost : null) : home
+  const body = !host ? null : x ? (
+    page
+  ) : waiting ? (
+    unreadable ? (
+      lost
+    ) : null
+  ) : (
+    <SelectionScope value={own}>{home}</SelectionScope>
+  )
 
   // --- sheets -------------------------------------------------------------------------------
   const tp = topics[Math.min(topic, topics.length - 1)]
@@ -1389,13 +1430,19 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       ),
     upload: (file, name, projectId, saved) => void upload(file, name, projectId, saved),
     transcript: (file, projectId) => void sendTranscript(file, projectId),
+    remove,
     over,
   })
 
   return {
     board,
     body,
-    over,
+    over: (
+      <>
+        {over}
+        {picking.over}
+      </>
+    ),
     dock,
     wide: "scroll" as const,
   }
