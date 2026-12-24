@@ -2,6 +2,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import type { CanvasDoc } from "@/lib/canvas-bridge"
 import { onlineCopy } from "@/lib/canvas-copy"
 
 const HOST = { baseUrl: "https://copy.invalid/v1", apiKey: "own" }
@@ -67,4 +68,129 @@ test("a write made while the sweep reads lands after it, once, with the count it
   } finally {
     host.restore()
   }
+})
+
+const PHOTO = 170_000
+
+/** A host holding light notes and heavy photos, answering as the plugin's data routes do. */
+function album(
+  photos: number,
+  { weighs = true, hold }: { weighs?: boolean; hold?: Promise<void> } = {},
+) {
+  const held = new Map<string, CanvasDoc[]>([
+    ["notes", [{ collection: "notes", id: "n1", doc: {}, at: 1 }]],
+    [
+      "photos",
+      Array.from({ length: photos }, (_, i) => ({
+        collection: "photos",
+        id: `p${String(i).padStart(3, "0")}`,
+        doc: { n: i },
+        at: 1,
+      })),
+    ],
+  ])
+  const calls: string[] = []
+  const realFetch = globalThis.fetch
+  const answer = (body: unknown) => new Response(JSON.stringify(body))
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input))
+    const route = url.pathname.slice(url.pathname.indexOf("/c1/") + 4)
+    calls.push(route + url.search)
+    if (route === "data")
+      return answer({
+        collections: [...held].map(([collection, docs]) => ({
+          collection,
+          count: docs.length,
+          ...(weighs ? { bytes: docs.length * (collection === "photos" ? PHOTO : 100) } : {}),
+        })),
+      })
+    if (route === "call") {
+      const { shape, args } = JSON.parse(String(init?.body))
+      const rest = held.get(args.collection)!.filter((d) => d.id !== args.id)
+      const row = { collection: args.collection, id: args.id, doc: args.doc, at: 9 }
+      held.set(args.collection, shape === "data.put" ? [...rest, row] : rest)
+      return answer({ result: shape === "data.put" ? row : { removed: true } })
+    }
+    const all = held.get(route.slice("data/".length))!
+    const id = url.searchParams.get("id")
+    if (id)
+      return answer({ documents: all.filter((d) => d.id === id), next: null, count: all.length })
+    const after = url.searchParams.get("after") ?? ""
+    const past = all.filter((d) => d.id > after)
+    const documents = past.slice(0, 20)
+    if (after) await hold
+    const next = past.length > 20 ? documents.at(-1)!.id : null
+    return answer({ documents, next, count: all.length })
+  }) as typeof fetch
+  return { calls, restore: () => (globalThis.fetch = realFetch) }
+}
+
+test("a heavy collection is left on the host, and one document of it is one read", async (t) => {
+  const host = album(100)
+  t.after(host.restore)
+  const copy = onlineCopy(HOST, "c1")
+  assert.equal(await copy.whole(), true)
+  assert.equal(await copy.count("photos"), 100)
+  assert.deepEqual(host.calls, ["data", "data/notes?limit=500"])
+  assert.deepEqual((await copy.get("photos", "p042"))?.doc, { n: 42 })
+  assert.equal(await copy.get("photos", "gone"), undefined)
+  assert.equal((await copy.get("notes", "n1"))?.id, "n1")
+  assert.deepEqual(host.calls.slice(2), ["data/photos?id=p042", "data/photos?id=gone"])
+  copy.close()
+})
+
+test("a light collection, and any off a host that doesn't weigh them, is still swept", async (t) => {
+  for (const [photos, weighs] of [
+    [20, true],
+    [100, false],
+  ] as const) {
+    const host = album(photos, { weighs })
+    t.after(host.restore)
+    const copy = onlineCopy(HOST, "c1")
+    await copy.whole()
+    const swept = host.calls.length
+    assert.deepEqual((await copy.get("photos", "p019"))?.doc, { n: 19 })
+    assert.equal((await copy.docs("photos")).length, photos)
+    assert.equal(host.calls.length, swept)
+    copy.close()
+    host.restore()
+  }
+})
+
+test("a write to a heavy collection is read back, counted, and hides none of the others", async (t) => {
+  const host = album(100)
+  t.after(host.restore)
+  const copy = onlineCopy(HOST, "c1")
+  await copy.write({ method: "put", collection: "photos", id: "p999", doc: { n: 999 } })
+  assert.equal(await copy.count("photos"), 101)
+  assert.deepEqual((await copy.get("photos", "p999"))?.doc, { n: 999 })
+  assert.equal((await copy.page("photos", null, 500)).rows[0].id, "p000")
+  // Written over, it is the same document, not one more.
+  await copy.write({ method: "put", collection: "photos", id: "p999", doc: { n: 1 } })
+  assert.equal(await copy.count("photos"), 101)
+  await copy.write({ method: "remove", collection: "photos", id: "p999" })
+  assert.equal(await copy.count("photos"), 100)
+  copy.close()
+})
+
+test("a heavy collection listed whole is read once, with a write made meanwhile in it", async (t) => {
+  let release = () => {}
+  const host = album(100, { hold: new Promise<void>((r) => (release = r)) })
+  t.after(host.restore)
+  const copy = onlineCopy(HOST, "c1")
+  const lists = Promise.all([copy.docs("photos"), copy.docs("photos")])
+  await new Promise((r) => setTimeout(r, 10))
+  // Behind the page already read, so only the write's own answer can put it in the copy.
+  const wrote = copy.write({ method: "put", collection: "photos", id: "p000", doc: { n: -1 } })
+  await new Promise((r) => setTimeout(r, 10))
+  release()
+  assert.equal((await lists)[0].length, 100)
+  await wrote
+  const read = host.calls.length
+  assert.deepEqual((await copy.get("photos", "p000"))?.doc, { n: -1 })
+  assert.equal((await copy.docs("photos")).length, 100)
+  assert.equal(await copy.count("photos"), 100)
+  assert.equal(host.calls.length, read)
+  assert.equal(host.calls.filter((c) => c.startsWith("data/photos")).length, 5)
+  copy.close()
 })
