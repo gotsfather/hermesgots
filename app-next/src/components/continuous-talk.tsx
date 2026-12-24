@@ -60,6 +60,7 @@ export interface TalkSurfaceProps {
   jobs: TalkJob[]
   lines: TalkLine[]
   caption?: string
+  captionWho?: TalkLine["who"]
   detail?: string
   initialView?: TalkView
   levels?: number[]
@@ -104,6 +105,7 @@ export function ContinuousTalkSurface({
   jobs,
   lines,
   caption,
+  captionWho,
   detail,
   initialView = "call",
   levels,
@@ -114,7 +116,6 @@ export function ContinuousTalkSurface({
   const live = signal !== "ended" && signal !== "error"
   const waiting = jobs.find((job) => waitingWork(job.status))
   const active = jobs.filter((job) => activeWork(job.status)).length
-  const last = lines.at(-1)
   const working = `${active} session${active === 1 ? "" : "s"} working`
   const open = (job: TalkJob) => {
     onCompact(true)
@@ -237,7 +238,7 @@ export function ContinuousTalkSurface({
                     className={cn(
                       "mt-3 line-clamp-3 w-full px-1 text-center text-[15px] leading-relaxed",
                       full ? "min-h-[4.5rem]" : "min-h-0",
-                      last?.who === "You" ? "text-muted-foreground" : "text-foreground",
+                      captionWho === "You" ? "text-muted-foreground" : "text-foreground",
                     )}
                   >
                     {caption}

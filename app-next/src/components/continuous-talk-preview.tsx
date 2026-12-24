@@ -131,6 +131,7 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
           jobs={selected}
           lines={signal === "speaking" ? lines : lines.slice(0, 5)}
           caption={signal === "speaking" ? lines[5].text : lines[4].text}
+          captionWho={signal === "speaking" ? "Bot" : "You"}
           detail={signal === "error" ? "The voice connection dropped." : undefined}
           initialView={start === "transcript" || start === "activity" ? start : "call"}
         />

@@ -590,3 +590,68 @@ test("muting while the sound is moving still mutes", async () => {
     assert.ok(opened.every(({ track }) => track.stopped))
   })
 })
+
+test("stopping the bot goes back to listening while the host is still being read", async () => {
+  const call = new TalkController({ baseUrl: "https://example.invalid/v1", apiKey: "" }, "bot")
+  const inside = call as unknown as {
+    session: { session_id: string }
+    playbackGeneration: number
+    state(signal: string): void
+    submit(text: string, id: null): void
+    run(): Promise<string>
+    play(): Promise<void>
+    refreshWork(): Promise<void>
+  }
+  inside.session = { session_id: "gots-call" }
+  inside.run = async () => "A long answer."
+  inside.play = async () => {
+    const playing = inside.playbackGeneration
+    inside.state("speaking")
+    while (playing === inside.playbackGeneration) await settled()
+  }
+  let reading = false
+  let read = () => {}
+  inside.refreshWork = () => {
+    reading = true
+    return new Promise((resolve) => (read = resolve))
+  }
+  inside.submit("Hello", null)
+  await settled()
+  assert.equal(call.get().signal, "speaking")
+  call.interrupt()
+  assert.equal(call.get().signal, "listening")
+  await settled()
+  await settled()
+  assert.ok(reading, "the playback was let go of and the turn moved on")
+  assert.equal(call.get().signal, "listening")
+  read()
+  await settled()
+  inside.session = undefined as never
+  call.end()
+})
+
+test("the caption is muted while your own words are heard, before they are a line", async () => {
+  await mount(
+    <ContinuousTalkSurface
+      bot={BOTS[0]}
+      signal="listening"
+      elapsed="00:04"
+      compact={false}
+      onCompact={() => {}}
+      onMute={() => {}}
+      onEnd={() => {}}
+      onRetry={() => {}}
+      onClose={() => {}}
+      onWork={() => {}}
+      jobs={[]}
+      lines={[{ who: "Bot", text: "Anything else?" }]}
+      caption="How is the"
+      captionWho="You"
+    />,
+    async () => {
+      const caption = document.querySelector("[data-talk-caption]")!
+      assert.equal(caption.textContent, "How is the")
+      assert.ok(caption.classList.contains("text-muted-foreground"))
+    },
+  )
+})

@@ -13,8 +13,8 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
 
 - **Listening** · `listening` · New in the app · phone
   Fullscreen call: the bot's coin large in the middle wearing the state, a wave under it, one
-  status word, the latest line, one background-work summary and three controls. The header holds
-  only the bot's name, the call's time and minimize. On tablet widths and desktop the medium
+  status word, the latest line, one background-work summary and three controls, plus
+  Speaker where the phone lists both an earpiece and a loudspeaker. The header holds only the bot's name, the call's time and minimize. On tablet widths and desktop the medium
   experience floats over the current Place.
 - **Speaking** · `speaking` · New in the app · desktop
   The coin talks and the wave moves in the bot's colour; the line under it is what the bot is
@@ -55,8 +55,8 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
 - A phone that lists both a loudspeaker and an earpiece adds Speaker, on or off as in a phone call.
   It starts out loud and then keeps the last choice. With a headset on, or anywhere else, there is
   no choice and no button.
-- Three controls: mute/unmute, transcript, end. The latest line is always under the status, muted
-  when it is yours; the whole transcript is on demand. No provider names and no copy that explains
+- Three controls everywhere: mute/unmute, transcript, end. Speaker is a fourth where the rule above
+  shows it. The latest line is always under the status, muted when it is yours; the whole transcript is on demand. No provider names and no copy that explains
   what the call is doing: the status word and the coin say it.
   Do not interrupt speech for routine work updates. Keep the one attention row visible when needed.
 - End call ends only the call, never a Code session, chat, or research mission. The selected profile

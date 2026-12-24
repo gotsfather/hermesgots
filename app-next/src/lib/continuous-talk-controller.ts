@@ -50,6 +50,8 @@ export interface TalkSnapshot {
   /** Where the phone plays the call; absent where there is no choice, as on a computer or a headset. */
   route?: TalkRoute
   caption: string
+  /** Whose words the caption holds: a live partial is yours before it is a line. */
+  captionWho: TalkLine["who"]
   lines: TalkLine[]
   jobs: TalkJob[]
   detail?: string
@@ -66,6 +68,7 @@ export class TalkController {
     elapsed: "00:00",
     interruptible: false,
     caption: "",
+    captionWho: "Bot",
     lines: [],
     jobs: [],
   }
@@ -154,7 +157,11 @@ export class TalkController {
     })
   }
   private append(who: TalkLine["who"], text: string) {
-    this.patch({ lines: [...this.snapshot.lines, { who, text }].slice(-150), caption: text })
+    this.patch({
+      lines: [...this.snapshot.lines, { who, text }].slice(-150),
+      caption: text,
+      captionWho: who,
+    })
   }
   private liveCaption(who: TalkLine["who"], text: string) {
     if (this.stopped || !text.trim()) return
@@ -162,7 +169,7 @@ export class TalkController {
     const last = lines.at(-1)
     if (last?.who === who && text.startsWith(last.text)) lines[lines.length - 1] = { who, text }
     else if (!last || last.who !== who || last.text !== text) lines.push({ who, text })
-    this.patch({ lines: lines.slice(-150), caption: text })
+    this.patch({ lines: lines.slice(-150), caption: text, captionWho: who })
   }
   private jobs() {
     const jobs = [...(this.foregroundWait ? [this.foregroundWait] : []), ...this.workRows]
@@ -253,7 +260,7 @@ export class TalkController {
           this.connection,
           ready,
           (text) => {
-            if (!this.stopped && !this.muted) this.patch({ caption: text })
+            if (!this.stopped && !this.muted) this.patch({ caption: text, captionWho: "You" })
           },
           !this.finishing.size,
         )
@@ -604,7 +611,8 @@ export class TalkController {
   interrupt() {
     if (this.stopped || this.realtime || this.snapshot.signal !== "speaking") return
     this.clearPlayback()
-    this.state(this.processing ? "thinking" : "listening")
+    // The answer it was speaking is finished work, even while `drain` still reads the jobs after it.
+    this.state("listening")
   }
   private fail(detail: string) {
     this.close("error", detail)
