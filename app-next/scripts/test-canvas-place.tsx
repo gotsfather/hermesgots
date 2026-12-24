@@ -900,7 +900,7 @@ test("pinning puts a canvas first even when nothing has been arranged yet", () =
   )
 })
 
-test("Show as widget and Show as card in a canvas's menu, and Show as face in its widget sheet", async () => {
+test("Show as widget and Show as card in a canvas's menu, and none in its widget sheet", async () => {
   const faces = () => {
     let board: ReturnType<typeof useBoard> = []
     setBoard((was) => {
@@ -933,8 +933,13 @@ test("Show as widget and Show as card in a canvas's menu, and Show as face in it
         assert.deepEqual(faces(), [], "and as its card again")
         await press("Canvas options")
         await press("Widget", true)
-        await press("Show as face")
-        assert.deepEqual(faces(), ["c1:4x2"], "the widget sheet's switch does the same")
+        await until(() => Boolean(find('button[aria-label^="Resize"]')), "the widget sheet opens")
+        assert.ok(
+          ![...document.querySelectorAll("button, [role=switch]")].some(
+            (x) => x.getAttribute("aria-label") === "Show as face",
+          ),
+          "the widget sheet holds no face switch",
+        )
       },
       [RECORD],
       {

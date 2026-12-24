@@ -533,19 +533,21 @@ export function CanvasScreen({
         <WidgetSheet
           canvas={sheetC}
           preview={
-            sheetC.widget ? (
-              <div className={cn(mode === "dark" && "dark")}>
-                <WidgetFace size={widgetSize}>
-                  <DrawnWidget
-                    title={sheetC.title}
-                    mark={sheetC.mark}
-                    hue={sheetC.hue}
-                    size={widgetSize}
-                    drawn={sheetC.drawn}
-                  />
-                </WidgetFace>
-              </div>
-            ) : undefined
+            sheetC.widget
+              ? (at) => (
+                  <div className={cn(mode === "dark" && "dark")}>
+                    <WidgetFace size={at}>
+                      <DrawnWidget
+                        title={sheetC.title}
+                        mark={sheetC.mark}
+                        hue={sheetC.hue}
+                        size={at}
+                        drawn={sheetC.drawn}
+                      />
+                    </WidgetFace>
+                  </div>
+                )
+              : undefined
           }
           size={widgetSize}
           onSize={sizeFace}
@@ -556,8 +558,6 @@ export function CanvasScreen({
             const w = sheetC.widget
             if (w) patch(sheetC.id, { widget: { ...w, refresh: minutes } })
           }}
-          onBoard={Boolean(faceOf(sheetC.id))}
-          onToggleBoard={(on) => toggleFace(sheetC, on)}
           onHome={start === "widget" ? () => say("Added to home screen") : undefined}
           onRefreshNow={() => say("Drawing it again")}
           onRemove={() => {

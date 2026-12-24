@@ -326,7 +326,7 @@ export function PlusSheet({
           />
           <p
             aria-live="polite"
-            className="flex max-[379px]:min-h-9 items-start justify-center gap-2 px-2 text-center text-[13px] leading-[18px] text-muted-foreground"
+            className="flex items-start justify-center gap-2 px-2 text-center text-[13px] leading-[18px] text-muted-foreground max-[379px]:min-h-9"
           >
             <ModeLineIcon mode={shown} />
             {MODE_LINES[shown]}
@@ -416,10 +416,7 @@ export function ProjectSheet({
               )}
             </>
           ) : (
-            <DropdownMenuItem
-              disabled
-              className="text-muted-foreground data-disabled:opacity-100"
-            >
+            <DropdownMenuItem disabled className="text-muted-foreground data-disabled:opacity-100">
               <Spinner className="size-4" /> Reading projects…
             </DropdownMenuItem>
           )}

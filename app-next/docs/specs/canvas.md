@@ -30,7 +30,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Standalone** · `standalone` · Works today · phone
   Opened from its home-screen shortcut, the page is the whole screen: no head, no list, edge to edge.
 - **Its widget** · `widget` · Works today · phone
-  Size, refresh, show as face, home screen.
+  The widget on a 4×4 home screen grid drawn in lines: drag its corner and it snaps to 2×2, 4×2 or 4×4. Refresh as a stepper under it, then its actions as list rows.
 - **On the home screen** · `homescreen` · Works today · phone
   The same widgets on Android. Tap one to open the canvas.
 
@@ -90,6 +90,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### Sizes
 
+- Widget tiles: 170 px a step, so 2×2 is 170 × 170, 4×2 is 356 × 170 and 4×4 is 356 × 356.
+- The widget sheet's grid: 4 × 4 cells of 77 px with 16 px gaps, so two cells are one 170 px step;
+  it scales down to fit a phone sheet.
 - One grid of square cells, about the 170 px a widget step is drawn at: 2 across on a phone, 4 on a
   tablet, 6 on a desktop, each cell as tall as it is wide.
 - A card takes 4×2 cells. A face takes its widget's size: 2×2, 4×2 or 4×4.
@@ -113,10 +116,25 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   version is History's.
 - Pinning a canvas puts it first in your order; it can be dragged elsewhere after.
 
+### The widget sheet
+
+- The widget stands on a home screen's grid, drawn as hairlines down the middle of the gaps between
+  cells, at the top left, drawn at its size.
+- Drag the corner: a frame follows the finger and the widget snaps to the nearest of 2×2, 4×2 and
+  4×4, drawn at that size as it goes. There is no tall 2×4. A tap on a cell sizes it to the smallest
+  size that reaches it, and the corner, 44 px whatever the grid's scale, takes the arrow keys.
+- No size label: the grid says it. A size the widget isn't made for is drawn faded inside a dashed
+  frame, with Not made yet over the grid and a line saying to ask for it in Change it.
+- Light or dark is one icon button over the grid. Under a divider, Refresh is a stepped slider from
+  15 min at one end to By hand at the other, the pace named in the accent colour. Under another, the
+  actions as Material 3 list rows with icons: Add to home screen, Enable local background refresh
+  (only for a legacy HTML widget, greyed while a build runs), Refresh now and Remove widget, the last
+  in the destructive colour. No buttons pinned at the foot.
+
 ### A canvas's face
 
-- A canvas wears its card unless you choose its widget: **Show as widget** in its … menu, or
-  **Show as face** in its widget sheet. **Show as card** puts the card back.
+- A canvas wears its card unless you choose its widget: **Show as widget** in its … menu.
+  **Show as card** puts the card back.
 - The face is the widget at the size the widget sheet picked, among the sizes the widget allows.
 - Tapping a face opens the canvas, as the card does. A plan waiting rings it, a build shows a
   spinner in its corner; archived ones fade, as cards do. A pinned face shows its pin only by
