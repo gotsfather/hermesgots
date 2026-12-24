@@ -350,6 +350,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "The skill list and a skill's own file keep their last answer; switching one on or off is refused (step 5).",
   },
   {
+    item: "src/lib/speed-test-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "A test runs on the host and its figures are the host's; with the host away the page says so and starts nothing, and a running test carries on there.",
+  },
+  {
     item: "src/lib/speech-host.ts",
     kind: "host-read",
     contract: "cached",
