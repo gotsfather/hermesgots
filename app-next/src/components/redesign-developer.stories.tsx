@@ -1,4 +1,4 @@
-/** Settings › Developer, on its own: its Dictation, Composer, External agents, Browser and Widgets groups with their switches off and on. */
+/** Settings › Developer, on its own: its Dictation, Composer, External agents and Browser groups with their switches off and on. */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { DeveloperSettings } from "./developer-settings"
@@ -24,9 +24,6 @@ export const Off: Story = {
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
-        onPhoneWidgets={noop}
-        refreshes="14 of 15 drawn, last 14:05"
-        onCopyRefreshes={noop}
       />
     </HubScope>
   ),
@@ -42,15 +39,11 @@ export const On: Story = {
           composerModelPicker: true,
           openaiAnthropicAgents: true,
           kimiWebBridge: true,
-          phoneWidgets: true,
         }}
         onSmartCleanup={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
-        onPhoneWidgets={noop}
-        refreshes="14 of 15 drawn, last 14:05"
-        onCopyRefreshes={noop}
       />
     </HubScope>
   ),
@@ -65,9 +58,6 @@ export const ComposerOnly: Story = {
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
-        onPhoneWidgets={noop}
-        refreshes="14 of 15 drawn, last 14:05"
-        onCopyRefreshes={noop}
       />
     </HubScope>
   ),
@@ -84,15 +74,11 @@ export const Wide: Story = {
           composerModelPicker: true,
           openaiAnthropicAgents: true,
           kimiWebBridge: true,
-          phoneWidgets: true,
         }}
         onSmartCleanup={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
-        onPhoneWidgets={noop}
-        refreshes="14 of 15 drawn, last 14:05"
-        onCopyRefreshes={noop}
       />
     </HubScope>
   ),

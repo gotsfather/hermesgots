@@ -300,12 +300,14 @@ const main = () => find("main")?.textContent ?? ""
 test("Canvas draws the host's canvases, the one waiting on a plan included", async () => {
   await onCanvas(
     "canvas",
-    ["canvas", "canvas_builds", "canvas_widgets", "canvas_gallery"],
+    ["canvas", "canvas_builds", "canvas_widget_local", "canvas_gallery"],
     async () => {
       assert.equal(find('section[aria-label="Your board"]'), null, "no board of its own")
       assert.equal(find("[data-face]"), null, "every canvas is its card until one is chosen")
       assert.ok(
-        [...document.querySelectorAll("main button")].some((b) => b.textContent?.trim() === "Gallery"),
+        [...document.querySelectorAll("main button")].some(
+          (b) => b.textContent?.trim() === "Gallery",
+        ),
       )
       const list = find('section[aria-label="Canvases"]')?.textContent ?? ""
       assert.match(list, /Plant log/)
@@ -335,7 +337,7 @@ test("a bot's Canvas shows only its own canvases' widgets, not another bot's", a
   try {
     await onCanvas(
       "none",
-      ["canvas", "canvas_widgets"],
+      ["canvas", "canvas_widget_local"],
       async () => {
         assert.equal(find("[data-face]"), null)
         assert.doesNotMatch(main(), /Rain gauge/)
@@ -398,7 +400,7 @@ test("Canvas starts a page from the bottom box, with ideas and files", async () 
   const wrote: { path: string; body: Record<string, unknown> }[] = []
   await onCanvas(
     "startpage",
-    ["canvas", "canvas_widgets", "canvas_builds"],
+    ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
       assert.deepEqual(
         startRadios().map((b) => b.textContent?.trim()),
@@ -471,7 +473,7 @@ test("Canvas start uploads a picked file before creating the canvas", async () =
   const uploads: string[] = []
   await onCanvas(
     "startpick",
-    ["canvas", "canvas_widgets", "canvas_builds"],
+    ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
       const picker = find('input[type="file"][multiple]')
       if (!(picker instanceof HTMLInputElement)) throw new Error("the canvas file picker")
@@ -491,10 +493,11 @@ test("Canvas start uploads a picked file before creating the canvas", async () =
       const chatId = String(sent.chat_id ?? "")
       const path = `/uploads/gots-${chatId}/photo.jpg`
       assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
-      assert.equal(decodeURIComponent(uploads[0] ?? ""), `/sessions/gots-${chatId}/attachments?name=photo.jpg`)
-      assert.deepEqual(sent.files, [
-        { name: "photo.jpg", type: "image/jpeg", size: 1, path },
-      ])
+      assert.equal(
+        decodeURIComponent(uploads[0] ?? ""),
+        `/sessions/gots-${chatId}/attachments?name=photo.jpg`,
+      )
+      assert.deepEqual(sent.files, [{ name: "photo.jpg", type: "image/jpeg", size: 1, path }])
       const body = sent.body as { input?: { content?: string }[] } | undefined
       const content = body?.input?.[0]?.content ?? ""
       assert.ok(content.startsWith("Make a chart\n"), "the reader's words start the turn")
@@ -515,7 +518,7 @@ test("Canvas start uploads a pasted file and names it in the canvas's first turn
   const uploads: string[] = []
   await onCanvas(
     "startpaste",
-    ["canvas", "canvas_widgets", "canvas_builds"],
+    ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
       const file = new File(["hello"], "notes.txt", { type: "text/plain" })
       const event = await paste(find('textarea[aria-label="Make something…"]'), [file])
@@ -531,17 +534,24 @@ test("Canvas start uploads a pasted file and names it in the canvas's first turn
       const chatId = String(sent.chat_id ?? "")
       const path = `/uploads/gots-${chatId}/notes.txt`
       assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
-      assert.equal(decodeURIComponent(uploads[0] ?? ""), `/sessions/gots-${chatId}/attachments?name=notes.txt`)
-      assert.deepEqual(sent.files, [
-        { name: "notes.txt", type: "text/plain", size: 5, path },
-      ])
+      assert.equal(
+        decodeURIComponent(uploads[0] ?? ""),
+        `/sessions/gots-${chatId}/attachments?name=notes.txt`,
+      )
+      assert.deepEqual(sent.files, [{ name: "notes.txt", type: "text/plain", size: 5, path }])
       const body = sent.body as { input?: { content?: string }[] } | undefined
       const content = body?.input?.[0]?.content ?? ""
       assert.match(
         content,
-        new RegExp(`^A plant tracker\\n<attachment name="notes\\.txt" type="text/plain" size="5" path="${path}" />`),
+        new RegExp(
+          `^A plant tracker\\n<attachment name="notes\\.txt" type="text/plain" size="5" path="${path}" />`,
+        ),
       )
-      assert.match(content, /not included in this message/, "the model is told the bytes stay on the host")
+      assert.match(
+        content,
+        /not included in this message/,
+        "the model is told the bytes stay on the host",
+      )
     },
     [RECORD],
     { extra: startHost(wrote, uploads, "c10") },
@@ -553,7 +563,7 @@ test("the empty home's start box pastes and picks files before creating the canv
   const uploads: string[] = []
   await onCanvas(
     "emptyfiles",
-    ["canvas", "canvas_widgets", "canvas_builds"],
+    ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
       await until(
         () => Boolean(find('textarea[aria-label="Make something…"]')),
@@ -594,9 +604,7 @@ test("the empty home's start box pastes and picks files before creating the canv
       const chatId = String(sent.chat_id ?? "")
       assert.match(chatId, /^[A-Za-z0-9_-]{1,120}$/, "the start names its canvas chat")
       assert.deepEqual(
-        uploads
-          .map((one) => new URLSearchParams(one.split("?")[1]).get("name"))
-          .sort(),
+        uploads.map((one) => new URLSearchParams(one.split("?")[1]).get("name")).sort(),
         ["notes.txt", "photo.jpg"],
       )
       assert.deepEqual(sent.files, [
@@ -626,7 +634,7 @@ test("the empty home's start box pastes and picks files before creating the canv
 test("Canvas’s start box draws a disabled Send before any words are typed", async () => {
   await onCanvas(
     "startsend",
-    ["canvas", "canvas_widgets", "canvas_builds"],
+    ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
       const box = find('[data-slot="composer-box"]')
       if (!box) throw new Error("the composer box")
@@ -642,13 +650,10 @@ test("Canvas starts a widget from the bottom box with the widget prompt", async 
   const wrote: { path: string; body: Record<string, unknown> }[] = []
   await onCanvas(
     "startwidget",
-    ["canvas", "canvas_widgets", "canvas_builds"],
+    ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
       await click(startRadios()[1])
-      await typeInto(
-        find('textarea[aria-label="Start a widget"]'),
-        "This month’s total",
-      )
+      await typeInto(find('textarea[aria-label="Start a widget"]'), "This month’s total")
       await click(find('form button[type="submit"]'))
       await settle()
       assert.equal(wrote.at(-1)?.path, "/canvases")
@@ -724,7 +729,6 @@ test("a Gallery canvas the store has moved past offers its newer version", async
   )
 })
 
-
 const heading = () => {
   const h = find("main h1")
   if (!h) assert.fail("the page draws its heading")
@@ -772,21 +776,19 @@ test("Canvas's heading is the shared home title while loading, loaded and missin
     assert.deepEqual(seen[state], HOME_HEADING, `${state} Canvas draws the shared heading`)
 })
 
-test("a canvas shown as its widget draws local data in the list, not a server PNG", async () => {
-  let requested = 0,
-    raster = 0
+/** The page the canvas's widget is given to draw. */
+const drawnWidget = () =>
+  document.querySelector<HTMLIFrameElement>("[data-local-widget] iframe")?.srcdoc ?? ""
+
+test("a canvas shown as its widget is drawn from the widget's own page in the list", async () => {
+  let requested = 0
   setBoard(() => [{ bot: "p1", id: "c1", size: "4x2", title: "Plant log" }])
   try {
     await onCanvas(
       "local-widgets",
       ["canvas", "canvas_builds", "canvas_widget_local"],
       async () => {
-        await until(
-          () => Boolean(find("[data-local-widget] svg")),
-          "local widget drew as the canvas's face",
-        )
-        assert.match(find("[data-local-widget]")?.textContent ?? "", /Batches.*2/)
-        assert.equal(raster, 0)
+        await until(() => drawnWidget().includes("Two batches"), "the widget drew as the face")
         assert.ok(requested > 0)
         const face = find('section[aria-label="Canvases"] [data-face="4x2"]')
         assert.ok(face?.querySelector("[data-local-widget]"), "in place of the canvas's card")
@@ -795,18 +797,14 @@ test("a canvas shown as its widget draws local data in the list, not a server PN
       [RECORD],
       {
         extra: (path) => {
-          if (path.includes("/widget/render")) {
-            raster++
-            return new Response(null, { status: 503 })
-          }
-          if (path.endsWith("/widget/source")) {
+          if (path.includes("/widget/source")) {
             requested++
             return new Response(
               JSON.stringify({
                 widget: {
                   id: "c1",
                   version: 3,
-                  html: "<!doctype html><html lang=en><head></head><body></body></html>",
+                  html: "<!doctype html><html lang=en><head></head><body>Two batches</body></html>",
                   foreign: false,
                   docs_at: 1,
                   partial: false,
@@ -814,20 +812,7 @@ test("a canvas shown as its widget draws local data in the list, not a server PN
                     { collection: "plants", id: "a", at: 1, doc: { name: "Rose" } },
                     { collection: "plants", id: "b", at: 2, doc: { name: "Mint" } },
                   ],
-                  widget: {
-                    layout: {
-                      version: 1,
-                      title: "Plants",
-                      accent: "teal",
-                      blocks: [
-                        {
-                          type: "metric",
-                          label: "Batches",
-                          value: { op: "count", collection: "plants" },
-                        },
-                      ],
-                    },
-                  },
+                  widget: {},
                 },
               }),
             )
@@ -847,26 +832,22 @@ test("saved faces stay on screen on a cold Canvas list failure", async () => {
     {
       id: "c1",
       version: 3,
-      html: "<!doctype html><html lang=en><head></head><body></body></html>",
+      html: "<!doctype html><html lang=en><head></head><body>One batch</body></html>",
       foreign: false,
       docs_at: 1,
       partial: false,
       documents: [{ collection: "plants", id: "a", at: 1, doc: { name: "Rose" } }],
-      widget: {
-        layout: {
-          version: 1,
-          title: "Plants",
-          accent: "teal",
-          blocks: [
-            { type: "metric", label: "Batches", value: { op: "count", collection: "plants" } },
-          ],
-        },
-      },
+      widget: {},
     },
     "c1",
   )
   assert.ok(saved)
-  await keepAnswer(owner.baseUrl, "canvas-widget-source", await widgetAuthKey(owner, "c1"), saved)
+  await keepAnswer(
+    owner.baseUrl,
+    "canvas-widget-source-whole",
+    await widgetAuthKey(owner, "c1"),
+    saved,
+  )
   setBoard(() => [{ bot: "p1", id: "c1", size: "4x2", title: "Plant log" }])
   try {
     await onCanvas(
@@ -877,14 +858,14 @@ test("saved faces stay on screen on a cold Canvas list failure", async () => {
           () => Boolean(find("[data-local-widget]")?.textContent?.includes("Saved data")),
           "the saved widget draws with the host away",
         )
-        assert.match(find("[data-local-widget]")?.textContent ?? "", /Batches1/)
+        await until(() => drawnWidget().includes("One batch"), "the saved page")
         assert.match(main(), /Couldn’t reach/)
         assert.ok(find('[aria-label="Saved widgets"] [data-face="4x2"]'))
       },
       [RECORD],
       {
         extra: (path) => {
-          if (path === "/canvases" || path.endsWith("/widget/source"))
+          if (path === "/canvases" || path.includes("/widget/source"))
             throw new TypeError("Host unreachable")
           return undefined
         },
@@ -907,7 +888,9 @@ test("an arranged order puts unplaced canvases first and moves a tile to where i
 })
 
 test("pinning puts a canvas first even when nothing has been arranged yet", () => {
-  const all = ["a", "b", "c"].map((id) => ({ ...canvasView(canvasOf({ ...RECORD, id })!, "p1", T) }))
+  const all = ["a", "b", "c"].map((id) => ({
+    ...canvasView(canvasOf({ ...RECORD, id })!, "p1", T),
+  }))
   const shown = shownCanvases(all).map(orderKey)
   const order = toFront([], shown, "p1/b")
   const pinned = all.map((c) => (c.id === "b" ? { ...c, pinned: true } : c))
@@ -939,7 +922,7 @@ test("Show as widget and Show as card in a canvas's menu, and none in its widget
   try {
     await onCanvas(
       "faces-menu",
-      ["canvas", "canvas_builds", "canvas_widgets", "canvas_widget_local"],
+      ["canvas", "canvas_builds", "canvas_widget_local"],
       async () => {
         await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
         await press("Canvas options")
@@ -964,7 +947,9 @@ test("Show as widget and Show as card in a canvas's menu, and none in its widget
         extra: (path) =>
           path.startsWith("/canvases/c1?")
             ? new Response(
-                JSON.stringify({ canvas: { ...RECORD, html: "<p>Plants</p>", tools: [], grants: [] } }),
+                JSON.stringify({
+                  canvas: { ...RECORD, html: "<p>Plants</p>", tools: [], grants: [] },
+                }),
               )
             : undefined,
       },

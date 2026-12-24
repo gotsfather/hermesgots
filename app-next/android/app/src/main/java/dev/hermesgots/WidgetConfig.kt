@@ -17,7 +17,6 @@ object WidgetConfig {
     private const val PREFIX_CATALOG = "catalog:"
     private const val WIDGET_DIR = "widgets"
     private const val KEY_THEME = "theme"
-    private const val KEY_DRAW_HERE = "drawHere"
 
     /** Fields shared by a bound widget and a pending pin before Android assigns an `appWidgetId`. */
     data class Spec(
@@ -64,12 +63,11 @@ object WidgetConfig {
         val sizeClass: String,
         val supportedSizes: List<String> = WidgetRules.ALL_SIZES,
         val refreshMinutes: Int,
-        val lastEtag: String? = null,
         val lastMode: String? = null,
         val removed: Boolean = false,
     ) {
         fun withRemoved(nextRemoved: Boolean): Binding =
-            if (nextRemoved) copy(removed = true, lastEtag = null, lastMode = null)
+            if (nextRemoved) copy(removed = true, lastMode = null)
             else copy(removed = false)
 
         companion object {
@@ -77,7 +75,6 @@ object WidgetConfig {
                 spec: Spec,
                 appWidgetId: Int,
                 sizeClass: String = spec.sizeClass,
-                lastMode: String? = null,
             ): Binding = Binding(
                 appWidgetId = appWidgetId,
                 canvasId = spec.canvasId,
@@ -88,17 +85,12 @@ object WidgetConfig {
                 sizeClass = WidgetRules.clampSizeClass(sizeClass, spec.supportedSizes),
                 supportedSizes = spec.supportedSizes,
                 refreshMinutes = spec.refreshMinutes,
-                lastEtag = null,
-                lastMode = lastMode,
-                removed = false,
             )
         }
     }
 
     data class PendingPin(
         val spec: Spec,
-        val previewBase64: String?,
-        val previewMode: String?,
         val createdAt: Long,
     )
 
@@ -158,7 +150,6 @@ object WidgetConfig {
         ),
     )
         .put("appWidgetId", binding.appWidgetId)
-        .put("lastEtag", binding.lastEtag ?: JSONObject.NULL)
         .put("lastMode", binding.lastMode ?: JSONObject.NULL)
         .put("removed", binding.removed)
         .toString()
@@ -169,7 +160,6 @@ object WidgetConfig {
         val appWidgetId = json.optInt("appWidgetId", -1)
         if (appWidgetId < 0) return null
         val spec = parseSpec(json) ?: return null
-        val etag = if (json.isNull("lastEtag")) null else json.optString("lastEtag").takeIf(String::isNotBlank)
         val mode = if (json.isNull("lastMode")) null else json.optString("lastMode").takeIf(String::isNotBlank)
         return Binding(
             appWidgetId = appWidgetId,
@@ -181,7 +171,6 @@ object WidgetConfig {
             sizeClass = spec.sizeClass,
             supportedSizes = spec.supportedSizes,
             refreshMinutes = spec.refreshMinutes,
-            lastEtag = etag,
             lastMode = mode,
             removed = json.optBoolean("removed", false),
         )
@@ -213,21 +202,11 @@ object WidgetConfig {
         return true
     }
 
-    /** One mode's tokens as the JSON the host's render takes, or null before the app named any. */
+    /** One mode's tokens as JSON, or null before the app named any. */
     fun theme(context: Context, mode: String): String? = runCatching {
         JSONObject(prefs(context).getString(KEY_THEME, null) ?: return null)
             .optJSONObject(mode)?.takeIf { it.length() > 0 }?.toString()
     }.getOrNull()
-
-    /** Developer › Draw on this device, mirrored from the app: the phone draws every widget itself (ADR 0315). */
-    fun drawsHere(context: Context): Boolean = prefs(context).getBoolean(KEY_DRAW_HERE, false)
-
-    /** Answers whether it changed. */
-    fun saveDrawsHere(context: Context, on: Boolean): Boolean {
-        if (drawsHere(context) == on) return false
-        prefs(context).edit().putBoolean(KEY_DRAW_HERE, on).apply()
-        return true
-    }
 
     fun all(context: Context): List<Binding> =
         prefs(context).all.entries
@@ -297,7 +276,7 @@ object WidgetConfig {
         for (binding in matching) {
             val changed = binding.botRoot != cleanRoot || binding.apiKey != apiKey
             if (changed) deleteImage(context, binding.appWidgetId)
-            val next = binding.copy(botRoot = cleanRoot, apiKey = apiKey, lastEtag = if (changed) null else binding.lastEtag, lastMode = if (changed) null else binding.lastMode, removed = if(changed) false else binding.removed)
+            val next = binding.copy(botRoot = cleanRoot, apiKey = apiKey, lastMode = if (changed) null else binding.lastMode, removed = if(changed) false else binding.removed)
             editor.putString("$PREFIX_WIDGET${binding.appWidgetId}", serializeBinding(next))
         }
         if (existingCatalog.isNotEmpty()) {
@@ -351,8 +330,6 @@ object WidgetConfig {
         val token = UUID.randomUUID().toString()
         val key = "$PREFIX_PENDING$token"
         val json = writeSpec(JSONObject(), pin.spec)
-            .put("previewBase64", pin.previewBase64 ?: JSONObject.NULL)
-            .put("previewMode", pin.previewMode ?: JSONObject.NULL)
             .put("createdAt", pin.createdAt)
         val store = prefs(context)
         val editor = store.edit().putString(key, json.toString())
@@ -371,12 +348,8 @@ object WidgetConfig {
         editor.apply()
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         val spec = parseSpec(json) ?: return null
-        val preview = if (json.isNull("previewBase64")) null else json.optString("previewBase64").takeIf(String::isNotBlank)
-        val mode = if (json.isNull("previewMode")) null else json.optString("previewMode").takeIf(String::isNotBlank)
         return PendingPin(
             spec = spec,
-            previewBase64 = preview,
-            previewMode = mode,
             createdAt = json.optLong("createdAt", 0L),
         )
     }
@@ -400,9 +373,10 @@ object WidgetConfig {
             ?.forEach { runCatching { it.delete() } }
     }
 
+    /** Every file kept for one widget: its pictures and the source they were drawn from. */
     fun deleteImage(context: Context, appWidgetId: Int) {
-        runCatching { imageFile(context, appWidgetId).delete() }
-        pruneCellImages(context, appWidgetId)
-        LocalWidgetCache.delete(context, appWidgetId)
+        File(context.filesDir, WIDGET_DIR)
+            .listFiles { f -> f.name.startsWith("$appWidgetId.") || f.name.startsWith("$appWidgetId@") }
+            ?.forEach { runCatching { it.delete() } }
     }
 }

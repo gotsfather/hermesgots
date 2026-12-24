@@ -163,7 +163,6 @@ export function SheetRow({
   danger,
   checked,
   role,
-  disabled,
   onClick,
 }: {
   icon: LucideIcon
@@ -175,8 +174,6 @@ export function SheetRow({
   checked?: boolean
   /** "menuitem" inside a menu, which `InMenu` also sets; a plain button otherwise. */
   role?: "menuitem"
-  /** Shown but unavailable for now, such as while a build runs. */
-  disabled?: boolean
   onClick?: () => void
 }) {
   const inMenu = useContext(InMenu)
@@ -185,7 +182,6 @@ export function SheetRow({
     "flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-accent",
     "data-highlighted:bg-accent",
     danger && "text-destructive-ink",
-    disabled && "pointer-events-none opacity-50",
   )
   const content = (
     <>
@@ -235,7 +231,6 @@ export function SheetRow({
         checked !== undefined ? "menuitemcheckbox" : (role ?? (inMenu ? "menuitem" : undefined))
       }
       aria-checked={checked}
-      disabled={disabled}
       onClick={onClick}
       className={className}
     >

@@ -24,7 +24,6 @@ import {
   bridgeHandler,
   inOrder,
   type BridgeHost,
-  type BridgeHostCall,
   type CanvasCopy,
   type CanvasDoc,
 } from "./canvas-bridge.ts"
@@ -77,17 +76,13 @@ export interface CanvasCheckAnswer {
   console: string[]
 }
 
-/** What a host widget render is handed: HTML, data snapshot, target size, and loopback bridge. */
+/** What a check of a widget is handed: HTML, data snapshot and target size. */
 export interface CanvasWidgetRenderRequest {
   html: string
   data: Record<string, CanvasDoc[]>
   partial?: boolean
   foreign?: boolean
   size: CanvasWidgetSize
-  /** The phone's own theme tokens for this mode, over the harness's: the reader's palette. */
-  tokens?: Record<string, string>
-  callUrl?: string
-  callToken?: string
 }
 
 /** What one widget render answered before the screenshot is taken. */
@@ -275,36 +270,14 @@ else{addEventListener("load",function(){send("${WIDGET_LOAD_MESSAGE}")})}
 })()`
 }
 
-function callPayload(call: BridgeHostCall): Record<string, unknown> {
-  if (call.method === "query") {
-    return {
-      shape: "data.query",
-      args: {
-        collection: call.collection,
-        where: call.where,
-        order: call.order,
-        limit: call.limit,
-        offset: call.offset,
-      },
-      write: false,
-    }
-  }
-  if (call.method === "read") {
-    return { shape: call.shape, args: call.args, write: false }
-  }
-  return { shape: call.tool, args: call.args, write: false }
-}
-
 /**
- * The parent's half of the bridge for host-side widget renders: reads come from the snapshot, writes
- * are refused, and `data.query`, host reads, and granted MCP tools forward to the ephemeral
- * loopback bridge (`callUrl` + `callToken`) without ever raising a consent dialog.
+ * The parent's half of the bridge for a widget's check: reads come from the snapshot, writes are
+ * refused, and a call to the host is too, since a check has no host to answer it. The page's own
+ * fallback is what the check then sees.
  */
 function widgetHost(
   frame: () => Window | null,
   copy: CanvasCopy,
-  callUrl: string | undefined,
-  callToken: string | undefined,
   onActivity: (delta: number) => void,
 ): BridgeHost {
   const withActivity = async <T>(run: () => Promise<T>): Promise<T> => {
@@ -320,42 +293,7 @@ function widgetHost(
     read: (call) => withActivity(() => answerRead(call, copy)),
     write: () =>
       Promise.reject(new Error("A widget render is read-only and cannot write the canvas's data.")),
-    call: (call) =>
-      withActivity(async () => {
-        if (!callUrl || !callToken) {
-          throw new Error("A widget render has no host bridge configured.")
-        }
-        const response = await fetch(callUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Gots-Widget-Token": callToken,
-          },
-          body: JSON.stringify(callPayload(call)),
-        })
-        type WidgetBridgePayload = {
-          result?: unknown
-          error?: { message?: unknown; code?: unknown }
-        }
-        let payload: WidgetBridgePayload | null = null
-        try {
-          payload = (await response.json()) as WidgetBridgePayload | null
-        } catch {
-          payload = null
-        }
-        if (!response.ok) {
-          const message =
-            typeof payload?.error?.message === "string" && payload.error.message
-              ? payload.error.message
-              : `Host bridge failed (${response.status}).`
-          const error = new Error(message) as Error & { code?: string }
-          if (typeof payload?.error?.code === "string" && payload.error.code) {
-            error.code = payload.error.code
-          }
-          throw error
-        }
-        return payload?.result
-      }),
+    call: () => Promise.reject(new Error("A widget render has no host bridge configured.")),
     consent: async () => false,
     open: () => {},
     mayOpen: () => false,
@@ -449,10 +387,10 @@ export async function check(
 }
 
 /**
- * Draws a canvas's widget view in the sandboxed iframe at the target size and mode, answering live
- * bridge reads/calls through the loopback bridge and settling when `window.canvas.widgetReady()` is
- * called (or shortly after load + pending bridge calls settle). Leaves the iframe mounted for the
- * host screenshot, cleared by the next render or `close()`.
+ * Draws a canvas's widget view in the sandboxed iframe at the target size and mode for the host's
+ * check, settling when `window.canvas.widgetReady()` is called (or shortly after load + pending
+ * reads settle). Leaves the iframe mounted for the screenshot, cleared by the next render or
+ * `close()`.
  */
 export async function renderWidget(
   request: CanvasWidgetRenderRequest,
@@ -469,7 +407,7 @@ export async function renderWidget(
     withHeadScript(request.html, `${consoleHook(token)};${widgetHeadBridge(token)}`),
     {
       mode,
-      tokens: { ...themeTokens(readTheme()), ...request.tokens },
+      tokens: themeTokens(readTheme()),
       css: WIDGET_FONT_CSS + css,
       libraries,
       foreign: request.foreign === true,
@@ -544,7 +482,7 @@ export async function renderWidget(
     }
 
     const bridge = bridgeHandler(
-      widgetHost(() => frame.contentWindow, copy, request.callUrl, request.callToken, onActivity),
+      widgetHost(() => frame.contentWindow, copy, onActivity),
     )
 
     const hear = (event: MessageEvent) => {

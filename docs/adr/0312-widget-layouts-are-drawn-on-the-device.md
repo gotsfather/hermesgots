@@ -1,5 +1,8 @@
 # A versioned widget layout draws on the device
 
+**Superseded by [ADR 0317](0317-widgets-are-drawn-on-the-phone-alone.md)**: the layout grammar and the host's pictures are gone; a widget is
+drawn from its own HTML on the device.
+
 **Superseded on the board point by [ADR 0316](0316-a-canvas-can-wear-its-widget-in-place-of-its-card.md)**:
 there is no board of widgets any more; a canvas wears its widget in Canvas's grid in place of its
 card, drawn the same way.

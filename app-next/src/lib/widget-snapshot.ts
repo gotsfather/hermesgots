@@ -10,7 +10,6 @@ import {
   type CanvasCopy,
   type CanvasDoc,
 } from "@/lib/canvas-bridge"
-import { widgetLayoutOf, type WidgetLayout } from "@/lib/widget-layout"
 
 export interface WidgetSource {
   id: string
@@ -20,9 +19,6 @@ export interface WidgetSource {
   foreign: boolean
   documents: CanvasDoc[]
   partial: boolean
-  layout?: WidgetLayout
-  /** Whether the documents carry every field, rather than only the ones a layout names. */
-  whole: boolean
 }
 export function widgetSourceOf(raw: unknown, id: string): WidgetSource | undefined {
   if (!raw || typeof raw !== "object") return
@@ -39,7 +35,8 @@ export function widgetSourceOf(raw: unknown, id: string): WidgetSource | undefin
   )
     return
   const documents = storedDocs(r.documents)
-  const layout = widgetLayoutOf(meta?.layout)
+  // A plugin before 0.165.0 cuts a layout widget's documents to the fields its layout names.
+  const cut = Boolean(meta?.layout) && r.whole !== true
   return {
     id,
     version: r.version,
@@ -47,9 +44,7 @@ export function widgetSourceOf(raw: unknown, id: string): WidgetSource | undefin
     html: r.html,
     foreign: r.foreign === true,
     documents,
-    partial: r.partial || documents.length !== r.documents.length,
-    layout,
-    whole: r.whole === true || !meta?.layout,
+    partial: r.partial || cut || documents.length !== r.documents.length,
   }
 }
 /** Local snapshots never manufacture a count or query result from incomplete data. */

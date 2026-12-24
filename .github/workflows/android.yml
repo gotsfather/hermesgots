@@ -219,7 +219,7 @@ jobs:
             --notes "$notes"
 
   # Whether the phone draws a widget with the app closed is a fact about a WebView and a display, which
-  # no JVM test holds (ADR 0315). It runs beside the installable build someone asked for, never as a
+  # no JVM test holds (ADR 0317). It runs beside the installable build someone asked for, never as a
   # pull request's gate: an emulator that fails to boot says nothing about the change.
   widget-drawing:
     name: Widgets drawn on an emulator
