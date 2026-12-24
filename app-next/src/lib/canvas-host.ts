@@ -72,6 +72,8 @@ export interface HostBuild {
   requests: string[]
   /** The build's own session on the host: its run, read as a chat is. */
   session?: string
+  /** When it entered the step it is in, in ms. */
+  since?: number
 }
 
 /** A canvas's record, as the list carries it: no page. */
@@ -163,6 +165,7 @@ function buildOf(raw: unknown): HostBuild | undefined {
     ...(text(b.plan) ? { plan: text(b.plan) } : {}),
     requests: strings(b.requests),
     ...(text(b.session) ? { session: text(b.session) } : {}),
+    ...(typeof b.since === "number" && b.since > 0 ? { since: b.since } : {}),
   }
 }
 

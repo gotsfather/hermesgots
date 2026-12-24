@@ -98,7 +98,24 @@ SUMMARIES = 5
 # How many times a build's draft is checked before it publishes whatever the checks last said
 # (ADR 0171): a check round per turn that changed the draft, bounded because each costs four
 # renders and a model call. A build never stalls on its checks — at the cap it publishes flagged.
-ROUNDS = 3
+# Two: a check and one look at its fixes. A third round cost a reader another check and another
+# whole run for a page the second had almost always settled.
+ROUNDS = 2
+
+# What a build says while it fixes what a check found, and while it checks those fixes: a reader who
+# sees "Building the page" again after a check can't tell the build moved on rather than started over.
+FIXING = "Fixing what the check found"
+RECHECKING = "Checking the fixes"
+
+# How long a working build may show no sign of a run before it is taken as stuck (`sweep`): its run
+# ended without the end reaching this plugin — a restart, a crash, a hook that never fired — or a
+# check died with the process. Long past any run's own quiet stretch between model calls.
+STUCK_MS = 10 * 60_000
+
+# A build's last sign of life in this process: a model call, a run starting, a check under way. A
+# restart forgets it, and the open step's start stands in.
+_alive: Dict[str, int] = {}
+_checking: set = set()
 
 # A build's final reply, kept from `post_llm_call` until its run ends: the summary is the reply the
 # agent already writes, read here rather than out of the transcript, which a compression or a
@@ -172,12 +189,17 @@ def of_canvas(path: Path, canvas_id: str) -> Optional[Dict[str, Any]]:
 # A canvas's open build: one that has not finished. One predicate, so a phase added to FINISHED
 # changes what every reader calls open.
 _OPEN = f"canvas_id = ? AND phase NOT IN ({', '.join('?' * len(FINISHED))})"
+# The start of the step a build is in, read beside the build.
+_SINCE = (
+    "(SELECT started_at FROM canvas_build_steps WHERE build_id = canvas_builds.id "
+    "AND ended_at IS NULL ORDER BY ordinal DESC LIMIT 1) AS since"
+)
 
 
 def _of_canvas(conn: sqlite3.Connection, canvas_id: str) -> Optional[Dict[str, Any]]:
     """This canvas's open build over a connection the caller holds, or None when it has none."""
     row = conn.execute(
-        f"SELECT * FROM canvas_builds WHERE {_OPEN} ORDER BY created_at DESC LIMIT 1",
+        f"SELECT *, {_SINCE} FROM canvas_builds WHERE {_OPEN} ORDER BY created_at DESC LIMIT 1",
         (canvas_id, *FINISHED),
     ).fetchone()
     return _build(row) if row else None
@@ -341,6 +363,9 @@ def _public(found: Dict[str, Any]) -> Dict[str, Any]:
         answer["plan"] = found["plan"]
     if found.get("wait"):
         answer["wait"] = True
+    if found.get("since"):
+        # When the build entered the step it is in, so a reader can see how long it has been there.
+        answer["since"] = found["since"]
     return answer
 
 
@@ -356,7 +381,8 @@ def open_map(path: Path) -> Dict[str, Dict[str, Any]]:
     conn = _open(path)
     try:
         rows = conn.execute(
-            "SELECT * FROM canvas_builds WHERE phase NOT IN (?, ?, ?) ORDER BY created_at DESC",
+            f"SELECT *, {_SINCE} FROM canvas_builds WHERE phase NOT IN (?, ?, ?) "
+            "ORDER BY created_at DESC",
             FINISHED,
         ).fetchall()
     finally:
@@ -489,10 +515,13 @@ def note_run(path: Path, build_id: str, run_id: Optional[str]) -> None:
         )
     finally:
         conn.close()
+    _alive[build["session_id"]] = now_ms()
     if build.get("wait"):
         return
     wanted = BUILDING if build.get("plan") else PLANNING
-    if _place(path, build_id, wanted) is not None and build.get("phase") != wanted:
+    # A run after a check is the bot working through its report, and says so.
+    fixing = FIXING if wanted == BUILDING and build.get("rounds") else None
+    if _place(path, build_id, wanted, fixing) is not None and build.get("phase") != wanted:
         _note(path, build["canvas_id"])
 
 
@@ -634,7 +663,9 @@ def reply(**kwargs: Any) -> None:
         with _lock:
             if len(_replies) > KEEP_REPLIES:
                 _replies.clear()
+                _alive.clear()
             _replies[session_id] = said
+            _alive[session_id] = now_ms()
     except Exception:
         logger.debug("gots: couldn't keep a build's reply", exc_info=True)
 
@@ -949,9 +980,26 @@ def _checked(
     snapshot past its read's bound — stamps ``unchecked`` and publishes, because a build never stalls on its checks.
     """
     number = build["rounds"] + 1
-    visit = _place(path, build["id"], CHECKING)
+    visit = _place(path, build["id"], CHECKING, RECHECKING if number > 1 else None)
     if visit is None:
         return
+    _checking.add(build["id"])
+    try:
+        _check_round(path, home, build, draft, session_id, number, visit)
+    finally:
+        _checking.discard(build["id"])
+        _alive[build["session_id"]] = now_ms()
+
+
+def _check_round(
+    path: Path,
+    home: Path,
+    build: Dict[str, Any],
+    draft: Draft,
+    session_id: str,
+    number: int,
+    visit: int,
+) -> None:
     try:
         snapshot = _snapshot(path, build["canvas_id"])
     except canvases.CanvasError:
@@ -1129,11 +1177,11 @@ def publish(
     return answer
 
 
-def fail(path: Path, build_id: str) -> None:
+def fail(path: Path, build_id: str, why: Optional[str] = None) -> None:
     """Ends a build `failed`: nothing is published and the draft is kept for the next request."""
     build = _by_id(path, build_id)
     # A stopped run ends its session too; the build it belonged to already says how it ended.
-    if build is None or not _phase(path, build_id, FAILED, None):
+    if build is None or not _phase(path, build_id, FAILED, why):
         return
     _note(path, build["canvas_id"])
 
@@ -1197,7 +1245,9 @@ def _phase(path: Path, build_id: str, phase: str, summary: Optional[str]) -> boo
         return _phased(conn, build_id, phase, summary)
 
 
-def _placed(conn: sqlite3.Connection, build_id: str, phase: str) -> Optional[int]:
+def _placed(
+    conn: sqlite3.Connection, build_id: str, phase: str, activity: Optional[str] = None
+) -> Optional[int]:
     """Stamps where a working build is, the line the lane draws under it, and the step it entered.
 
     Entering the phase the open visit already holds opens nothing (I4): a run that starts while
@@ -1214,7 +1264,7 @@ def _placed(conn: sqlite3.Connection, build_id: str, phase: str) -> Optional[int
     now = now_ms()
     conn.execute(
         "UPDATE canvas_builds SET phase = ?, activity = ?, at = ? WHERE id = ?",
-        (phase, ACTIVITY.get(phase), now, build_id),
+        (phase, activity or ACTIVITY.get(phase), now, build_id),
     )
     if row[0] == phase:
         found = conn.execute(
@@ -1226,9 +1276,11 @@ def _placed(conn: sqlite3.Connection, build_id: str, phase: str) -> Optional[int
     return _open_step(conn, build_id, phase, now)
 
 
-def _place(path: Path, build_id: str, phase: str) -> Optional[int]:
+def _place(
+    path: Path, build_id: str, phase: str, activity: Optional[str] = None
+) -> Optional[int]:
     with canvases._writing(path) as conn:
-        return _placed(conn, build_id, phase)
+        return _placed(conn, build_id, phase, activity)
 
 
 def _note(path: Path, canvas_id: str) -> None:
@@ -1251,3 +1303,81 @@ def read(conn: sqlite3.Connection, canvas_id: str) -> Optional[Dict[str, Any]]:
     if found is None:
         return None
     return _public(found)
+
+
+# What a build that stopped answering says it ended on, under "Not changed".
+STUCK_WHY = "Its run stopped without finishing"
+
+
+def sweep(path: Path, statuses: Dict[str, Any], queued: set, now: Optional[int] = None) -> List[str]:
+    """Ends the builds whose run is over without its end reaching here, and answers their ids.
+
+    A build moves on only when ``on_session_end`` knocks (`ended`). A restart, a crash or a run the
+    host dropped never knocks, and the build said "Building the page" or "Checking the rendered page"
+    for good. So a working build with no live run, nothing queued for its session, no check under
+    way and no sign of life for ``STUCK_MS`` is ended: one stuck in a check publishes its draft, as a
+    check that couldn't run does (ADR 0171); any other fails and keeps its draft, so Try again carries
+    on from it. A plan waiting for the reader is never stuck.
+    """
+    if not path.exists():
+        return []
+    at = now if now is not None else now_ms()
+    conn = _open(path)
+    try:
+        rows = conn.execute(
+            f"SELECT *, {_SINCE} FROM canvas_builds WHERE phase NOT IN (?, ?, ?)", FINISHED
+        ).fetchall()
+    finally:
+        conn.close()
+    from . import outbox
+
+    live = {
+        s.get("session_id")
+        for s in statuses.values()
+        if isinstance(s, dict) and s.get("status") in outbox.ACTIVE
+    }
+    ended: List[str] = []
+    for row in rows:
+        build = _build(row)
+        session = build["session_id"]
+        if build.get("wait") or build["phase"] == WAITING or build["id"] in _checking:
+            continue
+        if session in live or session in queued:
+            continue
+        seen = max(_alive.get(session, 0), build.get("since") or 0, build.get("at") or 0)
+        if at - seen < STUCK_MS:
+            continue
+        logger.info("gots: build %s showed no run for %s min, ending it", build["id"], STUCK_MS // 60_000)
+        if build["phase"] in (CHECKING, PUBLISHING):
+            publish(path, home_of(path), build["id"], _summary(session))
+        else:
+            fail(path, build["id"], STUCK_WHY)
+        ended.append(build["id"])
+    return ended
+
+
+def queued_sessions(path: Path) -> set:
+    """The build sessions with a turn waiting in the outbox, which are not stuck but next."""
+    from . import outbox
+
+    return {sid for sid, _ in outbox.waiting_sessions(path) if sid.startswith(SESSION_PREFIX)}
+
+
+SWEEP_SECONDS = 60.0
+
+
+async def run(adapter: Any, home: Path) -> None:
+    """Looks for stuck builds once a minute while Hermes runs (see ``sweep``)."""
+    import asyncio
+
+    from .store import db_path
+
+    store = db_path(home)
+    while True:
+        try:
+            statuses = dict(getattr(adapter, "_run_statuses", None) or {})
+            queued = await asyncio.to_thread(queued_sessions, store)
+            await asyncio.to_thread(sweep, store, statuses, queued)
+        except Exception:
+            logger.debug("gots: the stuck-build sweep failed", exc_info=True)
+        await asyncio.sleep(SWEEP_SECONDS)

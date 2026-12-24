@@ -699,6 +699,12 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             # A canvas whose backup switch is on is copied into this bot's OKF vault, a tick at a
             # time; a data write wakes it. See canvas_vault.py.
             asyncio.ensure_future(canvas_vault.run(home)),
+            # A canvas build whose run ended without its end reaching the plugin is ended, so a
+            # canvas never says it is building or checking for good; see builds.sweep.
+            *[
+                asyncio.ensure_future(builds.run(adapter, served))
+                for served in (link.served_homes(adapter) or [home])
+            ],
             asyncio.ensure_future(alerts.run(home)),
             # Research missions write up once their researcher stops; see research.py.
             asyncio.ensure_future(research.run(home)),

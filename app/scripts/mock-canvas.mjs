@@ -339,7 +339,9 @@ export function createCanvasStore(host) {
       ...(c.builds ? { builds: true } : {}),
       // The build working now, as the plugin's one-canvas read answers it (`builds.read`): its
       // session, its phase and the line saying what it is doing.
-      ...(c.build ? { build: c.build } : {}),
+      ...(c.build
+        ? { build: { ...c.build, since: c.build.steps?.at(-1)?.start ?? c.build.created_at } }
+        : {}),
     }
   }
 

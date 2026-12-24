@@ -19,7 +19,7 @@ different document than the app draws would test the wrong page, which is why th
 megabytes rather than raw HTML.
 
 **The check runs after a build's run ends, and its report is posted as the next turn**, the
-screenshots inline as image parts, for up to three rounds. Inside a tool call, four renders could pass
+screenshots inline as image parts, for up to three rounds (two since [ADR 0328](0328-a-stuck-canvas-build-is-ended.md)). Inside a tool call, four renders could pass
 Hermes's tool timeout on a slow host; as a turn, nothing waits on the agent choosing to check. Checks
 still failing after the rounds publish the version flagged failing, and a host with no browser
 publishes it marked unchecked: a build never stalls on its checks.

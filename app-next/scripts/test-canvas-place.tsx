@@ -154,6 +154,20 @@ test("History is the build at work, then every build newest first, kept versions
   ])
 })
 
+test("a working build says how long it has been in its step, once that is a minute", () => {
+  const now = 1_000_000_000
+  const at = (since: number) =>
+    historyOf(
+      [],
+      { id: "b", phase: "checking", activity: "Checking the fixes", requests: ["x"], since },
+      0,
+      now,
+      1,
+    )[0]?.sub
+  assert.equal(at(now - 30_000), "Checking the fixes")
+  assert.equal(at(now - 4 * 60_000), "Checking the fixes · 4 min")
+})
+
 test("ages read the way a card says them", () => {
   assert.equal(ageWords(0, T), "")
   assert.equal(ageWords(T - 10_000, T), "Just now")

@@ -27,6 +27,13 @@ export function ageWords(at: number, now: number) {
   return dateWords(at, undefined, { month: "short", day: "numeric" })
 }
 
+/** How long a working build has been in its step, once that is a minute or more. */
+function stepAge(since: number | undefined, now: number) {
+  if (!since) return ""
+  const minutes = Math.floor((now - since) / 60_000)
+  return minutes < 1 ? "" : `${minutes} min`
+}
+
 /** A request that asks for a widget, so the steps say Drawing the widget. */
 const WIDGET_ASK = /\bwidget\b/i
 
@@ -116,7 +123,10 @@ export function historyOf(
       id: build.id,
       kind: "working",
       line: build.requests.at(-1) || "A change",
-      sub: build.phase === "waiting" ? "Waiting for your OK" : (build.activity ?? "Working"),
+      sub:
+        build.phase === "waiting"
+          ? "Waiting for your OK"
+          : [build.activity ?? "Working", stepAge(build.since, now)].filter(Boolean).join(" · "),
       phase: build.phase,
       asks: build.requests,
       ...(build.session ? { session: build.session } : {}),
