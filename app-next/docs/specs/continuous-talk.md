@@ -3,7 +3,7 @@
 A persistent conversation with a selected bot, independent from its other sessions. This is a
 **live feature** behind the host capability `continuous_talk`. Storybook moments remain fixtures
 showing the same call surface, with no microphone, audio or host writes. The app opens the call from
-the selected bot’s Main chat with the waveform launcher beside the dictation mic; Lineup opens the chosen bot first.
+the selected bot’s Main chat with the waveform launcher beside the dictation mic; Lineup opens the chosen bot first. The app's authenticated Hermes profile is enough; a separate Gots host link or Charm token is not required. The selected app bot id labels the call and its chats, while the host's authenticated profile determines their store and access.
 
 - **Screen:** `ContinuousTalkPreview` in `src/components/continuous-talk-preview.tsx`
 - **Stories:** `Redesign/Screens/Continuous Talk`

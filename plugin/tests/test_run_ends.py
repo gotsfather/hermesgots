@@ -179,6 +179,33 @@ class EndedTest(unittest.TestCase):
             self.end("kid2", completed=True)
         self.assertEqual(list(alerts.ended_runs()), ["main-abc"])
 
+    def test_a_turn_in_main_ends_on_the_gateways_own_surface(self) -> None:
+        """Main is the host's Bot Chat, a local session the gateway's owner runs: a turn the app sent
+        there ends as ``desktop``'s, not ``api_server``'s, and its end and its news are still Main's.
+
+        Listening only to the API server left Main with no end at all, so Lineup's Bots list and the
+        sidebar never dotted a bot whose Main had a reply waiting (seen on a real host 2026-12-24).
+        """
+        main_state_db(self.home, [("main-abc", None, None, "desktop")])
+        alerts.turn_started(session_id="main-abc", platform="desktop")
+        alerts.after_llm(session_id="main-abc", platform="desktop", assistant_response="All done.")
+        at_rest, waking = self.at_rest()
+        with at_rest, waking:
+            alerts.turn_finished(session_id="main-abc", platform="desktop", completed=True)
+        self.assertEqual(list(alerts.ended_runs()), ["main-abc"])
+        self.assertEqual(self.told, [("run_done", "main-abc", "All done.")])
+
+    def test_another_surfaces_turn_is_not_a_chats_unless_it_is_mains(self) -> None:
+        # A session the app minted runs on the API server; the same id ended by another surface,
+        # and a session that is no chat's at all, stay out — only Main is let in from elsewhere.
+        main_state_db(self.home, [("main-abc", None, None, "desktop"), ("cli-1", None, None, "cli")])
+        at_rest, waking = self.at_rest()
+        with at_rest, waking:
+            alerts.turn_finished(session_id="gots-1", platform="telegram", completed=True)
+            alerts.turn_finished(session_id="cli-1", platform="cli", completed=True)
+        self.assertEqual(alerts.ended_runs(), {})
+        self.assertEqual(self.told, [])
+
     def test_a_run_held_over_live_subagents_ends_when_they_are_gone(self) -> None:
         self.start()
         at_rest, waking = self.at_rest(subagents=1)

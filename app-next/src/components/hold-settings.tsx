@@ -19,10 +19,12 @@ import {
   liveHoldBridge,
   type DesktopAvailability,
   type HoldBridge,
+  type HoldLook,
   type HoldPermission,
   type HoldPermissions,
   type HoldSettings,
 } from "@/lib/desktop-dictation"
+import type { HoldFrame, HoldFrames } from "@/lib/hold-frame"
 import { chosenModelId, cleanupRowValue, modelRowValue } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 import { getBubbleProfile, setBubbleProfile } from "@/lib/device-settings"
@@ -44,6 +46,7 @@ export function HoldSettingsCard({
   const [settings, setSettings] = useState<HoldSettings>()
   const [permissions, setPermissions] = useState<HoldPermissions>()
   const [availability, setAvailability] = useState<DesktopAvailability>()
+  const [frames, setFrames] = useState<HoldFrames>()
   const [recordingKey, setRecordingKey] = useState(false)
   const recording = useCallback(
     (on: boolean) =>
@@ -112,6 +115,33 @@ export function HoldSettingsCard({
     return () => clearInterval(timer)
   }, [missing, bridge])
 
+  // A corner of the overlay itself changes a frame too, while a take shows over this page.
+  useEffect(() => {
+    let live = true
+    const hear = (next: HoldFrames) => live && setFrames(next)
+    void bridge
+      .frames()
+      .then(hear)
+      .catch((error: unknown) => console.debug("[gots] reading the overlay's frames", error))
+    const hearing = bridge.onFrames(hear)
+    hearing.catch((error: unknown) => console.debug("[gots] hearing the overlay's frames", error))
+    return () => {
+      live = false
+      void hearing.then((stop) => stop()).catch(() => undefined)
+    }
+  }, [bridge])
+
+  const saveFrame = async (look: HoldLook, frame: HoldFrame) => {
+    setFrames((now) => now && { ...now, [look]: frame })
+    try {
+      await bridge.setFrame(look, frame)
+    } catch (error) {
+      console.debug("[gots] sizing the overlay", error)
+      tell.error("Couldn’t resize the overlay.")
+      setFrames(await bridge.frames().catch(() => undefined))
+    }
+  }
+
   const save = async (next: HoldSettings) => {
     setBusy(true)
     setSettings(next)
@@ -178,6 +208,8 @@ export function HoldSettingsCard({
         }
         onPickKey={() => setRecordingKey(true)}
         onLook={(look) => void save({ ...settings, look })}
+        frames={frames}
+        onFrame={(look, frame) => void saveFrame(look, frame)}
         onPickModel={() => models.setPicking(true)}
         onPickCleanup={() => models.setPicking(true)}
         onLocalTranscription={(on) => void save({ ...settings, localTranscription: on })}

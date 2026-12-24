@@ -64,7 +64,7 @@ const texts = (value: unknown) =>
 const raws = (value: unknown): Raw[] =>
   Array.isArray(value) ? value.filter((v): v is Raw => Boolean(v) && typeof v === "object") : []
 
-const KINDS = new Set<string>(["skill", "mcp", "plugin"])
+const KINDS = new Set<string>(["skill", "mcp", "plugin", "canvas"])
 const VOUCHED = new Set<string>(["Official", "Verified", "Trusted"])
 const STATES = new Set<string>(["on", "off", "connecting", "failed", "needs_access", "plugin"])
 
@@ -110,9 +110,9 @@ export function marketItem(raw: Raw): MarketItem | undefined {
   const mark = text(raw.mark)
   const vouched = text(raw.vouched)
   const said = Object.fromEntries(
-    (["about", "text", "address", "runs", "signIn", "version", "requires"] as const).flatMap(
-      (key) => (text(raw[key]) ? [[key, text(raw[key])]] : []),
-    ),
+    (
+      ["about", "text", "address", "runs", "signIn", "version", "requires", "canvasMark"] as const
+    ).flatMap((key) => (text(raw[key]) ? [[key, text(raw[key])]] : [])),
   )
   const lists = Object.fromEntries(
     (["files", "tools", "issues"] as const).flatMap((key) =>
@@ -252,15 +252,22 @@ export async function readMarketJobs(host: HostConnection, signal?: AbortSignal)
   return marketJobs((await pluginCall<Raw>(host, path("/jobs"), { signal })).jobs)
 }
 
-/** Starts an add, and answers how it stands. `anyway` passes a scan's warning the reader has seen. */
+/**
+ * Starts an add, and answers how it stands. `anyway` passes a scan's warning the reader has seen;
+ * `bot` is the app's name for the bot, which a canvas keeps as its own.
+ */
 export async function addFromMarket(
   host: HostConnection,
   id: string,
-  { values = {}, anyway = false }: { values?: Record<string, string>; anyway?: boolean } = {},
+  {
+    values = {},
+    anyway = false,
+    bot,
+  }: { values?: Record<string, string>; anyway?: boolean; bot?: string } = {},
 ): Promise<MarketJob> {
   const [job] = marketJobs([
     await pluginCall(host, path("/add"), {
-      body: { id, values, anyway },
+      body: { id, values, anyway, ...(bot ? { profile_id: bot } : {}) },
       signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
     }),
   ])

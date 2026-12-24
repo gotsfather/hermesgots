@@ -92,7 +92,9 @@ def turn_started(**kwargs: Any) -> None:
     ends, however short that turn is.
     """
     session_id = _text(kwargs.get("session_id"))
-    if not session_id or kwargs.get("platform") != "api_server":
+    # Any surface's turn: only a chat's news is ever held, and Main's turns come from the gateway's
+    # own surface rather than the API server (``turn_finished``).
+    if not session_id:
         return
     with _lock:
         dropped = session_id in _held
@@ -228,19 +230,23 @@ def turn_finished(**kwargs: Any) -> None:
     """``on_session_end``: a turn of one of Gots's chats ended. Never raises."""
     try:
         session_id = _text(kwargs.get("session_id"))
-        if not session_id or kwargs.get("platform") not in (None, "api_server"):
+        if not session_id:
             return
+        # The app's chats run on the API server; Main runs on the gateway's own surface (a Bot Chat
+        # is a local session), so a turn from anywhere else is let in only when it is Main's.
+        api = kwargs.get("platform") in (None, "api_server")
         with _lock:
             # Released here whichever way the turn went: a reply is only ever news of the run it
             # was said in, and one kept past its own end would be the next turn's lie.
             words = _replies.pop(session_id, None)
         stopped = sessions.outcome(**kwargs)
         path, home = sessions._paths()
-        record = sessions.record_for(path, home, session_id) if path.exists() else None
         # A compressed child's turn and a subagent's end here too, and both are the chat's own
-        # work: this is the chat's news, told for them (``sessions.is_chat`` follows the ancestry).
-        if not sessions.is_chat(home, session_id):
+        # work: this is the chat's news, told for them (``sessions.chat_kind`` follows the ancestry).
+        kind = sessions.chat_kind(home, session_id)
+        if kind is None or (not api and kind != "main"):
             return
+        record = sessions.record_for(path, home, session_id) if path.exists() else None
         # A turn's end is where an earlier held run can have finished: its subagents may be gone.
         tell_finished(path, home)
         # The run's end, for the app's unread dot, whatever this turn is told as: a short turn and a

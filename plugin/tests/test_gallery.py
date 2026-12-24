@@ -295,6 +295,11 @@ class GalleryTest(unittest.TestCase):
         self.assertEqual(canvases.source(self.path, made["id"])["version"], "1.0.0")
         self.assertEqual(gallery.check(self.path, made["id"], VERSION)["latest"], "1.1.0")
 
+    def test_the_marketplace_reads_which_canvases_came_from_the_gallery(self) -> None:
+        made = self.install()
+        found = canvases.gallery_sources(self.path)
+        self.assertEqual([(one, source["slug"]) for one, source in found], [(made["id"], "habit-tracker")])
+
     def test_an_update_is_refused_while_a_build_is_open(self) -> None:
         made = self.install()
         self.republish("1.1.0")

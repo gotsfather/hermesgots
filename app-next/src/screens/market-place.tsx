@@ -61,6 +61,8 @@ import {
   type MarketJob,
 } from "@/lib/market-host"
 import { keepMarket, listingIn, useAsk, useMarkets, type MarketHeld } from "@/lib/market-store"
+import { importCanvas } from "@/lib/canvas-host"
+import { IMPORT_MAX_BYTES } from "@/lib/canvas-file"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
@@ -92,8 +94,8 @@ type Values = Record<string, string>
 
 /** The sheets; `for` is the bots one is about, and a bot of its own where it can only be one. */
 type Sheet =
-  | { on: "bots"; item: MarketItem }
-  | { on: "bots"; item?: undefined }
+  /** Which bots get a listing, a server of the reader's own (no item), or a canvas file. */
+  | { on: "bots"; item?: MarketItem; file?: boolean }
   | { on: "needs"; item: MarketItem; for: Bot[]; asked: Record<string, Need[]> }
   | { on: "asks"; item: MarketItem; for: Bot[]; asks: string[] }
   | { on: "scan"; item: MarketItem; for: Bot[]; job: MarketJob }
@@ -104,7 +106,7 @@ type Sheet =
 /** What a server that waits for a sign-in is asking for, said the same on its row and its page. */
 const WAITS = "Waiting for you to sign in"
 const PICTURES_AT_ONCE = 4
-const TAB_OF = { skill: "skills", mcp: "mcp", plugin: "plugins" } as const
+const TAB_OF = { skill: "skills", mcp: "mcp", plugin: "plugins", canvas: "canvases" } as const
 
 const named = (bots: Bot[]) =>
   new Intl.ListFormat("en", { type: "conjunction" }).format(bots.map((bot) => bot.name))
@@ -226,7 +228,7 @@ function Market({
     })
 
   // --- reading ---------------------------------------------------------------------------------
-  const tabs = (["discover", "skills", "mcp", "plugins"] as const).filter((tab) =>
+  const tabs = (["discover", "skills", "mcp", "plugins", "canvases"] as const).filter((tab) =>
     ready.some((mate) => canFill(mate, tab)),
   )
   /** The host asked for a tab's listings: one that already answered, else the one that fills most. */
@@ -325,7 +327,9 @@ function Market({
       tell(
         batch.restart
           ? `Added. ${named(batch.done)} can use it once Hermes restarts.`
-          : `Added to ${named(batch.done)}`,
+          : item.kind === "canvas"
+            ? `Added to ${named(batch.done)}. It runs locked down until you trust it.`
+            : `Added to ${named(batch.done)}`,
         "add",
       )
     return true
@@ -389,6 +393,7 @@ function Market({
           const job = await addFromMarket(mate.host, item.id, {
             values: how.values?.(bot),
             anyway: how.anyway,
+            bot: bot.id,
           })
           putJob(mate, job)
           settle(mate, job)
@@ -412,9 +417,9 @@ function Market({
     })
     const going = to.filter((bot) => !stopped.includes(bot))
     if (!going.length) return
-    // A skill asks for nothing. What a server or a plugin asks for is on its page, read or not, and
-    // a plugin asks only for what that bot hasn't got already.
-    if (item.kind === "skill") return start(item, going)
+    // A skill or a canvas asks for nothing. What a server or a plugin asks for is on its page, read
+    // or not, and a plugin asks only for what that bot hasn't got already.
+    if (item.kind === "skill" || item.kind === "canvas") return start(item, going)
     const asked: Record<string, Need[]> = {}
     const free: Bot[] = []
     await Promise.all(
@@ -445,8 +450,8 @@ function Market({
     if (several) show({ on: "bots", item })
     else void begin(item, bots)
   }
-  /** Who a listing, or a server of the reader's own, can go to, and why the others can't have it. */
-  const choicesFor = (item?: MarketItem): Choice[] =>
+  /** Who a listing, a server or a canvas file of the reader's own, can go to, and why not. */
+  const choicesFor = (item?: MarketItem, file?: boolean): Choice[] =>
     bots.map((bot) => {
       const mate = mates.find((one) => one.bot.id === bot.id)
       const can = mate?.held.can
@@ -455,7 +460,7 @@ function Market({
           ? `Couldn’t reach ${bot.host}`
           : can === undefined || !(mate.held.added || mate.held.missed)
             ? "Checking what it has"
-            : !canFill(mate, item ? TAB_OF[item.kind] : "mcp")
+            : !canFill(mate, item ? TAB_OF[item.kind] : file ? "canvases" : "mcp")
               ? "Its host can’t add this yet"
               : item && has(mate, item.id)
                 ? "Has it"
@@ -529,6 +534,47 @@ function Market({
       }
       for (const bot of done) show({ on: "signin", item, bot, server: server.name })
     } else tell(`Added to ${named(done)}`, "add")
+  }
+
+  /** A canvas file brought in on each of these bots, read once. */
+  const importer = useRef<HTMLInputElement>(null)
+  const [importTo, setImportTo] = useState<Bot[]>([])
+  const importFile = async (file: File, to: Bot[]) => {
+    if (file.size > IMPORT_MAX_BYTES) return tell.error("A canvas file can be at most 9 MB.", "warning")
+    let pkg: unknown
+    try {
+      pkg = JSON.parse(await file.text())
+    } catch {
+      return tell.error("This file isn’t a Gots canvas.")
+    }
+    setBusy(true)
+    const done: Bot[] = []
+    const lacks: string[] = []
+    await Promise.all(
+      to.map(async (bot) => {
+        const host = mateOf(bot)?.host
+        if (!host) return
+        try {
+          const { unmet } = await importCanvas(host, bot.id, pkg)
+          done.push(bot)
+          if (unmet?.length) lacks.push(`${bot.name} has no server for ${unmet.join(", ")}.`)
+        } catch (error) {
+          refused(bot, error, "Couldn’t import it.")
+        }
+      }),
+    )
+    setBusy(false)
+    if (!done.length) return
+    tell(
+      lacks.length
+        ? `Imported. ${lacks.join(" ")}`
+        : `Imported${several ? ` to ${named(done)}` : ""}. It runs locked down until you trust it.`,
+      lacks.length ? "warning" : "add",
+    )
+  }
+  const pickFile = (to: Bot[]) => {
+    setImportTo(to)
+    importer.current?.click()
   }
 
   // --- the page ------------------------------------------------------------------------------------
@@ -633,6 +679,8 @@ function Market({
     added: rows.size || heardAll ? [...rows.values()] : undefined,
     waiting,
     own: tabs.includes("mcp"),
+    imports: tabs.includes("canvases"),
+    onImport: () => (several ? show({ on: "bots", file: true }) : pickFile(bots)),
     stateOf,
     onOpen: (item) => onVisit(`item?${new URLSearchParams({ id: item.id })}`),
     onAdd: add,
@@ -670,6 +718,17 @@ function Market({
           <JobWatch key={mate.bot.id} host={mate.host} onHeard={(now) => heard(mate, now)} />
         ))}
       {view.body}
+      <input
+        ref={importer}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ""
+          if (file) void importFile(file, importTo)
+        }}
+      />
       <InSlot slot={slots.dock}>{view.dock}</InSlot>
       <InSlot slot={slots.over}>
         {view.over}
@@ -677,17 +736,30 @@ function Market({
           {sheet && sheet.on !== "remove" && (
             <BottomSheet
               key={`${sheet.on} ${sheet.on === "signin" ? sheet.bot.id : ""} ${"item" in sheet ? sheet.item?.id : ""}`}
-              label={"item" in sheet && sheet.item ? sheet.item.name : "Your own server"}
+              label={
+                "item" in sheet && sheet.item
+                  ? sheet.item.name
+                  : sheet.on === "bots" && sheet.file
+                    ? "Import a canvas file"
+                    : "Your own server"
+              }
               onClose={close}
             >
               {sheet.on === "bots" ? (
                 <BotsSheet
-                  title={sheet.item ? `Add ${sheet.item.name}` : "Your own server"}
-                  choices={choicesFor(sheet.item)}
+                  title={
+                    sheet.item
+                      ? `Add ${sheet.item.name}`
+                      : sheet.file
+                        ? "Import a canvas file"
+                        : "Your own server"
+                  }
+                  choices={choicesFor(sheet.item, sheet.file)}
                   onClose={close}
                   onPick={(to) => {
                     close()
                     if (sheet.item) void begin(sheet.item, to)
+                    else if (sheet.file) pickFile(to)
                     else show({ on: "own", for: to })
                   }}
                 />
@@ -848,7 +920,9 @@ function SignIn({
 /** The tab a listing's id belongs under, which says which hosts know it. */
 function tabOfId(id: string): MarketTab {
   const kind = id.split(":")[0]
-  return kind === "skill" || kind === "mcp" || kind === "plugin" ? TAB_OF[kind] : "discover"
+  return kind === "skill" || kind === "mcp" || kind === "plugin" || kind === "canvas"
+    ? TAB_OF[kind]
+    : "discover"
 }
 
 /** What several bots are asked for, each value once; one any of them must have is needed. */
