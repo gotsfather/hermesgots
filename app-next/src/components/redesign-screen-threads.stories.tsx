@@ -26,6 +26,20 @@ export const All: Story = {
   ),
 }
 
+export const Scrolled: Story = {
+  name: "Scrolled down",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ThreadsScreen start="scrolled" />
+    </Screen>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = canvasElement.querySelector("main")
+    if (page) page.scrollTop = 120
+  },
+}
+
 export const Archived: Story = {
   name: "Archived",
   tags: ["works-today"],

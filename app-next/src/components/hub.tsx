@@ -57,6 +57,8 @@ interface FrameProps {
   /** Opens Roster from the sidebar's bot card or the rail's face (or closes it while open). */
   onCard?: () => void
   dock?: ReactNode
+  /** Starts with a list's box already scrolled away, for the story that shows it. */
+  dockAway?: boolean
   /**
    * A bar of the screen's own floating over the top of its pane, such as an open thread's, with the
    * content scrolling under it. On a phone it takes the floating header's place.
@@ -271,6 +273,7 @@ function PhoneHub({
   onFaceTap,
   onMenu,
   dock,
+  dockAway,
   head,
   over,
   activity,
@@ -360,7 +363,7 @@ function PhoneHub({
         <div className="pointer-events-auto relative">
           {dock && (
             <div inert={chrome.phoneOpen}>
-              <HidingDock scroller={page} className="pb-2">
+              <HidingDock scroller={page} away={dockAway} className="pb-2">
                 {dock}
               </HidingDock>
             </div>
@@ -452,6 +455,7 @@ function WideFrame({
   rosterOpen,
   rosterAnchor = "side",
   dock,
+  dockAway,
   head,
   over,
   wide,
@@ -476,6 +480,7 @@ function WideFrame({
       {lane}
       <WideColumn
         dock={dock}
+        dockAway={dockAway}
         head={head}
         wide={wide}
         beside={Boolean(aside)}
@@ -505,6 +510,7 @@ function WideFrame({
  */
 export function WideColumn({
   dock,
+  dockAway,
   head,
   wide,
   beside,
@@ -513,6 +519,7 @@ export function WideColumn({
   children,
 }: {
   dock?: ReactNode
+  dockAway?: boolean
   head?: ReactNode
   wide?: "scroll" | "fill"
   /**
@@ -584,6 +591,7 @@ export function WideColumn({
         <FloatingFoot ref={foot}>
           <HidingDock
             scroller={page}
+            away={dockAway}
             off={device === "desktop"}
             className={cn(PAGE, "relative pb-4")}
           >

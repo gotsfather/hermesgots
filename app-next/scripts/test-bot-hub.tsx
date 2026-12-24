@@ -1215,6 +1215,24 @@ test("a list's box goes on a scroll down and comes back on a little scroll up; M
         assert.ok(find("[data-foot-hidden]"))
         await scrollPage(page, 0)
         absent("[data-foot-hidden]", "the top shows it")
+        // A layout that fills the page scrolls a box of its own inside it.
+        const inner = page.appendChild(document.createElement("div"))
+        await scrollPage(inner, 500)
+        absent("[data-foot-hidden]", "a box first seen mid-list only says where it stands")
+        await scrollPage(inner, 530)
+        assert.ok(find("[data-foot-hidden]"), "scrolling the inner list down hides the box")
+        await scrollPage(inner, 515)
+        absent("[data-foot-hidden]", "a little scroll up in it brings the box back")
+        // Coming into the box shows it, and leaving it starts the count again.
+        await scrollPage(inner, 560)
+        assert.ok(find("[data-foot-hidden]"))
+        await act(async () => {
+          find("[data-start-box] textarea")?.dispatchEvent(new Event("focusin", { bubbles: true }))
+        })
+        absent("[data-foot-hidden]", "focus brings the box back")
+        await scrollPage(inner, 565)
+        absent("[data-foot-hidden]", "and the next scroll down counts from there")
+        inner.remove()
       },
     )
     await mount(
