@@ -19,7 +19,7 @@ export const Listening: Story = {
   ),
 }
 export const Speaking: Story = {
-  name: "Speaking with captions",
+  name: "Speaking",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -82,7 +82,7 @@ export const Reconnecting: Story = {
   ),
 }
 export const Ended: Story = {
-  name: "Call ended",
+  name: "Call interrupted",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>

@@ -1228,13 +1228,26 @@ test("Continuous Talk keeps the call when browsing and ends only the call", asyn
       await click(research)
       assert.ok(document.querySelector("[data-talk-compact]"))
       await click(control("End call"))
-      assert.ok(says("3 sessions are still working."))
-      await click(control("Back to app"))
-      assert.ok(!document.querySelector("[data-talk-panel]"))
+      assert.ok(!document.querySelector("[data-talk-panel], [data-talk-compact]"))
     })
   } finally {
     if (previous) Object.defineProperty(window, "innerWidth", previous)
   }
+})
+test("Continuous Talk shows the latest line and stops the bot from its face", async () => {
+  await mount(at("phone", <ContinuousTalkPreview start="speaking" />), async () => {
+    const panel = document.querySelector("[data-talk-panel]")!
+    assert.ok(!panel.querySelector('[aria-label="Toggle captions"]'))
+    assert.match(
+      panel.querySelector("[data-talk-caption]")?.textContent ?? "",
+      /writing the Atoms stories/,
+    )
+    const stop = panel.querySelector<HTMLElement>('[aria-label="Stop Hermes"]')
+    assert.ok(stop)
+    await click(stop)
+    assert.ok(says("Listening"))
+    assert.ok(!document.querySelector('[data-talk-panel] [aria-label="Stop Hermes"]'))
+  })
 })
 test("Continuous Talk has exactly two width-appropriate presentations", async () => {
   const previous = Object.getOwnPropertyDescriptor(window, "innerWidth")

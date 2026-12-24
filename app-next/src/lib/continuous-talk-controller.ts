@@ -37,7 +37,8 @@ import { RealtimeTalk } from "./continuous-talk-realtime"
 export interface TalkSnapshot {
   signal: TalkSignal
   elapsed: string
-  modeLabel: string
+  /** The call plays the bot's voice itself, so a tap can stop it; a live provider barges in by voice. */
+  interruptible: boolean
   caption: string
   lines: TalkLine[]
   jobs: TalkJob[]
@@ -53,7 +54,7 @@ export class TalkController {
   private snapshot: TalkSnapshot = {
     signal: "connecting",
     elapsed: "00:00",
-    modeLabel: "Continuous Talk",
+    interruptible: false,
     caption: "",
     lines: [],
     jobs: [],
@@ -184,14 +185,6 @@ export class TalkController {
       this.workTimer = setInterval(this.onVisible, TALK_WORK_MS)
       document.addEventListener("visibilitychange", this.onVisible)
       if (opened.mode !== "chained") {
-        this.patch({
-          modeLabel: {
-            "gpt-live": "GPT-Live",
-            "grok-live": "Grok Voice",
-            "gemini-live": "Gemini Live",
-            "elevenlabs-live": "ElevenLabs Realtime",
-          }[opened.mode],
-        })
         const hooks = {
           request: (text: string, id: string) => this.submit(text, id),
           caption: (who: "You" | "Bot", text: string) => this.liveCaption(who, text),
@@ -214,9 +207,7 @@ export class TalkController {
         const ready = await readDictation(this.connection, this.aborter.signal)
         if (this.stopped) return
         if (!ready.ready) throw new Error(ready.reason || "Speech-to-text is not available.")
-        this.patch({
-          modeLabel: "Voice chat",
-        })
+        this.patch({ interruptible: true })
         await this.startCapture(stream, ready)
       }
       this.state("listening")
@@ -246,7 +237,7 @@ export class TalkController {
         this.speech = undefined
         if (!utterance) return
         this.finishing.add(utterance)
-        this.state("thinking", "Hearing what you said")
+        this.state("thinking")
         void utterance
           .finish()
           .then((text) => {
@@ -360,7 +351,7 @@ export class TalkController {
       status: "needs_you",
     }
     this.jobs()
-    this.state("thinking", "Open the conversation to answer the request")
+    this.state("thinking")
   }
   private async run(text: string) {
     const session = this.session!
@@ -497,6 +488,12 @@ export class TalkController {
     } finally {
       this.unmuting = false
     }
+  }
+  /** Stops the bot mid-sentence; what it was saying stays in the transcript. */
+  interrupt() {
+    if (this.stopped || this.realtime || this.snapshot.signal !== "speaking") return
+    this.clearPlayback()
+    this.state(this.processing ? "thinking" : "listening")
   }
   private fail(detail: string) {
     this.close("error", detail)

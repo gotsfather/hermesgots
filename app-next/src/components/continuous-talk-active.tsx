@@ -52,13 +52,15 @@ export function ActiveTalk({
       <ContinuousTalkSurface
         bot={call.bot}
         {...snapshot}
+        onInterrupt={snapshot.interruptible ? () => call.controller.interrupt() : undefined}
         meter={call.controller.meter}
         compact={compact}
         onCompact={setCompact}
         onMute={() => void call.controller.mute()}
         onEnd={() => {
           call.controller.end()
-          setCompact(false)
+          onClose()
+          tell("Call ended")
         }}
         onRetry={onRetry}
         onClose={onClose}
