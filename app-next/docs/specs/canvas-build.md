@@ -18,7 +18,7 @@ Each moment is one Screens story, in the order a reader meets them.
 ### The first build
 
 - **1 Ask for it** · `ask` · New in the app · phone
-  Canvas with nothing made: the usual title, board and Canvases sections, each with one line in place of its tiles. Send makes the canvas at once.
+  Canvas with nothing made: the usual title and Gallery, with one line in place of the grid. Send makes the canvas at once.
 - **2 It opens on its run** · `first-run` · New in the app · phone
   No page yet, so the page's place shows the build's run as it works, read only, with the phases and Stop on top.
 - **3 The plan waits** · `first-wait` · New in the app · phone
@@ -95,9 +95,8 @@ Each moment is one Screens story, in the order a reader meets them.
 
 ### Nothing made yet
 
-- The home keeps its chrome when it is empty: the title, Your board with its Widget button, and
-  Canvases with the Gallery. Each section holds one line where its tiles or cards would be, rather
-  than the page turning into a separate empty screen.
+- The home keeps its chrome when it is empty: the title and the Gallery, with one line where the
+  grid would be, rather than the page turning into a separate empty screen.
 
 ### History
 
