@@ -881,6 +881,94 @@ test("saved faces stay on screen on a cold Canvas list failure", async () => {
   }
 })
 
+test("a canvas whose host doesn't answer mid-check keeps its last page and its History", async () => {
+  const owner = profile("canvas-checking-away")
+  const checking = {
+    ...RECORD,
+    build: { id: "b2", session: "gots-canvas-b2", phase: "checking", requests: ["Make it blue"] },
+  }
+  const page = pageOf({ ...RECORD, html: "<p>Plants</p>", tools: [], grants: [] })
+  assert.ok(page)
+  await keepAnswer(owner.baseUrl, "canvas-page", "c1", page)
+  await keepAnswer(owner.baseUrl, "canvas-builds", "c1", [
+    {
+      id: "b1",
+      phase: "published",
+      requests: ["Make it green"],
+      summary: "Made it green",
+      version: 3,
+      at: T - 60_000,
+      session: "gots-canvas-b1",
+    },
+  ])
+  try {
+    await onCanvas(
+      "canvas-checking-away",
+      ["canvas", "canvas_builds"],
+      async () => {
+        await until(() => /Plant log/.test(main()), "the canvas opens")
+        assert.doesNotMatch(main(), /Reading the canvas/, "its page is drawn, not waited on")
+        const history = [...document.querySelectorAll<HTMLElement>("main button")].find(
+          (b) => b.textContent?.trim() === "History" || b.getAttribute("aria-label") === "History",
+        )
+        assert.ok(history)
+        await click(history)
+        const all = () => document.body.textContent ?? ""
+        await until(() => /Made it green/.test(all()), "History keeps the builds it last read")
+        assert.match(all(), /Make it blue/, "with the build at work over them")
+      },
+      [checking],
+      {
+        at: "/bot/p1/canvas/c1",
+        extra: (path) => {
+          if (path.startsWith("/canvases/c1")) throw new TypeError("Host busy")
+          return undefined
+        },
+      },
+    )
+  } finally {
+    await db.hostAnswers.clear()
+  }
+})
+
+test("the Widget button shows only with a widget, and Add widget starts the ask in the box", async () => {
+  const plain = { ...RECORD, has_widget: false, widget: null }
+  await onCanvas(
+    "add-widget",
+    ["canvas", "canvas_builds", "canvas_widget_local"],
+    async () => {
+      await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
+      const header = find("main header")?.textContent ?? ""
+      assert.doesNotMatch(header, /Widget/, "no widget, no Widget button")
+      await click(find('button[aria-label="Canvas options"]')!)
+      const add = [...document.querySelectorAll<HTMLElement>("button")].find(
+        (b) => b.textContent?.trim() === "Add widget",
+      )
+      assert.ok(add, "the menu offers Add widget")
+      await click(add)
+      await until(
+        () =>
+          [...document.querySelectorAll("textarea")].some((t) =>
+            t.value.startsWith("Add a home-screen widget to this canvas that shows:"),
+          ),
+        "the box holds the ask's start, for the reader to finish",
+      )
+    },
+    [plain],
+    {
+      at: "/bot/p1/canvas/c1",
+      extra: (path) =>
+        path.startsWith("/canvases/c1?")
+          ? new Response(
+              JSON.stringify({
+                canvas: { ...plain, html: "<p>Plants</p>", tools: [], grants: [] },
+              }),
+            )
+          : undefined,
+    },
+  )
+})
+
 test("an arranged order puts unplaced canvases first and moves a tile to where it was dropped", () => {
   const all = ["a", "b", "c", "d"].map((id) => ({ bot: "p1", id }))
   const ids = (xs: { id: string }[]) => xs.map((x) => x.id)
@@ -1035,7 +1123,10 @@ test("Add to sidebar puts a canvas at the foot of the bot's Places, and Remove f
         assert.equal((await getSettings()).botPlacePinCounts?.p1 ?? 4, 4, "and no pin moves")
         // The open page is a nested screen, so the phone's dock is the home's.
         await press("Back to Main chat")
-        await until(() => Boolean(find('nav[aria-label="Places"] button[data-more-toggle]')), "More")
+        await until(
+          () => Boolean(find('nav[aria-label="Places"] button[data-more-toggle]')),
+          "More",
+        )
         assert.ok(!dock().slice(0, 4).includes("Plant log"), "the shortcuts stay as they were")
         await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
         await until(() => Boolean(find('[data-more-place="canvas:p1/c1"]')), "More ends with it")

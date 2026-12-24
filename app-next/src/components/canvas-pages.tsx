@@ -25,16 +25,14 @@ import {
   SunIcon,
   Trash2Icon,
 } from "lucide-react"
-import { useState, type ClipboardEvent, type ReactNode, type RefObject } from "react"
+import { useState, type ReactNode, type RefObject } from "react"
 
 import { cn } from "@/lib/utils"
-import { pastedFiles } from "@/lib/attachment-caps"
 import { moveIn, setCanvasOrder } from "@/lib/canvas-order"
 import { Switch } from "@/components/ui/switch"
 import type { CanvasMode } from "@/lib/canvas-document"
 import {
   MARKS,
-  CANVAS_WIDGET_IDEAS,
   refreshWords,
   sizeWords,
   type CanvasView,
@@ -254,60 +252,6 @@ export function SwitchRow({
   )
 }
 
-/** Words to ask with, and ideas to tap that fill them in. */
-function AskField({
-  label,
-  value,
-  onChange,
-  ideas,
-  onPasteFiles,
-  rows = 3,
-}: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  ideas: string[]
-  /** Files a paste carried into the field; text pastes never call it. */
-  onPasteFiles?: (files: File[]) => void
-  rows?: number
-}) {
-  const pasted = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    if (!onPasteFiles) return
-    const files = pastedFiles(event.clipboardData)
-    if (!files.length) return
-    event.preventDefault()
-    onPasteFiles(files)
-  }
-  return (
-    <div className="flex flex-col gap-2">
-      <textarea
-        aria-label={label}
-        placeholder={label}
-        value={value}
-        rows={rows}
-        onChange={(e) => onChange(e.target.value)}
-        onPaste={pasted}
-        className="w-full resize-none rounded-2xl bg-muted p-4 text-base ring-1 ring-transparent outline-none focus:ring-ring"
-      />
-      <div className="flex flex-col gap-1.5">
-        {ideas.length > 0 && <span className="px-1 text-sm font-medium">Ideas</span>}
-        <div className="flex flex-col gap-1">
-          {ideas.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => onChange(s)}
-              className="flex min-h-11 items-center rounded-2xl bg-muted px-3 text-left text-sm font-medium hover:bg-accent"
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 /** The Canvas + sheet: add files, or pick an idea to put in the box. */
 export function CanvasStartSheet({
   ideas,
@@ -337,9 +281,9 @@ export function CanvasStartSheet({
 }
 
 /**
- * A canvas's widget. With one: the widget on a home screen's grid, sized by dragging its corner, a
- * light or dark switch over it, then how often it's drawn on a stepper, and its actions as list rows. Without one: say what it
- * should show, and the bot adds it like any change.
+ * A canvas's widget: the widget on a home screen's grid, sized by dragging its corner, a light or
+ * dark switch over it, then how often it's drawn on a stepper, and its actions as list rows. A canvas
+ * with no widget asks for one from its … menu instead (`CanvasMenu`).
  */
 export function WidgetSheet({
   canvas,
@@ -353,9 +297,6 @@ export function WidgetSheet({
   onHome,
   onRefreshNow,
   onRemove,
-  ask,
-  onAsk,
-  onMake,
   onClose,
 }: {
   canvas: CanvasView
@@ -371,35 +312,10 @@ export function WidgetSheet({
   onHome?: () => void
   onRefreshNow: () => void
   onRemove: () => void
-  ask: string
-  onAsk: (v: string) => void
-  onMake: () => void
   onClose: () => void
 }) {
   const w = canvas.widget
-  const building = Boolean(canvas.build?.widget)
-  if (!w)
-    return (
-      <PageSheet title="Widget" sub={canvas.title} onClose={onClose}>
-        {building ? (
-          <p className="text-[15px]">The widget is being made. You can close this.</p>
-        ) : (
-          <>
-            <p className="text-[15px]">No widget yet. Say what it should show.</p>
-            <AskField
-              label="What should it show?"
-              value={ask}
-              onChange={onAsk}
-              ideas={CANVAS_WIDGET_IDEAS}
-              rows={2}
-            />
-            <PillButton size={48} dark wide disabled={!ask.trim()} onClick={onMake}>
-              Make the widget
-            </PillButton>
-          </>
-        )}
-      </PageSheet>
-    )
+  if (!w) return null
   const missing = !w.sizes.includes(size)
   const dark = mode === "dark"
   return (
@@ -454,6 +370,7 @@ export function CanvasMenu({
   anchor,
   settings,
   onWidget,
+  onAddWidget,
   face,
   onFace,
   onPin,
@@ -473,6 +390,8 @@ export function CanvasMenu({
   settings: boolean
   /** Each is left out where the host doesn't offer it, and its row goes with it. */
   onWidget?: () => void
+  /** Where the canvas has no widget: starts the ask for one in its box. */
+  onAddWidget?: () => void
   /** Whether Canvas's list shows its widget in place of its card; the row needs a widget. */
   face?: boolean
   onFace?: (on: boolean) => void
@@ -491,14 +410,16 @@ export function CanvasMenu({
   const w = canvas.widget
   return (
     <OptionsMenu label="Canvas options" title={canvas.title} anchor={anchor} onClose={onClose}>
-      {onWidget && (
-        <SheetRow
-          icon={FrameIcon}
-          title="Widget"
-          sub={w ? `${sizeWords(w.size)} · ${refreshWords(w.refresh)}` : "None yet"}
-          onClick={onWidget}
-        />
-      )}
+      {w
+        ? onWidget && (
+            <SheetRow
+              icon={FrameIcon}
+              title="Widget"
+              sub={`${sizeWords(w.size)} · ${refreshWords(w.refresh)}`}
+              onClick={onWidget}
+            />
+          )
+        : onAddWidget && <SheetRow icon={FrameIcon} title="Add widget" onClick={onAddWidget} />}
       {w && onFace && (
         <SheetRow
           icon={face ? PanelTopIcon : LayoutGridIcon}

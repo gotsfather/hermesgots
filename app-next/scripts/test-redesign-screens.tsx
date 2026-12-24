@@ -235,7 +235,7 @@ const SAYS = new Map<string, Record<string, string>>([
       empty: "No canvases yet.",
       plan: "Waiting for your OK",
       point: "Tap a part of the page",
-      makewidget: "No widget yet. Say what it should show.",
+      makewidget: "Add widget",
       cards: "Spending",
       arrange: "Energy use",
       picker: "Choose a widget",
