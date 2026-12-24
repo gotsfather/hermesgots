@@ -84,7 +84,8 @@ export function CanvasCachedBoard({
 /**
  * Canvas's home: the title and what needs you, then every canvas in one grid, each as
  * its card or, where you chose, its widget, archived ones faded at the end. Holding a tile arranges
- * the grid until a press outside it. With nothing made yet the grid's place holds one line.
+ * it on a phone, and every tile wider, until a tap elsewhere. With nothing made yet the grid's place
+ * holds one line.
  */
 export function CanvasHome({
   title,
