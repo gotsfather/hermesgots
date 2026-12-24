@@ -7,16 +7,21 @@ import { useDevice } from "./responsive"
 import { StartEmpty } from "./start-empty"
 import { StartBack } from "./thread-bar"
 import { VoiceBar, type VoiceState } from "./voice-bar"
+import { LocalVoiceBar } from "./local-voice-bar"
 import { HostSttPracticeTip } from "./host-stt-practice-tip"
 
-export type HostPracticeMoment = "mic" | "listening" | "heard" | "failed"
+export type HostPracticeMoment = "mic" | "listening" | "live" | "heard" | "failed"
 
 export function HostSttPracticePreview({ start = "mic" }: { start?: HostPracticeMoment }) {
   const bot = BOTS[0]
   const phone = useDevice() === "phone"
   const [guided, setGuided] = useState(true)
   const [phase, setPhase] = useState<VoiceState | undefined>(
-    start === "listening" || start === "failed" ? start : undefined,
+    start === "live"
+      ? "listening"
+      : start === "listening" || start === "failed"
+        ? start
+        : undefined,
   )
   const [heard, setHeard] = useState(start === "heard")
   const [words, setWords] = useState(start === "heard" ? "Help me plan my day." : "")
@@ -29,20 +34,34 @@ export function HostSttPracticePreview({ start = "mic" }: { start?: HostPractice
     setWords("Help me plan my day.")
     setHeard(true)
   }
-  const voice = phase ? (
-    <VoiceBar
-      state={phase}
-      levels={[4, 8, 12, 6, 9, 15, 8, 4]}
-      startedAt={1735000000000 - 3_000}
-      failure={phase === "failed" ? "Couldn’t write down what you said." : undefined}
-      onCancel={() => setPhase(undefined)}
-      onStop={finish}
-      onRetry={finish}
-      onSend={finish}
-      end={<span aria-hidden />}
-      stopGuideAnchor="host-stt-stop"
-    />
-  ) : undefined
+  const voice =
+    start === "live" && phase && phase !== "failed" ? (
+      <LocalVoiceBar
+        state={phase}
+        hosted
+        words={["Help", "me", "plan"]}
+        levels={[0.2, 0.4, 0.25]}
+        onCancel={() => setPhase(undefined)}
+        onStop={finish}
+        onSend={finish}
+        end={<span aria-hidden />}
+        stopGuideAnchor={guided ? "host-stt-stop" : undefined}
+      />
+    ) : phase ? (
+      <VoiceBar
+        state={phase}
+        levels={[4, 8, 12, 6, 9, 15, 8, 4]}
+        startedAt={1735000000000 - 3_000}
+        failure={phase === "failed" ? "Couldn’t write down what you said." : undefined}
+        onCancel={() => setPhase(undefined)}
+        onStop={finish}
+        onRetry={finish}
+        onSend={finish}
+        end={<span aria-hidden />}
+        stopGuideAnchor={guided ? "host-stt-stop" : undefined}
+        retryGuideAnchor={guided ? "host-stt-retry" : undefined}
+      />
+    ) : undefined
   return (
     <Hub
       bot={bot}
@@ -63,6 +82,7 @@ export function HostSttPracticePreview({ start = "mic" }: { start?: HostPractice
           voice={voice}
           micGuideAnchor={guided ? "host-stt-mic" : undefined}
           draftGuideAnchor={guided ? "host-stt-draft" : undefined}
+          fieldGuideAnchor={guided ? "host-stt-text" : undefined}
           edge={
             guided ? <HostSttPracticeTip phase={phase} heard={heard} onExit={exit} /> : undefined
           }

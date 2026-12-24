@@ -21,34 +21,39 @@ export function HostSttPracticeTip({
         }
       : phase === "hearing"
         ? {
-            anchor: "host-stt-draft",
+            anchor: "host-stt-processing",
             title: "Writing your words…",
             body: "Your host is turning the recording into text.",
           }
         : phase === "failed"
           ? {
-              anchor: "host-stt-draft",
+              anchor: "host-stt-retry",
               title: "Try again",
-              body: "Retry this recording, or dismiss it and make another.",
+              body: "Tap Retry to finish this recording, or dismiss it and make another.",
             }
           : heard
             ? {
-                anchor: "host-stt-draft",
+                anchor: "host-stt-text",
                 title: "You’ve dictated a draft",
                 body: "Nothing was sent. You can edit or clear your draft, or send it when you’re ready.",
               }
             : {
                 anchor: "host-stt-mic",
                 title: "Try dictation",
-                body: "Tap the mic and say a few words. Your host hears this test, even if AI Dictation is on. Nothing goes to the chat automatically.",
+                body: "Tap the mic and speak. This test uses your host, even if AI Dictation is on. The words stay in your draft.",
               }
   return (
     <GuideTip
       {...hint}
+      variant="host"
+      alignAnchor="host-stt-draft"
+      placement="above"
+      spotlightPadding={0}
+      dim={phase !== "hearing"}
       onClose={onExit}
       actions={
         !phase ? (
-          <Button size="sm" variant={heard ? "default" : "ghost"} onClick={onExit}>
+          <Button size="sm" variant={heard ? "secondary" : "ghost"} onClick={onExit}>
             {heard ? "Done" : "Skip"}
           </Button>
         ) : undefined

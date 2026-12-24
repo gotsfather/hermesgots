@@ -361,3 +361,45 @@ test("a list BenchLM doesn't rank carries a detail line instead of a score", asy
     },
   )
 })
+
+test("speech guide's refresh anchor is the exact button; its model list is separate", async () => {
+  let refreshed = 0
+  await mount(
+    <ModelChooser
+      setupAnchor="host-stt-model-picker"
+      botName="Hermes"
+      menu={MENU}
+      recent={[]}
+      onPick={() => undefined}
+      onRefresh={() => refreshed++}
+      onClose={() => undefined}
+    />,
+    async () => {
+      const refresh = find('[data-setup-anchor="host-stt-model-picker"]')
+      const list = find('[data-setup-anchor="host-stt-model-list"]')
+      assert.equal(refresh?.tagName, "BUTTON")
+      assert.equal(refresh?.getAttribute("aria-label"), "Ask Hermes for its models again")
+      assert.ok(list?.contains(rowNamed("OpenAI")))
+      assert.ok(!list?.contains(refresh))
+      assert.equal(refresh?.parentElement?.hasAttribute("data-setup-anchor"), false)
+      await click(refresh)
+      assert.equal(refreshed, 1)
+    },
+  )
+})
+
+test("ordinary model picker exposes no speech guide anchors", async () => {
+  await mount(
+    <ModelChooser
+      botName="Hermes"
+      menu={MENU}
+      recent={[]}
+      onPick={() => undefined}
+      onRefresh={() => undefined}
+      onClose={() => undefined}
+    />,
+    async () => {
+      assert.equal(find("[data-setup-anchor]"), null)
+    },
+  )
+})

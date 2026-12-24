@@ -128,12 +128,13 @@ async function profile(run: (mock: ReturnType<typeof fakeHost>) => Promise<void>
   }
   assert.equal(await db.settings.get(speechSetupKey(botId)), undefined)
 }
-async function start(
-  mock: ReturnType<typeof fakeHost>,
-  route: "On Hermes host" | "Cloud provider",
-) {
+async function start(mock: ReturnType<typeof fakeHost>, route: "Hermes host" | "Cloud provider") {
   await click(toggle())
   await until(() => !!button("Guide me"), "offer of help")
+  assert.ok(
+    find('[role="alertdialog"][aria-label="Set up Host STT?"]'),
+    "first help is a real dialog",
+  )
   assert.equal(mock.writes.length, 0)
   assert.equal(toggle()?.getAttribute("aria-checked"), "false")
   await click(button("Guide me"))
@@ -165,7 +166,7 @@ async function enable(mock: ReturnType<typeof fakeHost>, provider: string) {
 }
 test("Host STT local guide uses real model picker and explicit host switch", async () =>
   profile(async (mock) => {
-    await start(mock, "On Hermes host")
+    await start(mock, "Hermes host")
     assert.match(tip(), /faster-whisper/)
     await pick("Local", "small")
     await enable(mock, "local")
@@ -188,7 +189,7 @@ test("Cloud guide opens actual Add new provider and keeps a configured key", asy
     await click(button("Use saved key"))
     await until(() => tip().includes("Provider ready"), "return coach")
     assert.equal(mock.writes.length, 0, "saved key is not rewritten")
-    await click(anchored("profile-back")?.querySelector("button") ?? null)
+    await click(anchored("profile-back"))
     await pick("OpenAI", "gpt-4o-transcribe")
     await enable(mock, "openai")
     await click(button("Try in new thread"))
@@ -221,7 +222,7 @@ test("Cloud guide uses real provider key save for a new service", async () =>
       mock.writes.map((w) => w.body),
       [{ provider: "groq", key: "fixture-key" }],
     )
-    await click(anchored("profile-back")?.querySelector("button") ?? null)
+    await click(anchored("profile-back"))
     await pick("Groq", "whisper-large-v3")
     await enable(mock, "groq")
   }))

@@ -43,6 +43,7 @@ type Start =
   | "return"
   | "model"
   | "picker"
+  | "refresh"
   | "enable"
   | "practice"
 export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
@@ -51,12 +52,12 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
       ? "offer"
       : start === "existing-key" || start === "new-key"
         ? "providers"
-        : start === "picker"
+        : start === "picker" || start === "refresh"
           ? "model"
           : start,
   )
   const [route, setRoute] = useState<HostGuideRoute>(
-    start === "model" || start === "picker" ? "local" : "cloud",
+    start === "model" || start === "picker" || start === "refresh" ? "local" : "cloud",
   )
   const [page, setPage] = useState(
     start === "providers" || start === "existing-key" || start === "new-key" || start === "return",
@@ -64,7 +65,8 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
   const [keyOpen, setKeyOpen] = useState(
     start === "existing-key" ? "stt:openai" : start === "new-key" ? "stt:groq" : "",
   )
-  const [picker, setPicker] = useState(start === "picker")
+  const [picker, setPicker] = useState(start === "picker" || start === "refresh")
+  const [unavailable, setUnavailable] = useState(start === "refresh")
   const [enabled, setEnabled] = useState(start === "practice")
   const [chosen, setChosen] = useState<ModelChoice>({ provider: "local", model: "base" })
   const [catalogue, setCatalogue] = useState(FIXTURE)
@@ -136,6 +138,10 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
       )}
       {step === "providers" && page && !keyOpen && (
         <GuideTip
+          variant="host"
+          alignAnchor="host-stt-provider-list"
+          placement="below"
+          spotlightPadding={8}
           anchor="host-stt-provider-list"
           title="Choose any speech provider"
           body="These are the speech-to-text services. Open the one you want, then add its key or reuse a saved key."
@@ -172,20 +178,25 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
           className="max-h-[min(640px,85dvh)]"
         >
           <ModelChooser
-            setupAnchor="host-stt-model-picker"
+            setupAnchor="host-stt-model-refresh"
             botName="Hermes"
             title="Speech to text"
             none={null}
             ranked={false}
-            menu={{
-              providers: MODEL_MENU.filter(
-                (p) => p.slug === "local" || catalogue.some((c) => c.name === p.slug && c.keySet),
-              ),
-              model: chosen.model,
-            }}
+            menu={
+              unavailable
+                ? null
+                : {
+                    providers: MODEL_MENU.filter(
+                      (p) =>
+                        p.slug === "local" || catalogue.some((c) => c.name === p.slug && c.keySet),
+                    ),
+                    model: chosen.model,
+                  }
+            }
             recent={[]}
             chosen={chosen}
-            onRefresh={() => {}}
+            onRefresh={() => setUnavailable(false)}
             onClose={() => setPicker(false)}
             onPick={(pick) => {
               if (pick) {
@@ -197,12 +208,15 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
           />
           {step === "model" && (
             <GuideTip
-              anchor="host-stt-model-picker"
-              title="Pick a model"
+              variant="host"
+              anchor={unavailable ? "host-stt-model-refresh" : "host-stt-model-list"}
+              title={unavailable ? "Refresh speech models" : "Pick a model"}
               body={
-                route === "local"
-                  ? "Open Local, then select the model you want Hermes to run."
-                  : "Open your configured speech provider and choose a model."
+                unavailable
+                  ? "Tap Refresh to ask Hermes for its speech models again."
+                  : route === "local"
+                    ? "Open Local, then select the model you want Hermes to run."
+                    : "Open your configured speech provider and choose a model."
               }
               onClose={close}
             />

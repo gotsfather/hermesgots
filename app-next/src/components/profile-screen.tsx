@@ -327,7 +327,10 @@ function ProfileBody({
                     <SettingsRow icon={WrenchIcon} title="Tools" value="18" />
                     <SettingsRow icon={GlobeIcon} title="Browser" />
                   </SettingsSection>
-                  <SettingsSection title="Dictation">
+                  <SettingsSection
+                    title="Dictation"
+                    setupAnchor={guideDemo ? "host-stt-dictation-card" : undefined}
+                  >
                     <SettingsRow
                       icon={AudioLinesIcon}
                       title="Host STT"

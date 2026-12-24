@@ -99,6 +99,16 @@ export const Picker: Story = {
   ),
 }
 
+export const Refresh: Story = {
+  name: "Refresh model list",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="refresh" />
+    </Screen>
+  ),
+}
+
 export const Enable: Story = {
   name: "Enable Host STT",
   tags: ["new-in-the-app"],

@@ -59,6 +59,7 @@ export interface VoiceTakeOptions {
   practice?: VoicePractice
   onPracticeResult?: (words: string) => void
   stopGuideAnchor?: string
+  retryGuideAnchor?: string
 }
 
 export interface VoiceTake {
@@ -96,6 +97,7 @@ export function useVoiceTake({
   practice,
   onPracticeResult,
   stopGuideAnchor,
+  retryGuideAnchor,
 }: VoiceTakeOptions): VoiceTake {
   const server = connection?.server
   const key = connection?.key
@@ -480,6 +482,7 @@ export function useVoiceTake({
           onStop={() => void endTake(false)}
           onSend={() => void endTake(true)}
           onRetry={() => void endTake(sendsTake.current)}
+          retryGuideAnchor={retryGuideAnchor}
           end={end ?? (practice ? <span aria-hidden /> : undefined)}
           stopGuideAnchor={stopGuideAnchor}
         />

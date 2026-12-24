@@ -1,6 +1,6 @@
 # Host STT setup
 
-A nonmodal, opt-in walkthrough of a bot’s actual Profile, Providers, Speech to text model picker and Host STT switch. No parallel wizard edits settings. The existing per-bot controls remain usable.
+An opt-in walkthrough with an opening app dialog and nonmodal coaching tips of a bot’s actual Profile, Providers, Speech to text model picker and Host STT switch. No parallel wizard edits settings. The existing per-bot controls remain usable.
 
 - **Screen:** ProfilePlace, ProvidersPage, ModelChooser, HostSttGuide and GuideTip.
 - **Stories:** Redesign/Screens/Host STT setup.
@@ -8,7 +8,7 @@ A nonmodal, opt-in walkthrough of a bot’s actual Profile, Providers, Speech to
 ## Moments
 
 - **Offer help** · `intro` · New in the app
-  First enable offers optional help.
+  First enable opens the existing app confirmation dialog with standard neutral buttons.
 - **Host or cloud** · `route` · New in the app
   Branch between faster-whisper on Hermes or a cloud provider.
 - **Find Add new provider** · `add-provider` · New in the app
@@ -25,6 +25,8 @@ A nonmodal, opt-in walkthrough of a bot’s actual Profile, Providers, Speech to
   Point to the real model picker row.
 - **Choose a model** · `picker` · New in the app
   Pick a model in the host’s existing chooser.
+- **Refresh model list** · `refresh` · New in the app
+  When a model list cannot be read, highlight the actual refresh button, not its header.
 - **Enable Host STT** · `enable` · New in the app
   Point to the actual switch after a model is chosen.
 - **Try in a new thread** · `practice` · New in the app
@@ -40,8 +42,11 @@ A nonmodal, opt-in walkthrough of a bot’s actual Profile, Providers, Speech to
   The selected model is explicitly set on its host, even while STT is off.
 - Enable is a separate, explicit action on the real switch. Before entering practice, the host’s
   readiness and provider are confirmed. If it is not ready, the app does not open practice.
-- Tips are nonmodal; close or navigate freely. Highlighted app controls remain interactive, and
-  tips in existing modal sheets remain inside those sheets.
+- After the opening dialog, tips are nonmodal; close or navigate freely. A neutral coach aligns
+  to the real card and a padded non-intercepting spotlight dims the rest. Highlighted controls
+  remain interactive. The provider section, password input and refresh button are precise targets.
+  Guidance inside the key editor is immediately below its input; other modal-sheet tips stay inside
+  their sheet. Native AI Dictation keeps its existing treatment.
 - Host STT and device-wide AI Dictation are separate. No device model or setting is changed here.
   See [Host STT practice](host-stt-practice.md) for the actual composer test, and
   [AI Dictation setup](ai-dictation-setup.md) for native device settings.

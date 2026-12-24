@@ -29,6 +29,16 @@ export const Listening: Story = {
   ),
 }
 
+export const Live: Story = {
+  name: "Stop live cloud dictation",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <HostSttPracticePreview start="live" />
+    </Screen>
+  ),
+}
+
 export const Heard: Story = {
   name: "Words in your draft",
   tags: ["new-in-the-app"],

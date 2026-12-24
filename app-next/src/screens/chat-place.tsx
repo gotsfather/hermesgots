@@ -701,6 +701,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     practice: practising ? { route: "host" } : undefined,
     onPracticeResult: () => setHeardPractice(true),
     stopGuideAnchor: practising ? "host-stt-stop" : undefined,
+    retryGuideAnchor: practising ? "host-stt-retry" : undefined,
   })
   const exitPractice = () => {
     voiceTake.cancel()
@@ -808,6 +809,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         micOff={voiceTake.micOff}
         micGuideAnchor={practising ? "host-stt-mic" : undefined}
         draftGuideAnchor={practising ? "host-stt-draft" : undefined}
+        fieldGuideAnchor={practising ? "host-stt-text" : undefined}
         voice={voiceTake.voice}
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
         autoFocus={opens === null && onScreen && !practising}

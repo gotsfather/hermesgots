@@ -729,7 +729,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                   </SettingsSection>
                 )}
                 {hears && (
-                  <SettingsSection title="Dictation">
+                  <SettingsSection title="Dictation" setupAnchor="host-stt-dictation-card">
                     <SettingsRow
                       icon={AudioLinesIcon}
                       title="Host STT"
@@ -926,7 +926,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             <ModelChooser
               setupAnchor={
                 sheet.kind === "speech" && guide?.step === "model"
-                  ? "host-stt-model-picker"
+                  ? "host-stt-model-refresh"
                   : undefined
               }
               botName={name}
@@ -992,12 +992,23 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             />
             {sheet.kind === "speech" && guide?.step === "model" && (
               <GuideTip
-                anchor="host-stt-model-picker"
-                title="Pick a model"
+                variant="host"
+                anchor={
+                  shownSpeech && speechMenu(shownSpeech)?.providers.length
+                    ? "host-stt-model-list"
+                    : "host-stt-model-refresh"
+                }
+                title={
+                  shownSpeech && speechMenu(shownSpeech)?.providers.length
+                    ? "Pick a model"
+                    : "Refresh speech models"
+                }
                 body={
-                  guide.route === "local"
-                    ? "Open Local, then select the model you want Hermes to run."
-                    : "Open your configured speech provider and choose a model."
+                  !shownSpeech || !speechMenu(shownSpeech)?.providers.length
+                    ? "Tap Refresh to ask Hermes for its speech models again."
+                    : guide.route === "local"
+                      ? "Open Local, then select the model you want Hermes to run."
+                      : "Open your configured speech provider and choose a model."
                 }
                 onClose={exitGuide}
               />
@@ -1011,6 +1022,8 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         (!page || page === "providers" || (page === "stt" && guide.step === "offer")) &&
         (guide.step === "route" && (!shownSpeech || (!guideLocal && !guideCloud)) ? (
           <GuideTip
+            variant="host"
+            alignAnchor="host-stt-dictation-card"
             anchor="host-stt-enable"
             title={
               speechModel.read.state === "failed"
@@ -1027,7 +1040,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             onClose={exitGuide}
             actions={
               (speechModel.read.state === "failed" || Boolean(shownSpeech)) && (
-                <Button size="sm" onClick={speechModel.again}>
+                <Button size="lg" variant="secondary" onClick={speechModel.again}>
                   Retry
                 </Button>
               )

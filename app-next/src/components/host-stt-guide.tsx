@@ -1,6 +1,7 @@
 /** Host STT coaching: existing app destinations are the steps, never a parallel setup form. */
 import { Button } from "@/components/ui/button"
 import { GuideTip } from "@/components/setup-guide-tip"
+import { AskOnce } from "@/components/sheets"
 
 export type HostGuideStep =
   "offer" | "route" | "add-provider" | "providers" | "return" | "model" | "enable" | "practice"
@@ -13,7 +14,6 @@ export function HostSttGuide({
   local,
   cloud,
   readyCloud,
-  entry,
   onAccept,
   onDecline,
   onRoute,
@@ -36,39 +36,47 @@ export function HostSttGuide({
   if (step === "providers") return null // rendered by the actual Providers page (including its key sheet)
   if (step === "offer")
     return (
-      <GuideTip
-        anchor={entry ?? "host-stt-enable"}
+      <AskOnce
         title="Set up Host STT?"
         body="Want a little help setting up speech to text for this bot? We’ll show you where to go."
-        onClose={onClose}
-        actions={
-          <>
-            <Button variant="ghost" size="sm" onClick={onDecline}>
-              Set up myself
-            </Button>
-            <Button size="sm" onClick={onAccept}>
-              Guide me
-            </Button>
-          </>
-        }
+        yes="Guide me"
+        no="Set up myself"
+        danger={false}
+        neutral
+        onYes={onAccept}
+        onNo={onDecline}
+        onDismiss={onClose}
       />
     )
   if (step === "route")
     return (
       <GuideTip
+        variant="host"
         anchor="host-stt-enable"
+        alignAnchor="host-stt-dictation-card"
+        spotlightPadding={6}
         title="Where should speech be processed?"
         body="Use faster-whisper on your Hermes host, or a cloud provider through Hermes. Cloud transcription may incur charges."
         onClose={onClose}
         actions={
           <>
             {local && (
-              <Button size="sm" variant="outline" onClick={() => onRoute("local")}>
-                On Hermes host
+              <Button
+                size="lg"
+                className="h-11"
+                variant="secondary"
+                onClick={() => onRoute("local")}
+              >
+                Hermes host
               </Button>
             )}
             {cloud && (
-              <Button size="sm" variant="outline" onClick={() => onRoute("cloud")}>
+              <Button
+                size="lg"
+                className="h-11"
+                variant="secondary"
+                onClick={() => onRoute("cloud")}
+              >
                 Cloud provider
               </Button>
             )}
@@ -79,6 +87,7 @@ export function HostSttGuide({
   if (step === "add-provider")
     return (
       <GuideTip
+        variant="host"
         anchor="host-stt-add-provider"
         title="Choose a speech provider"
         body={
@@ -92,7 +101,9 @@ export function HostSttGuide({
   if (step === "return")
     return (
       <GuideTip
+        variant="host"
         anchor="profile-back"
+        alignAnchor="host-stt-provider-list"
         title="Provider ready"
         body="Go back to the bot’s profile. Next, choose which speech model to use."
         onClose={onClose}
@@ -101,6 +112,7 @@ export function HostSttGuide({
   if (step === "model")
     return (
       <GuideTip
+        variant="host"
         anchor="host-stt-model"
         title="Select a speech model"
         body={
@@ -114,7 +126,9 @@ export function HostSttGuide({
   if (step === "enable")
     return (
       <GuideTip
+        variant="host"
         anchor="host-stt-enable"
+        alignAnchor="host-stt-dictation-card"
         title="Enable Host STT"
         body="Turn this switch on to let your selected model transcribe your voice."
         onClose={onClose}
@@ -122,16 +136,18 @@ export function HostSttGuide({
     )
   return (
     <GuideTip
+      variant="host"
       anchor="host-stt-enable"
+      alignAnchor="host-stt-dictation-card"
       title="Ready to try dictation?"
       body={`Open a new thread with ${name} and use its microphone to see your words appear. Nothing will be sent automatically.`}
       onClose={onClose}
       actions={
         <>
-          <Button size="sm" variant="ghost" onClick={onClose}>
+          <Button size="lg" variant="ghost" className="h-11" onClick={onClose}>
             Not now
           </Button>
-          <Button size="sm" onClick={onPractice}>
+          <Button size="lg" variant="secondary" className="h-11" onClick={onPractice}>
             Try in new thread
           </Button>
         </>

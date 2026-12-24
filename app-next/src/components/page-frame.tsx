@@ -235,11 +235,20 @@ export function PageTitle({
  * The way back from one project, session or routine to its home: the arrow alone, everywhere. Its
  * name says where it goes, or just "Back" where there is no page to name.
  */
-export function BackButton({ to, onClick }: { to?: string; onClick?: () => void }) {
+export function BackButton({
+  to,
+  onClick,
+  setupAnchor,
+}: {
+  to?: string
+  onClick?: () => void
+  setupAnchor?: string
+}) {
   return (
     <button
       type="button"
       aria-label={to ? `Back to ${to}` : "Back"}
+      data-setup-anchor={setupAnchor}
       onClick={onClick}
       className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
     >

@@ -13,6 +13,8 @@ screen. The host can only hear a take once you deliberately start it.
   The new thread, actual mic control and invitation to record, with Skip.
 - **Stop your recording** · `listening` · New in the app
   The real recording bar and a prompt to finish with Stop.
+- **Stop live cloud dictation** · `live` · New in the app
+  The actual Dune transcript stays visible under a message aligned above the composer, with only Stop illuminated.
 - **Words in your draft** · `heard` · New in the app
   The editable unsent transcript and Done.
 - **Try recording again** · `failed` · New in the app
@@ -28,4 +30,7 @@ screen. The host can only hear a take once you deliberately start it.
   a dictation history entry. The recording bar cannot send directly during the guide.
 - Closing, skipping, navigating away or pressing Back all leave the user free; an active recording
   is cancelled. Finishing the guide keeps the draft editable and restores the normal mic route.
+- The coach message aligns to the actual composer card and sits above it. A neutral spotlight
+  follows only the real mic, Stop, Retry or editable words; during passive writing there is no dim.
+  The spotlight has no pointer capture; controls remain interactive.
 - The interactive Storybook simulates the recorder so no microphone or provider is accessed.

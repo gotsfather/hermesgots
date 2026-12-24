@@ -143,6 +143,10 @@ export function ProvidersPage({
       {guide && !row && (
         <GuideTip
           anchor="host-stt-provider-list"
+          variant="host"
+          alignAnchor="host-stt-provider-list"
+          placement="below"
+          spotlightPadding={8}
           title="Choose any speech provider"
           body="These are the speech-to-text services. Open the one you want, then add its key or reuse a saved key."
           onClose={guide.onClose}
@@ -311,7 +315,7 @@ export function KeySheet({
       <BottomSheet label={row.title} onClose={onClose}>
         <SheetHead
           title={row.title}
-          sub={keySet ? (row.value ? `Key ${row.value}` : "Set") : "No key yet"}
+          sub={guide ? undefined : keySet ? (row.value ? `Key ${row.value}` : "Set") : "No key yet"}
           onClose={onClose}
         />
         <form
@@ -321,9 +325,10 @@ export function KeySheet({
             if (can) void save()
           }}
         >
-          <label data-setup-anchor="host-stt-provider-key" className="flex flex-col gap-1.5 px-1">
+          <label className="flex flex-col gap-1.5 px-1">
             <span className="text-sm font-medium">{keySet ? "New key" : "Key"}</span>
             <Input
+              data-setup-anchor={guide ? "host-stt-provider-key" : undefined}
               type="password"
               autoComplete="off"
               value={key}
@@ -332,6 +337,7 @@ export function KeySheet({
               className="h-11"
             />
           </label>
+          {guide && <div data-setup-tip-slot="host-stt-provider-key" />}
           {addressEnv && (
             <label className="flex flex-col gap-1.5 px-1">
               <span className="text-sm font-medium">
@@ -350,35 +356,39 @@ export function KeySheet({
           )}
           <div className="flex items-center gap-2 pt-1">
             {onRemove && (
-              <button
+              <Button
+                variant="ghost"
+                size="lg"
                 type="button"
                 disabled={busy}
                 onClick={() => setAsking(true)}
-                className="h-11 rounded-full px-4 font-medium whitespace-nowrap text-destructive-ink hover:bg-destructive/10"
+                className="h-11 text-destructive-ink hover:bg-destructive/10"
               >
                 Remove key
-              </button>
+              </Button>
             )}
             <span className="flex-1" />
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
-            >
+            <Button variant="ghost" size="lg" type="button" onClick={onClose} className="h-11">
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
+              variant={guide ? "secondary" : "default"}
+              size="lg"
               type="submit"
               disabled={!can}
-              className="h-11 rounded-full bg-primary px-5 font-medium whitespace-nowrap text-primary-foreground disabled:opacity-50"
+              className="h-11 px-5"
             >
               {busy ? "Saving…" : "Save"}
-            </button>
+            </Button>
           </div>
         </form>
         {guide && (
           <GuideTip
             anchor="host-stt-provider-key"
+            variant="host"
+            alignAnchor="host-stt-provider-key"
+            placement="below"
+            spotlightPadding={3}
             title={keySet ? "A key is already set" : "Add the provider’s key"}
             body={
               keySet
@@ -388,7 +398,13 @@ export function KeySheet({
             onClose={guide.onClose}
             actions={
               keySet && (
-                <Button size="sm" onClick={guide.onUseExisting}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  type="button"
+                  disabled={busy}
+                  onClick={guide.onUseExisting}
+                >
                   Use saved key
                 </Button>
               )

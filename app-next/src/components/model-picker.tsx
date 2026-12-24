@@ -149,6 +149,7 @@ export function ModelPill({
 }
 
 export interface ModelChooserProps {
+  /** Optional coach anchor on the actual Refresh control; also exposes the model list to the guide. */
   setupAnchor?: string
   botName: string
   /** The bot's face, drawn beside its own model. */
@@ -333,7 +334,7 @@ export function ModelChooser({
           onClose()
         }}
       >
-        <div data-setup-anchor={setupAnchor} className="flex min-h-12 items-center gap-1">
+        <div className="flex min-h-12 items-center gap-1">
           <IconButton label="All models" onClick={() => setThinkingOpen(false)}>
             <ChevronLeftIcon className="size-5" />
           </IconButton>
@@ -367,7 +368,7 @@ export function ModelChooser({
         else onClose()
       }}
     >
-      <div data-setup-anchor={setupAnchor} className="flex min-h-12 items-center gap-1">
+      <div className="flex min-h-12 items-center gap-1">
         {provider && (
           <IconButton
             label="All providers"
@@ -387,7 +388,11 @@ export function ModelChooser({
         >
           {provider ? provider.name : title}
         </h2>
-        <IconButton label={`Ask ${botName} for its models again`} onClick={onRefresh}>
+        <IconButton
+          setupAnchor={setupAnchor}
+          label={`Ask ${botName} for its models again`}
+          onClick={onRefresh}
+        >
           <RefreshCwIcon className="size-[18px]" />
         </IconButton>
         <IconButton label="Close" onClick={onClose}>
@@ -427,7 +432,10 @@ export function ModelChooser({
       {/* Sized by its rows up to the sheet's height, then scrolling; while a sort can be picked it
           keeps room for the sort's menu. */}
       <div className={cn("relative flex min-h-0 flex-auto flex-col", flat && "min-h-56")}>
-        <div className="flex min-h-0 flex-auto flex-col gap-1 overflow-y-auto overscroll-contain pb-2">
+        <div
+          data-setup-anchor={setupAnchor ? "host-stt-model-list" : undefined}
+          className="flex min-h-0 flex-auto flex-col gap-1 overflow-y-auto overscroll-contain pb-2"
+        >
           {menu === undefined || refreshing ? (
             <ModelListSkeleton
               label={`Reading ${botName}’s models…`}
@@ -752,15 +760,18 @@ function IconButton({
   label,
   onClick,
   children,
+  setupAnchor,
 }: {
   label: string
   onClick: () => void
   children: ReactNode
+  setupAnchor?: string
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      data-setup-anchor={setupAnchor}
       onClick={onClick}
       className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
     >

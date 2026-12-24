@@ -56,11 +56,11 @@ export function ProfileFrame({
   const wide = useDevice() !== "phone"
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-5 pb-8">
-      <div data-setup-anchor="profile-back" className="flex min-h-14 items-center gap-2">
+      <div className="flex min-h-14 items-center gap-2">
         {wide ? (
-          <BackButton to={back} onClick={onBack} />
+          <BackButton to={back} onClick={onBack} setupAnchor="profile-back" />
         ) : (
-          <FloatButton aria-label="Back" onClick={onBack}>
+          <FloatButton data-setup-anchor="profile-back" aria-label="Back" onClick={onBack}>
             <ArrowLeftIcon />
           </FloatButton>
         )}
