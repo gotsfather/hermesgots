@@ -1,4 +1,12 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, type RefObject } from "react"
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react"
 import { useLocation, useNavigate, useNavigationType, type NavigateOptions } from "react-router"
 
 import { noteHistoryLocation, skipNextHistoryPop } from "./history-motion"
@@ -74,10 +82,19 @@ export function useHubNavigation(root: string, label: string) {
       path === heading.root
     : !previousRef.current
   /* oxlint-enable react/refs */
+  // The router listens from a layout effect of its own, which runs after its children's. A hub drawn
+  // in the router's first commit, as one whose bots are already held is, would move before anyone
+  // hears it and stay on a page it never draws. So its first move waits for a commit of its own,
+  // which React makes before it paints.
+  const [heard, setHeard] = useState(false)
 
   useLayoutEffect(() => {
     noteHistoryLocation(location.pathname + location.search)
     const held = trailOf(location.state)
+    if (!heard && !held?.depth) {
+      setHeard(true)
+      return
+    }
     if (!held) {
       const before = previousRef.current
       if (before && navType !== "POP") {
@@ -127,6 +144,7 @@ export function useHubNavigation(root: string, label: string) {
     landingRef.current?.()
     landingRef.current = undefined
   }, [
+    heard,
     location.key,
     location.pathname,
     location.search,
