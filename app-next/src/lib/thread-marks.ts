@@ -152,7 +152,8 @@ export async function archiveThreads(
         if (unclosed.size) landed = false
         // Its marks go back as they were, so the merge carries no archive to a host without the flag.
         for (const { id, archived, archivedAt, pinned, pinnedAt } of sessions)
-          if (unclosed.has(id)) await markChat(id, { archived, archivedAt, pinned, pinnedAt })
+          if (unclosed.has(id))
+            await writeMarks([id], () => ({ archived, archivedAt, pinned, pinnedAt }))
       }
       if (single)
         for (const chat of own)
