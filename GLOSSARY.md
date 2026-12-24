@@ -353,7 +353,7 @@ An MCP server a Hermes plugin on the host provides. Gots shows it and cannot cha
 _Avoid_: plugin server, provided server, built-in server
 
 **Custom server**:
-An MCP server added by typing its address or its command, rather than picked from the Catalogue. User managed once it is added.
+An MCP server added by typing its address or its command, rather than picked from the Marketplace. User managed once it is added.
 _Avoid_: manual server, raw server, own MCP
 
 **Health**:
@@ -364,9 +364,17 @@ _Avoid_: status, state, badge, indicator
 One MCP server's own panel, opened by its row: its Config, the block the host holds, and its Tools, what it offers. No URL of its own — it is about one server, not a place.
 _Avoid_: server page, server detail screen, editor
 
-**Catalogue**:
-The MCP servers Hermes offers to add, as the host knows them.
-_Avoid_: store, marketplace, directory, library
+**Marketplace**:
+The place where skills, MCP servers and Hermes plugins are found, read and added to a bot. Its host reads the sources and does the adding.
+_Avoid_: store, shop, directory, library
+
+**Listing**:
+One skill, MCP server or plugin as the Marketplace shows it, whether or not a bot has it. It names who publishes it; a tick is Hermes's own word for it, never ours.
+_Avoid_: item, package, extension
+
+**Plugin catalogue**:
+Hermes's own list of plugins, one of the Marketplace's sources.
+_Avoid_: marketplace, registry
 
 **Server access**:
 The permission an MCP server needs from the service it talks to. Gots starts the flow; the browser finishes it, and the host holds the result.
@@ -739,12 +747,16 @@ How much Cleanup may change in one bot's takes: **None**, **Light**, **Medium** 
 _Avoid_: cleanup tier, style, strength, aggressiveness, mode, preset
 
 **Developer settings**:
-This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default. The unlock and each switch stay on the device and never sync (ADR 0279).
+This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default, and, on a phone while it is on, the **Smart model** row. The unlock, each switch and the Smart model stay on the device and never sync (ADR 0279, ADR 0318).
 _Avoid_: labs, experiments, feature toggles
 
 **Smart Cleanup**:
 The local model that tidies a local take's words on the phone. It is shown and runs only while Developer settings' **Smart Cleanup** switch is on — off, the Cleanup row and the Model sheet's Cleanup section (Normal and Smart) are hidden, local takes skip the Smart step, and the phone's Bubble refuses it; the stored choice and a downloaded model stay untouched. A dictation already logged keeps its **Cleaned up** block and its Smart level when the switch is off.
 _Avoid_: Smart mode, AI cleanup, local cleaning
+
+**Smart model**:
+Which model stands behind **Smart Cleanup** on this phone, picked in Developer settings: Coot Scribe (the default), Muesli Cleanup or Emberon-2. Each is a download of its own, and everywhere else the model is named *Smart*, with the size of the one picked (ADR 0318).
+_Avoid_: cleanup engine, Smart version
 
 **Vocabulary**:
 The words a bot's speech-to-text leans towards: names, product words, jargon. A short list, the bot's own, edited in its Speech-to-text settings; it is spelled as listed in the cleanup of every take, and it also biases what the host hears, since every local take is heard with the bot's **Hearing prompt**.

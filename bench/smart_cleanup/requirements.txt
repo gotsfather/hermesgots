@@ -1,3 +1,0 @@
-# Pinned to the llama.cpp Python binding, so the host prompt bench runs the same Coot Scribe GGUF
-# the phone runs. Only the bench's own interpreter needs this; the app does not import it.
-llama-cpp-python==0.3.38

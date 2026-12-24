@@ -1,26 +1,34 @@
 # The Smart cleanup prompt bench and eval
 
-What the phone's Smart cleanup model does to a dictation, run on a development machine before an APK
-is built. The prompt is the Android app's own raw resource,
-`app-next/android/app/src/main/res/raw/smart_cleanup_prompt.txt`, so a prompt change is tested where
-it lands instead of in the app's build.
+What the phone's Smart cleanup models do to a dictation, run on a development machine before an APK
+is built. Each engine's prompt is the Android app's own raw resource
+(`app-next/android/app/src/main/res/raw/smart_cleanup_prompt*.txt`), so a prompt change is tested
+where it lands instead of in the app's build.
 
-The model is the same Coot Scribe 0.8B Q4_K_M GGUF the app downloads from
-`Coot-AI/coot-scribe-0.8b`. The bench runs it CPU-only and greedy with the same prompt and token
-budget the phone gives it, through the same deterministic pass the phone runs: `pipeline.py` is the
-mirror of `SmartPass.kt` (ADR 0287). `--no-pass` runs the model alone, which is how a fixture shows
-what the pass is for.
+The model runs through `smart_cli`: the phone's own turn (`app-next/android/app/jni/smart_complete.h`)
+built for this host against the llama.cpp commit the phone's libraries are built from. So the bench
+reads the same prompt format, the same kept prefix and the same prompt lookup decoding the phone
+does, CPU-only and greedy, with the same token budget, through the same deterministic pass:
+`pipeline.py` is the mirror of `SmartPass.kt` (ADR 0287). `--no-pass` runs the model alone, which is
+how a fixture shows what the pass is for. The engines are the ones Developer › Smart model offers
+(ADR 0318).
+
+| Engine | GGUF | From |
+| --- | --- | --- |
+| `coot` (default) | `coot-scribe-0.8b-Q4_K_M.gguf` | `Coot-AI/coot-scribe-0.8b` |
+| `muesli` | `qwen35-0.8b-muesli-v12-Q4_K_M.gguf` | `Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf` |
+| `emberon` | `Emberon-2-Q4_K_M.gguf` | `PromethicLabs/Emberon-2` |
 
 ## Install
 
-The bench is its own interpreter, not the app's and not the plugin's:
+Build the runner once (git, cmake, ninja or make, a C++17 compiler); it lands in
+`.scratch/smart-cli/`:
 
 ```bash
-python3 -m venv .scratch/smart-venv
-.scratch/smart-venv/bin/pip install -r bench/smart_cleanup/requirements.txt
+bash bench/smart_cleanup/build-runner.sh
 ```
 
-Download the model once:
+Download the models you want into `~/.cache/gots-smart-cleanup/`, for example:
 
 ```bash
 mkdir -p ~/.cache/gots-smart-cleanup
@@ -28,31 +36,38 @@ curl -L -o ~/.cache/gots-smart-cleanup/coot-scribe-0.8b-Q4_K_M.gguf \
   https://huggingface.co/Coot-AI/coot-scribe-0.8b/resolve/main/coot-scribe-0.8b-Q4_K_M.gguf
 ```
 
+A missing model prints the `curl` line for its engine.
+
 ## Run
 
 From the repository root:
 
 ```bash
-.scratch/smart-venv/bin/python -m bench.smart_cleanup --self-check
-.scratch/smart-venv/bin/python -m bench.smart_cleanup
-.scratch/smart-venv/bin/python -m bench.smart_cleanup --no-pass
-.scratch/smart-venv/bin/python -m bench.smart_cleanup --eval
-.scratch/smart-venv/bin/python -m bench.smart_cleanup --eval --use formatting
-.scratch/smart-venv/bin/python -m bench.smart_cleanup --prompt /tmp/candidate.txt --eval
-.scratch/smart-venv/bin/python -m bench.smart_cleanup --fixture filler-cleanup --json
+python3 -m bench.smart_cleanup --self-check
+python3 -m bench.smart_cleanup
+python3 -m bench.smart_cleanup --engine emberon --eval
+python3 -m bench.smart_cleanup --no-pass
+python3 -m bench.smart_cleanup --no-lookup
+python3 -m bench.smart_cleanup --prompt /tmp/candidate.txt --eval
+python3 -m bench.smart_cleanup --fixture filler-cleanup --json
 ```
 
-A missing `llama-cpp-python` or model file prints `skipped: …` and exits 0 rather than reporting a
-pass. `--self-check` needs neither and checks the prompt file, fixtures, eval cases and checks.
+A missing runner or model file prints `skipped: …` and exits 0 rather than reporting a pass.
+`--self-check` needs neither and checks the prompt files, each engine's turn, fixtures, eval cases
+and checks. Every run prints what it cost: prompt reading, writing, and how many lookup proposals
+were kept.
 
 | Flag | What it does |
 | --- | --- |
+| `--engine NAME` | `coot`, `muesli` or `emberon`: its prompt, turn and model |
 | `--prompt PATH` | test another prompt file without changing the app's |
 | `--model PATH` | use another GGUF file (default `~/.cache/gots-smart-cleanup/…`) |
+| `--runner PATH` | use another `smart_cli` (default `.scratch/smart-cli/smart_cli`, or `$SMART_CLI`) |
 | `--fixture NAME` | run one case (repeatable) |
 | `--use USE` | run one use case, such as `corrections` or `safety` (repeatable) |
 | `--eval` | run the wider use-case eval suite (`eval.json`) instead of `fixtures.json` |
 | `--no-pass` | ask the model alone, with no deterministic pass around it |
+| `--no-lookup` | decode token by token; the replies must be the same as with lookup |
 | `--replay PATH` | evaluate saved replies from a JSON map instead of running the model |
 | `--save-replies PATH` | write each case's reply as JSON |
 | `--json` | print the whole record as JSON |

@@ -8,6 +8,7 @@ import test, { afterEach } from "node:test"
 
 import { db } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
+import { DeveloperSettings } from "@/components/developer-settings"
 import { SettingsList, SettingsPage } from "@/screens/settings-place"
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -190,4 +191,76 @@ test("a typed Developer address stays on Settings until Developer is unlocked", 
       assert.equal(smartSwitch(), null, "the locked Developer page draws no switch")
     },
   )
+})
+
+test("on a phone with Smart Cleanup on, Smart model picks the engine behind Smart", async () => {
+  const picked: string[] = []
+  const row = () =>
+    buttonNamed("Smart model") ??
+    [...document.querySelectorAll("button")].find((one) =>
+      one.textContent?.startsWith("Smart model"),
+    )
+  await mount(
+    <DeveloperSettings
+      settings={{ developer: true, smartCleanup: true, smartEngine: "muesli" }}
+      onSmartCleanup={() => undefined}
+      smartEngines
+      onSmartEngine={(engine) => picked.push(engine)}
+      onComposerModelPicker={() => undefined}
+      onOpenaiAnthropicAgents={() => undefined}
+      onKimiWebBridge={() => undefined}
+    />,
+    async () => {
+      await until(() => Boolean(row()), "the Smart model row draws")
+      assert.ok(
+        row()?.textContent?.includes("Muesli Cleanup 0.8B"),
+        "the row shows the stored engine",
+      )
+      await click(row() ?? null)
+      await until(
+        () =>
+          [...document.querySelectorAll("button")].some((one) =>
+            one.textContent?.includes("Emberon-2 350M"),
+          ),
+        "the sheet lists the engines",
+      )
+      const chosen = [...document.querySelectorAll('button[aria-pressed="true"]')]
+      assert.equal(chosen.length, 1)
+      assert.ok(chosen[0]?.textContent?.includes("Muesli"), "the stored engine is the chosen one")
+      const emberon = [...document.querySelectorAll("button")].find((one) =>
+        one.textContent?.includes("Emberon-2 350M"),
+      )
+      assert.ok(emberon?.textContent?.includes("0.2 GB"), "each engine names its size")
+      await click(emberon ?? null)
+      assert.deepEqual(picked, ["emberon"])
+    },
+  )
+})
+
+test("Smart model hides off a phone and while Smart Cleanup is off", async () => {
+  for (const [settings, phone] of [
+    [{ developer: true, smartCleanup: true }, false],
+    [{ developer: true, smartCleanup: false }, true],
+  ] as const) {
+    await mount(
+      <DeveloperSettings
+        settings={settings}
+        onSmartCleanup={() => undefined}
+        smartEngines={phone}
+        onSmartEngine={() => undefined}
+        onComposerModelPicker={() => undefined}
+        onOpenaiAnthropicAgents={() => undefined}
+        onKimiWebBridge={() => undefined}
+      />,
+      async () => {
+        await until(() => Boolean(smartSwitch()), "the panel draws")
+        assert.equal(
+          [...document.querySelectorAll("button")].some((one) =>
+            one.textContent?.startsWith("Smart model"),
+          ),
+          false,
+        )
+      },
+    )
+  }
 })

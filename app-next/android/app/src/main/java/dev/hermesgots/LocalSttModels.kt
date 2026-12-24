@@ -62,6 +62,32 @@ object LocalSttModels {
         "f33850b82dc81f16978b13158027d1be708129db09115a4300b76cac68f594be",
     )
 
+    /**
+     * A model Smart cleanup can run, picked in Settings › Developer: Smart stays one row wherever a
+     * reader sees it, and this decides which weights and which prompt format stand behind it. Each
+     * keeps its own folder, so switching back to one already downloaded is instant.
+     */
+    data class SmartEngine(
+        val id: String,
+        val title: String,
+        val detail: String,
+        val sizeLabel: String,
+        /** The folder its file lives in: Coot keeps `smart`, where it was before there was a choice. */
+        val folder: String,
+        val file: SttFile,
+        /**
+         * What it holds in memory once loaded and answering, at the engine's 4096 context: the peak
+         * resident size `smart_cli` measured on a host, rounded up. The output buffer for Qwen3.5's
+         * 248k-token vocabulary is most of what Coot and Muesli hold beyond their weights.
+         */
+        val residentBytes: Long,
+    )
+
+    const val COOT = "coot"
+    const val MUESLI = "muesli"
+    const val EMBERON = "emberon"
+    const val DEFAULT_SMART_ENGINE = COOT
+
     /** Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B, as a Q4_K_M GGUF. */
     private val SMART_FILE = SttFile(
         "coot-scribe-0.8b-Q4_K_M.gguf",
@@ -69,6 +95,54 @@ object LocalSttModels {
         "1793963f204f8a48ad712afe02f2ff90e957e010006654800a142cf4a1095175",
         SMART_REPO,
     )
+
+    val SMART_ENGINES: List<SmartEngine> = listOf(
+        SmartEngine(
+            COOT,
+            "Coot Scribe 0.8B",
+            "Qwen3.5-0.8B fine-tune, MIT",
+            "0.5 GB",
+            SMART_ID,
+            SMART_FILE,
+            1_300L * 1024 * 1024,
+        ),
+        SmartEngine(
+            MUESLI,
+            "Muesli Cleanup 0.8B",
+            "Qwen3.5-0.8B fine-tune, Apache-2.0",
+            "0.5 GB",
+            "smart-muesli",
+            SttFile(
+                "qwen35-0.8b-muesli-v12-Q4_K_M.gguf",
+                529_296_832L,
+                "3e3eabc91542e66f672230b7361917f5fa3a1e06ace61e8157c7a34d121abf8a",
+                "Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf",
+            ),
+            1_300L * 1024 * 1024,
+        ),
+        SmartEngine(
+            EMBERON,
+            "Emberon-2 350M",
+            "LFM2.5-350M fine-tune, LFM licence",
+            "0.2 GB",
+            "smart-emberon",
+            SttFile(
+                "Emberon-2-Q4_K_M.gguf",
+                199_996_928L,
+                "18fead8b8df3808ed47a84cd41a5a0617e3374d1a62dd52e3ba4bfb839810ffd",
+                "PromethicLabs/Emberon-2",
+            ),
+            500L * 1024 * 1024,
+        ),
+    )
+
+    /** The engine `id` names, or the default for an unknown or unset one. */
+    fun smartEngine(id: String?): SmartEngine =
+        SMART_ENGINES.firstOrNull { it.id == id } ?: SMART_ENGINES.first { it.id == DEFAULT_SMART_ENGINE }
+
+    /** The Smart catalogue row with the chosen engine's file in place of Coot's. */
+    fun smartModel(engine: SmartEngine): SttModel =
+        model(SMART_ID)!!.copy(sizeLabel = engine.sizeLabel, files = listOf(engine.file))
 
     val MODELS: List<SttModel> = listOf(
         SttModel(

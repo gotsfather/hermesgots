@@ -109,6 +109,7 @@ so no control is offered whose every tap could only fail.
 from __future__ import annotations
 
 import importlib
+import inspect
 import logging
 import re
 import secrets
@@ -200,11 +201,12 @@ _WRITE: Dict[str, Tuple[str, str]] = {
     "save": ("hermes_cli.config", "save_config"),
 }
 
-# A removal is the way ``hermes mcp remove`` takes one away: the writers, the catalogue's uninstall
-# (the config entry and the directory Hermes cloned) and the process-wide OAuth manager.
+# A removal is the way ``hermes mcp remove`` takes one away: the writers, the config entry's own
+# removal and the process-wide OAuth manager. A Hermes that still has a catalogue also cloned a
+# directory for some servers, which ``_uninstall`` clears; one without it has nothing to clear.
 _REMOVE: Dict[str, Tuple[str, str]] = {
     **_WRITE,
-    "uninstall": ("hermes_cli.mcp_catalog", "uninstall_entry"),
+    "remove": ("hermes_cli.mcp_config", "_remove_mcp_server"),
     "oauth": ("tools.mcp_oauth_manager", "get_manager"),
 }
 
@@ -233,15 +235,20 @@ _INSTALL: Dict[str, Tuple[str, str]] = {
     "inline": ("hermes_cli.mcp_catalog", "_inline_non_secret_value"),
 }
 
-# One server's block, as its sheet reads it and writes it: the catalogue is deliberately not among
-# them, since a server typed in by hand has no entry.
-_CONFIGURE: Dict[str, Tuple[str, str]] = {
+# A server typed in by hand, or built from a registry's entry: the block's writers and nothing of the
+# catalogue's, which Hermes main no longer has.
+_CUSTOM: Dict[str, Tuple[str, str]] = {
     **_PROFILE_SCOPE,
     **_CONFIG_SCOPE,
     **_SERVERS,
     **_STATUS,
     **_BLOCK,
     **_RECONCILE,
+}
+
+# One server's block, as its sheet reads it and writes it.
+_CONFIGURE: Dict[str, Tuple[str, str]] = {
+    **_CUSTOM,
     "bearer": ("hermes_cli.mcp_config", "_save_bearer_auth_token"),
 }
 
@@ -289,6 +296,28 @@ _ACCESS: Dict[str, Tuple[str, str]] = {
 }
 
 
+# Where Hermes main keeps what the releases before it kept elsewhere (checked at 764e5cc, 1.0.6): the
+# MCP runtime became one package. Each is tried only once the older home is gone.
+_MOVED: Dict[str, str] = {
+    "tools.mcp_dashboard_oauth": "tools.mcp.auth.flows",
+    "tools.mcp_oauth_manager": "tools.mcp.auth.coordinator",
+    "tools.mcp_schema_cache": "tools.mcp.schema",
+    "tools.mcp_tool_loop": "tools.mcp.runtime",
+    "tools.mcp_tool_discovery": "tools.mcp.manager",
+}
+
+
+def _built_in(module: str, attribute: str) -> Any:
+    """One of Hermes's built-ins, from the module it is in on this host."""
+    try:
+        return getattr(importlib.import_module(module), attribute)
+    except (ImportError, AttributeError):
+        moved = _MOVED.get(module)
+        if moved is None:
+            raise
+        return getattr(importlib.import_module(moved), attribute)
+
+
 def _load(needs: Dict[str, Tuple[str, str]], message: str = UNAVAILABLE) -> Dict[str, Any]:
     """Hermes's own built-ins, imported at call time: a plugin loads before the CLI does.
 
@@ -298,7 +327,7 @@ def _load(needs: Dict[str, Tuple[str, str]], message: str = UNAVAILABLE) -> Dict
     found: Dict[str, Any] = {}
     for key, (module, attribute) in needs.items():
         try:
-            found[key] = getattr(importlib.import_module(module), attribute)
+            found[key] = _built_in(module, attribute)
         except (ImportError, AttributeError) as error:
             raise McpError(message, 501) from error
     return found
@@ -406,8 +435,8 @@ def set_enabled(profile: Optional[str], name: str, enabled: bool) -> Dict[str, A
 def remove(profile: Optional[str], name: str) -> List[Dict[str, Any]]:
     """Take one of ``profile``'s MCP servers away, and answer the servers it has left.
 
-    Matches ``hermes mcp remove``: the server's configuration entry and the directory Hermes cloned
-    for it go through the catalogue's own uninstall, and its stored Server access is dropped through
+    Matches ``hermes mcp remove``: the server's configuration entry goes, with the directory Hermes
+    cloned for it where this Hermes has a catalogue, and its stored Server access is dropped through
     Hermes's OAuth manager, which evicts the provider cached in this process too. The values in the
     profile's ``.env`` stay, because Hermes reuses one when the same server is added again. Hermes's
     own reconcile then runs for that profile, so the server's live connection is torn down and the
@@ -422,10 +451,20 @@ def remove(profile: Optional[str], name: str) -> List[Dict[str, Any]]:
     hermes = _hermes_remove()
     with hermes["write_scope"](profile):
         _writable_server(hermes, name)
-        hermes["uninstall"](name, purge_install_dir=True)
+        _uninstall(hermes, name)
         hermes["oauth"]().remove(name)
         hermes["reconcile"]()
         return _all_rows(hermes)
+
+
+def _uninstall(hermes: Dict[str, Any], name: str) -> None:
+    """Take a server's entry out of the config, through the catalogue where this Hermes has one."""
+    try:
+        uninstall = _built_in("hermes_cli.mcp_catalog", "uninstall_entry")
+    except (ImportError, AttributeError):
+        hermes["remove"](name)
+        return
+    uninstall(name, purge_install_dir=True)
 
 
 def browsable() -> Optional[str]:
@@ -471,6 +510,11 @@ def configurable() -> Optional[str]:
     whose save could only fail.
     """
     return _gate(_CONFIGURE)
+
+
+def customisable() -> Optional[str]:
+    """Why a server can't be added by hand from here, or None when it can: the block's writers."""
+    return _gate(_CUSTOM)
 
 
 def tool_readable() -> Optional[str]:
@@ -589,7 +633,7 @@ def custom(profile: Optional[str], body: Dict[str, Any]) -> Dict[str, Any]:
     ``profile`` is a profile name, or None for the process's own. Blocking — config I/O, the
     environment write and a reconcile — so call it from a worker thread, never the event loop.
     """
-    hermes = _hermes_install()
+    hermes = _load(_CUSTOM)
     with hermes["write_scope"](profile):
         name = _new_name(hermes, body.get("name"))
         if body.get("url") and body.get("command"):
@@ -597,6 +641,34 @@ def custom(profile: Optional[str], body: Dict[str, Any]) -> Dict[str, Any]:
         typed = _typed(hermes, body.get("values"))
         block = _edited(hermes, name, {}, body, typed)
         return _write_block(hermes, name, block, typed)
+
+
+def add_block(
+    profile: Optional[str], wanted: str, block: Dict[str, Any], values: Dict[str, str]
+) -> str:
+    """Add a server whose block is already built, and answer the name it took.
+
+    What the marketplace adds from the MCP Registry (``market.py``): ``wanted`` is a plain name, and
+    a bot that already has a server called that gets the next free one. ``block`` holds ``${NAME}``
+    references and ``values`` what they stand for, so it lands exactly as a typed one does: Hermes's
+    validator first, then the values in the profile's ``.env``, then the reconcile. Blocking.
+    """
+    hermes = _load(_CUSTOM)
+    with hermes["write_scope"](profile):
+        servers, owners = _blocks(hermes)
+        name, number = wanted, 2
+        while name in servers or owners.get(name) or name in _RESERVED:
+            name, number = f"{wanted}-{number}", number + 1
+        _write_block(hermes, _new_name(hermes, name), block, _typed(hermes, values))
+        return name
+
+
+def blocks(profile: Optional[str]) -> Dict[str, Any]:
+    """Every server the profile's own config holds, by name, as its config has it. Blocking."""
+    hermes = _load(_CUSTOM)
+    with hermes["read_scope"](profile):
+        servers, owners = _blocks(hermes)
+        return {name: cfg for name, cfg in servers.items() if not owners.get(name)}
 
 
 def tools(profile: Optional[str], name: str) -> Dict[str, Any]:
@@ -1001,13 +1073,15 @@ def _mint(
     a bot may be served from another process. The worker is a daemon so a host shutting down isn't
     held by a flow nobody is waiting for; what it published outlives it in the flow this answers.
     """
+    # A flow named its profile until Hermes keyed one by its home alone.
+    named = {"profile": profile} if "profile" in inspect.signature(hermes["flow"]).parameters else {}
     flow = hermes["flow"](
         flow_id=secrets.token_urlsafe(24),
         server_name=name,
-        profile=profile,
         hermes_home=home,
         redirect_uri=page,
         reconnect_live=False,
+        **named,
     )
 
     def worker_ended() -> None:
@@ -1313,6 +1387,9 @@ FEATURES: Tuple[Tuple[str, Callable[[], Optional[str]]], ...] = (
     ("mcps_add", addable),
     ("mcps_access", accessible),
     ("mcps_config", configurable),
+    # A server typed in by hand needs the block writers and no catalogue, so it has a feature of its
+    # own: the Hermes that dropped the catalogue still takes one.
+    ("mcps_custom", customisable),
     ("mcps_tools", tool_readable),
 )
 
