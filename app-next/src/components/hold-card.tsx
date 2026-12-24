@@ -31,8 +31,9 @@ import {
 import { cn } from "@/lib/utils"
 
 const PERMISSIONS: { id: HoldPermission; title: string; icon: typeof KeyboardIcon }[] = [
-  { id: "inputMonitoring", title: "Hear the key in other apps", icon: KeyboardIcon },
+  // Accessibility first: it takes effect at once and hears the key too, so the second row goes.
   { id: "accessibility", title: "Paste where you type", icon: ClipboardPasteIcon },
+  { id: "inputMonitoring", title: "Hear the key in other apps", icon: KeyboardIcon },
 ]
 
 export interface HoldCardProps {
@@ -51,10 +52,15 @@ export interface HoldCardProps {
   cleanupName?: string
   /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup row. */
   smartCleanup?: boolean
-  preparingAI?: boolean
   busy?: boolean
   onToggle: (on: boolean) => void
   onAllow: (which: HoldPermission) => void
+  /**
+   * The permissions Allow was pressed for this visit. Input Monitoring still missing after that
+   * offers Restart, since macOS hands that grant only to a new launch; Accessibility is read live.
+   */
+  asked?: readonly HoldPermission[]
+  onRestart?: () => void
   onPickKey: () => void
   onLook: (look: HoldLook) => void
   onPickModel: () => void
@@ -69,7 +75,6 @@ function Row({
   value,
   label,
   first,
-  anchor,
   onClick,
 }: {
   title: string
@@ -77,14 +82,12 @@ function Row({
   value: string
   label: string
   first?: boolean
-  anchor?: string
   onClick: () => void
 }) {
   return (
     <button
       type="button"
       aria-label={label}
-      data-setup-anchor={anchor}
       onClick={onClick}
       className={cn(
         "flex min-h-[60px] items-center gap-3 bg-transparent p-0 text-left",
@@ -110,10 +113,11 @@ export function HoldCard({
   modelName = "Not selected",
   cleanupName = "Normal",
   smartCleanup = false,
-  preparingAI = false,
   busy = false,
   onToggle,
   onAllow,
+  asked = [],
+  onRestart,
   onPickKey,
   onLook,
   onPickModel,
@@ -147,27 +151,23 @@ export function HoldCard({
 
         <div className="flex flex-col border-t border-border">
           {!problem && (
-            <div
-              data-setup-anchor="ai-dictation-toggle"
-              className="flex min-h-[60px] items-center gap-3"
-            >
+            <div className="flex min-h-[60px] items-center gap-3">
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[15px]">AI Dictation</span>
+                <span className="text-[15px]">Local Transcription</span>
                 <span className="text-[13px] leading-[1.4] text-muted-foreground">
-                  Transcribe your recordings on this device.
+                  Transcribe your recordings locally.
                 </span>
               </span>
               <CardSwitch
-                label="AI Dictation"
+                label="Local Transcription"
                 checked={local}
                 disabled={busy}
                 onChange={() => onLocalTranscription?.(!local)}
               />
             </div>
           )}
-          {(local || preparingAI) && !problem ? (
+          {local ? (
             <Row
-              anchor="ai-dictation-model"
               title="Model"
               sub="Local model for transcription"
               value={modelName}
@@ -184,7 +184,7 @@ export function HoldCard({
               onClick={() => onPickBot?.()}
             />
           )}
-          {(local || preparingAI) && !problem && smartCleanup && (
+          {local && smartCleanup && (
             <Row
               title="Cleanup"
               sub="How your recordings are cleaned up"
@@ -206,7 +206,7 @@ export function HoldCard({
             <div
               role="group"
               aria-label="Overlay"
-              className="flex flex-col gap-2 border-t border-border pt-3 pb-1"
+              className="flex flex-col gap-2 border-t border-border pt-3 pb-4"
             >
               <span className="text-[15px]">Overlay</span>
               <div className="grid grid-cols-2 gap-3">
@@ -226,6 +226,8 @@ export function HoldCard({
           {on &&
             missing.map((one) => {
               const Icon = one.icon
+              const restart =
+                Boolean(onRestart) && one.id === "inputMonitoring" && asked.includes(one.id)
               return (
                 <div
                   key={one.id}
@@ -240,10 +242,10 @@ export function HoldCard({
                   <span className="flex-1 text-[15px]">{one.title}</span>
                   <button
                     type="button"
-                    onClick={() => onAllow(one.id)}
+                    onClick={() => (restart ? onRestart?.() : onAllow(one.id))}
                     className="h-11 rounded-full bg-success-ink px-4 text-sm font-semibold whitespace-nowrap text-background"
                   >
-                    Allow
+                    {restart ? "Restart" : "Allow"}
                   </button>
                 </div>
               )

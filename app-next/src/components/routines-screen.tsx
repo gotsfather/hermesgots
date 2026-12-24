@@ -25,6 +25,7 @@ import {
 } from "./page-frame"
 import { useDevice } from "./responsive"
 import { FaceStartBox } from "./face-start-box"
+import { Skeleton } from "./skeleton"
 import { RECENT } from "./lineup-seed"
 import { Toast } from "./hub"
 import { FormSheet, RoutinePage, type FormValues } from "./routine-pages"
@@ -72,6 +73,7 @@ export type RoutinesStart =
   | "delete"
   | "started"
   | "empty"
+  | "loading"
   | "super"
   | "super-fan"
   | "select"
@@ -189,7 +191,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const phone = device === "phone"
   const superAgent = start === "super" || start === "super-fan"
   const [routines, setRoutines] = useState<Routine[]>(() =>
-    start === "empty"
+    start === "empty" || start === "loading"
       ? []
       : [
           ...ROUTINES,
@@ -199,7 +201,8 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
             : []),
         ],
   )
-  const empty = routines.length === 0
+  const loading = start === "loading"
+  const empty = !loading && routines.length === 0
   const runLoading = start === "runreading"
   const [open, setOpen] = useState<string | null>(OPEN[start] ?? null)
   const menuFrom = useRef<HTMLElement | null>(null)
@@ -293,22 +296,24 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
     start === "select" ? later.slice(0, 2).map(({ r }) => r.id) : [],
   )
 
-  const lead: { t: string; tone?: Tone }[] = empty
-    ? [{ t: "No routines yet" }]
-    : !visible.length
-      ? [{ t: "Nothing here with this filter" }]
-      : [
-          ...(fails.length
-            ? [
-                {
-                  t: `${fails.length} ${fails.length === 1 ? "needs you" : "need you"}`,
-                  tone: "danger" as const,
-                },
-                { t: ". " },
-              ]
-            : [{ t: "All running fine. ", tone: "green" as const }]),
-          ...(hero ? [{ t: `Next up: ${hero.r.name}.` }] : []),
-        ]
+  const lead: { t: string; tone?: Tone }[] = loading
+    ? []
+    : empty
+      ? [{ t: "No routines yet" }]
+      : !visible.length
+        ? [{ t: "Nothing here with this filter" }]
+        : [
+            ...(fails.length
+              ? [
+                  {
+                    t: `${fails.length} ${fails.length === 1 ? "needs you" : "need you"}`,
+                    tone: "danger" as const,
+                  },
+                  { t: ". " },
+                ]
+              : [{ t: "All running fine. ", tone: "green" as const }]),
+            ...(hero ? [{ t: `Next up: ${hero.r.name}.` }] : []),
+          ]
 
   const title = (
     <PageTitle
@@ -320,7 +325,8 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone ? <PageTopBar>{title}</PageTopBar> : title}
-      {!empty && <FilterChips label="How often" items={CHIPS} value={chip} onChange={setChip} />}
+      {loading && <Skeleton label="Reading routines…" />}
+      {!empty && !loading && <FilterChips label="How often" items={CHIPS} value={chip} onChange={setChip} />}
       {empty && (
         <EmptyState icon={<CalendarClockIcon />} className="pt-16">
           Nothing runs on its own yet. Ask Hermes for a routine below, like a morning brief.

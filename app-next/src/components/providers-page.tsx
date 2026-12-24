@@ -143,7 +143,6 @@ export function ProvidersPage({
       {guide && !row && (
         <GuideTip
           anchor="host-stt-provider-list"
-          variant="host"
           alignAnchor="host-stt-provider-list"
           placement="below"
           spotlightPadding={8}
@@ -391,7 +390,6 @@ export function KeySheet({
         {guide && (
           <GuideTip
             anchor="host-stt-provider-key"
-            variant="host"
             alignAnchor="host-stt-provider-key"
             placement="below"
             spotlightPadding={3}

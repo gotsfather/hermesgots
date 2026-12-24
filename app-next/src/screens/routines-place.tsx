@@ -8,7 +8,6 @@
  * `cron_runs`, editing its `routine_edit`. Skipping one run needs plugin work, so it isn't offered.
  * The plan is `lib/routine-plan.ts`'s, the routes `lib/routines-host.ts`'s.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import {
   CalendarClockIcon,
   PauseIcon,
@@ -50,7 +49,7 @@ import { readSkills, type Connection } from "@/chat-next/api"
 import { ChatDriver } from "@/chat-next/driver"
 import type { Row } from "@/chat-next/fold"
 import { readOnlySnapshot } from "@/chat-next/read-only"
-import { db } from "@/lib/db"
+import { Skeleton } from "@/components/skeleton"
 import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
 import { onReconnect } from "@/lib/reach"
 import { useOnline } from "@/lib/use-reach"
@@ -103,6 +102,7 @@ import { eachSideBySide, pickKey } from "@/lib/selection"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
+import { useProfile } from "@/lib/shared-records"
 
 export interface RoutinesPlaceOptions {
   onScreen: boolean
@@ -186,7 +186,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const coin = lineup && bot
   const device = useDevice()
   const phone = device === "phone"
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   const baseUrl = profile?.baseUrl
   const apiKey = profile?.apiKey
   const host = useMemo<HostConnection | undefined>(
@@ -596,6 +596,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
           </PillButton>
         </div>
       )}
+      {!routines && !read.failed && !asking.length && <Skeleton label="Reading routines…" />}
       {!empty && routines && routines.length > 1 && (
         <FilterChips label="How often" items={ROUTINE_CHIPS} value={chip} onChange={setChip} />
       )}

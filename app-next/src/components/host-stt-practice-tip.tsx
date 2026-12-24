@@ -40,12 +40,11 @@ export function HostSttPracticeTip({
             : {
                 anchor: "host-stt-mic",
                 title: "Try dictation",
-                body: "Tap the mic and speak. This test uses your host, even if AI Dictation is on. The words stay in your draft.",
+                body: "Tap the mic and speak. This test uses your host, even if on-device transcription is enabled. The words stay in your draft.",
               }
   return (
     <GuideTip
       {...hint}
-      variant="host"
       alignAnchor="host-stt-draft"
       placement="above"
       spotlightPadding={0}

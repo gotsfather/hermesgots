@@ -11,9 +11,10 @@ import { allAway, LineupPage, LineupSub, liveParts, useFaceChoice } from "@/comp
 import { PageTitle, SectionHead } from "@/components/page-frame"
 import { CodeArchiveConfirm } from "@/components/code-archive-confirm"
 import { BarButton, SelectionBar, SelectionScope, useSelection } from "@/components/selection"
+import { NearRows } from "@/components/near-rows"
 import { ThreadRow } from "@/components/thread-row"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
-import type { Thread, ThreadState } from "@/components/threads-data"
+import { threadRowHeight, type Thread, type ThreadState } from "@/components/threads-data"
 import { EmptyState, FilterChips, GREEN_FILL } from "@/components/work-marks"
 import type { Conversation, Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
@@ -364,7 +365,13 @@ export function useLineupCode(
           {board.ready.map((c) => row(c, "ready", c.sub ?? ""))}
         </Band>
         <Band name="Idle" dot="bg-muted-foreground/60" count={board.resting.length}>
-          {board.resting.map((c) => row(c, undefined, c.sub ?? ""))}
+          <NearRows
+            rows={board.resting}
+            row={(c) => row(c, undefined, c.sub ?? "")}
+            height={() => threadRowHeight({ project: "of one" })}
+            gap={2}
+            className="flex flex-col gap-0.5"
+          />
         </Band>
         <Band name="Done" dot="bg-muted-foreground/60" count={board.resolved.length}>
           {board.resolved.slice(0, doneShown).map((c) => row(c, undefined, c.sub ?? ""))}

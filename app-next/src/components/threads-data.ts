@@ -321,6 +321,9 @@ export function todayCounts(rows: Thread[] = THREADS, later: LaterRow[] = LATER_
   }
 }
 
+/** How tall a `ThreadRow` stands, in px: a third line, its project or pull request, adds to it. */
+export const threadRowHeight = (t: Pick<Thread, "project" | "pr">) => (t.project || t.pr ? 76 : 64)
+
 /** The app's own date groups, Today to the month's name. */
 export function dateGroup(day: number): string {
   if (day === 0) return "Today"

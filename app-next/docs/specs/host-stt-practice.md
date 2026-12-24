@@ -26,7 +26,7 @@ screen. The host can only hear a take once you deliberately start it.
 
 - The invitation is voluntary. Opening the new thread does not create a chat on the host,
   open the mic, or send a message. The normal chat starts only with an explicit Send.
-- Practice uses the selected bot’s host, not any enabled on-device AI Dictation override.
+- Practice uses the selected bot’s host, not any enabled on-device transcription preference.
   It uses the real recording bar, including Dune for the live cloud providers the host advertises.
 - Practice Stop leaves words in the editable draft, without sending to chat or writing
   a dictation history entry. The recording bar cannot send directly during the guide.

@@ -126,6 +126,16 @@ export const Ending: Story = {
   ),
 }
 
+export const Loading: Story = {
+  name: "Reading the meetings",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <MeetingsScreen start="loading" />
+    </Screen>
+  ),
+}
+
 export const Empty: Story = {
   name: "No meetings yet",
   tags: ["new-in-the-app"],

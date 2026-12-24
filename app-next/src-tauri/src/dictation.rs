@@ -20,8 +20,10 @@ use tauri::{
 
 pub const OVERLAY: &str = "hold";
 /// The overlay's size in points: room for the Dune view, which the compact bar sits at the foot of.
-const OVERLAY_WIDTH: f64 = 640.0;
-const OVERLAY_HEIGHT: f64 = 240.0;
+/// The page is laid out at 640 × 240 and drawn at `OVERLAY_ZOOM`, so the window is that much smaller.
+const OVERLAY_ZOOM: f64 = 0.75;
+const OVERLAY_WIDTH: f64 = 640.0 * OVERLAY_ZOOM;
+const OVERLAY_HEIGHT: f64 = 240.0 * OVERLAY_ZOOM;
 
 pub struct State {
     pub dictation: Arc<Dictation>,
@@ -124,7 +126,8 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .focused(false)
         .focusable(false)
         .visible(false)
-        .build()?;
+        .build()?
+        .set_zoom(OVERLAY_ZOOM)?;
     let settings = app.state::<State>().settings.read();
     #[cfg(target_os = "macos")]
     {
@@ -354,6 +357,12 @@ pub fn hold_request_permission(which: String) {
     crate::mac::request(&which);
     #[cfg(not(target_os = "macos"))]
     let _ = which;
+}
+
+/// Quits and opens Gots again, for an Input Monitoring grant macOS only hands a new launch.
+#[tauri::command]
+pub fn hold_restart<R: Runtime>(app: AppHandle<R>) {
+    app.restart();
 }
 
 #[tauri::command]

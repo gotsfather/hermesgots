@@ -25,20 +25,7 @@ import {
 } from "@/lib/local-model"
 import { cn } from "@/lib/utils"
 
-type LocalModelSheetProps = Parameters<typeof LocalModelChoices>[0] & { onClose: () => void }
-
-export function LocalModelSheet({ onClose, ...props }: LocalModelSheetProps) {
-  return (
-    <BottomSheet label="Model" onClose={onClose}>
-      <p data-setup-anchor="ai-dictation-picker" className="px-1 pb-2 text-lg font-semibold">
-        Model
-      </p>
-      <LocalModelChoices {...props} />
-    </BottomSheet>
-  )
-}
-
-function LocalModelChoices({
+export function LocalModelSheet({
   state,
   pending,
   smartCleanup = false,
@@ -48,6 +35,7 @@ function LocalModelChoices({
   onDownload,
   onDelete,
   onStop = onDelete,
+  onClose,
 }: {
   state?: LocalModelsState
   /** Choices made before their download landed, drawn as chosen. */
@@ -61,6 +49,7 @@ function LocalModelChoices({
   onDelete: (id: LocalModelId) => void
   /** Stops a download in flight; its partial files go, as a delete's do. Unset, a delete stops it. */
   onStop?: (id: LocalModelId) => void
+  onClose: () => void
 }) {
   const selectedId = pending?.speech ?? chosenModelId(state)
   const cleanup = pending?.smart && smartCleanup ? "smart" : chosenCleanup(state, smartCleanup)
@@ -69,7 +58,8 @@ function LocalModelChoices({
   const smartChosen = cleanup === "smart"
   const anyDownloading = state?.models.some((one) => one.phase === "downloading") ?? false
   return (
-    <>
+    <BottomSheet label="Model" onClose={onClose}>
+      <p className="px-1 pb-2 text-lg font-semibold">Model</p>
       {speechModelsFor(state).map((model) => {
         const id = model.id
         const chosen = id === selectedId
@@ -236,7 +226,7 @@ function LocalModelChoices({
           )}
         </>
       )}
-    </>
+    </BottomSheet>
   )
 }
 

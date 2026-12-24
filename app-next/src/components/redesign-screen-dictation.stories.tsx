@@ -57,7 +57,7 @@ export const Pick: Story = {
 }
 
 export const Local: Story = {
-  name: "AI Dictation",
+  name: "Local Transcription",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -152,6 +152,16 @@ export const HoldAllow: Story = {
   render: () => (
     <Screen>
       <DictationScreen start="hold-allow" />
+    </Screen>
+  ),
+}
+
+export const HoldRestart: Story = {
+  name: "Hold to dictate, restart to hear the key",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-restart" />
     </Screen>
   ),
 }

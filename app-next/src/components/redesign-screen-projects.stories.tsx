@@ -96,6 +96,16 @@ export const Usage: Story = {
   ),
 }
 
+export const Loading: Story = {
+  name: "Reading the projects",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <ProjectsScreen start="loading" />
+    </Screen>
+  ),
+}
+
 export const Empty: Story = {
   name: "No projects yet",
   tags: ["new-in-the-app"],

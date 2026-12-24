@@ -53,8 +53,6 @@ export interface BubbleCardProps {
   cleanupName?: string
   /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup row. */
   smartCleanup?: boolean
-  /** Reveal native model controls while setting up, without switching actual dictation on. */
-  preparingAI?: boolean
   /** The grant the setup is asking for now, or null when the card is not walking the grants. */
   asking?: BubbleGrant | null
   busy?: boolean
@@ -75,7 +73,6 @@ export function BubbleCard({
   modelName = "Fluid Speech Pro",
   cleanupName = "Normal",
   smartCleanup = false,
-  preparingAI = false,
   asking = null,
   busy = false,
   onToggle,
@@ -124,18 +121,15 @@ export function BubbleCard({
 
         <div className="flex flex-col">
           {allGranted(state) && (
-            <div
-              data-setup-anchor="ai-dictation-toggle"
-              className="flex min-h-[60px] items-center gap-3 border-t border-border"
-            >
+            <div className="flex min-h-[60px] items-center gap-3 border-t border-border">
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[15px]">AI Dictation</span>
+                <span className="text-[15px]">Local Transcription</span>
                 <span className="text-[13px] leading-[1.4] text-muted-foreground">
-                  Transcribe your recordings on this device.
+                  Transcribe your recordings locally.
                 </span>
               </span>
               <CardSwitch
-                label="AI Dictation"
+                label="Local Transcription"
                 checked={state.localTranscription}
                 disabled={busy}
                 onChange={() => onLocalTranscription(!state.localTranscription)}
@@ -217,13 +211,12 @@ export function BubbleCard({
             </div>
           )}
 
-          {(on || preparingAI) && (
+          {on && (
             <div className="flex flex-col border-t border-border">
-              {(state.localTranscription || preparingAI) && (
+              {state.localTranscription && (
                 <>
                   <button
                     type="button"
-                    data-setup-anchor="ai-dictation-model"
                     aria-label={`Model, ${modelName}. Change model`}
                     onClick={onPickModel}
                     className="flex min-h-[60px] items-center gap-3 border-0 bg-transparent p-0 text-left"
@@ -256,7 +249,7 @@ export function BubbleCard({
                   )}
                 </>
               )}
-              {on && !state.localTranscription && !preparingAI && (
+              {!state.localTranscription && (
                 <button
                   type="button"
                   aria-label={`Bot, ${bot.name}. Change bot`}

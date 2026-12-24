@@ -55,6 +55,7 @@ pub fn run() {
             dictation::hold_recording,
             dictation::hold_permissions,
             dictation::hold_request_permission,
+            dictation::hold_restart,
             dictation::hold_overlay,
             dictation::hold_deliver,
             update::update_channel,

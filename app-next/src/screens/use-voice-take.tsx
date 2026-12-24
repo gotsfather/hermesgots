@@ -18,7 +18,7 @@ import { LocalVoiceBar } from "@/components/local-voice-bar"
 import { VoiceBar, type VoiceState } from "@/components/voice-bar"
 import { canRecord, micError, Take, type TakeResult } from "@/chat-next/take"
 import { LocalTake, localTakeSetup, type LocalTakeStage } from "@/chat-next/local-take"
-import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
+import { liveLocalModelBridge } from "@/lib/local-model-bridge"
 import { logTake } from "@/lib/log-take"
 import { HostSaid, readDictation, type Connection, type DictationReady } from "@/chat-next/api"
 import { tell } from "@/lib/tell"
@@ -30,9 +30,8 @@ const SLIDE_CANCEL_PX = 80
 /** How long the box's edge keeps the reason a mic can't hear you: one line, read once. */
 const MIC_NOTE_MS = 8_000
 
-/** Practice explicitly chooses one route so the device preference cannot affect a Host STT test. */
-export type VoicePractice =
-  { route: "host" } | { route: "device"; bridge: LocalModelBridge; enabled: () => Promise<boolean> }
+/** Host STT practice explicitly chooses its host, independent of the device preference. */
+export type VoicePractice = { route: "host" }
 
 export interface VoiceTakeOptions {
   botId: string
@@ -165,7 +164,7 @@ export function useVoiceTake({
    */
   const [micNote, setMicNote] = useState<string>()
   useEffect(() => {
-    if (server === undefined || key === undefined || practice?.route === "device") return
+    if (server === undefined || key === undefined) return
     let live = true
     void (async () => {
       const answer = await readDictation({ server, key }).catch(() => undefined)
@@ -226,7 +225,7 @@ export function useVoiceTake({
   const startTake = async () => {
     const link = connection
     if (take.current || starting.current) return
-    if (!link && !onNoHost && practice?.route !== "device") return
+    if (!link && !onNoHost) return
     starting.current = true
     const attempt = ++generation.current
     const active = () => generation.current === attempt
@@ -236,19 +235,13 @@ export function useVoiceTake({
     const setup =
       practice?.route === "host"
         ? { local: false, problem: undefined }
-        : await (
-            practice?.route === "device"
-              ? localTakeSetup(practice.bridge, practice.enabled)
-              : localTakeSetup()
-          ).catch(() => ({
+        : await localTakeSetup().catch(() => ({
             local: true,
             problem: "Couldn’t read transcription settings.",
           }))
     if (!active()) return
     // A previous async start/cancel may have completed while setup was being read.
     starting.current = false
-    if (practice?.route === "device" && !setup.local)
-      return void setMicNote("AI Dictation is no longer enabled.")
     if (!link && !setup.local) return onNoHost?.()
     heardBy.current = { botId, connection }
     let next: Take | LocalTake
@@ -258,7 +251,7 @@ export function useVoiceTake({
       if (setup.problem) return void setMicNote(setup.problem)
       if (!canRecord()) return void setMicNote("This device can’t record sound.")
       next = new LocalTake(
-        practice?.route === "device" ? practice.bridge : liveLocalModelBridge,
+        liveLocalModelBridge,
         (v) => {
           if (active()) setLevels(v)
         },

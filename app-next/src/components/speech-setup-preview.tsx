@@ -170,7 +170,6 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
       )}
       {step === "providers" && page && !keyOpen && (
         <GuideTip
-          variant="host"
           alignAnchor="host-stt-provider-list"
           placement="below"
           spotlightPadding={8}
@@ -249,7 +248,6 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
           />
           {step === "model" && (
             <GuideTip
-              variant="host"
               anchor={
                 unavailable || empty || loading ? "host-stt-model-refresh" : "host-stt-model-list"
               }

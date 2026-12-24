@@ -8,7 +8,10 @@ import test from "node:test"
 import { act } from "react"
 
 import { HoldCard, HoldKeyRecorder } from "@/components/hold-card"
-import { click, find, mount, settle } from "./component-kit"
+import { HoldSettingsCard } from "@/components/hold-settings"
+import type { HoldBridge, HoldPermissions } from "@/lib/desktop-dictation"
+import type { LocalModelBridge } from "@/lib/local-model-bridge"
+import { click, find, mount, settle, until } from "./component-kit"
 
 async function key(kind: "keydown" | "keyup", code: string) {
   await act(async () => {
@@ -93,7 +96,7 @@ test("the overlay looks are two pictures side by side, and a press picks one", a
   )
 })
 
-test("AI Dictation off: the Bot row stands where Model and Cleanup were", async () => {
+test("Local Transcription off: the Bot row stands where Model and Cleanup were", async () => {
   const switched: boolean[] = []
   let pickedBot = 0
   const card = (localTranscription: boolean, problem?: string) => (
@@ -119,7 +122,7 @@ test("AI Dictation off: the Bot row stands where Model and Cleanup were", async 
     assert.ok(find('[aria-label="Model, Apple Speech. Change model"]'))
     assert.ok(find('[aria-label^="Cleanup, "]'))
     assert.equal(find('[aria-label^="Bot, "]'), null)
-    await click(find('[role="switch"][aria-label="AI Dictation"]'))
+    await click(find('[role="switch"][aria-label="Local Transcription"]'))
     assert.deepEqual(switched, [false])
   })
   await mount(card(false), async () => {
@@ -132,8 +135,60 @@ test("AI Dictation off: the Bot row stands where Model and Cleanup were", async 
   })
   // A Mac that runs no model of its own: no switch, and a bot hears every take.
   await mount(card(true, "Local transcription isn’t available on this Mac."), async () => {
-    assert.equal(find('[role="switch"][aria-label="AI Dictation"]'), null)
+    assert.equal(find('[role="switch"][aria-label="Local Transcription"]'), null)
     assert.ok(find('[aria-label="Bot, Hermes. Change bot"]'))
     assert.ok(find('[role="switch"][aria-label="Hold to dictate"]'))
+  })
+})
+
+test("Settings: Allow on Input Monitoring turns to Restart, and a grant clears the rows", async () => {
+  let granted: HoldPermissions = { accessibility: false, inputMonitoring: false }
+  const asked: string[] = []
+  let restarts = 0
+  const bridge: HoldBridge = {
+    available: () => true,
+    availability: async () => ({ available: true }),
+    settings: async () => ({
+      enabled: true,
+      key: ["AltRight"],
+      look: "dune",
+      localTranscription: false,
+    }),
+    setSettings: async () => {},
+    permissions: async () => granted,
+    request: async (which) => void asked.push(which),
+    recording: async () => {},
+    restart: async () => void (restarts += 1),
+  }
+  const models: LocalModelBridge = {
+    available: () => true,
+    state: async () => undefined,
+    download: async () => {},
+    remove: async () => {},
+    select: async () => {},
+    setCleanup: async () => {},
+    transcribe: async () => ({ text: "" }),
+    clean: async (text) => ({ text }),
+  }
+  const button = (row: string) =>
+    [...document.querySelectorAll("div")]
+      .find((one) => one.firstElementChild?.nextElementSibling?.textContent === row)
+      ?.querySelector("button") ?? null
+  await mount(<HoldSettingsCard bridge={bridge} modelBridge={models} />, async () => {
+    await until(() => Boolean(button("Hear the key in other apps")), "the rows show")
+    await click(button("Paste where you type"))
+    await click(button("Hear the key in other apps"))
+    assert.deepEqual(asked, ["accessibility", "inputMonitoring"])
+    // Accessibility is read live, so its row keeps Allow; only Input Monitoring waits for a launch.
+    assert.equal(button("Paste where you type")?.textContent, "Allow")
+    assert.equal(button("Hear the key in other apps")?.textContent, "Restart")
+    await click(button("Hear the key in other apps"))
+    assert.equal(restarts, 1)
+    // Accessibility switched on in System Settings: the poll sees it with no focus or click.
+    granted = { accessibility: true, inputMonitoring: true }
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 2300)))
+    await settle()
+    assert.equal(button("Paste where you type"), null)
+    assert.equal(button("Hear the key in other apps"), null)
   })
 })

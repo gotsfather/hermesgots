@@ -1,4 +1,12 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, type RefObject } from "react"
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react"
 import { useLocation, useNavigate, useNavigationType, type NavigateOptions } from "react-router"
 
 import { noteHistoryLocation, skipNextHistoryPop } from "./history-motion"
@@ -61,10 +69,33 @@ export function useHubNavigation(root: string, label: string) {
   const { previousRef, pendingRef, landingRef } = useContext(HubMovesContext) ?? own
   const trail = trailOf(location.state)
   const path = location.pathname + location.search + location.hash
+  // A draw the layout effect below moves on from before it is painted: the root on the way to
+  // somewhere else, or a link opened from outside, which has no way back until its root stands under
+  // it. A hub that draws its page here, or asks a host for it, works for a page nobody sees.
+  // The refs are safe to read: the same commit's layout effects clear or set them, and always move on.
+  /* oxlint-disable react/refs */
+  const heading = pendingRef.current
+  const passing = trail
+    ? trail.depth === 0 &&
+      heading !== undefined &&
+      heading.to !== heading.root &&
+      path === heading.root
+    : !previousRef.current
+  /* oxlint-enable react/refs */
+  // The router listens from a layout effect of its own, which runs after its children's. A hub drawn
+  // in the router's first commit, as one whose bots are already held is, would move before anyone
+  // hears it and stay on a page it never draws. So its first move waits for a commit of its own,
+  // which React makes before it paints.
+  const [heard, setHeard] = useState(false)
 
   useLayoutEffect(() => {
     noteHistoryLocation(location.pathname + location.search)
     const held = trailOf(location.state)
+    if (!heard && !held?.depth) {
+      // oxlint-disable-next-line react/set-state-in-effect -- only a commit says the router listens
+      setHeard(true)
+      return
+    }
     if (!held) {
       const before = previousRef.current
       if (before && navType !== "POP") {
@@ -114,6 +145,7 @@ export function useHubNavigation(root: string, label: string) {
     landingRef.current?.()
     landingRef.current = undefined
   }, [
+    heard,
     location.key,
     location.pathname,
     location.search,
@@ -187,5 +219,6 @@ export function useHubNavigation(root: string, label: string) {
     const leaving = leaveOverlays()
     return leaving ? leaving.then(commit) : commit()
   }
-  return { visit, back, fromRoot, backTo: trail?.backTo ?? rootName(root) }
+  // oxlint-disable-next-line react/refs -- `passing` above
+  return { visit, back, fromRoot, passing, backTo: trail?.backTo ?? rootName(root) }
 }

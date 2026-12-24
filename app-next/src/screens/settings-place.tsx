@@ -84,6 +84,7 @@ import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
 import { useDeveloperShown } from "@/lib/use-developer-settings"
 import { normalizeWebAddress } from "@/lib/host-url"
 import { momentWords } from "@/lib/format"
+import { useAllProfiles } from "@/lib/shared-records"
 
 /** Appearance's Layout, once there is more than one bot to line up. */
 function LayoutSettings() {
@@ -128,7 +129,7 @@ export function SettingsList({
   /** Whether the Dictation row shows: Android's Bubble, or the Mac app's hold to dictate. */
   bubble?: boolean
 }) {
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const account = useAccountSession()
   const { permission, on } = usePush()
@@ -262,7 +263,7 @@ export function SettingsPage({
   const wide = useDevice() !== "phone"
   const developer = useDeveloperShown()
   const account = useAccountSession()
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const selectedHost =
     section === "hosts" && hostUrl ? hosts?.find((h) => h.url === hostUrl) : undefined
@@ -354,7 +355,7 @@ function DeveloperPage() {
 function HostsSettings({ onSelectHost }: { onSelectHost?: (url: string) => void }) {
   const server = useSyncServer()
   const sync = useSyncState()
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const [adding, setAdding] = useState(false)
   const [ask, setAsk] = useState(false)

@@ -10,7 +10,6 @@
  * The pages are `components/market-view.tsx`'s and the sheets `components/market-sheets.tsx`'s, the
  * same ones Storybook draws. The hub loads this only when the marketplace is opened.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { KeyRoundIcon, ShieldAlertIcon } from "lucide-react"
 import {
   useCallback,
@@ -42,7 +41,6 @@ import { MarketNote, useMarketView, type MarketPage } from "@/components/market-
 import { HomeTitle } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { AskOnce, BottomSheet } from "@/components/sheets"
-import { db } from "@/lib/db"
 import { MARKET_JOB_MS, MARKET_TYPING_MS } from "@/lib/freshness"
 import { MARKET_FEATURES, marketTabs, type MarketAt } from "@/lib/market-features"
 import {
@@ -67,6 +65,7 @@ import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
 import { onWake } from "@/lib/wake"
+import { useAllProfiles } from "@/lib/shared-records"
 
 interface MarketPlaceProps {
   /** The bots things are added to: one in Spotlight, every one in Lineup. */
@@ -125,7 +124,7 @@ async function readAdded(host: HostConnection) {
 
 export function MarketPlace(props: MarketPlaceProps) {
   const { bots, top } = props
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const heldOf = useMarkets()
   // The connections keep their identity while what they say is the same, so nothing reads twice.
   const said = JSON.stringify(

@@ -51,7 +51,6 @@ export function HostSttGuide({
   if (step === "route")
     return (
       <GuideTip
-        variant="host"
         anchor="host-stt-enable"
         alignAnchor="host-stt-dictation-card"
         spotlightPadding={6}
@@ -78,7 +77,6 @@ export function HostSttGuide({
   if (step === "add-provider")
     return (
       <GuideTip
-        variant="host"
         anchor="host-stt-add-provider"
         title="Choose a speech provider"
         body={
@@ -92,7 +90,6 @@ export function HostSttGuide({
   if (step === "return")
     return (
       <GuideTip
-        variant="host"
         anchor="profile-back"
         alignAnchor="host-stt-provider-list"
         title="Provider ready"
@@ -103,7 +100,6 @@ export function HostSttGuide({
   if (step === "model")
     return (
       <GuideTip
-        variant="host"
         anchor="host-stt-model"
         title="Select a speech model"
         body={
@@ -117,7 +113,6 @@ export function HostSttGuide({
   if (step === "enable")
     return (
       <GuideTip
-        variant="host"
         anchor="host-stt-enable"
         alignAnchor="host-stt-dictation-card"
         title="Enable Host STT"
@@ -127,7 +122,6 @@ export function HostSttGuide({
     )
   return (
     <GuideTip
-      variant="host"
       anchor="host-stt-enable"
       alignAnchor="host-stt-dictation-card"
       title="Ready to try dictation?"

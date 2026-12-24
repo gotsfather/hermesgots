@@ -26,7 +26,6 @@ import { chatSeed } from "@/components/chat-seed"
 import { ContinuousTalkPreview } from "@/components/continuous-talk-preview"
 import { CodeScreen } from "@/components/code-screen"
 import { FACT_TAG } from "@/components/facts"
-import { AIDictationSetupPreview } from "@/components/ai-dictation-setup-preview"
 import { HostSttPracticePreview } from "@/components/host-stt-practice-preview"
 import { SpeechSetupPreview } from "@/components/speech-setup-preview"
 import { DictationScreen } from "@/components/dictation-screen"
@@ -58,7 +57,6 @@ import { HOLD_MS } from "@/lib/press-hold"
 import { act, isValidElement, useState } from "react"
 
 import * as chatStories from "@/components/redesign-screen-chat.stories"
-import * as aiDictationSetupStories from "@/components/redesign-screen-ai-dictation-setup.stories"
 import * as hostSttPracticeStories from "@/components/redesign-screen-host-stt-practice.stories"
 import * as speechSetupStories from "@/components/redesign-screen-speech-setup.stories"
 import * as dictationStories from "@/components/redesign-screen-dictation.stories"
@@ -120,11 +118,6 @@ const BOARDS: Board[] = [
   board("canvas-build", (start) => <CanvasBuildBoard start={start} />, canvasBuildStories),
   board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
-  board(
-    "ai-dictation-setup",
-    (start) => <AIDictationSetupPreview start={start} />,
-    aiDictationSetupStories,
-  ),
   board("speech-setup", (start) => <SpeechSetupPreview start={start} />, speechSetupStories),
   board(
     "host-stt-practice",
@@ -182,6 +175,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "projects",
     {
+      loading: "Reading projects…",
       empty: "Give Hermes something to build",
       cloning: "Cloning 1 of 2 repositories",
     },
@@ -201,6 +195,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "routines",
     {
+      loading: "Reading routines…",
       failing: "Connection refused",
       empty: "Nothing runs on its own yet",
       home: "Next up: Watch Lisbon fares.",
@@ -211,6 +206,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "meetings",
     {
+      loading: "Reading meetings…",
       home: "7 to-dos from your meetings. 1 stopped, 1 being written up.",
       failed: "the speech model ran out of memory",
       ending: "Stop recording?",
@@ -222,6 +218,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "research",
     {
+      loading: "Reading research…",
       empty: "No finished research yet",
       brief: "Nothing is read until you confirm it.",
       scope: "Start reading",

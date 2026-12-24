@@ -4,7 +4,6 @@
  * bottom. A row opens its sheet — the words heard, the words tidied, Copy and Delete. The app has
  * no mirror of the log yet, so the section reads each enabled bot's host with the host's cursor.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { CheckIcon, CopyIcon, Trash2Icon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -12,7 +11,7 @@ import { Presence } from "@/components/presence"
 import { AskOnce, BottomSheet } from "@/components/sheets"
 import { Button } from "@/components/ui/button"
 import { hasBubbleHost } from "@/lib/bubble-config"
-import { db, type Profile } from "@/lib/db"
+import type { Profile } from "@/lib/db"
 import {
   byDay,
   clockOf,
@@ -28,6 +27,7 @@ import type { HostDictation } from "@/lib/dictation-take"
 import { deleteDictation, listDictations } from "@/lib/dictations-host"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
+import { useAllProfiles } from "@/lib/shared-records"
 
 interface HistoryItem {
   bot: Profile
@@ -66,7 +66,7 @@ export interface DictationSheetItem {
 
 export function DictationHistory() {
   const now = useMinute()
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const bots = (profiles ?? []).filter((bot) => !bot.disabled && hasBubbleHost(bot))
   const botsRef = useRef(bots)
   const key = bots.map((bot) => `${bot.id}\n${bot.baseUrl}\n${bot.apiKey}`).join("\u0000")

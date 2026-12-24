@@ -58,10 +58,9 @@ An opt-in walkthrough with an opening app dialog and nonmodal coaching tips of a
   The provider coach occupies a real slot after the section, with a clear gap and bottom space.
   Guidance inside the key editor is immediately below its input; its saved-key action uses the
   standard app Button. The model spotlight follows actual content and is clipped by its scroll
-  viewport; other modal-sheet tips stay inside their sheet. Native AI Dictation keeps its existing treatment.
-- Host STT and device-wide AI Dictation are separate. No device model or setting is changed here.
-  See [Host STT practice](host-stt-practice.md) for the actual composer test, and
-  [AI Dictation setup](ai-dictation-setup.md) for native device settings.
+  viewport; other modal-sheet tips stay inside their sheet.
+- Host STT and device-wide on-device transcription are separate. No device model or setting is changed here.
+  See [Host STT practice](host-stt-practice.md) for the actual composer test.
 
 ## Visual audit
 

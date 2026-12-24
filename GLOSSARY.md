@@ -693,10 +693,7 @@ Speaking a message instead of typing it. In Gots its voice bar holds the compose
 _Avoid_: voice input, transcription, voice typing, speed-to-text
 
 **Host STT**:
-The bot-specific speech-to-text setup on its Hermes host, whose own model or configured cloud provider hears takes. It is separate from the device-wide AI Dictation setting, and its onboarding tests the bot’s host without changing that device preference.
-
-**AI Dictation**:
-The native Android or Mac device’s own speech-to-text model, configured in Settings › Dictation, formerly labelled Local Transcription. Audio is transcribed on that device, without a host or cloud key, after the model is downloaded. It takes precedence over Host STT for ordinary composer takes on this device; practice never enters History.
+The bot-specific speech-to-text setup on its Hermes host, whose own model or configured cloud provider hears takes. It is separate from the device-wide on-device transcription setting, and its onboarding tests the bot’s host without changing that device preference.
 
 **Bubble**:
 The one control Gots leaves on a phone's screen while the keyboard is up: a mark that starts one **Take** and puts its words in the field that keyboard belongs to. It stays for a take and for five seconds after it even when the keyboard goes, so a take can be stopped, and dragging it onto the bin at the bottom of the screen turns it off. It hears with its own bot, picked in Bubble settings and never moved by opening a chat (the first bot it hears with is kept until another is picked; the selected bot answers only while its own is disabled or gone), and it runs with Gots closed. Two switches are the phone's and not the app's — drawing over other apps, which draws the mark, and the accessibility service, which types the words and says when the keyboard is up — so switching the Bubble on asks for each in turn, and the mark takes itself away when either is switched off.

@@ -117,9 +117,9 @@ test("off shows the Bubble card and the four grants, each Allowed or Not yet", a
     const words = document.body.textContent ?? ""
     assert.match(words, /Android needs 4 permissions/)
     assert.equal(
-      document.querySelector('[role="switch"][aria-label="AI Dictation"]'),
+      document.querySelector('[role="switch"][aria-label="Local Transcription"]'),
       null,
-      "AI Dictation stays hidden until every permission is allowed",
+      "Local Transcription stays hidden until every permission is allowed",
     )
     const rows = [...document.querySelectorAll(".min-h-12")].map((row) => row.textContent?.trim())
     assert.deepEqual(rows, [
@@ -305,8 +305,8 @@ test("turning off keeps each grant Allowed, and the card has no History row", as
     )
     assert.deepEqual(fake.calls, ["disable"])
     assert.ok(
-      document.querySelector('[role="switch"][aria-label="AI Dictation"]'),
-      "AI Dictation shows while every grant stays Allowed",
+      document.querySelector('[role="switch"][aria-label="Local Transcription"]'),
+      "Local Transcription shows while every grant stays Allowed",
     )
     const allowed = [...document.querySelectorAll(".min-h-12")].map((row) =>
       row.textContent?.includes("Allowed"),
@@ -716,7 +716,7 @@ test("Settings lists Dictation next to Appearance, where the Bubble exists", asy
   })
 })
 
-test("AI Dictation sits above the Bot row, swaps its subtext, and the Bot row has no coin", async () => {
+test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot row has no coin", async () => {
   const fake = fakeBridge({
     enabled: true,
     running: true,
@@ -734,10 +734,10 @@ test("AI Dictation sits above the Bot row, swaps its subtext, and the Bot row ha
     )
     const words = document.body.textContent ?? ""
     assert.ok(
-      words.indexOf("AI Dictation") < words.indexOf("Hears your recordings"),
-      "the AI Dictation switch sits above the Bot row",
+      words.indexOf("Local Transcription") < words.indexOf("Hears your recordings"),
+      "the Local Transcription switch sits above the Bot row",
     )
-    assert.match(words, /Transcribe your recordings on this device\./)
+    assert.match(words, /Transcribe your recordings locally\./)
     assert.ok(document.querySelector(".bc"), "the card header wears the bot's coin while local is off")
     assert.equal(document.querySelector("svg.lucide-audio-waveform"), null)
     const botRow = document.querySelector('button[aria-label^="Bot, "]')
@@ -748,7 +748,7 @@ test("AI Dictation sits above the Bot row, swaps its subtext, and the Bot row ha
       "the Bot row carries only its chevron, no coin",
     )
     assert.equal(botRow.querySelector(".bc, .bc-body"), null, "no coin on the Bot row")
-    const localSwitch = document.querySelector('[role="switch"][aria-label="AI Dictation"]')
+    const localSwitch = document.querySelector('[role="switch"][aria-label="Local Transcription"]')
     assert.equal(localSwitch?.getAttribute("aria-checked"), "false")
     await click(localSwitch)
     await until(() => Boolean(fake.calls.includes("local:true")), "the switch writes the phone")
@@ -770,7 +770,7 @@ test("AI Dictation sits above the Bot row, swaps its subtext, and the Bot row ha
     assert.equal(document.querySelector('button[aria-label^="Bot, "]'), null, "the Bot row is gone")
     assert.equal(
       document
-        .querySelector('[role="switch"][aria-label="AI Dictation"]')
+        .querySelector('[role="switch"][aria-label="Local Transcription"]')
         ?.getAttribute("aria-checked"),
       "true",
     )
@@ -785,8 +785,8 @@ test("AI Dictation sits above the Bot row, swaps its subtext, and the Bot row ha
     )
     const withRow = document.body.textContent ?? ""
     assert.ok(
-      withRow.indexOf("AI Dictation") < withRow.indexOf("Model"),
-      "the Model row sits under the AI Dictation row",
+      withRow.indexOf("Local Transcription") < withRow.indexOf("Model"),
+      "the Model row sits under the Local Transcription row",
     )
     assert.match(withRow, /Local model for transcription/)
     assert.equal(modelRow?.querySelectorAll("svg").length, 1, "the model row carries its chevron")

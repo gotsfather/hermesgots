@@ -130,6 +130,7 @@ import { setBotMuted } from "@/lib/push"
 import { syncNow } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { useModelMenu } from "@/lib/use-model-menu"
+import { useAllProfiles, useProfile } from "@/lib/shared-records"
 import { useHostRead } from "@/screens/host-reads"
 
 /** The host key Dictation's switch writes. */
@@ -193,7 +194,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const { onScreen, tab, counts, jobs, onTab, onBack, onThreads, onRoutine, onLeave } = options
   const { settings, onSettings } = options
   const setUpBrowse = () => options.onNewChat(SETUP_PROMPT)
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   const baseUrl = onScreen ? profile?.baseUrl : undefined
   const apiKey = onScreen ? profile?.apiKey : undefined
   const host = useMemo<HostConnection | undefined>(
@@ -274,7 +275,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const name = bot.name
   const others = bots.filter((b) => b.id !== bot.id)
   // The maker counts hidden profiles too; navigation and deletion still use the visible roster.
-  const allProfiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const allProfiles = useAllProfiles()
   const otherFaces = allProfiles
     ? allProfiles
         .filter((one) => one.id !== bot.id)
@@ -992,7 +993,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             />
             {sheet.kind === "speech" && guide?.step === "model" && (
               <GuideTip
-                variant="host"
                 anchor={
                   shownSpeech && speechMenu(shownSpeech)?.providers.length
                     ? "host-stt-model-list"
@@ -1022,7 +1022,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         (!page || page === "providers" || (page === "stt" && guide.step === "offer")) &&
         (guide.step === "route" && (!shownSpeech || (!guideLocal && !guideCloud)) ? (
           <GuideTip
-            variant="host"
             alignAnchor="host-stt-dictation-card"
             anchor="host-stt-enable"
             title={

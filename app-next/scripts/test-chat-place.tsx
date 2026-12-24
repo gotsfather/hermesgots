@@ -1986,9 +1986,7 @@ test("selected live cloud provider uses the real Dune and immediately permits an
   const realAudio = globalThis.AudioContext
   const realGetContext = window.HTMLCanvasElement.prototype.getContext
   Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
-    configurable: true,
-    writable: true,
-    value: () => null,
+    configurable: true, writable: true, value: () => null,
   })
   let capture: ((event: unknown) => void) | undefined
   class FakeAudio {
@@ -2045,10 +2043,7 @@ test("selected live cloud provider uses the real Dune and immediately permits an
       assert.equal(fake.seen.filter((line) => /\/live\/finish$/.test(line)).length, 1)
       assert.equal(fake.seen.filter((line) => /^POST .*\/dictations$/.test(line)).length, 1)
       assert.equal((fake.bodies.dictationHistory as { provider?: string }).provider, "openai")
-      assert.equal(
-        (fake.bodies.dictationHistory as { model?: string }).model,
-        "gpt-live-transcribe",
-      )
+      assert.equal((fake.bodies.dictationHistory as { model?: string }).model, "gpt-live-transcribe")
       assert.ok(
         !fake.seen.some((line) => /\/piece\?/.test(line)),
         "successful stream does not send its backup",
@@ -2233,6 +2228,9 @@ test("leaving Chat for another page drops the take, so the mic isn't left on", a
 
 /** A chat on the host of `count` rows, oldest first, already the bot's chat on this device. */
 async function pagedChat(fake: ReturnType<typeof host>, count = 50) {
+  // This device has never opened it: the copy an earlier test left would answer for its older rows.
+  await db.sessionRows.clear()
+  await db.sessionStates.clear()
   await db.profiles.put(profile)
   await db.conversations.put({
     id: "c1",
@@ -2773,6 +2771,7 @@ test("a page read in above keeps the reader's row while the composer grows", asy
       await settle()
       await settle()
       assert.match(log(), /Line 119/, "the newest page is drawn first")
+      await until(() => /Line 70/.test(log()), "and is drawn whole")
       await until(() =>
         fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=50")),
       )
@@ -2822,7 +2821,7 @@ test("a page read in above keeps the reader's row while the composer grows", asy
         await new Promise((resolve) => setTimeout(resolve, 0))
       })
       await settle()
-      assert.match(log(), /Line 69/, "the older page is drawn above")
+      await until(() => /Line 69/.test(log()), "the older page is drawn above")
       assert.equal(
         top,
         1100,
@@ -3110,11 +3109,7 @@ test("sending a message moves its sidebar row to Working at once", async () => {
         await settle()
         const section = (name: string) =>
           find(`aside[aria-label="Sidebar"] section[aria-label="${name}"]`)?.textContent ?? ""
-        assert.match(
-          section("Idle and done"),
-          /Nightly build/,
-          "the seeded thread starts under Idle",
-        )
+        assert.match(section("Idle and done"), /Nightly build/, "the seeded thread starts under Idle")
         assert.doesNotMatch(section("Working"), /Nightly build/)
 
         await type("Run the build")
@@ -3196,9 +3191,7 @@ test("a started thread keeps its Working mark after the reader goes back", async
         await act(async () => fake.releaseRun())
         await settle()
         await until(
-          () =>
-            section("Working").includes("New chat") ||
-            section("Idle and done").includes("New chat"),
+          () => section("Working").includes("New chat") || section("Idle and done").includes("New chat"),
         )
         assert.match(
           section("Working"),
@@ -3220,11 +3213,7 @@ test("a started thread keeps its Working mark after the reader goes back", async
         await act(async () => refreshRuns(profile))
         await settle()
         await until(() => section("Idle and done").includes("New chat"))
-        assert.match(
-          section("Idle and done"),
-          /New chat/,
-          "the host's answer takes the row back to Idle",
-        )
+        assert.match(section("Idle and done"), /New chat/, "the host's answer takes the row back to Idle")
         assert.doesNotMatch(section("Working"), /New chat/)
       },
     )
