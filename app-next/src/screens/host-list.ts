@@ -83,17 +83,18 @@ export function useHostList<T, D>(
   const busy = options.busy(mine)
   const pace = busy ? (options.busyMs ?? HOST_WORK_MS) : (options.idleMs ?? LIST_MS)
 
-  const reading = useRef(false)
+  /** The read under way. One that was called off, its page left, holds back no other. */
+  const reading = useRef<AbortSignal>(undefined)
   const step = useEffectEvent(async (stop: AbortSignal) => {
-    if (!host || reading.current) return
-    reading.current = true
+    if (!host || (reading.current && !reading.current.aborted)) return
+    reading.current = stop
     try {
       const change = await options.step(host, mine, stop)
       if (!stop.aborted) set(change)
     } catch {
       if (!stop.aborted) set((was) => ({ ...was, failed: true }))
     } finally {
-      reading.current = false
+      if (reading.current === stop) reading.current = undefined
     }
   })
 
