@@ -3,12 +3,18 @@
  * a key held in any app records a take, an overlay shows it at the bottom of the screen, and the words
  * are pasted where the person was typing. Local Transcription chooses who hears it, as on the phone:
  * on, the Mac's own model (the Model and Cleanup rows); off, a bot's host (the Bot row). Then the Key
- * row, the two overlay looks as pictures, and what macOS still has to allow; the line on when it
+ * row, the two overlay looks as pictures with Resize under them, and what macOS still has to allow; the line on when it
  * works sits under the card. Presentational: the screen wires the shell and this draws what
  * it says.
  */
-import { AudioWaveformIcon, ChevronRightIcon, ClipboardPasteIcon, KeyboardIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import {
+  AudioWaveformIcon,
+  ChevronRightIcon,
+  ClipboardPasteIcon,
+  KeyboardIcon,
+  ScalingIcon,
+} from "lucide-react"
+import { lazy, Suspense, useEffect, useState } from "react"
 
 import { BottomSheet } from "@/components/sheets"
 import { PickerCard } from "@/components/appearance-settings"
@@ -28,7 +34,13 @@ import {
   shortcutName,
   shortcutProblem,
 } from "@/lib/hold-shortcut"
+import type { HoldFrame, HoldFrames } from "@/lib/hold-frame"
 import { cn } from "@/lib/utils"
+
+/** It draws the overlay itself, the Dune canvas included, so it loads when Resize is pressed. */
+const HoldResize = lazy(() =>
+  import("@/components/hold-resize").then((module) => ({ default: module.HoldResize })),
+)
 
 const PERMISSIONS: { id: HoldPermission; title: string; icon: typeof KeyboardIcon }[] = [
   // Accessibility first: it takes effect at once and hears the key too, so the second row goes.
@@ -63,6 +75,11 @@ export interface HoldCardProps {
   onRestart?: () => void
   onPickKey: () => void
   onLook: (look: HoldLook) => void
+  /** Each look's size and transparency; none until the shell answers, and then no Resize. */
+  frames?: HoldFrames
+  onFrame?: (look: HoldLook, frame: HoldFrame) => void
+  /** Starts with Resize open, for its story. */
+  resizing?: boolean
   onPickModel: () => void
   onPickCleanup: () => void
   onLocalTranscription?: (on: boolean) => void
@@ -120,11 +137,15 @@ export function HoldCard({
   onRestart,
   onPickKey,
   onLook,
+  frames,
+  onFrame,
+  resizing = false,
   onPickModel,
   onPickCleanup,
   onLocalTranscription,
   onPickBot,
 }: HoldCardProps) {
+  const [resize, setResize] = useState(resizing)
   const on = settings.enabled
   const local = localTranscription && !problem
   const missing = PERMISSIONS.filter((one) => permissions && !permissions[one.id])
@@ -221,6 +242,27 @@ export function HoldCard({
                   </PickerCard>
                 ))}
               </div>
+              {frames && (
+                <button
+                  type="button"
+                  aria-expanded={resize}
+                  onClick={() => setResize(!resize)}
+                  className="mt-1 inline-flex h-11 items-center gap-2 self-center rounded-full bg-muted px-4 text-[15px] font-medium"
+                >
+                  {!resize && <ScalingIcon aria-hidden className="size-[18px]" />}
+                  {resize ? "Done" : "Resize"}
+                </button>
+              )}
+              {frames && resize && (
+                <Suspense fallback={null}>
+                  <HoldResize
+                    key={settings.look}
+                    look={settings.look}
+                    frame={frames[settings.look]}
+                    onFrame={(frame) => onFrame?.(settings.look, frame)}
+                  />
+                </Suspense>
+              )}
             </div>
           )}
           {on &&

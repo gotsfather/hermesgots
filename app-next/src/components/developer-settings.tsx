@@ -4,7 +4,7 @@
  * which model stands behind Smart (ADR 0318), its Composer group holds the Model selector switch
  * (ADR 0299), its External agents group holds the OpenAI & Anthropic agents switch (ADR 0298), and
  * its Browser group holds the Kimi WebBridge switch (ADR 0306), and its Models group opens the
- * provider Speed test (ADR 0329).
+ * provider Speed test (ADR 0330).
  */
 import {
   BotIcon,

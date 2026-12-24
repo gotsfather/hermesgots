@@ -227,7 +227,7 @@ export const NoPlugin: Story = {
   render: () => (
     <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
       <SpeedTestView
-        unsupported="Needs Gots plugin 0.172.0 or newer on this host."
+        unsupported="Needs Gots plugin 0.173.0 or newer on this host."
         earlier={[]}
         menu={MENU}
         form={null}

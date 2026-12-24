@@ -700,6 +700,12 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             # A canvas whose backup switch is on is copied into this bot's OKF vault, a tick at a
             # time; a data write wakes it. See canvas_vault.py.
             asyncio.ensure_future(canvas_vault.run(home)),
+            # A canvas build whose run ended without its end reaching the plugin is ended, so a
+            # canvas never says it is building or checking for good; see builds.sweep.
+            *[
+                asyncio.ensure_future(builds.run(adapter, served))
+                for served in (link.served_homes(adapter) or [home])
+            ],
             asyncio.ensure_future(alerts.run(home)),
             # Research missions write up once their researcher stops; see research.py.
             asyncio.ensure_future(research.run(home)),
@@ -1578,7 +1584,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         )
 
     def market_add_body(body: Any) -> Any:
-        """The listing, the values it asked for, and whether a scan's warning was read and passed."""
+        """The listing, the values it asked for, whether a scan's warning was read and passed, and
+        the app's name for the bot, which a canvas keeps."""
         values = body.get("values", {}) if body is not None else None
         if (
             body is None
@@ -1587,7 +1594,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             or not all(isinstance(k, str) and isinstance(v, str) for k, v in values.items())
         ):
             raise ValueError('Body must be {"id": "<listing>", "values": {"NAME": "value"}}')
-        return body["id"], values, body.get("anyway") is True
+        bot = body.get("profile_id")
+        return body["id"], values, body.get("anyway") is True, bot if isinstance(bot, str) else None
 
     def market_held_body(body: Any) -> Any:
         """Something the bot has: the listing it is, and the name the bot has it under."""
@@ -4479,12 +4487,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # fact spelled once, so a bump cannot move one and leave the other behind.
     app.router.add_get(f"{PREFIX}/talk", get_talk)
     app.router.add_post(f"{PREFIX}/talk/v{talk.VERSION}/turn", talk_turn)
-    async def continuous_talk_bot(request):
-        ids = await asyncio.to_thread(_talk_bot_ids, profile_home())
-        return _talk_bot(web, request, ids)
-
     continuous_talk.register_routes(
-        app, PREFIX, adapter, unauthorized, store_path, continuous_talk_bot, _request_profile, _error
+        app, PREFIX, adapter, unauthorized, store_path, _request_profile, _error
     )
     app.router.add_post(f"{PREFIX}/speak", speak_block)
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/label", label_session)

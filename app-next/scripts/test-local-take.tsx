@@ -104,6 +104,9 @@ test("a local take sends each piece to the phone and answers the joined words", 
       processor = { onaudioprocess: null }
       return Object.assign(processor, { connect() {}, disconnect() {} })
     }
+    createAnalyser() {
+      return { fftSize: 0, getByteTimeDomainData: (into: Uint8Array) => into.fill(128 + 32) }
+    }
     async close() {}
   }
   Object.defineProperty(globalThis.navigator, "mediaDevices", {
@@ -132,12 +135,20 @@ test("a local take sends each piece to the phone and answers the joined words", 
     const chunk = full.subarray(at, Math.min(full.length, at + 4096))
     processor?.onaudioprocess?.({ inputBuffer: { getChannelData: () => chunk } })
   }
+  // The bars are read on a clock of their own, not once a chunk, which comes four times a second.
+  texts = []
+  await new Promise((resolve) => setTimeout(resolve, 240))
   assert.equal(texts.length, 32, "the bars follow the mic's level")
+  const moved = texts.filter((level) => level !== "0").length
+  assert.ok(moved >= 3, `several readings in a quarter of a second, not one (${moved})`)
   processor?.onaudioprocess?.({
     inputBuffer: { getChannelData: () => new Float32Array(8192).fill(0.1) },
   })
 
   const result = await take.finish()
+  texts = []
+  await new Promise((resolve) => setTimeout(resolve, 120))
+  assert.deepEqual(texts, [], "a finished take reads no more")
   assert.equal(heard.length, 2, "one piece per 20 s of audio plus the tail")
   const bytes = new Uint8Array(Buffer.from(heard[0], "base64"))
   assert.equal(String.fromCharCode(...bytes.subarray(0, 4)), "RIFF")

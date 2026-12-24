@@ -246,6 +246,9 @@ export function seedCanvas(store, name) {
   return canvas
 }
 
+/** The open build as the plugin answers it, with when it entered the step it is in. */
+const buildAnswer = (b) => ({ ...b, since: b.steps?.at(-1)?.start ?? b.created_at })
+
 export function createCanvasStore(host) {
   const { transcripts, note, nextRowId, stopRun } = host
   const canvases = new Map()
@@ -314,7 +317,7 @@ export function createCanvasStore(host) {
     // device compares its last sweep against.
     docs_at: c.docs.length ? Math.max(...c.docs.map((row) => row.at ?? 0)) : null,
     ...(c.source ? { source: c.source } : {}),
-    ...(c.build ? { build: c.build } : {}),
+    ...(c.build ? { build: buildAnswer(c.build) } : {}),
   })
 
   // The pointer's version, not the newest stored one: an undo moves the pointer back and leaves the
@@ -339,7 +342,7 @@ export function createCanvasStore(host) {
       ...(c.builds ? { builds: true } : {}),
       // The build working now, as the plugin's one-canvas read answers it (`builds.read`): its
       // session, its phase and the line saying what it is doing.
-      ...(c.build ? { build: c.build } : {}),
+      ...(c.build ? { build: buildAnswer(c.build) } : {}),
     }
   }
 

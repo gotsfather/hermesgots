@@ -1,7 +1,7 @@
 """The provider speed test: one job, given to the same model on several providers, timed and checked.
 
 Settings › Developer › Speed test starts it (``POST speed-tests``) and reads it back; everything else
-happens here, on the host, so a test keeps going with the app closed (ADR 0329).
+happens here, on the host, so a test keeps going with the app closed (ADR 0330).
 
 - **The job** is ``speed_task/workspace``: ``ledger.py``'s four functions to write so that
   ``test_ledger.py`` passes. Each session gets a fresh copy of it in a folder of its own, its

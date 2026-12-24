@@ -1,6 +1,6 @@
 /**
  * Settings › Developer › Speed test: reads the picked bot's host and drives `SpeedTestView`. The
- * test runs on the host (ADR 0329), so this page only starts, reads back and stops it; a running
+ * test runs on the host (ADR 0330), so this page only starts, reads back and stops it; a running
  * test is read again every `SPEED_TEST_MS` while the page is open, and nothing else is asked.
  */
 import { useEffect, useMemo, useState } from "react"
@@ -86,7 +86,7 @@ export function SpeedTestSettings() {
     : info === null
       ? "The host isn't answering."
       : info && !supported
-        ? "Needs Gots plugin 0.172.0 or newer on this host."
+        ? "Needs Gots plugin 0.173.0 or newer on this host."
         : undefined
   if (info === undefined && bot) return null
 

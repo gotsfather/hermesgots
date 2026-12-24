@@ -1,6 +1,6 @@
 /**
  * Settings › Developer › Speed test: the same coding job given to one model on several providers,
- * run, timed and checked on the bot's host (`plugin/speed_test.py`, ADR 0329). This holds the
+ * run, timed and checked on the bot's host (`plugin/speed_test.py`, ADR 0330). This holds the
  * answer's shape and the pure rules the page draws by: which providers serve the same
  * model, what each figure is written as and which contestant leads it. Import-free, so the unit
  * tier runs it; the routes are `speed-test-host.ts`.
