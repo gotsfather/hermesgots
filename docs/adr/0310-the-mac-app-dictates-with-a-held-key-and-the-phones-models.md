@@ -81,3 +81,12 @@ stopping nothing.
 
 A listen-only tap is also traded for an active one once Accessibility is allowed, so allowing it
 later no longer takes a relaunch.
+
+## Amendment (2026-12-24): Escape throws a take away, and the card moves
+
+Escape now cancels a take, held or hands free, and the next press of the shortcut is the one way to
+keep it. Two ways to end a take that both keep it left no way to say "not that". The overlay starts
+at 0.375 of its page and can be dragged anywhere, or resized from a corner, and keeps both. The
+window still never takes a click, so the press is heard by the same event tap as the key and kept
+from the app below: a click on a window of Gots would make Gots the active app and move focus away
+from the text being dictated into.

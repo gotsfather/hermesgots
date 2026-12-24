@@ -6,6 +6,7 @@ pub mod apple;
 pub mod audio;
 pub mod catalogue;
 pub mod hold;
+pub mod overlay;
 pub mod litert;
 pub mod settings;
 pub mod smart;
