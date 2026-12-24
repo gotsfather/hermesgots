@@ -55,6 +55,7 @@ import {
 } from "@/components/selection"
 import { BottomSheet } from "@/components/sheets"
 import { EmptyState, FilterChips, LeadParts, type Tone } from "@/components/work-marks"
+import { Skeleton } from "@/components/skeleton"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { readEach, useHostList, type ListCache } from "@/screens/host-list"
 import { dayWords } from "@/lib/meeting-plan"
@@ -665,6 +666,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       )}
       {missing ?? (
         <>
+          {!listed && !read.failed && <Skeleton label="Reading research…" />}
           {needs.length > 0 && (
             <section aria-label="Needs you" className="flex flex-col gap-2.5">
               <SectionHead name="Needs you" count={needs.length} dot="bg-info" tone="info" />

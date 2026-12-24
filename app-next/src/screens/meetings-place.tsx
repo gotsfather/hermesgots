@@ -89,6 +89,7 @@ import { AskOnce, SheetRow } from "@/components/sheets"
 import { COMPOSER_SINGLE_ROW } from "@/components/composer"
 import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
 import { EmptyState, FilterChips, LeadParts, type Tone } from "@/components/work-marks"
+import { Skeleton } from "@/components/skeleton"
 import { db, type MeetingRecording } from "@/lib/db"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import {
@@ -682,6 +683,9 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       )}
       {missing ?? (
         <>
+          {!listed && !read.failed && !workParts.length && (
+            <Skeleton label="Reading meetings…" />
+          )}
           {workParts.length > 0 && (
             <section aria-label="In progress" className="flex flex-col gap-3">
               <SectionHead

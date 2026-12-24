@@ -33,6 +33,7 @@ import {
   UsageSheet,
 } from "@/components/project-sheets"
 import { EmptyState, FilterChips, LeadParts, LetterCoin } from "@/components/work-marks"
+import { Skeleton } from "@/components/skeleton"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
 import { hubBot } from "@/lib/hub-bots"
@@ -433,6 +434,9 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
             Try again
           </PillButton>
         </div>
+      )}
+      {!projects && !list.failed && (info === undefined || canMake) && (
+        <Skeleton label="Reading projects…" />
       )}
       {projects && !empty && archivedCount > 0 && (
         <FilterChips

@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
+import { Skeleton } from "@/components/skeleton"
 import { BotMenu } from "@/components/bot-menu"
 import { hostKeyOf, type Bot } from "@/components/bots"
 import {
@@ -404,6 +405,9 @@ function Page({
           <div className={grid}>{g.cards.map(drawn)}</div>
         </section>
       ))}
+      {!settled && !allAway(bots) && !cards.length && !work.length && (
+        <Skeleton label="Reading meetings…" />
+      )}
       {settled && !allAway(bots) && !cards.length && !work.length && (
         <EmptyState icon={<AudioLinesIcon aria-hidden />}>
           Record or upload a meeting to get a summary, with each decision, to-do and open question

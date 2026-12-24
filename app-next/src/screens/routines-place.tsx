@@ -49,6 +49,7 @@ import { readSkills, type Connection } from "@/chat-next/api"
 import { ChatDriver } from "@/chat-next/driver"
 import type { Row } from "@/chat-next/fold"
 import { readOnlySnapshot } from "@/chat-next/read-only"
+import { Skeleton } from "@/components/skeleton"
 import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
 import { onReconnect } from "@/lib/reach"
 import { useOnline } from "@/lib/use-reach"
@@ -595,6 +596,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
           </PillButton>
         </div>
       )}
+      {!routines && !read.failed && !asking.length && <Skeleton label="Reading routines…" />}
       {!empty && routines && routines.length > 1 && (
         <FilterChips label="How often" items={ROUTINE_CHIPS} value={chip} onChange={setChip} />
       )}
