@@ -20,8 +20,10 @@ import {
   stopSpeedTest,
 } from "@/lib/speed-test-host"
 import {
+  addModel,
+  draftOf,
   EMPTY_DRAFT,
-  sameModelElsewhere,
+  pickModel,
   SPEED_TEST_FEATURE,
   type SpeedDraft,
   testTitle,
@@ -48,7 +50,8 @@ export function SpeedTestSettings() {
   const [latest, setLatest] = useState<SpeedTest>()
   const [opened, setOpened] = useState<SpeedTest>()
   const [sessions, setSessions] = useState<{ test: SpeedTest; contestant: number }>()
-  const [picking, setPicking] = useState<"model" | "bot">()
+  const [picking, setPicking] = useState<"model" | "extra" | "bot">()
+  const [composing, setComposing] = useState(false)
   const [starting, setStarting] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<string>()
@@ -98,6 +101,7 @@ export function SpeedTestSettings() {
     try {
       const test = await startSpeedTest(host, draft)
       setLatest(test)
+      setComposing(false)
       setRound((n) => n + 1)
     } catch (failed) {
       setError(words(failed))
@@ -141,11 +145,11 @@ export function SpeedTestSettings() {
     <SpeedForm
       draft={draft}
       menu={menu}
-      suggestions={sameModelElsewhere(menu, draft.contestants)}
       bot={bots.length > 1 ? bot?.name : undefined}
       onBot={() => setPicking("bot")}
       onDraft={setDraft}
-      onAdd={() => setPicking("model")}
+      onModel={() => setPicking("model")}
+      onAdd={() => setPicking("extra")}
       onStart={() => void start()}
       starting={starting}
       busy={running}
@@ -161,13 +165,25 @@ export function SpeedTestSettings() {
         menu={menu}
         form={form}
         onSessions={(test, contestant) => setSessions({ test, contestant })}
+        onNew={() => {
+          setError(undefined)
+          if (latest && !draft.model) setDraft(draftOf(latest))
+          setComposing(true)
+        }}
         onStop={() => void stop()}
         stopping={stopping}
         onRemove={latest ? () => setAsking(latest.id) : undefined}
         onOpen={(id) => void open(id)}
       />
       <Presence>
-        {picking === "model" && (
+        {composing && !picking && (
+          <BottomSheet label="New test" onClose={() => setComposing(false)}>
+            {form}
+          </BottomSheet>
+        )}
+      </Presence>
+      <Presence>
+        {(picking === "model" || picking === "extra") && (
           <BottomSheet
             label="Model"
             onClose={() => setPicking(undefined)}
@@ -175,7 +191,7 @@ export function SpeedTestSettings() {
           >
             <ModelChooser
               botName={bot?.name ?? "Bot"}
-              title="Add a model"
+              title={picking === "extra" ? "Add another model" : "Pick a model"}
               none={null}
               menu={menu}
               catalog={models.catalog}
@@ -183,13 +199,10 @@ export function SpeedTestSettings() {
               scores={false}
               onPick={(pick) => {
                 setPicking(undefined)
-                if (
-                  pick &&
-                  !draft.contestants.some(
-                    (one) => one.provider === pick.provider && one.model === pick.model,
-                  )
+                if (!pick) return
+                setDraft(
+                  picking === "extra" ? addModel(menu, draft, pick) : pickModel(menu, draft, pick),
                 )
-                  setDraft({ ...draft, contestants: [...draft.contestants, pick] })
               }}
               onRefresh={models.refresh}
               refreshing={models.refreshing}
@@ -222,8 +235,7 @@ export function SpeedTestSettings() {
       </Presence>
       <Presence>
         {opened && !sessions && (
-          <BottomSheet label={testTitle(opened, menu)} onClose={() => setOpened(undefined)}>
-            <p className="truncate px-1 pb-1 text-lg font-semibold">{testTitle(opened, menu)}</p>
+          <BottomSheet label={testTitle(opened)} onClose={() => setOpened(undefined)}>
             <SpeedResults
               test={opened}
               menu={menu}
@@ -236,11 +248,8 @@ export function SpeedTestSettings() {
       <Presence>
         {sessions && (
           <SessionsSheet
-            contestant={
-              (sessions.test.id === latest?.id ? latest : sessions.test).contestants[
-                sessions.contestant
-              ]
-            }
+            test={sessions.test.id === latest?.id ? latest : sessions.test}
+            at={sessions.contestant}
             menu={menu}
             onClose={() => setSessions(undefined)}
           />

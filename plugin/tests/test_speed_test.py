@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import shutil
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -15,7 +16,7 @@ from typing import Any, Dict, List, Optional
 from unittest import mock
 
 import plugin
-from plugin import outbox, speed_test
+from plugin import outbox, speed_probe, speed_test
 from plugin.store import db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, temp_hermes_home, wire
 
@@ -107,6 +108,111 @@ class FiguresTest(unittest.TestCase):
         self.assertTrue(speed_test.fell_back(mine, moved))
 
 
+def ran(job: float, first: float = 1, speed: float = 100, cache: Optional[float] = 0.5, state="passed", **more):
+    """A finished session with exactly these figures."""
+    read = int(1000 * (cache or 0))
+    one = call(0, first, first + 1, out=int(speed), input=1000 - read, cache_read=read, cache_write=0,
+               cache_reported=cache is not None)
+    return {"state": state, "started_at": 0, "ended_at": job, "calls": [one], **more}
+
+
+def scored(*contestants, held=()):
+    test = {"runs": len(contestants[0]), "contestants": [{"provider": str(i), "model": "m", "sessions": list(c)}
+                                                         for i, c in enumerate(contestants)]}
+    for contestant, n in zip(test["contestants"], held):
+        contestant["concurrency"] = {"held": n}
+    return speed_test.scores(test)
+
+
+class ScoreTest(unittest.TestCase):
+    def test_a_round_is_each_figure_against_the_rounds_best_by_weight(self) -> None:
+        got = scored([ran(20, first=1, speed=100, cache=0.8)], [ran(40, first=2, speed=50, cache=0.2)])
+        # Half the best on job, first token and speed (40 + 20 + 20), a quarter on cache (20).
+        self.assertEqual(got["rounds"], [{"n": 1, "scores": [100, 45], "best": [0]}])
+        self.assertEqual((got["final"], got["won"]), ([100, 45], [1, 0]))
+        self.assertEqual(got["weights"], {"job_s": 40, "first_token_s": 20, "tokens_per_s": 20, "cache": 20})
+
+    def test_a_session_that_failed_or_fell_back_scores_nothing_however_quick(self) -> None:
+        got = scored([ran(20), ran(20)], [ran(1, state="failed"), ran(1, fell_back=True)])
+        self.assertEqual([r["scores"] for r in got["rounds"]], [[100, 0], [100, 0]])
+        self.assertEqual(got["final"], [100, 0])
+
+    def test_a_round_waits_for_every_contestant(self) -> None:
+        got = scored([ran(20), ran(20)], [ran(40), {"state": "running"}])
+        self.assertEqual(got["rounds"][1], {"n": 2, "scores": [None, None], "best": []})
+        self.assertEqual(got["won"], [1, 0])
+        stopped = scored([ran(20)], [{"state": "stopped"}])
+        self.assertEqual(stopped["final"], [None, None])
+
+    def test_a_figure_one_provider_doesnt_report_is_scored_for_nobody(self) -> None:
+        got = scored([ran(20, cache=0.9)], [ran(20, cache=None)])
+        self.assertEqual(got["rounds"][0]["scores"], [100, 100])
+        self.assertEqual(got["rounds"][0]["best"], [0, 1], "a tie is both's")
+        self.assertEqual(got["weights"], {"job_s": 50, "first_token_s": 25, "tokens_per_s": 25})
+
+    def test_a_contestant_that_never_passed_takes_no_figure_from_the_others(self) -> None:
+        got = scored([ran(20, cache=0.9)], [ran(20, cache=0.9)], [{"state": "error"}], held=(8, 4, None))
+        self.assertIn("cache", got["weights"])
+        self.assertEqual(got["final"], [100, 92, 0], "85 + 15 × 4/8")
+        self.assertEqual(got["weights"]["concurrency"], 15)
+
+    def test_concurrency_counts_once_everyone_with_a_pass_has_it(self) -> None:
+        self.assertNotIn("concurrency", scored([ran(20)], [ran(20)], held=(8,))["weights"])
+
+    def test_nobody_passing_has_no_best_and_a_lone_contestant_no_score(self) -> None:
+        self.assertEqual(scored([ran(1, state="failed")], [ran(2, state="error")])["rounds"][0]["best"], [])
+        self.assertEqual(scored([ran(20)])["final"], [None])
+
+
+class Provider:
+    """A provider that answers ``slots`` requests together, and refuses or queues the rest."""
+
+    def __init__(self, slots: int, queues: bool = False, takes: float = 0.05, stray: int = 0) -> None:
+        self.room = threading.Semaphore(slots)
+        self.queues, self.takes, self.stray, self.sent = queues, takes, stray, 0
+        self.lock = threading.Lock()
+
+    def __call__(self) -> None:
+        with self.lock:
+            self.sent += 1
+            stray = self.sent == self.stray
+        if stray or not self.room.acquire(blocking=self.queues):
+            error = RuntimeError("Too many requests")
+            error.status_code = 429  # type: ignore[attr-defined]
+            raise error
+        time.sleep(self.takes)
+        self.room.release()
+
+
+class ProbeTest(unittest.TestCase):
+    def climb(self, provider, stopped=lambda: False):
+        with mock.patch.object(speed_probe, "PAUSE_S", 0), mock.patch.object(speed_probe, "SLOWED_MIN_S", 0.02):
+            return asyncio.run(speed_probe.climb(provider, stopped))
+
+    def test_the_climb_ends_at_the_lot_that_is_refused(self) -> None:
+        got = self.climb(Provider(8, takes=0.3))
+        self.assertEqual((got["held"], got["at"], got["ended"], got["failed"]), (8, 16, "refused", 8))
+        self.assertEqual(got["error"], "429 Too many requests")
+
+    def test_a_provider_that_queues_is_held_to_what_it_answers_together(self) -> None:
+        for slots in (1, 4):
+            got = self.climb(Provider(slots, queues=True, takes=0.1))
+            self.assertEqual((got["held"], got["at"], got["ended"]), (slots, slots * 2, "slowed"))
+
+    def test_the_top_is_said_and_one_stray_error_doesnt_end_the_climb(self) -> None:
+        got = self.climb(Provider(64, takes=0.3, stray=6))
+        self.assertEqual((got["held"], got["ended"]), (32, "top"))
+
+    def test_a_request_that_fails_alone_holds_nothing_and_a_stop_answers_nothing(self) -> None:
+        self.assertIsNone(self.climb(Provider(0))["held"])
+        self.assertIsNone(self.climb(Provider(8), stopped=lambda: True))
+
+    def test_a_provider_hermes_cant_resolve_is_an_answer_not_a_crash(self) -> None:
+        with mock.patch.object(speed_probe, "sender", side_effect=RuntimeError("no key")):
+            got = asyncio.run(speed_probe.probe("p", "m", lambda: False))
+        self.assertEqual((got["held"], got["error"]), (None, "no key"))
+
+
 class OrderTest(unittest.TestCase):
     def test_one_at_a_time_is_one_round_robin_lane(self) -> None:
         lanes = speed_test.order({"mode": "one", "runs": 2, "contestants": [{}, {}]})
@@ -145,7 +251,7 @@ class CreateTest(unittest.TestCase):
         for body in (None, {}, {"contestants": []}, {"contestants": [{"provider": "p"}]},
                      {"contestants": [one, one]}, {"contestants": [one], "runs": 0},
                      {"contestants": [one], "runs": 11}, {"contestants": [one], "runs": True},
-                     {"contestants": [one], "mode": "all"},
+                     {"contestants": [one], "mode": "all"}, {"contestants": [one], "probe": 1},
                      {"contestants": [{"provider": "p", "model": str(n)} for n in range(7)]}):
             with self.assertRaises(speed_test.Refused, msg=repr(body)):
                 speed_test.create(self.path, body)
@@ -220,7 +326,7 @@ class EngineTest(unittest.TestCase):
         speed_test.POLL_S, poll = 0.01, speed_test.POLL_S
         self.addCleanup(setattr, speed_test, "POLL_S", poll)
 
-    def run_test(self, agent, contestants, runs=2, mode="one", stop_after=None) -> Dict[str, Any]:
+    def run_test(self, agent, contestants, runs=2, mode="one", stop_after=None, probe=False) -> Dict[str, Any]:
         server = FakeServer(agent)
         self.server = server
 
@@ -229,7 +335,7 @@ class EngineTest(unittest.TestCase):
 
         async def main():
             made = await asyncio.to_thread(
-                speed_test.create, self.path, {"contestants": contestants, "runs": runs, "mode": mode}
+                speed_test.create, self.path, {"contestants": contestants, "runs": runs, "mode": mode, "probe": probe}
             )
             speed_test.spawn(server, self.path, made["id"], None, "Bearer k")
             engine = speed_test._engines[speed_test._key(self.path, made["id"])]
@@ -301,6 +407,20 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(shown["state"], "stopped")
         self.assertEqual([s["state"] for s in shown["contestants"][0]["sessions"]], ["stopped"] * 3)
         self.assertEqual(len(self.server.bodies), 1)
+
+    def test_the_probe_follows_the_sessions_and_is_kept_by_contestant(self) -> None:
+        sent: List[Any] = []
+
+        async def probe(provider, model, stopped):
+            sent.append((provider, len(self.server.bodies)))
+            return {"held": 4 if provider == "openrouter" else 8, "at": 16, "ended": "refused"}
+
+        two = [{"provider": "openrouter", "model": "m"}, {"provider": "other", "model": "m"}]
+        with mock.patch.object(speed_probe, "probe", probe):
+            shown = self.run_test(self.solver(), two, runs=1, probe=True)
+        self.assertEqual(sent, [("openrouter", 2), ("other", 2)], "after both sessions, in turn")
+        self.assertEqual([c["concurrency"]["held"] for c in shown["contestants"]], [4, 8])
+        self.assertIsNone(shown["probing"])
 
     def test_side_by_side_runs_every_lane(self) -> None:
         agent = self.solver()

@@ -57,7 +57,33 @@ export interface SpeedSession {
 
 export interface SpeedContestant extends ModelChoice {
   summary: SpeedSummary
+  /** None until its turn comes, or where the test measured none. */
+  concurrency?: SpeedConcurrency | null
   sessions?: SpeedSession[]
+}
+
+/** How many requests a provider answered at once, and what ended the climb. */
+export interface SpeedConcurrency {
+  held: number | null
+  ended: "top" | "refused" | "slowed"
+  at: number
+  error?: string
+}
+
+export interface SpeedRound {
+  n: number
+  /** By contestant, 0 to 100; none until every contestant's session of the round has ended. */
+  scores: (number | null)[]
+  /** The contestants with the round's best score, more than one where they tie. */
+  best: number[]
+}
+
+export interface SpeedScores {
+  rounds: SpeedRound[]
+  final: (number | null)[]
+  won: number[]
+  /** Each scored figure's share of the final score, in percent. */
+  weights: Partial<Record<string, number>>
 }
 
 export interface SpeedTest {
@@ -70,16 +96,30 @@ export interface SpeedTest {
   finished_at: number | null
   done: number
   total: number
+  probe: boolean
+  /** The contestant whose concurrent requests are being measured now. */
+  probing?: number | null
+  scores: SpeedScores
   contestants: SpeedContestant[]
 }
 
+/** A test being set up: the model picked, others added beside it, and which of them all are on. */
 export interface SpeedDraft {
+  model?: ModelChoice
+  extras: ModelChoice[]
   contestants: ModelChoice[]
   runs: number
   mode: SpeedMode
+  probe: boolean
 }
 
-export const EMPTY_DRAFT: SpeedDraft = { contestants: [], runs: DEFAULT_RUNS, mode: "one" }
+export const EMPTY_DRAFT: SpeedDraft = {
+  extras: [],
+  contestants: [],
+  runs: DEFAULT_RUNS,
+  mode: "one",
+  probe: true,
+}
 
 // --- the same model elsewhere -------------------------------------------------------------------
 
@@ -97,17 +137,61 @@ export function modelKey(id: string) {
     .replace(/-(\d{8}|\d{4}-\d{2}-\d{2})$/, "")
 }
 
-/** The other providers on the host that list the first contestant's model, by any spelling. */
-export function sameModelElsewhere(menu: ModelMenu | null | undefined, picked: ModelChoice[]) {
-  const first = picked[0]
-  if (!menu || !first) return []
-  const key = modelKey(first.model)
-  const taken = new Set(picked.map((one) => one.provider))
-  return menu.providers.flatMap((provider) => {
-    if (taken.has(provider.slug)) return []
-    const model = provider.models.find((one) => modelKey(one) === key)
-    return model ? [{ provider: provider.slug, model }] : []
+export const sameChoice = (a: ModelChoice, b: ModelChoice) =>
+  a.provider === b.provider && a.model === b.model
+
+/** Everything a draft can put on: the picked model, every other provider that lists it, the extras. */
+export function lineup(menu: ModelMenu | null | undefined, draft: SpeedDraft): ModelChoice[] {
+  const { model } = draft
+  if (!model) return draft.extras
+  const key = modelKey(model.model)
+  const elsewhere = (menu?.providers ?? []).flatMap((provider) => {
+    if (provider.slug === model.provider) return []
+    const same = provider.models.find((one) => modelKey(one) === key)
+    return same ? [{ provider: provider.slug, model: same }] : []
   })
+  const served = [model, ...elsewhere]
+  return [...served, ...draft.extras.filter((one) => !served.some((has) => sameChoice(has, one)))]
+}
+
+/** The draft with this model picked, on for every provider that has it, as far as a test holds. */
+export function pickModel(
+  menu: ModelMenu | null | undefined,
+  draft: SpeedDraft,
+  model: ModelChoice,
+): SpeedDraft {
+  const next = { ...draft, model, extras: [] }
+  return { ...next, contestants: lineup(menu, next).slice(0, MAX_CONTESTANTS) }
+}
+
+/** The draft with one more model beside the picked one, on where there is room. */
+export function addModel(
+  menu: ModelMenu | null | undefined,
+  draft: SpeedDraft,
+  extra: ModelChoice,
+): SpeedDraft {
+  const listed = lineup(menu, draft).some((one) => sameChoice(one, extra))
+  const extras = listed ? draft.extras : [...draft.extras, extra]
+  const on = draft.contestants.some((one) => sameChoice(one, extra))
+  return toggle({ ...draft, extras }, extra, on || draft.contestants.length < MAX_CONTESTANTS)
+}
+
+export function toggle(draft: SpeedDraft, choice: ModelChoice, on: boolean): SpeedDraft {
+  const rest = draft.contestants.filter((one) => !sameChoice(one, choice))
+  return { ...draft, contestants: on ? [...rest, choice] : rest }
+}
+
+/** A draft that would run a test again as it was. */
+export function draftOf(test: SpeedTest): SpeedDraft {
+  const contestants = test.contestants.map(({ provider, model }) => ({ provider, model }))
+  return {
+    model: contestants[0],
+    extras: contestants.slice(1),
+    contestants,
+    runs: test.runs,
+    mode: test.mode,
+    probe: test.probe,
+  }
 }
 
 export function providerName(menu: ModelMenu | null | undefined, slug: string) {
@@ -143,36 +227,131 @@ export function rangeWords(spread: Spread, words: (n: number) => string) {
   return `${bare}–${high}`
 }
 
-/** The figures a test is compared on, in the order the page draws them. */
-export const METRICS = [
+/** One contestant's value of a figure, with the ends its sessions ran between. */
+export interface Value {
+  value: number
+  min?: number
+  max?: number
+  words: string
+  range?: string
+}
+
+export interface Figure {
+  id: string
+  title: string
+  /** By contestant, in the test's order. */
+  values: (Value | null)[]
+  /** Best first: the indexes of the contestants that have a value. */
+  order: number[]
+  /** The one contestant ahead of the rest, or none where the best is shared or stands alone. */
+  leader?: number
+  /** Its share of the final score in percent, or none where it isn't scored. */
+  weight?: number
+}
+
+const SPREADS = [
   { id: "job_s", title: "Job time", better: "low", words: formatSeconds },
   { id: "first_token_s", title: "First token", better: "low", words: formatSeconds },
   { id: "tokens_per_s", title: "Output speed", better: "high", words: formatRate },
   { id: "cache", title: "Cache reads", better: "high", words: formatShare },
 ] as const
 
-export type MetricId = (typeof METRICS)[number]["id"]
-
-/**
- * Which contestant leads a figure: the index of the best median, or none where fewer than two
- * contestants have one, or where two share it.
- */
-export function leader(contestants: SpeedContestant[], id: MetricId, better: "low" | "high") {
-  const values = contestants.map((one) => one.summary[id]?.median)
-  const known = values.filter((v): v is number => v !== undefined)
-  if (known.length < 2) return undefined
-  const best = better === "low" ? Math.min(...known) : Math.max(...known)
-  const at = values.flatMap((v, i) => (v === best ? [i] : []))
-  return at.length === 1 ? at[0] : undefined
+function figure(
+  test: SpeedTest,
+  id: string,
+  title: string,
+  better: "low" | "high",
+  values: (Value | null)[],
+): Figure[] {
+  const order = values.flatMap((one, i) => (one ? [i] : []))
+  if (!order.length) return []
+  const at = (i: number) => values[i]!.value
+  order.sort((a, b) => (better === "low" ? at(a) - at(b) : at(b) - at(a)))
+  const alone = order.length > 1 && at(order[0]) !== at(order[1])
+  return [
+    {
+      id,
+      title,
+      values,
+      order,
+      leader: alone ? order[0] : undefined,
+      weight: test.scores.weights[id],
+    },
+  ]
 }
 
-/** The leader of the pass count, on the same terms. */
-export function passLeader(contestants: SpeedContestant[]) {
-  if (contestants.length < 2) return undefined
-  const counts = contestants.map((one) => one.summary.passed)
-  const best = Math.max(...counts)
-  const at = counts.flatMap((v, i) => (v === best ? [i] : []))
-  return at.length === 1 && best > 0 ? at[0] : undefined
+/** Every figure the test has a value for, in the order the page lists them. */
+export function figuresOf(test: SpeedTest): Figure[] {
+  const spreads = SPREADS.flatMap(({ id, title, better, words }) =>
+    figure(
+      test,
+      id,
+      title,
+      better,
+      test.contestants.map(({ summary }) => {
+        const spread = summary[id]
+        if (!spread) return null
+        const { median, min, max } = spread
+        return { value: median, min, max, words: words(median), range: rangeWords(spread, words) }
+      }),
+    ),
+  )
+  const concurrent = test.contestants.map(({ concurrency }) =>
+    concurrency?.held
+      ? {
+          value: concurrency.held,
+          words: `${concurrency.held}${concurrency.ended === "top" ? "+" : ""}`,
+          range: concurrencyEnd(concurrency),
+        }
+      : null,
+  )
+  const costs = test.contestants.map(({ summary }) => {
+    if (summary.cost_usd == null || !summary.counted) return null
+    const value = summary.cost_usd / summary.counted
+    return { value, words: formatCost(value) }
+  })
+  return [
+    ...spreads,
+    ...figure(test, "concurrency", "Concurrent requests", "high", concurrent),
+    ...figure(test, "cost_usd", "Cost per session", "low", costs),
+  ]
+}
+
+/** What ended the climb: "refused 16", "slowed at 16", or nothing where the largest lot held. */
+export function concurrencyEnd(one: SpeedConcurrency) {
+  if (one.ended === "top") return undefined
+  return one.ended === "refused" ? `refused ${one.at}` : `slowed at ${one.at}`
+}
+
+// --- the standings ---------------------------------------------------------------------------------
+
+/** The contestants by final score, best first; the ones with none yet keep the test's order last. */
+export function standings(test: SpeedTest) {
+  const score = (i: number) => test.scores.final[i] ?? -1
+  return test.contestants.map((_, i) => i).sort((a, b) => score(b) - score(a) || a - b)
+}
+
+/** The one contestant ahead on the final score, or none where it is shared, zero or not in yet. */
+export function winner(test: SpeedTest) {
+  const [first, second] = standings(test)
+  const top = test.scores.final[first]
+  if (!top || second === undefined || test.scores.final[second] === top) return undefined
+  return first
+}
+
+/** The round being run: the first with a session still to end. */
+export function currentRound(test: SpeedTest) {
+  const open = (state: SessionState) =>
+    state === "queued" || state === "running" || state === "checking"
+  for (let n = 0; n < test.runs; n++)
+    if (test.contestants.some((one) => open(one.sessions?.[n]?.state ?? "stopped"))) return n + 1
+  return undefined
+}
+
+export function runningWords(test: SpeedTest) {
+  const round = currentRound(test)
+  if (round) return `Round ${round} of ${test.runs}`
+  return test.probing == null ? "Finishing" : "Concurrent requests"
 }
 
 export function stateWords(test: Pick<SpeedTest, "state" | "done" | "total">) {
@@ -208,11 +387,22 @@ export function sessionLine(one: SpeedSession) {
 /** How many sessions a draft would run. */
 export const sessionCount = (draft: SpeedDraft) => draft.contestants.length * draft.runs
 
-/** A test named by its model where every contestant runs the same one, else by its providers. */
-export function testTitle(test: SpeedTest, menu: ModelMenu | null | undefined) {
-  const models = [...new Set(test.contestants.map((one) => one.model.split("/").pop()))]
-  const count = test.contestants.length
-  return models.length === 1
-    ? `${models[0]} · ${count} ${count === 1 ? "provider" : "providers"}`
-    : test.contestants.map((one) => providerName(menu, one.provider)).join(", ")
+/** A test named by its model where every contestant runs the same one, else by its first and a count. */
+export function testTitle(test: Pick<SpeedTest, "contestants">) {
+  const keys = new Set(test.contestants.map((one) => modelKey(one.model)))
+  const first = [...keys][0] ?? ""
+  return keys.size > 1 ? `${first} + ${keys.size - 1}` : first
+}
+
+/** Each contestant's name: its provider, or its model where two share the provider. */
+export function contestantNames(
+  test: Pick<SpeedTest, "contestants">,
+  menu: ModelMenu | null | undefined,
+) {
+  const slugs = test.contestants.map((one) => one.provider)
+  return test.contestants.map((one) =>
+    slugs.filter((slug) => slug === one.provider).length > 1
+      ? modelKey(one.model)
+      : providerName(menu, one.provider),
+  )
 }

@@ -19,6 +19,10 @@ happens here, on the host, so a test keeps going with the app closed (ADR 0330).
   A2, B2 …), so no two sessions share the host or a rate limit and a slow hour lands on everyone.
   *Side by side* gives each contestant a lane of its own: its sessions still go one after another,
   but the lanes run together, which is quicker and shares the host's CPU between the tools.
+- **Concurrent requests.** After the sessions, where the test asked for it, ``speed_probe.py`` finds
+  how many requests each contestant's provider answers at once, one contestant after another. It goes
+  last so that a rate limit it runs into slows no session.
+- **The score** (``scores``) is worked out on every read from the figures, never stored.
 - **Cleanup.** A session's folder and its Hermes session are deleted once it is checked; what is
   kept is its record here (timings, tokens, cost, the check's lines and the reply's start).
 
@@ -44,7 +48,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-from . import outbox, sessions
+from . import outbox, sessions, speed_probe
 from .store import home_of
 
 logger = logging.getLogger(__name__)
@@ -63,6 +67,16 @@ SESSION_TIMEOUT_S = 600
 CHECK_TIMEOUT_S = 60
 POLL_S = 0.5
 ID_PREFIX = "speedtest-"
+
+# What a round is scored on, by weight: each figure against the round's best, "low" or "high".
+ROUND_WEIGHTS = (
+    ("job_s", "low", 40),
+    ("first_token_s", "low", 20),
+    ("tokens_per_s", "high", 20),
+    ("cache", "high", 20),
+)
+# The concurrent requests' share of the final score, in percent; the rounds are the rest.
+CONCURRENCY_SHARE = 15
 
 ACTIVE = ("queued", "running", "checking")
 TERMINAL_RUN = ("completed", "failed", "cancelled", "interrupted")
@@ -244,6 +258,94 @@ def summary(contestant: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+# --- the score ---------------------------------------------------------------------------------
+
+
+def _scored_figures(session: Dict[str, Any]) -> Optional[Dict[str, Optional[float]]]:
+    """What a session is scored on, or None where it scores nothing: it failed, broke or fell back."""
+    if session.get("state") != "passed" or session.get("fell_back"):
+        return None
+    began, ended = _num(session.get("started_at")), _num(session.get("ended_at"))
+    took = ended - began if began is not None and ended is not None and ended > began else None
+    return {"job_s": took, **_session_figures(session.get("calls") or [])}
+
+
+def scores(test: Dict[str, Any]) -> Dict[str, Any]:
+    """The test's scores, 0 to 100. A **round** is the nth session of every contestant, scored once
+    all of them have ended: each figure is a share of the round's best (the best is 100), weighted by
+    ``ROUND_WEIGHTS``; a session that didn't pass on its own provider scores 0. The **final** score is
+    the mean of a contestant's rounds, with ``CONCURRENCY_SHARE`` percent of it its concurrent
+    requests against the most any held.
+
+    Everyone is scored on the same figures: one that some contestant with a pass has no value for (a
+    provider that doesn't report its cache) is left out for all, and ``weights`` names what is left.
+    There is nothing to score a lone contestant against, so it gets none."""
+    contestants = test["contestants"]
+    count = len(contestants)
+    rows = [[_scored_figures(s) for s in c["sessions"]] for c in contestants]
+    passing = [i for i in range(count) if any(rows[i])]
+    figures = [
+        (key, better, weight)
+        for key, better, weight in ROUND_WEIGHTS
+        if passing
+        and all(any(f and f[key] is not None for f in rows[i]) for i in passing)
+        and any(f and f[key] for i in passing for f in rows[i])
+    ]
+    exact: List[List[float]] = [[] for _ in contestants]
+    rounds = []
+    for n in range(test["runs"]):
+        states = [c["sessions"][n]["state"] for c in contestants]
+        if count < 2 or any(state in ACTIVE or state == "stopped" for state in states):
+            rounds.append({"n": n + 1, "scores": [None] * count, "best": []})
+            continue
+        got = _round([rows[i][n] for i in range(count)], figures)
+        for i, value in enumerate(got):
+            exact[i].append(value)
+        shown = [round(value) for value in got]
+        top = max(shown)
+        rounds.append({"n": n + 1, "scores": shown, "best": [i for i, v in enumerate(shown) if v == top and top > 0]})
+
+    held = [(c.get("concurrency") or {}).get("held") for c in contestants]
+    most = max((held[i] or 0 for i in passing), default=0)
+    counted = count > 1 and most > 0 and all(held[i] for i in passing)
+    part = CONCURRENCY_SHARE / 100 if counted else 0.0
+    final: List[Optional[int]] = []
+    for i, values in enumerate(exact):
+        if not values:
+            final.append(None)
+        elif i not in passing:
+            final.append(0)
+        else:
+            final.append(round(statistics.fmean(values) * (1 - part) + 100 * part * (held[i] or 0) / (most or 1)))
+    whole = sum(weight for _key, _better, weight in figures) or 1
+    weights = {key: round(100 * (1 - part) * weight / whole) for key, _better, weight in figures}
+    if counted:
+        weights["concurrency"] = CONCURRENCY_SHARE
+    return {
+        "rounds": rounds,
+        "final": final,
+        "won": [sum(1 for r in rounds if i in r["best"]) for i in range(count)],
+        "weights": weights if count > 1 else {},
+    }
+
+
+def _round(row: List[Optional[Dict[str, Optional[float]]]], figures: List[Tuple[str, str, int]]) -> List[float]:
+    """One round's scores, unrounded, in the contestants' order."""
+    got = [0.0] * len(row)
+    weighed = [0] * len(row)
+    for key, better, weight in figures:
+        values = [f[key] if f else None for f in row]
+        known = [v for v in values if v is not None]
+        best = (min if better == "low" else max)(known, default=0)
+        if best <= 0:
+            continue
+        for i, value in enumerate(values):
+            if value is not None:
+                got[i] += weight * (best / value if better == "low" else value / best)
+                weighed[i] += weight
+    return [100 * g / w if w else 0.0 for g, w in zip(got, weighed)]
+
+
 # --- the store ---------------------------------------------------------------------------------
 
 
@@ -298,6 +400,7 @@ def _settle(path: Path, test: Dict[str, Any]) -> Dict[str, Any]:
 
     def interrupt(held: Dict[str, Any]) -> None:
         held["state"] = "interrupted"
+        held["probing"] = None
         held["finished_at"] = held.get("finished_at") or time.time()
         for contestant in held["contestants"]:
             for one in contestant["sessions"]:
@@ -315,7 +418,12 @@ def view(path: Path, test: Dict[str, Any], whole: bool = True) -> Dict[str, Any]
     """A test as the app reads it: every contestant's summary, and with ``whole`` its sessions."""
     contestants = []
     for contestant in test["contestants"]:
-        shown = {"provider": contestant["provider"], "model": contestant["model"], "summary": summary(contestant)}
+        shown = {
+            "provider": contestant["provider"],
+            "model": contestant["model"],
+            "summary": summary(contestant),
+            "concurrency": contestant.get("concurrency"),
+        }
         if whole:
             shown["sessions"] = [
                 {k: v for k, v in one.items() if k != "calls"}
@@ -333,8 +441,11 @@ def view(path: Path, test: Dict[str, Any], whole: bool = True) -> Dict[str, Any]
         "state": test["state"],
         "created_at": test["created_at"],
         "finished_at": test.get("finished_at"),
+        "probe": bool(test.get("probe")),
+        "probing": test.get("probing"),
         "done": done,
         "total": total,
+        "scores": scores(test),
         "contestants": contestants,
     }
 
@@ -382,6 +493,9 @@ def create(path: Path, body: Any) -> Dict[str, Any]:
     mode = body.get("mode", "one")
     if mode not in MODES:
         raise Refused("Order must be one or side.")
+    probe = body.get("probe", True)
+    if not isinstance(probe, bool):
+        raise Refused("Concurrent requests must be on or off.")
     if any(t["state"] == "running" for t in tests(path)):
         raise Refused("A test is already running.", 409)
     now = time.time()
@@ -390,6 +504,7 @@ def create(path: Path, body: Any) -> Dict[str, Any]:
         "task": TASK,
         "mode": mode,
         "runs": runs,
+        "probe": probe,
         "state": "running",
         "created_at": now,
         "finished_at": None,
@@ -475,6 +590,8 @@ async def _run(adapter: Any, path: Path, test_id: str, profile: Optional[str], a
                 await _session(adapter, path, test_id, held["contestants"][c], c, n, profile, authorization)
 
         await asyncio.gather(*(lane(slots) for slots in order(held)))
+        if held.get("probe"):
+            await _probe_all(path, test_id, held)
     except Exception:
         logger.exception("gots: the speed test %s broke", test_id)
     finally:
@@ -483,6 +600,7 @@ async def _run(adapter: Any, path: Path, test_id: str, profile: Optional[str], a
         def end(test: Dict[str, Any]) -> None:
             test["state"] = "stopped" if stopped else "finished"
             test["finished_at"] = time.time()
+            test["probing"] = None
             for contestant in test["contestants"]:
                 for one in contestant["sessions"]:
                     if one["state"] in ACTIVE:
@@ -493,6 +611,26 @@ async def _run(adapter: Any, path: Path, test_id: str, profile: Optional[str], a
         except Refused:
             pass
         shutil.rmtree(_work(path) / test_id, ignore_errors=True)
+
+
+async def _probe_all(path: Path, test_id: str, held: Dict[str, Any]) -> None:
+    """Each contestant's concurrent requests, in turn: two may share an account and its limit."""
+    for c, contestant in enumerate(held["contestants"]):
+        if _stopped(path, test_id):
+            return
+
+        def begin(test: Dict[str, Any], c: int = c) -> None:
+            test["probing"] = c
+
+        await asyncio.to_thread(_change, path, test_id, begin)
+        found = await speed_probe.probe(
+            contestant["provider"], contestant["model"], lambda: _stopped(path, test_id)
+        )
+
+        def keep(test: Dict[str, Any], c: int = c, found: Optional[Dict[str, Any]] = found) -> None:
+            test["contestants"][c]["concurrency"] = found
+
+        await asyncio.to_thread(_change, path, test_id, keep)
 
 
 def _status(adapter: Any, run_id: str) -> Optional[Dict[str, Any]]:

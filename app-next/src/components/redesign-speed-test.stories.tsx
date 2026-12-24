@@ -1,12 +1,16 @@
-/** Settings › Developer › Speed test: a new test's form, a test running, one finished, a contestant's sessions and a host that can't run one. */
+/** Settings › Developer › Speed test: a new test's form, a test running, measuring concurrent requests, finished, stopped short, one contestant's sessions and a host that can't run one. */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
 
 import type { ModelMenu } from "@/chat-next/api"
 import {
   EMPTY_DRAFT,
+  pickModel,
+  type SessionState,
+  type SpeedConcurrency,
   type SpeedContestant,
   type SpeedDraft,
+  type SpeedScores,
   type SpeedTest,
 } from "@/lib/speed-test"
 import { BOTS } from "./bots"
@@ -36,51 +40,89 @@ const MENU: ModelMenu = {
 const spread = (median: number, min: number, max: number, n = 5) => ({ median, min, max, n })
 const NOW = Date.UTC(2026, 11, 24, 15, 0) / 1000
 
+interface Figures {
+  job: number
+  first: number
+  rate: number
+  cache: number | null
+  cost: number | null
+}
+
+/** A contestant whose sessions stand as `states` says, its figures worked round the ones given. */
 function contestant(
   provider: string,
   model: string,
-  figures: { job: number; first: number; rate: number; cache: number | null; cost: number | null },
-  passed: number,
-  done = 5,
+  { job, first, rate, cache, cost }: Figures,
+  states: SessionState[],
+  concurrency?: SpeedConcurrency,
   more: Partial<SpeedContestant["summary"]> = {},
 ): SpeedContestant {
-  const { job, first, rate, cache, cost } = figures
+  const ended = states.filter((one) => one === "passed" || one === "failed").length
+  const passed = states.filter((one) => one === "passed").length
   return {
     provider,
     model,
+    concurrency,
     summary: {
-      done,
+      done: ended,
       passed,
-      counted: done,
+      counted: ended,
       fell_back: 0,
       job_s: spread(job, job * 0.8, job * 1.4, passed),
-      first_token_s: spread(first, first * 0.7, first * 1.9),
-      tokens_per_s: spread(rate, rate * 0.85, rate * 1.1),
-      cache: cache === null ? null : spread(cache, cache * 0.6, Math.min(1, cache * 1.2)),
+      first_token_s: spread(first, first * 0.7, first * 1.9, ended),
+      tokens_per_s: spread(rate, rate * 0.85, rate * 1.1, ended),
+      cache: cache === null ? null : spread(cache, cache * 0.6, Math.min(1, cache * 1.2), ended),
       calls: spread(7, 6, 9),
       tokens: 120_000,
       cost_usd: cost,
       served_as: [],
       ...more,
     },
-    sessions: Array.from({ length: 5 }, (_, i) => ({
-      n: i + 1,
-      state: i < passed ? "passed" : i < done ? "failed" : i === done ? "running" : "queued",
-      started_at: NOW + i * 60,
-      ended_at: i < done ? NOW + i * 60 + job + i * 3 : null,
-      calls: i < done ? 7 : 0,
-      check: i >= passed && i < done ? "parse_amount('12.',) wasn't refused" : undefined,
-      figures:
-        i < done
+    sessions: states.map((state, i) => {
+      const over = state === "passed" || state === "failed"
+      return {
+        n: i + 1,
+        state,
+        started_at: over ? NOW + i * 60 : null,
+        ended_at: over ? NOW + i * 60 + job + i * 3 : null,
+        calls: over ? 7 : 0,
+        check: state === "failed" ? "parse_amount('12.',) wasn't refused" : undefined,
+        figures: over
           ? {
               first_token_s: first + i * 0.05,
               tokens_per_s: rate - i,
               cache: cache && cache - 0.05,
             }
           : undefined,
-    })),
+      }
+    }),
   }
 }
+
+/** The host's scores for a story: each row a round's, by contestant, and the final ones. */
+function scores(rows: (number | null)[][], final: (number | null)[], probed: boolean): SpeedScores {
+  const rounds = rows.map((row, i) => {
+    const top = Math.max(...row.map((one) => one ?? 0))
+    return {
+      n: i + 1,
+      scores: row,
+      best: row.flatMap((one, at) => (one && one === top ? [at] : [])),
+    }
+  })
+  return {
+    rounds,
+    final,
+    won: final.map((_, i) => rounds.filter((one) => one.best.includes(i)).length),
+    weights: probed
+      ? { job_s: 43, first_token_s: 21, tokens_per_s: 21, concurrency: 15 }
+      : { job_s: 50, first_token_s: 25, tokens_per_s: 25 },
+  }
+}
+
+const P = "passed"
+const OPENROUTER = { job: 48, first: 1.4, rate: 62, cache: 0.71, cost: 0.31 }
+const ANTHROPIC = { job: 39, first: 0.82, rate: 74, cache: 0.78, cost: 0.27 }
+const COPILOT = { job: 61, first: 2.3, rate: 48, cache: null, cost: null }
 
 const FINISHED: SpeedTest = {
   id: "20261224-150000-a1b2c3",
@@ -92,33 +134,39 @@ const FINISHED: SpeedTest = {
   finished_at: NOW + 900,
   done: 15,
   total: 15,
+  probe: true,
+  probing: null,
+  scores: scores(
+    [
+      [74, 100, 58],
+      [81, 98, 55],
+      [96, 88, 61],
+      [70, 100, 0],
+      [77, 97, 52],
+    ],
+    [83, 90, 42],
+    true,
+  ),
   contestants: [
     contestant(
       "openrouter",
       "anthropic/claude-sonnet-4.5",
-      { job: 48, first: 1.4, rate: 62, cache: 0.71, cost: 0.31 },
-      5,
-      5,
-      {
-        served_as: ["claude-sonnet-4-5-20250929"],
-      },
+      OPENROUTER,
+      [P, P, P, P, P],
+      { held: 32, ended: "top", at: 32 },
+      { served_as: ["claude-sonnet-4-5-20250929"] },
     ),
-    contestant(
-      "anthropic",
-      "claude-sonnet-4-5-20250929",
-      { job: 39, first: 0.82, rate: 74, cache: 0.78, cost: 0.27 },
-      5,
-    ),
-    contestant(
-      "copilot",
-      "claude-sonnet-4.5",
-      { job: 61, first: 2.3, rate: 48, cache: null, cost: null },
-      4,
-      5,
-      {
-        fell_back: 1,
-      },
-    ),
+    contestant("anthropic", "claude-sonnet-4-5-20250929", ANTHROPIC, [P, P, P, P, P], {
+      held: 16,
+      ended: "refused",
+      at: 32,
+      error: "429 Number of concurrent connections has exceeded your rate limit",
+    }),
+    contestant("copilot", "claude-sonnet-4.5", COPILOT, [P, P, P, "failed", P], {
+      held: 4,
+      ended: "slowed",
+      at: 8,
+    }),
   ],
 }
 
@@ -128,47 +176,100 @@ const RUNNING: SpeedTest = {
   state: "running",
   finished_at: null,
   done: 7,
+  scores: scores(
+    [
+      [76, 100, 57],
+      [97, 91, 60],
+      [null, null, null],
+      [null, null, null],
+      [null, null, null],
+    ],
+    [87, 96, 59],
+    false,
+  ),
   contestants: [
-    contestant(
-      "openrouter",
-      "anthropic/claude-sonnet-4.5",
-      { job: 47, first: 1.3, rate: 63, cache: 0.7, cost: 0.12 },
-      3,
-      3,
-    ),
-    contestant(
-      "anthropic",
-      "claude-sonnet-4-5-20250929",
-      { job: 40, first: 0.8, rate: 75, cache: 0.75, cost: 0.1 },
-      2,
-      2,
-    ),
-    contestant(
-      "copilot",
-      "claude-sonnet-4.5",
-      { job: 58, first: 2.1, rate: 50, cache: null, cost: null },
-      2,
-      2,
-    ),
+    contestant("openrouter", "anthropic/claude-sonnet-4.5", OPENROUTER, [
+      P,
+      P,
+      P,
+      "queued",
+      "queued",
+    ]),
+    contestant("anthropic", "claude-sonnet-4-5-20250929", ANTHROPIC, [
+      P,
+      P,
+      "running",
+      "queued",
+      "queued",
+    ]),
+    contestant("copilot", "claude-sonnet-4.5", COPILOT, [P, P, "queued", "queued", "queued"]),
   ],
 }
 
-function Form({ start, busy }: { start: SpeedDraft; busy?: boolean }) {
+const PROBING: SpeedTest = {
+  ...FINISHED,
+  state: "running",
+  finished_at: null,
+  probing: 1,
+  scores: scores(
+    FINISHED.scores.rounds.map((one) => one.scores),
+    [80, 97, 45],
+    false,
+  ),
+  contestants: FINISHED.contestants.map((one, i) => (i ? { ...one, concurrency: null } : one)),
+}
+
+const TIED: SpeedTest = {
+  ...FINISHED,
+  id: "20261223-150000-a1b2c4",
+  state: "stopped",
+  runs: 10,
+  done: 3,
+  total: 20,
+  scores: scores([[88, 88], ...Array.from({ length: 9 }, () => [null, null])], [88, 88], false),
+  contestants: [
+    contestant("openrouter", "anthropic/claude-sonnet-4.5", OPENROUTER, [
+      P,
+      P,
+      ...Array.from({ length: 8 }, (): SessionState => "stopped"),
+    ]),
+    contestant("anthropic", "claude-sonnet-4-5-20250929", OPENROUTER, [
+      P,
+      ...Array.from({ length: 9 }, (): SessionState => "stopped"),
+    ]),
+  ],
+}
+
+const ALONE: SpeedTest = {
+  ...FINISHED,
+  done: 5,
+  total: 5,
+  scores: {
+    rounds: FINISHED.scores.rounds.map(({ n }) => ({ n, scores: [null], best: [] })),
+    final: [null],
+    won: [0],
+    weights: {},
+  },
+  contestants: [FINISHED.contestants[1]],
+}
+
+const PICKED = pickModel(MENU, EMPTY_DRAFT, {
+  provider: "openrouter",
+  model: "anthropic/claude-sonnet-4.5",
+})
+
+function Form({ start }: { start: SpeedDraft }) {
   const [draft, setDraft] = useState(start)
-  const suggestions = MENU.providers
-    .filter(
-      (one) => draft.contestants.length && !draft.contestants.some((c) => c.provider === one.slug),
-    )
-    .map((one) => ({ provider: one.slug, model: one.models[0] }))
   return (
     <SpeedForm
       draft={draft}
       menu={MENU}
-      suggestions={suggestions}
+      bot="Hermes"
+      onBot={noop}
       onDraft={setDraft}
+      onModel={() => setDraft(PICKED)}
       onAdd={noop}
       onStart={noop}
-      busy={busy}
     />
   )
 }
@@ -188,10 +289,11 @@ function Page({
         latest={latest}
         earlier={earlier}
         menu={MENU}
-        form={<Form start={draft} busy={latest?.state === "running"} />}
+        form={<Form start={draft} />}
         onSessions={noop}
+        onNew={noop}
         onStop={noop}
-        onRemove={latest?.state === "running" ? undefined : noop}
+        onRemove={noop}
         onOpen={noop}
       />
     </HubScope>
@@ -200,25 +302,22 @@ function Page({
 
 export const NewTest: Story = { render: () => <Page /> }
 
-export const Picking: Story = {
-  render: () => (
-    <Page
-      draft={{
-        ...EMPTY_DRAFT,
-        contestants: [{ provider: "openrouter", model: "anthropic/claude-sonnet-4.5" }],
-      }}
-    />
-  ),
-}
+export const Picking: Story = { render: () => <Page draft={PICKED} /> }
 
-export const Running: Story = { render: () => <Page latest={RUNNING} earlier={[FINISHED]} /> }
+export const Running: Story = { render: () => <Page latest={RUNNING} /> }
 
-export const Finished: Story = { render: () => <Page latest={FINISHED} /> }
+export const Concurrency: Story = { render: () => <Page latest={PROBING} /> }
+
+export const Finished: Story = { render: () => <Page latest={FINISHED} earlier={[TIED]} /> }
+
+export const Tied: Story = { render: () => <Page latest={TIED} /> }
+
+export const Alone: Story = { render: () => <Page latest={ALONE} /> }
 
 export const Sessions: Story = {
   render: () => (
     <HubScope bot={BOTS[0]}>
-      <SessionsSheet contestant={RUNNING.contestants[0]} menu={MENU} onClose={noop} />
+      <SessionsSheet test={FINISHED} at={1} menu={MENU} onClose={noop} />
     </HubScope>
   ),
 }
@@ -232,6 +331,7 @@ export const NoPlugin: Story = {
         menu={MENU}
         form={null}
         onSessions={noop}
+        onNew={noop}
         onStop={noop}
         onOpen={noop}
       />

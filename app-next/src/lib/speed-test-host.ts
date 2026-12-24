@@ -19,7 +19,12 @@ export async function readSpeedTest(host: HostConnection, id: string, signal?: A
 export async function startSpeedTest(host: HostConnection, draft: SpeedDraft) {
   return (
     await pluginCall<{ test: SpeedTest }>(host, "/speed-tests", {
-      body: draft,
+      body: {
+        contestants: draft.contestants,
+        runs: draft.runs,
+        mode: draft.mode,
+        probe: draft.probe,
+      },
       signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
     })
   ).test
