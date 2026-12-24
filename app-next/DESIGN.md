@@ -1007,7 +1007,9 @@ that isn't real yet, as Roster does for the super agent.
 - Do fade briefly under reduced motion, and keep decorative loops still.
 - Do add a moment to its spec in `docs/specs/` and its story in Storybook together; the tests keep
   them in step.
-- Don't write a colour as a literal. It breaks in the dark.
+- Don't write a colour as a literal. It breaks in the dark. The one exception is other people's
+  artwork in the Marketplace (`ItemIcon`): a brand's mark stands on the brand's own colour in black or
+  white, and a logo or icon on a white plate, since it was drawn for one and may be black itself.
 - Don't explain the interface, and don't say a thing twice.
 - Don't draw a bot as anything but its coin, and don't put a symbol inside a coin.
 - Don't add a sideways swipe on the face or near the screen's edge.

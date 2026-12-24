@@ -686,6 +686,8 @@ def hermes(
     constants.get_hermes_home = lambda: home
 
     return {
+        # A real Hermes beside the tests has the moved homes, which would answer for a stub taken away.
+        **dict.fromkeys(mcp._MOVED.values()),
         "hermes_constants": constants,
         "hermes_cli.config": config_module,
         "hermes_cli.mcp_catalog": catalog,

@@ -52,6 +52,7 @@ export function ItemIcon({
   const mark: MarketMark | undefined = item.mark && MARKET_MARKS[item.mark]
   const Glyph = item.glyph ?? PlusIcon
   const picture = usePicture(item)
+  // Other people's artwork keeps its own colours in every theme: DESIGN.md's one exception to tokens.
   return (
     <span
       aria-hidden
@@ -117,12 +118,12 @@ export function Coins({
       aria-label={`On ${bots.map((bot) => bot.name).join(", ")}`}
       className="inline-flex shrink-0 items-center -space-x-2"
     >
-      {bots.slice(0, over > 1 ? most - 1 : most).map((bot) => (
+      {bots.slice(0, over > 0 ? most - 1 : most).map((bot) => (
         <span key={bot.id} className="inline-flex rounded-full ring-2 ring-background">
           <CoinFace coin={bot} size={size} cue={false} />
         </span>
       ))}
-      {over > 1 && (
+      {over > 0 && (
         <span
           className="inline-flex items-center justify-center rounded-full bg-muted text-[11px] font-semibold ring-2 ring-background"
           style={{ width: size, height: size }}

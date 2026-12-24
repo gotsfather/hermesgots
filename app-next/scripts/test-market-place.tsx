@@ -9,6 +9,7 @@ import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { BOTS } from "@/components/bots"
+import { Coins } from "@/components/market-parts"
 import { db, type Profile } from "@/lib/db"
 import { MARKET_JOB_MS } from "@/lib/freshness"
 import { marketAt } from "@/lib/market-features"
@@ -102,6 +103,12 @@ function host(ends: Record<string, Raw>, features = ["market", "market_skills", 
   }) as typeof fetch
   return {
     writes,
+    /** Something the first bot had already. */
+    give: (item: Raw) => {
+      const mine = hosts.get("p1") ?? { added: [], jobs: [] }
+      mine.added.push(item)
+      hosts.set("p1", mine)
+    },
     of: (route: string) => writes.filter((one) => one.route === route).map((one) => one.body),
   }
 }
@@ -147,7 +154,12 @@ async function place(address: string, body: (base: string) => Promise<void>, bot
       />,
       async () => {
         await until(
-          () => says("Pixel art") || says("Notion") || says("can’t add"),
+          () =>
+            says("Pixel art") ||
+            says("Notion") ||
+            says("pinned") ||
+            says("pinned") ||
+            says("can’t add"),
           "the place is read",
         )
         await body(base)
@@ -323,6 +335,38 @@ test("two bots stopped by the same finding are asked about once, and signed in o
     },
     [BOT, SCOUT],
   )
+})
+
+test("a sign-in is offered only where the host can start it", async () => {
+  const at = host({})
+  for (const [local, access] of [
+    ["open", true],
+    ["pinned", false],
+  ] as const)
+    at.give({
+      id: `own:${local}`,
+      kind: "mcp",
+      name: local,
+      local,
+      on: true,
+      state: "needs_access",
+      access,
+    })
+  await place("added", async () => {
+    assert.ok(button("Sign in: open"))
+    assert.equal(button("Sign in: pinned"), null)
+    assert.ok(says("Needs a sign-in on its host"))
+  })
+})
+
+test("a fourth bot's coin is counted when the stack has no room for it", async () => {
+  await mount(<Coins bots={BOTS.slice(0, 4)} />, async () => {
+    assert.equal(document.querySelectorAll('[role="img"] svg').length, 2)
+    assert.ok(says("+2"))
+  })
+  await mount(<Coins bots={BOTS.slice(0, 3)} />, async () => {
+    assert.equal(document.querySelectorAll('[role="img"] svg').length, 3)
+  })
 })
 
 test("a phone's header is the menu and the title, with no bot's face and no app search", async () => {

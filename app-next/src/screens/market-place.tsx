@@ -542,7 +542,9 @@ function Market({
     icon: KeyRoundIcon,
     onAct: () => show({ on: "signin", item, bot, server: item.local }),
   })
-  const waitsToSignIn = (item: AddedItem) => item.on && item.state === "needs_access"
+  const shut = (item: AddedItem) => item.on && item.state === "needs_access"
+  /** The host can start this sign-in. Some finish only in a browser on the host itself. */
+  const waitsToSignIn = (item: AddedItem) => shut(item) && item.access === true
   const waiting: WaitingRow[] = [
     ...ready.flatMap(({ bot, held }) =>
       (held.added?.jobs ?? []).flatMap((job): WaitingRow[] => {
@@ -579,6 +581,7 @@ function Market({
       saving: saving === key,
       ...(waitsToSignIn(item) ? { waits: signIn(bot, item) } : {}),
       ...(item.on && item.state === "failed" ? { trouble: item.reason ?? "Didn’t start" } : {}),
+      ...(shut(item) && !waitsToSignIn(item) ? { trouble: "Needs a sign-in on its host" } : {}),
     }
     const row = rows.get(item.id)
     if (row) row.sides.push(side)
