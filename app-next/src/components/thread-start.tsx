@@ -54,6 +54,8 @@ export interface StartCode {
     list: { name: string; path: string }[]
     selected: readonly string[]
     onToggle: (path: string) => void
+    /** Whether this bot would start in the repositories the chip shows; always, where left out. */
+    sameFor?: (bot: Bot) => boolean
   }
   /** Why a code session cannot start right now, said when Send is pressed. */
   blocked?: string
@@ -104,7 +106,7 @@ export function useThreadStart({
   scope = botId,
 }: ThreadStartOptions) {
   const [pickingCode, setPickingCode] = useState(false)
-  const [pickingRepos, setPickingRepos] = useState(false)
+  const [pickingRepos, setPickingRepos] = useState(start === "repos")
   const projectChip = useRef<HTMLButtonElement>(null)
   const repoChip = useRef<HTMLButtonElement>(null)
   const plusAnchor = useRef<HTMLButtonElement>(null)
@@ -260,6 +262,12 @@ export function useThreadStart({
   const onFace = (to: Bot, why: FanFor) => {
     if (why === "talk") {
       setTalkTo({ id: to.id })
+      return
+    }
+    // Its own repositories may not be the ones the chip showed, so they are seen before they're used.
+    if (codeOn && code?.repos?.sameFor?.(to) === false) {
+      tell(`Now ${to.name}. Check the repositories, then send.`)
+      if (take.listening) take.onStopTake()
       return
     }
     if (take.listening) return take.onSendTake()

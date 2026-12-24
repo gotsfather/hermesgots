@@ -56,6 +56,8 @@ unlike its line here fails the tests.
 
 - **New code session** · `new` · New in the app
   Clicking the Code board's composer, or the sidebar's New code session, opens its blank start, not the Threads page: the bot's coin and its line, and under the line the selected project's repositories as pills, a tap switching one off, all chosen to start. It opens on the last project selected for this bot on this device with that project's last chosen repositories, and each project keeps its own repository choice when the reader switches between them. The start draws only a Back button at the top left and no title or menu header. The shared first-message composer has code fixed and hidden, leaving the project chip above the box, and a repositories chip beside it where the project has two or more. Its words field takes focus on arrival, and its mic records a take in that box, Stop puts the words in the draft and Send starts the session. Nothing starts until the first send, when the coin flies into the thread header it creates.
+- **Select repositories** · `repos` · New in the app
+  The repositories chip's picker over the blank start: a switch for each of the project's repositories, in step with the pills behind it.
 
 - **Start from the home** · `started` · New in the app · desktop
   Pick a project on the pill, say what to build, and a new tile rises into Working. The same shared composer also lives on the sidebar’s New code session page.

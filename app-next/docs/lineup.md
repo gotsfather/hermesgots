@@ -28,7 +28,8 @@ The rules every screen shares are in [DESIGN.md](../DESIGN.md). This file holds 
   sidebar, which mixes kinds, the face wears a small kind badge.
 - **Code:** every session and project. The send button offers only the project's bots, and has no
   fan where there is one. The box starts a session where it stands, with no full start, so a project with
-  two or more repositories has a second chip beside its own to pick them.
+  two or more repositories has a second chip beside its own to pick them. A face whose own repositories differ from the
+  chip's switches the box to that bot, and the words wait for a second tap.
 - **Routines, Research, Canvas, Shelf, Rooms, Projects:** the same groups and order as one bot's
   page, over all of them. A thing two bots on one host share shows once. A shelf is a host's, so its first
   bot reads it.

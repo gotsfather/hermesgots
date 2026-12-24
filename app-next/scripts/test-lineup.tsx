@@ -547,6 +547,53 @@ test("Code's box picks a project's repositories, kept as its bot's own start kee
   })
 })
 
+test("a bot let go on with other repositories shows them first, then starts in its own", async () => {
+  const shared = "https://pair.invalid/v1"
+  await db.profiles.bulkPut([
+    { ...profile("ada", "Ada", "pair", 2), baseUrl: shared },
+    { ...profile("ben", "Ben", "pair", 1), baseUrl: shared },
+  ])
+  localStorage.setItem("gots-next:code-start:ada", JSON.stringify({ repos: { site: ["/w/app"] } }))
+  localStorage.removeItem("gots-next:code-start:ben")
+  features = ["projects", "sessions"]
+  const folder = (name: string) => ({ path: `/w/${name}`, git: true, repo: `o/${name}` })
+  const site = { id: "site", name: "Site", status: "ready", folders: [folder("app"), folder("web")] }
+  answer = (_bot, path) => (path.endsWith("/projects") ? json({ projects: [site] }) : undefined)
+  const chip = (words: string) => () => Boolean(find(`button[aria-label="Repositories: ${words}"]`))
+  const fan = () =>
+    act(async () => {
+      button(/^Send to/)?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+      )
+    })
+  await mount(app("/all/code"), async () => {
+    await until(() => Boolean(find('button[aria-label^="Repositories:"]')), "the chip draws")
+    await settle()
+    // Whoever an earlier test picked, start from Ada.
+    if (!chip("app")()) {
+      await fan()
+      await pick("Ada")
+    }
+    await until(chip("app"), "the chip shows Ada's repository")
+    await type("Fix the login")
+    await fan()
+    await pick("Ben")
+    await until(chip("All repos"), "the chip shows Ben's own")
+    const started = async () =>
+      (await db.conversations.toArray()).find((one) => one.projectId === "site")
+    await settle()
+    assert.equal(await started(), undefined, "the words wait")
+    assert.equal(document.querySelector("textarea")?.value, "Fix the login")
+    await act(async () => {
+      find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    for (let i = 0; i < 40 && !(await started()); i++) await settle()
+    const made = (await started()) as (Conversation & { startRepos?: string[] }) | undefined
+    assert.equal(made?.profileId, "ben")
+    assert.equal(made?.startRepos, undefined, "Ben starts in every repository, not Ada's one")
+  })
+})
+
 test("Stop pauses a meeting until someone is picked, and its file is offered only once", async () => {
   await db.profiles.bulkPut([profile("ada", "Ada", "talks", 1), profile("ben", "Ben", "hears", 2)])
   features = ["meetings"]

@@ -198,11 +198,20 @@ export function useLineupCode(
   const ownProject = repoOwner ? project?.by.get(repoOwner) : undefined
   const repoList = ownProject ? sessionRepos(ownProject) : []
   const repoPaths = repoList.map((one) => one.path)
-  const keptStart = repoOwner ? readCodeStart(repoOwner) : undefined
-  const selectedRepos =
-    ownProject && keptStart ? chosenRepos(keptStart, ownProject.id, repoPaths) : []
-  const noRepos =
-    Boolean(ownProject && keptStart?.repos[ownProject.id] !== undefined) && !selectedRepos.length
+  /** The repositories one bot starts this project in, and whether it ever chose them. */
+  const reposOf = (id: string | undefined) => {
+    const theirs = id === undefined ? undefined : project?.by.get(id)
+    if (!id || !theirs) return { chosen: false, paths: [] }
+    const kept = readCodeStart(id)
+    const paths = sessionRepos(theirs).map((one) => one.path)
+    return {
+      chosen: kept.repos[theirs.id] !== undefined,
+      paths: chosenRepos(kept, theirs.id, paths),
+    }
+  }
+  const shown = reposOf(repoOwner)
+  const selectedRepos = shown.paths
+  const noRepos = shown.chosen && !selectedRepos.length
   const onToggleRepo = (path: string) => {
     if (!project) return
     const next = toggleRepo(repoPaths, selectedRepos, path)
@@ -234,16 +243,20 @@ export function useLineupCode(
         setPicked(p.id)
       },
       onProjects,
-      repos: { list: repoList, selected: selectedRepos, onToggle: onToggleRepo },
+      repos: {
+        list: repoList,
+        selected: selectedRepos,
+        onToggle: onToggleRepo,
+        sameFor: (to) => equal(reposOf(to.id).paths, selectedRepos),
+      },
       blocked: noRepos ? "Select a repository to start a session." : undefined,
       onStart: (words, extra, to) => {
         const theirs = to && project?.by.get(to.id)
         if (!to || !theirs) return
-        // The repositories the chip shows, once one was switched; every one where none ever was.
-        const picked = ownProject && keptStart?.repos[ownProject.id] !== undefined
+        const { chosen: picked, paths } = reposOf(to.id)
         onStart(to, theirs.id, words, {
           ...extra,
-          ...(picked ? { startRepos: selectedRepos } : {}),
+          ...(picked ? { startRepos: paths } : {}),
         })
       },
     },
