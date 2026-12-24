@@ -145,8 +145,7 @@ export function RoundButton({
 }: {
   icon: LucideIcon
   label: string
-  /** The page's one main action is filled; the rest are quiet. */
-  tone?: "main" | "quiet" | "danger"
+  tone?: "quiet" | "danger"
   busy?: boolean
   disabled?: boolean
   onClick: () => void
@@ -160,11 +159,9 @@ export function RoundButton({
       onClick={onClick}
       className={cn(
         "inline-flex size-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50",
-        tone === "main"
-          ? "bg-(--hub) text-primary-foreground"
-          : tone === "danger"
-            ? "text-destructive-ink hover:bg-destructive/10"
-            : "bg-muted hover:bg-accent",
+        tone === "danger"
+          ? "text-destructive-ink hover:bg-destructive/10"
+          : "bg-muted hover:bg-accent",
       )}
     >
       {busy ? <Spinner className="size-5" /> : <Icon className="size-5" aria-hidden />}

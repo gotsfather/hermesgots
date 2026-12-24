@@ -453,8 +453,8 @@ function Market({
       const why =
         !mate || can === "away"
           ? `Couldn’t reach ${bot.host}`
-          : can === undefined
-            ? "Checking its host"
+          : can === undefined || !(mate.held.added || mate.held.missed)
+            ? "Checking what it has"
             : !canFill(mate, item ? TAB_OF[item.kind] : "mcp")
               ? "Its host can’t add this yet"
               : item && has(mate, item.id)

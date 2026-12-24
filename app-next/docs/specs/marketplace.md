@@ -115,7 +115,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 - Rows take columns by the width they have, not the device: one, two from 640 px, three from 1000 px. A shelf shows four rows in one column and six in more.
 - A phone's header is the menu and the title at 32 px, and scrolls with the page. A page narrowed to one kind has that kind's name and an ✕ back to everything.
 - An installed tile is 80 px wide: a 52 px picture, the coins on its corner, and one line of its name.
-- Add, switch, sign in and remove are icons, with their words in the button's label. Words stay where a choice has to be read: allowing what a plugin asks for, adding past a scan's warning, opening a site, removing for good.
+- Add, switch, sign in and remove are icons, with their words in the button's label. They are plain icons on grey: only a listing's own plus is filled with the bot's colour. Words stay where a choice has to be read: allowing what a plugin asks for, adding past a scan's warning, opening a site, removing for good.
 - The page is up to 1080 px wide. A listing's page is up to 960 px: words up to 672 px beside a 280 px rail. What's added is a 672 px column.
 - A picture is 44 px in a row, 64 px at the top of a phone's page and 80 px on a wide one. Covers are 2:1, as the catalogue draws them.
 

@@ -72,14 +72,7 @@ function FormHead({
         <h2 className="truncate text-lg font-semibold">{title}</h2>
         {who && <p className="truncate text-sm text-muted-foreground">{who}</p>}
       </div>
-      <RoundButton
-        tone="main"
-        icon={CheckIcon}
-        label={done}
-        busy={busy}
-        disabled={disabled}
-        onClick={onDone}
-      />
+      <RoundButton icon={CheckIcon} label={done} busy={busy} disabled={disabled} onClick={onDone} />
     </div>
   )
 }
@@ -140,7 +133,7 @@ export function BotsSheet({
                   aria-hidden
                   className={cn(
                     "inline-flex size-6 items-center justify-center rounded-full",
-                    on ? "bg-(--hub) text-primary-foreground" : "ring-2 ring-input ring-inset",
+                    on ? "bg-foreground text-background" : "ring-2 ring-input ring-inset",
                   )}
                 >
                   {on && <CheckIcon className="size-4" strokeWidth={3} />}

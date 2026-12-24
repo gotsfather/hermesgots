@@ -115,7 +115,6 @@ function Sides({
               </span>
               {side.waits && (
                 <RoundButton
-                  tone="main"
                   icon={side.waits.icon}
                   label={`${side.waits.action} for ${side.bot.name}`}
                   onClick={side.waits.onAct}
@@ -446,7 +445,6 @@ export function AddedList({
               {open(row.item, row.line)}
               {several && <Coins bots={[row.bot]} />}
               <RoundButton
-                tone="main"
                 icon={row.icon}
                 label={
                   several
