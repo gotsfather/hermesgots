@@ -1,8 +1,8 @@
 /**
  * A bot's hub, with real bots: the header's face, Roster on a hold, the sidebar, rail or drawer, and
  * the bot's chat in the middle. The app opens on the bot this device was in last. History is the
- * way back: links inside a page push over what opened them, while a sidebar control starts a new
- * branch above Main chat (`lib/hub-navigation.ts`). Switching bots replaces the current address.
+ * way back: a link inside a page and a sidebar control alike push over the page on screen (ADR 0325,
+ * `lib/hub-navigation.ts`). Switching bots replaces the current address.
  *
  * Built so far are Chat, which talks to the bot (`chat-place.tsx`), Threads, Settings, the bot's
  * profile (`profile-place.tsx`), where a tap on the face goes while a hold opens Roster, and
@@ -27,7 +27,7 @@ import { useHubNavigation } from "@/lib/hub-navigation"
 
 import { needYou, type Bot } from "@/components/bots"
 import type { ProfileTab } from "@/components/profile-parts"
-import { Hub } from "@/components/hub"
+import { Hub, HubScreen } from "@/components/hub"
 import { InSlot, type Slots } from "@/components/lineup-gather"
 import { FaceButton } from "@/components/face-button"
 import { FaceBar, StartBack, ThreadBar } from "@/components/thread-bar"
@@ -42,7 +42,7 @@ import {
 } from "@/components/places"
 import { Presence } from "@/components/presence"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
-import { Responsive, useDevice } from "@/components/responsive"
+import { useDevice } from "@/components/responsive"
 import { PhoneTop } from "@/components/page-frame"
 import { Roster, RosterHint } from "@/components/roster"
 import { BotCard, SidebarFoot } from "@/components/sidebar"
@@ -161,9 +161,9 @@ export function OpenLastBot() {
 
 export function BotHubScreen() {
   return (
-    <Responsive className="h-dvh">
+    <HubScreen>
       <BotHub />
-    </Responsive>
+    </HubScreen>
   )
 }
 
@@ -791,13 +791,17 @@ function BotHubFor({
   /** Lineup starts nothing on its own page: New puts the cursor in the place's box, to pick a bot there. */
   const enterBox = (place: "threads" | "code") => {
     setDrawer(false)
-    turnPage(() => fromRoot(lineupPath(place), { focus: true }), "top")
+    turnPage(() => navigate(lineupPath(place), { state: { focus: true } }), "top")
   }
-  /** Sidebar actions start a new branch above Main; links inside a page keep their opener. */
+  /**
+   * Sidebar actions are visits like any other: the page goes on top of the one you were on, so Back
+   * returns to it. The page already on screen is not visited again.
+   */
   const enter = (to: string, state?: NewThread, pattern: PagePattern = "top") => {
     setDrawer(false)
     closeRoster()
-    turnPage(() => fromRoot(to, state), pattern)
+    if (to === location.pathname + location.search && !state) return
+    turnPage(() => navigate(to, state ? { state } : undefined), pattern)
   }
   const goRoot = (next: Page) => enter(lineup ? lineupPath(next) : botPath(bot.id, next))
   /** A place from Places: a destination, or a canvas added to them, opened on its own bot's Canvas. */

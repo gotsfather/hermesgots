@@ -1146,7 +1146,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             canvas={current}
             anchor={menuFrom}
             settings={Boolean(settingsOf && hasSettings(settingsOf))}
-            onWidget={widgetsOffered ? () => setSheet("widget") : undefined}
+            // A wider screen's header has its own Widget button, so the menu doesn't say it twice.
+            onWidget={widgetsOffered && phone ? () => setSheet("widget") : undefined}
             face={Boolean(faceOf(record.id))}
             onFace={(on) => {
               setSheet("")

@@ -284,6 +284,22 @@ test("every bot's threads are one list, and Back from one returns to it", async 
   })
 })
 
+test("a place tapped in Lineup's sidebar goes on top of the page it was tapped on", async () => {
+  await mount(app("/all/threads"), async () => {
+    await says("Clean the disk")
+    const tap = (place: string) =>
+      click(find(`nav[aria-label="Places"] button[aria-label="${place}"]`))
+    await tap("Canvas")
+    await at("/all/canvas")
+    await tap("Research")
+    await at("/all/research")
+    await act(async () => back())
+    await at("/all/canvas")
+    await act(async () => back())
+    await at("/all/threads")
+  })
+})
+
 test("a bot's chat opens under its big coin, which leads to its profile", async () => {
   await mount(app("/all/chat"), async () => {
     await says("Ben")

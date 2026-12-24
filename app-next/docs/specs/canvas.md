@@ -114,21 +114,22 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   Places dock, edge to edge, and a back press arms the exit rather than stepping into the app.
 - Its header on a phone is the floating pieces a thread and a room have, 48px each: back, the mark
   and title in a pill, History, and the … menu, which holds Widget. Wider, it is a page's row: back,
-  the mark and title, Widget, History and the … menu, with words on a desktop alone.
+  the mark and title, Widget, History and the … menu, with words on a desktop alone; the menu leaves
+  Widget to that button.
 - Under the title it says only when it was last updated, its page or its data, whichever is newer,
   and nothing before its first version.
   A build under way is the edit button's to show on a phone and History's on a wider screen; the
   version is History's.
 - Pinning a canvas puts it first in your order; it can be dragged elsewhere after.
-- **Pin to sidebar** is a different thing from **Pin to the top**: it puts the canvas in the bot's Places, the
-  sidebar's and the phone dock's shortcuts, as a pin there would take a slot (the fourth, when four
-  are pinned, moving that one to More). It is drawn as the places are, its own mark at their icon's size
-  and ink with no plate of its own, and named by its title; it can be moved, pinned and unpinned in Edit places like any place, and **Unpin
-  from sidebar** takes it out and gives its slot back. The words say sidebar on every screen, the
+- **Add to sidebar** is a different thing from **Pin to the top**: it puts the canvas in the bot's Places, the
+  sidebar's and the phone dock's shortcuts, at their foot (the end of More once More is drawn), and
+  moves no pinned place. It is drawn as the places are, its own mark at their icon's size
+  and ink with no plate of its own, and named by its title; it can be moved, pinned and unpinned in Edit places like any place, and **Remove
+  from sidebar** takes it out. The words say sidebar on every screen, the
   phone's dock included. In Lineup it goes in Lineup's Places.
   The arrangement syncs with the rest of Places, up to 12 canvases: a 13th is refused with a note,
   never swapped for one already in. A canvas this device saw and a later read no longer has, or one
-  whose bot is gone, leaves Places; one pinned on another device and not read here yet stays, drawn
+  whose bot is gone, leaves Places; one added on another device and not read here yet stays, drawn
   with the frame and named Canvas. Its open page stays a nested screen: no dock under it on a phone.
 
 ### The widget sheet

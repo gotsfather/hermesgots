@@ -10,7 +10,7 @@ import { useLocation, useParams } from "react-router"
 
 import type { Bot } from "@/components/bots"
 import { FloatButton } from "@/components/float-button"
-import { Hub } from "@/components/hub"
+import { Hub, HubScreen } from "@/components/hub"
 import {
   LineupPage,
   LineupSub,
@@ -25,7 +25,7 @@ import { HUB_PLACES, isHubPlace, type HubPlaceId, type PlaceId } from "@/compone
 import { canvasOfPlace, isCanvasPlace } from "@/lib/place-order"
 import { canvasLines, shownPlaces, usePlaceCanvases } from "@/lib/place-canvases"
 import { Presence } from "@/components/presence"
-import { Responsive, useDevice } from "@/components/responsive"
+import { useDevice } from "@/components/responsive"
 import { SidebarFoot } from "@/components/sidebar"
 import { SidebarThreads } from "@/components/sidebar-threads"
 import { ThreadRow } from "@/components/thread-row"
@@ -95,9 +95,9 @@ interface Opened {
 
 export function LineupScreen() {
   return (
-    <Responsive className="h-dvh">
+    <HubScreen>
       <Lineup />
-    </Responsive>
+    </HubScreen>
   )
 }
 
@@ -162,7 +162,7 @@ function LineupFor({
       ? "Bots"
       : (HUB_PLACES.find((p) => p.id === page)?.name ??
         (page === "settings" ? "Settings" : "Search"))
-  const { visit, back, fromRoot, backTo } = useHubNavigation(lineupPath(), name)
+  const { visit, back, backTo } = useHubNavigation(lineupPath(), name)
   useBubbleMirror()
   useBubbleTakeaways()
   const [savedOrder, saveOrder, pinCount] = usePlaceOrder(LINEUP_ID)
@@ -191,7 +191,8 @@ function LineupFor({
   }
   const go = (next: Page, state?: Opened) => {
     if (next === page && !state) return setDrawer(false)
-    turn(() => fromRoot(lineupPath(next), state), "top")
+    // A place from the sidebar goes on top of the page you were on, so Back returns to it.
+    turn(() => visit(lineupPath(next), state ? { state } : undefined), "top")
   }
   /** Something of one bot's, in that bot's own screens. */
   const openIn = (bot: string, path: string, state?: unknown) =>
