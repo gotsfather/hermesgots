@@ -86,7 +86,7 @@ document.querySelectorAll<HTMLElement>("[data-jobs]").forEach((jobs) => {
   new IntersectionObserver(
     ([entry]) => {
       window.clearInterval(timer)
-      if (entry.isIntersecting && !picked) timer = window.setInterval(() => show(current + 1), 6000)
+      if (entry.isIntersecting && !picked) timer = window.setInterval(() => show(current + 1), 11000)
     },
     { threshold: 0.4 },
   ).observe(jobs)
