@@ -33,6 +33,7 @@ import {
   UsageSheet,
 } from "@/components/project-sheets"
 import { EmptyState, FilterChips, LeadParts, LetterCoin } from "@/components/work-marks"
+import { Skeleton } from "@/components/skeleton"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { hostOriginUrl, profileSlugOf } from "@/lib/host-url"
 import { hubBot } from "@/lib/hub-bots"
@@ -77,6 +78,7 @@ import { isThread, titleOf } from "@/lib/threads"
 import { useHostRead, useProjectList, useSessionPrsGroups } from "@/screens/host-reads"
 import { cn } from "@/lib/utils"
 import { useMinute } from "@/lib/use-minute"
+import { useAllProfiles, useProfile } from "@/lib/shared-records"
 
 const NO_PROFILES: Profile[] = []
 
@@ -116,8 +118,8 @@ export interface ProjectsBoard {
 export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOptions) {
   const { onScreen, open, onOpen, onThread, onBack, onSearch, backTo, homeRow, lineup } = options
   const phone = useDevice() === "phone"
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
-  const profileRows = useLiveQuery(() => db.profiles.toArray(), [])
+  const profile = useProfile(bot.id)
+  const profileRows = useAllProfiles()
   const baseUrl = onScreen ? profile?.baseUrl : undefined
   const apiKey = onScreen ? profile?.apiKey : undefined
   const host = useMemo<HostConnection | undefined>(
@@ -432,6 +434,9 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
             Try again
           </PillButton>
         </div>
+      )}
+      {!projects && !list.failed && (info === undefined || canMake) && (
+        <Skeleton label="Reading projects…" />
       )}
       {projects && !empty && archivedCount > 0 && (
         <FilterChips

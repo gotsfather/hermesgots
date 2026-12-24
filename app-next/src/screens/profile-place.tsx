@@ -28,7 +28,6 @@ import {
   WrenchIcon,
 } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
-import { useLiveQuery } from "dexie-react-hooks"
 
 import { Banner } from "@/components/banner"
 import { BotCoin } from "@/components/bot-coin"
@@ -67,7 +66,6 @@ import { renameBot } from "@/lib/bots"
 import { BROWSE_FEATURE, SETUP_PROMPT } from "@/lib/browse"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import {
-  db,
   deleteHostBots,
   deleteProfile,
   updateProfile,
@@ -124,6 +122,7 @@ import { setBotMuted } from "@/lib/push"
 import { syncNow } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 import { useModelMenu } from "@/lib/use-model-menu"
+import { useAllProfiles, useProfile } from "@/lib/shared-records"
 import { useHostRead } from "@/screens/host-reads"
 
 /** The host key Dictation's switch writes. */
@@ -187,7 +186,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const { onScreen, tab, counts, jobs, onTab, onBack, onThreads, onRoutine, onLeave } = options
   const { settings, onSettings } = options
   const setUpBrowse = () => options.onNewChat(SETUP_PROMPT)
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   const baseUrl = onScreen ? profile?.baseUrl : undefined
   const apiKey = onScreen ? profile?.apiKey : undefined
   const host = useMemo<HostConnection | undefined>(
@@ -254,7 +253,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const name = bot.name
   const others = bots.filter((b) => b.id !== bot.id)
   // The maker counts hidden profiles too; navigation and deletion still use the visible roster.
-  const allProfiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const allProfiles = useAllProfiles()
   const otherFaces = allProfiles
     ? allProfiles
         .filter((one) => one.id !== bot.id)

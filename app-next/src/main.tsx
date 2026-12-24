@@ -15,10 +15,12 @@ import { startChatSync } from "@/lib/chat-sync"
 import { startAccountSession } from "@/lib/account-session"
 import { startPush } from "@/lib/push"
 import { watchDevice } from "@/lib/reach"
+import { readAhead } from "@/lib/shared-records"
 import { startSync } from "@/lib/sync"
 import { applyStoredTheme } from "@/lib/theme"
 import { startBoot } from "@/lib/boot"
 
+readAhead()
 markNativeScrollbars()
 applyStoredTheme()
 watchPresses()

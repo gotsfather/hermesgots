@@ -760,6 +760,11 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   content in when the read lands. The skeleton waits one frame so a quick answer never flashes it,
   and under reduced motion the blocks keep still and the content appears without a fade. Inline
   action spinners and the boot mark are state motion and stay.
+- **400 ms, then a skeleton, and never past a second** (ADR 0323): a screen aims to show its content
+  within 400 ms of the tap. Whatever can take longer, a host read above all, shows its skeleton
+  meanwhile; a title over a blank page is never the waiting state. No screen takes more than a
+  second of the app's own work: a long list draws the rows near the screen (`NearRows`), and a chat
+  opens on its newest rows with the older ones drawn in above.
 
 ### Pattern map
 

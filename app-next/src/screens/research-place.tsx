@@ -11,7 +11,6 @@
  * The shapes are `lib/research-plan.ts`'s, the routes `lib/research-host.ts`'s, sharing
  * `lib/research-share.ts`'s.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { TelescopeIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
 
@@ -56,7 +55,7 @@ import {
 } from "@/components/selection"
 import { BottomSheet } from "@/components/sheets"
 import { EmptyState, FilterChips, LeadParts, type Tone } from "@/components/work-marks"
-import { db } from "@/lib/db"
+import { Skeleton } from "@/components/skeleton"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 import { readEach, useHostList, type ListCache } from "@/screens/host-list"
 import { dayWords } from "@/lib/meeting-plan"
@@ -116,6 +115,7 @@ import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { useModelMenu } from "@/lib/use-model-menu"
 import { cn } from "@/lib/utils"
+import { useProfile } from "@/lib/shared-records"
 
 export interface ResearchPlaceOptions {
   onScreen: boolean
@@ -234,7 +234,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const tag = lineup ? `${bot.name} · ` : ""
   const device = useDevice()
   const phone = device === "phone"
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   const baseUrl = profile?.baseUrl
   const apiKey = profile?.apiKey
   const host = useMemo<HostConnection | undefined>(
@@ -666,6 +666,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       )}
       {missing ?? (
         <>
+          {!listed && !read.failed && <Skeleton label="Reading research…" />}
           {needs.length > 0 && (
             <section aria-label="Needs you" className="flex flex-col gap-2.5">
               <SectionHead name="Needs you" count={needs.length} dot="bg-info" tone="info" />

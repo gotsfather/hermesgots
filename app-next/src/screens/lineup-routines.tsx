@@ -6,6 +6,7 @@
 import { CalendarClockIcon } from "lucide-react"
 import { Fragment, useState, type ReactNode } from "react"
 
+import { Skeleton } from "@/components/skeleton"
 import type { Bot } from "@/components/bots"
 import {
   Gather,
@@ -147,6 +148,7 @@ function Page({
       {count > 1 && (
         <FilterChips label="How often" items={ROUTINE_CHIPS} value={chip} onChange={onChip} />
       )}
+      {!settled && !shown && !allAway(bots) && <Skeleton label="Reading routines…" />}
       {empty && !allAway(bots) && (
         <EmptyState icon={<CalendarClockIcon />} className="pt-16">
           Nothing runs on its own yet. Ask a bot for a routine below, like a morning brief.

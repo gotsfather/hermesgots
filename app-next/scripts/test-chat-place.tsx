@@ -2100,6 +2100,9 @@ test("leaving Chat for another page drops the take, so the mic isn't left on", a
 
 /** A chat on the host of `count` rows, oldest first, already the bot's chat on this device. */
 async function pagedChat(fake: ReturnType<typeof host>, count = 50) {
+  // This device has never opened it: the copy an earlier test left would answer for its older rows.
+  await db.sessionRows.clear()
+  await db.sessionStates.clear()
   await db.profiles.put(profile)
   await db.conversations.put({
     id: "c1",
@@ -2640,6 +2643,7 @@ test("a page read in above keeps the reader's row while the composer grows", asy
       await settle()
       await settle()
       assert.match(log(), /Line 119/, "the newest page is drawn first")
+      await until(() => /Line 70/.test(log()), "and is drawn whole")
       await until(() =>
         fake.seen.some((line) => line.includes("/messages?") && line.includes("offset=50")),
       )
@@ -2689,7 +2693,7 @@ test("a page read in above keeps the reader's row while the composer grows", asy
         await new Promise((resolve) => setTimeout(resolve, 0))
       })
       await settle()
-      assert.match(log(), /Line 69/, "the older page is drawn above")
+      await until(() => /Line 69/.test(log()), "the older page is drawn above")
       assert.equal(
         top,
         1100,

@@ -29,6 +29,7 @@ import { BarButton, SelectionBar, SelectionScope, useSelection } from "@/compone
 import { StartEmpty } from "@/components/start-empty"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
 import { PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
+import { NearRows } from "@/components/near-rows"
 import { useDevice } from "@/components/responsive"
 import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "@/components/work-marks"
 import { readTodos, type Connection } from "@/chat-next/api"
@@ -67,6 +68,7 @@ import { isThread, titleOf, whenOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
+import { useProfile } from "@/lib/shared-records"
 
 const NO_PROFILES: Profile[] = []
 /** How often a working session's to-do list is read again for its card. */
@@ -114,7 +116,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     homeRow,
   } = options
   const phone = useDevice() === "phone"
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   const baseUrl = onScreen ? profile?.baseUrl : undefined
   const apiKey = onScreen ? profile?.apiKey : undefined
   const host = useMemo<HostConnection | undefined>(
@@ -421,16 +423,22 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
           </Band>
           <Band name="Idle" dot="bg-muted-foreground/60" count={board.resting.length}>
             <div className="flex flex-col divide-y divide-border">
-              {board.resting.map((card) => (
-                <SessionRow
-                  key={card.id}
-                  title={card.title}
-                  sub={`${card.sub} · ${card.project}`}
-                  unread={card.unread}
-                  onOpen={() => onThread(card.id)}
-                  pickKey={card.id}
-                />
-              ))}
+              <NearRows
+                rows={board.resting}
+                height={() => 64}
+                gap={1}
+                className="flex flex-col divide-y divide-border"
+                row={(card) => (
+                  <SessionRow
+                    key={card.id}
+                    title={card.title}
+                    sub={`${card.sub} · ${card.project}`}
+                    unread={card.unread}
+                    onOpen={() => onThread(card.id)}
+                    pickKey={card.id}
+                  />
+                )}
+              />
             </div>
           </Band>
           <Band name="Done" dot="bg-muted-foreground/60" count={board.resolved.length}>

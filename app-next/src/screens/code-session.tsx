@@ -5,7 +5,6 @@
  * request and what it made); its mode on the box; and a plan waiting for a go in the box's place. A session is any of the bot's threads in a project, so this adds to the thread
  * rather than replacing it.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   MapIcon,
@@ -56,6 +55,7 @@ import { oneLine } from "@/lib/words"
 import { useHostRead, useProjectList, useSessionPrs } from "@/screens/host-reads"
 import { useMinute } from "@/lib/use-minute"
 import { useHoldPage } from "@/lib/motion"
+import { useChat, useProfile } from "@/lib/shared-records"
 import { SubAgentChat, SubAgentPane } from "./sub-agent-sheet"
 import { usePreviewer } from "@/screens/use-previewer"
 
@@ -90,8 +90,8 @@ export function useCodeSession(
 ): CodeSessionPlace {
   const device = useDevice()
   const phone = device === "phone"
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
-  const row = useLiveQuery(() => (chatId ? db.conversations.get(chatId) : undefined), [chatId])
+  const profile = useProfile(bot.id)
+  const row = useChat(chatId)
   const on = Boolean(onScreen && row && typeof row.projectId === "string")
   // Until its row answers, the page can't say whether this thread is a coding session at all: the
   // header, the work beside it and the sidebar's place all wait on it.
