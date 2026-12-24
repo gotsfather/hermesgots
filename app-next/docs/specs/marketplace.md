@@ -54,7 +54,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 - **A skill** · `skill` · Works today · desktop
   The same page at its full 960 px.
 - **An MCP server** · `server` · Works today
-  Who publishes it, its address and what it signs in with. A server's tools are not known until it is added, so none are drawn.
+  Who publishes it, its address and its auth, as OAuth and the site it opens. A server's tools are not known until it is added, so none are drawn.
 - **An MCP server** · `server` · Works today · desktop
   The facts stand beside what it does.
 - **A plugin** · `plugin` · Works today
@@ -81,11 +81,11 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 - **A plugin asks for more** · `asks` · Works today
   After it is added: what a plugin wants past its own tools, as Hermes words it, then Not now and Allow.
 - **Your own server** · `custom` · Works today
-  One field takes an address or a command. An address asks how it signs in.
+  One field takes an address or a command. An address asks for its auth: OAuth, Token or None.
 - **Your own server** · `custom` · Works today · desktop
   The sheet is a 520 px card over the page.
 - **Your own command** · `command` · Works today
-  The same sheet with a command in it asks for the values it runs with instead.
+  The same sheet with a command in it asks for its environment variables instead.
 
 ### Every bot at once
 

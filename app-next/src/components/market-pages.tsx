@@ -198,7 +198,7 @@ function Details({ item }: { item: MarketItem }) {
   const lines: [string, string][] = []
   if (item.address) lines.push(["Address", item.address])
   if (item.runs) lines.push(["Runs", item.runs])
-  if (item.signIn) lines.push(["Signs in with", item.signIn])
+  if (item.signIn) lines.push(["Auth", `OAuth (${item.signIn})`])
   if (item.brings) lines.push(["Brings", item.brings])
   if (item.needs) lines.push(["Asks for", item.needs.map((need) => need.label).join(", ")])
   if (item.version) lines.push(["Version", item.version])

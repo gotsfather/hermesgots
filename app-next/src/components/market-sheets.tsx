@@ -376,9 +376,9 @@ export function ScanSheet({
 }
 
 const SIGN_INS = [
-  { id: "oauth", name: "Its own sign-in" },
-  { id: "key", name: "A key" },
-  { id: "none", name: "Nothing" },
+  { id: "oauth", name: "OAuth" },
+  { id: "key", name: "Token" },
+  { id: "none", name: "None" },
 ] as const
 
 /** A name for a server, from its address or its command, until the reader types one. */
@@ -466,8 +466,8 @@ export function OwnServerSheet({
         {typed && <Field label="Name" value={name ?? nameFrom(typed)} onChange={setName} />}
         {typed && address && (
           <div className="flex flex-col gap-1.5">
-            <span className="px-4 text-[13px] text-muted-foreground">Signs in with</span>
-            <div role="radiogroup" aria-label="Signs in with" className="flex gap-1.5">
+            <span className="px-4 text-[13px] text-muted-foreground">Auth</span>
+            <div role="radiogroup" aria-label="Auth" className="flex gap-1.5">
               {SIGN_INS.map((one) => (
                 <button
                   key={one.id}
@@ -489,7 +489,7 @@ export function OwnServerSheet({
           </div>
         )}
         {typed && address && signIn === "key" && (
-          <Field label="Key" value={key} onChange={setKey} secret />
+          <Field label="Token" value={key} onChange={setKey} secret />
         )}
         {typed && !address && (
           <>
@@ -501,7 +501,7 @@ export function OwnServerSheet({
                 // oxlint-disable-next-line react/no-array-index-key
                 <div key={at} className="grid grid-cols-2 gap-2">
                   <Field
-                    label="Value’s name"
+                    label="Variable"
                     value={one.name}
                     onChange={(next) => change({ name: next })}
                     mono
@@ -521,7 +521,7 @@ export function OwnServerSheet({
               className="inline-flex h-11 items-center gap-2 self-start rounded-full px-4 text-sm font-medium whitespace-nowrap hover:bg-accent"
             >
               <PlusIcon className="size-4.5" aria-hidden />
-              Add a value
+              Add a variable
             </button>
           </>
         )}
