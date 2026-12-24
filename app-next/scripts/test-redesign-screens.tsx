@@ -518,9 +518,11 @@ test("on a phone only the held tile is arranged, and a tap on another ends it an
   })
 })
 
-test("a phone's layout draws four cells across once four come nearer 170 px than two", () => {
+test("a phone's layout draws four cells across once three 170 px cells would fit", () => {
   assert.equal(phoneCols(0, 12), 2, "unmeasured")
   assert.equal(phoneCols(358, 12), 2, "a 390 px phone")
+  assert.equal(phoneCols(533, 12), 2, "just short of three cells")
+  assert.equal(phoneCols(534, 12), 4, "three cells fit")
   assert.equal(phoneCols(736, 12), 4, "a 768 px tablet held upright")
 })
 
@@ -548,6 +550,42 @@ test("dragging a held tile moves it once over the tile it lands on, and hovering
       await fire(tile("hermes/run"), "pointermove")
       assert.deepEqual(tiles(), moved, "hovering on over the same tile keeps the order")
       await fire(tile("hermes/run"), "pointerup")
+    } finally {
+      document.elementFromPoint = was
+      localStorage.clear()
+    }
+  })
+})
+
+test("on a phone only the arranged tile drags, its lift keeps arranging, and a tap in a gap ends it", async () => {
+  localStorage.clear()
+  await mount(at("phone", <CanvasScreen start="arrange" />), async () => {
+    const tiles = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-tile]")].map((t) => t.dataset.tile)
+    const tile = (key: string) => document.querySelector<HTMLElement>(`[data-tile="${key}"]`)!
+    const grid = tile("hermes/energy").parentElement!
+    const fire = async (el: Element, type: string) =>
+      act(async () => {
+        el.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+      })
+    const before = tiles()
+    const was = document.elementFromPoint
+    document.elementFromPoint = () => tile("hermes/spend")
+    try {
+      await fire(tile("hermes/run").querySelector("button")!, "pointerdown")
+      await fire(tile("hermes/run"), "pointermove")
+      await fire(tile("hermes/run"), "pointerup")
+      assert.deepEqual(tiles(), before, "a tile not arranged stays put")
+      await fire(tile("hermes/energy").querySelector("button")!, "pointerdown")
+      await fire(tile("hermes/energy"), "pointermove")
+      await fire(tile("hermes/energy"), "pointerup")
+      assert.notDeepEqual(tiles(), before, "the arranged tile moved")
+      await fire(grid, "click")
+      assert.ok(document.querySelector("[data-resize]"), "the drag's own click keeps arranging")
+      await fire(grid, "pointerdown")
+      await fire(grid, "pointerup")
+      await fire(grid, "click")
+      assert.equal(document.querySelector("[data-resize]"), null, "a tap in a gap ends it")
     } finally {
       document.elementFromPoint = was
       localStorage.clear()

@@ -194,7 +194,7 @@ function capture(el: Element, pointer: number) {
 }
 
 /**
- * Whether the grid is being arranged, the one tile that is where only one is arranged at a time,
+ * Whether the grid is being arranged, the one tile arranged where only one is arranged at a time,
  * and the tile held up while it's dragged.
  */
 const Arranging = createContext<{ editing: boolean; chosen?: string; lifted?: string }>({
@@ -384,6 +384,7 @@ export function CanvasGrid({
   const held = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number } | undefined>(
     undefined,
   )
+  /** The next click is the lift of a hold or a drag, not a tap: it opens and ends nothing. */
   const swallow = useRef(false)
   const arrangeable = Boolean(onEditing && onMove)
 
@@ -432,6 +433,7 @@ export function CanvasGrid({
     onMove(lifted, over, shownKeys())
   }
   const up = () => {
+    if (liftedNow.current) swallow.current = true
     if (held.current?.timer) clearTimeout(held.current.timer)
     held.current = undefined
     liftedNow.current = undefined
@@ -446,12 +448,12 @@ export function CanvasGrid({
     setChosen(first?.dataset.tile ?? shownKeys()[0])
   }, [phone, editing, heldKey])
   // A tap anywhere but on a tile being arranged ends arranging, and opens nothing on another tile. A
-  // tap rather than a press, so a scroll keeps it; a drag ends as a click on the grid itself.
+  // tap rather than a press, so a scroll keeps it; the click a drag lifts as is no tap.
   useEffect(() => {
     if (!editing || !onEditing) return
     const away = (e: MouseEvent) => {
       const target = e.target as Element | null
-      if (target === grid.current) return
+      if (swallow.current && grid.current?.contains(target)) return
       const tile = (target?.closest?.("[data-tile]") as HTMLElement | null)?.dataset.tile
       if (tile && (!chosen || tile === chosen)) return
       if (tile) {
@@ -487,13 +489,16 @@ export function CanvasGrid({
             gridAutoRows: `calc((100cqw - ${(cols - 1) * gap}px) / ${cols})`,
             gridAutoFlow: "row dense",
           }}
+          onPointerDownCapture={() => {
+            // A touch drag lifts with no click, so a mark it left would eat the next tap.
+            swallow.current = false
+          }}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
           onPointerCancel={up}
           onContextMenu={arrangeable ? (e) => e.preventDefault() : undefined}
           onClickCapture={(e) => {
-            // The press that started arranging lifts its finger as a click: it opens nothing.
             if (!swallow.current) return
             swallow.current = false
             e.preventDefault()
@@ -515,8 +520,8 @@ const CELL = 170
 
 /**
  * Columns for a phone's layout, which a 768 px tablet held upright draws too: two on a phone and
- * four once the grid is wide enough that four cells come nearer 170 px than two do, so a widget
- * isn't drawn twice its size.
+ * four once three 170 px cells would fit, so a widget isn't drawn twice its size there and four
+ * cells never get narrower than about 125 px. Never three, since a card takes two.
  */
 // oxlint-disable-next-line react/only-export-components
 export function phoneCols(width: number, gap: number) {
