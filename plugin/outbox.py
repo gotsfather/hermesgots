@@ -601,6 +601,10 @@ async def tick(adapter: Any, session_id: str, profile: Optional[str], path: Path
         return
     if row["error"] or state(runs, resumed_at) == "paused":
         return
+    if await asyncio.to_thread(builds.stopped_session, path, session_id):
+        # A check's report or an approval queued as the reader pressed Stop would start the bot again.
+        await asyncio.to_thread(drop, path, session_id)
+        return
     # A canvas chat's item goes to the canvas's build rather than to the canvas's own session: a
     # build is a session of its own, seeded once, that publishes one version at its end (ADR 0170).
     canvas_id = _canvas_of(path, session_id)
@@ -641,6 +645,18 @@ async def tick(adapter: Any, session_id: str, profile: Optional[str], path: Path
         return
     if build is not None:
         await asyncio.to_thread(builds.note_run, path, build["id"], run_id)
+        if await asyncio.to_thread(builds.stopped_session, path, target):
+            # Stopped while this run was starting, before the build could name it to the Stop.
+            try:
+                await post(
+                    adapter,
+                    profile,
+                    f"/v1/runs/{run_id}/stop",
+                    {},
+                    authorization=_dispatch_authorization(adapter, profile, path),
+                )
+            except StartError:
+                logger.debug("gots: couldn't stop run %s", run_id, exc_info=True)
     await asyncio.to_thread(mark, path, row["id"], run_id)
     events.note("session", session_id, path, True)
     events.note("runs", session_id, path, True)

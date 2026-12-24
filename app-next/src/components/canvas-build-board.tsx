@@ -9,16 +9,15 @@
  * session's chat and read only: a version in History opens the run that made it.
  */
 import {
-  ArrowLeftIcon,
   CrosshairIcon,
   FrameIcon,
-  HistoryIcon,
   LayoutGridIcon,
   OctagonXIcon,
   PlusIcon,
   StoreIcon,
   PencilIcon,
   RotateCcwIcon,
+  SquareIcon,
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react"
@@ -27,24 +26,15 @@ import { useState, type ReactNode } from "react"
 import type { Step } from "@/chat-next/rows"
 import { cn } from "@/lib/utils"
 import { BOTS } from "./bots"
-import { SEED, type Drawn } from "./canvas-data"
+import { SEED, updatedLine, type Drawn } from "./canvas-data"
 import { EmptySlot } from "./canvas-pages"
-import { BoardHead, CanvasCard, CanvasMark, DrawnPage, PageBars } from "./canvas-parts"
+import { CanvasCard, CanvasHead, DrawnPage, PageBars } from "./canvas-parts"
 import { BotText, MyBubble } from "./chat-parts"
 import { WorkAside } from "./code-parts"
 import { ComposerBox, PromptForm } from "./composer"
 import { FloatButton } from "./float-button"
 import { Toast } from "./hub"
-import { MoreButton } from "./options-menu"
-import {
-  HeadAction,
-  PageFrame,
-  PageSheet,
-  PageTitle,
-  PhoneTop,
-  PillButton,
-  SendButton,
-} from "./page-frame"
+import { PageFrame, PageSheet, PageTitle, PhoneTop, PillButton, SendButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { StartBox, StartSend } from "./start-box"
 import { WorkRow } from "./work-row"
@@ -231,7 +221,7 @@ function RunView({
   )
 }
 
-/** A canvas's header: back, its mark, its title over where it is, then History and its menu. */
+/** A canvas's header: back, its mark, its title over when it was updated, then History and its menu. */
 function BuildHeader({
   title,
   line,
@@ -240,38 +230,20 @@ function BuildHeader({
   historyOpen,
 }: {
   title: string
-  line: ReactNode
+  line?: string
   hue: number
   mark?: string
   historyOpen?: boolean
 }) {
-  const phone = useDevice() === "phone"
   return (
-    <header
-      className={cn(
-        "flex shrink-0 items-center gap-2 border-b border-border",
-        phone ? "px-2 py-2" : "px-4 py-3",
-      )}
-    >
-      <button
-        type="button"
-        aria-label="Back to Canvas"
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
-      >
-        <ArrowLeftIcon aria-hidden className="size-5" />
-      </button>
-      <CanvasMark mark={mark} hue={hue} size={phone ? 30 : 34} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-base font-semibold">{title}</span>
-        <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-          {line}
-        </span>
-      </span>
-      <HeadAction icon={HistoryIcon} dark={historyOpen}>
-        History
-      </HeadAction>
-      <MoreButton label="Canvas options" onOpen={() => undefined} />
-    </header>
+    <CanvasHead
+      title={title}
+      line={line}
+      hue={hue}
+      mark={mark}
+      historyOpen={historyOpen}
+      onMore={() => undefined}
+    />
   )
 }
 
@@ -474,16 +446,31 @@ function HistoryList({ built }: { built: Built[] }) {
   )
 }
 
-/** The head of a run in the History pane: its version and line, Go back where it isn't live. */
+/** Ends a build still at work: nothing is published and the page stays as it was. */
+function StopPill() {
+  return (
+    <button
+      type="button"
+      aria-label="Stop the build"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-accent"
+    >
+      <SquareIcon aria-hidden className="size-4 fill-current" />
+    </button>
+  )
+}
+
+/** The head of a run in the History pane: its version and line, Go back where it isn't live, Stop while it works. */
 function RunHead({
   title,
   sub,
   goBack,
+  stops,
   closes = true,
 }: {
   title: string
   sub: string
   goBack?: number
+  stops?: boolean
   closes?: boolean
 }) {
   return (
@@ -498,6 +485,7 @@ function RunHead({
           Go back
         </PillButton>
       )}
+      {stops && <StopPill />}
       {closes && (
         <button
           type="button"
@@ -547,8 +535,8 @@ function GhostPage({ phase }: { phase: Phase }) {
 }
 
 /**
- * Canvas's home with nothing made yet: the same title, board and Canvases sections a full home
- * draws, each holding one line in place of its tiles or cards.
+ * Canvas's home with nothing made yet: the same title and Gallery a full home draws, with one line
+ * in place of its grid.
  */
 function EmptyHome() {
   const device = useDevice()
@@ -561,19 +549,16 @@ function EmptyHome() {
       )}
     >
       {phone && <PhoneTop search="Search canvases" />}
-      <PageTitle title="Canvas" sub="Nothing made yet" />
-      <section aria-label="Your board" className="flex flex-col gap-3">
-        <BoardHead count={0} editing={false} onEdit={() => undefined} onAdd={() => undefined} />
-        <EmptySlot>No widgets on your board yet.</EmptySlot>
-      </section>
-      <section aria-label="Canvases" className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <h2 className="flex-1 text-[15px] font-semibold">Canvases</h2>
-          <PillButton size={44}>
-            <StoreIcon aria-hidden className="size-4" />
-            Gallery
-          </PillButton>
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <PageTitle title="Canvas" sub="Nothing made yet" />
         </div>
+        <PillButton size={44}>
+          <StoreIcon aria-hidden className="size-4" />
+          Gallery
+        </PillButton>
+      </div>
+      <section aria-label="Canvases" className="flex flex-col gap-3">
         <EmptySlot tall>
           No canvases yet. Ask for a page below, or pick one from the Gallery.
         </EmptySlot>
@@ -686,7 +671,9 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
     if (start === "first-live")
       return frame(
         <CanvasLayout
-          header={<BuildHeader title="Morning habits" line="v1" hue={150} mark="leaf" />}
+          header={
+            <BuildHeader title="Morning habits" line="Updated just now" hue={150} mark="leaf" />
+          }
           body={<DrawnPage title="Morning habits" hue={150} drawn={HABITS} />}
           fab={wide ? undefined : <EditFab state="rest" />}
         />,
@@ -694,14 +681,6 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
     const phase: Phase =
       start === "first-wait" ? "wait" : start === "desktop-first" ? "build" : "plan"
     const failed = start === "first-failed"
-    const line = failed ? (
-      <span className="text-destructive-ink">No page yet</span>
-    ) : (
-      <>
-        <WorkSpinner className="size-3" />
-        {phase === "wait" ? "Waiting for your OK" : "Building the first version"}
-      </>
-    )
     const box = (
       <ChangeField
         label={phase === "wait" ? "Change the plan…" : failed ? "Ask again…" : "Add to the ask…"}
@@ -718,13 +697,16 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
     )
     return frame(
       <CanvasLayout
-        header={<BuildHeader title="New canvas" line={line} hue={150} historyOpen={wide} />}
+        header={<BuildHeader title="New canvas" hue={150} historyOpen={wide} />}
         body={
           wide ? (
             <GhostPage phase={phase} />
           ) : (
             <div className="flex flex-col gap-4 p-4">
-              <PhaseBars phase={failed ? "check" : phase} />
+              <div className="flex items-center gap-3">
+                <PhaseBars phase={failed ? "check" : phase} className="flex-1" />
+                {!failed && phase !== "wait" && <StopPill />}
+              </div>
               {run}
             </div>
           )
@@ -733,7 +715,12 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
         pane={
           wide ? (
             <HistoryPane box={box}>
-              <RunHead title="Version 1" sub="Building" closes={false} />
+              <RunHead
+                title="Version 1"
+                sub="Building"
+                stops={!failed && phase !== "wait"}
+                closes={false}
+              />
               <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{run}</div>
             </HistoryPane>
           ) : undefined
@@ -745,7 +732,6 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
   // A canvas with a page: the page stays whole and live while a change works.
   const working = ["changing", "change-run", "desktop-changing"].includes(start)
   const waiting = start === "change-wait"
-  const version = start === "change-live" ? 5 : 4
   const fab: Fab =
     start === "change-failed" ? "failed" : waiting ? "wait" : working ? "working" : "rest"
   const built: Built[] =
@@ -775,16 +761,7 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
       header={
         <BuildHeader
           title={ENERGY.title}
-          line={
-            working || waiting ? (
-              <>
-                <WorkSpinner className="size-3" />
-                {`v${version} · changing`}
-              </>
-            ) : (
-              `v${version}`
-            )
-          }
+          line={start === "change-live" ? "Updated just now" : updatedLine(ENERGY)}
           hue={ENERGY.hue}
           mark={ENERGY.mark}
           historyOpen={wide && start.startsWith("desktop-")}
@@ -830,7 +807,7 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
 
   const over =
     start === "change-run" ? (
-      <PageSheet title="Building" sub={CHANGE_ASK}>
+      <PageSheet title="Building" sub={CHANGE_ASK} action={<StopPill />}>
         <RunView
           asks={[CHANGE_ASK]}
           phase="build"

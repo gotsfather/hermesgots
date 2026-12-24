@@ -53,9 +53,10 @@ ARTIFACT = Path(__file__).parent / "openui" / "prompt.txt"
 # them. Read from the text, so there is one version source and no sidecar file to fall behind.
 _HEADER = re.compile(r"^# @openuidev/react-lang (\S+)\s*$", re.M)
 
-# Hermes's DEFAULT_SYSTEM_PROMPT_SECTION_MAX_CHARS, and the cap the generator writes under. A
-# section past it is dropped whole at render, so registering one would advertise a vocabulary the
-# model is never told. The sections also share MAX_SYSTEM_PROMPT_SECTIONS_TOTAL_CHARS (8_000).
+# The Hermes release's DEFAULT_SYSTEM_PROMPT_SECTION_MAX_CHARS, and the cap the generator writes
+# under. A section past it is dropped whole at render, so registering one would advertise a
+# vocabulary the model is never told. The sections also share 8,000 characters. Hermes main has only
+# a shared limit, 8,000 or more by default, so the release's cap is the one to keep under.
 LIMIT = 4_000
 
 

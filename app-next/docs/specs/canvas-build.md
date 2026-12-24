@@ -18,9 +18,9 @@ Each moment is one Screens story, in the order a reader meets them.
 ### The first build
 
 - **1 Ask for it** · `ask` · New in the app · phone
-  Canvas with nothing made: the usual title, board and Canvases sections, each with one line in place of its tiles. Send makes the canvas at once.
+  Canvas with nothing made: the usual title and Gallery, with one line in place of the grid. Send makes the canvas at once.
 - **2 It opens on its run** · `first-run` · New in the app · phone
-  No page yet, so the page's place shows the build's run as it works, read only, with the phases on top.
+  No page yet, so the page's place shows the build's run as it works, read only, with the phases and Stop on top.
 - **3 The plan waits** · `first-wait` · New in the app · phone
   Only when the bot asks for an OK: the plan at the foot of the run, with Approve and Stop.
 - **4 Version 1** · `first-live` · New in the app · phone
@@ -41,7 +41,7 @@ Each moment is one Screens story, in the order a reader meets them.
 - **10 The change runs** · `changing` · New in the app · phone
   The box folds back. The page stays live and the edit button carries the build's progress.
 - **11 Watch it work** · `change-run` · New in the app · phone
-  The button opens the run, read only, as a code session draws it.
+  The button opens the run, read only, as a code session draws it, with Stop beside its close.
 - **12 Its plan waits** · `change-wait` · New in the app · phone
   A plan that waits marks the button and opens its run at the plan, with Approve and Stop.
 - **13 Version 5** · `change-live` · New in the app · phone
@@ -86,15 +86,17 @@ Each moment is one Screens story, in the order a reader meets them.
 - On a phone the run opens as a sheet; from a tablet up it takes the History pane's place, with a
   cross back to the list, as a sub-agent's chat does in Code.
 - A run still working is drawn live. A plan that waits sits at its foot with Approve and Stop.
+- A run still working has Stop, an icon button like the close: beside the close of its sheet on a phone, beside the phases of a first
+  build there, and in its header in the History pane. Stopping ends the build and its run on the
+  host; nothing is published, the page stays the version it was, and the toast says Stopped.
 - A run behind a version that isn't live has Go back. Going back makes a new version.
 - A first build has no page, so its run stands where the page will be on a phone, and in the pane
   beside a faint page on a wider screen.
 
 ### Nothing made yet
 
-- The home keeps its chrome when it is empty: the title, Your board with its Widget button, and
-  Canvases with the Gallery. Each section holds one line where its tiles or cards would be, rather
-  than the page turning into a separate empty screen.
+- The home keeps its chrome when it is empty: the title and the Gallery, with one line where the
+  grid would be, rather than the page turning into a separate empty screen.
 
 ### History
 
