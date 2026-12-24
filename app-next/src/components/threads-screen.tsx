@@ -14,9 +14,8 @@ import {
   PencilIcon,
   PinIcon,
   Trash2Icon,
-  XIcon,
 } from "lucide-react"
-import { useRef, useState, type ReactNode, type Ref } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import type { Connection } from "@/chat-next/api"
 import { swapTabsAcross } from "@/lib/motion"
@@ -32,6 +31,7 @@ import { Hub, Toast } from "./hub"
 import { ChatScreen } from "./chat-screen"
 import { INPUT, PageTitle, PageTopBar, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
+import { BarButton as ActionButton, SelectionBar } from "./selection"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
 import type { FaceChoice } from "./use-send-face"
@@ -177,20 +177,7 @@ export function useThreadsList({
   const pickedRows = rows.filter((r) => live.includes(r.id))
   const done = () => setPicked([])
   const dock = selecting ? (
-    <div
-      role="toolbar"
-      aria-label={`${live.length} selected`}
-      className="mx-3 flex items-center gap-1 rounded-3xl bg-popover p-2 shadow-lg ring-1 ring-border"
-    >
-      <button
-        type="button"
-        aria-label="Stop selecting"
-        onClick={done}
-        className="inline-flex size-11 items-center justify-center rounded-full hover:bg-accent"
-      >
-        <XIcon className="size-5" />
-      </button>
-      <span className="flex-1 text-sm font-semibold whitespace-nowrap">{live.length} selected</span>
+    <SelectionBar count={live.length} onDone={done}>
       {live.length === 1 && (
         <ActionButton
           ref={optionsButton}
@@ -214,7 +201,7 @@ export function useThreadsList({
         }}
       />
       <ActionButton icon={Trash2Icon} label="Delete" danger onClick={() => setAsking("picked")} />
-    </div>
+    </SelectionBar>
   ) : (
     starter.dock
   )
@@ -552,42 +539,6 @@ function RenameSheet({
         </div>
       </form>
     </BottomSheet>
-  )
-}
-
-function ActionButton({
-  ref,
-  icon: Icon,
-  label,
-  disabled,
-  danger,
-  haspopup,
-  onClick,
-}: {
-  ref?: Ref<HTMLButtonElement>
-  icon: typeof ArchiveIcon
-  label: string
-  disabled?: boolean
-  danger?: boolean
-  /** Opens a menu, which a screen reader hears. */
-  haspopup?: boolean
-  onClick?: () => void
-}) {
-  return (
-    <button
-      ref={ref}
-      type="button"
-      aria-label={label}
-      aria-haspopup={haspopup ? "menu" : undefined}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "inline-flex size-11 items-center justify-center rounded-full hover:bg-accent disabled:opacity-40",
-        danger && "text-destructive-ink",
-      )}
-    >
-      <Icon className="size-5" />
-    </button>
   )
 }
 

@@ -91,7 +91,17 @@ function seeded(chat: Conversation): Rec {
  * Hermes's flag over the answer (bumping the clock when it changes a row), an archive route writes
  * the flag and the record, and a batch archives its rows and can finish after a read-back.
  */
-function host(options: { batchDelayed?: boolean } = {}) {
+function host(
+  options: {
+    batchDelayed?: boolean
+    /** Rows the batch turns back, finishing done with them listed as the plugin does. */
+    refuse?: string[]
+    /** Features the host answers in place of the full set. */
+    features?: string[]
+    /** What an old plugin's `/close` answers. */
+    close?: Value
+  } = {},
+) {
   const chats = new Map<string, Rec>()
   const flags = new Map<string, boolean>()
   const batches = new Map<
@@ -106,9 +116,12 @@ function host(options: { batchDelayed?: boolean } = {}) {
   }
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
+  const refuse = new Set(options.refuse ?? [])
+  const refusedOf = (rows: { id: string }[]) =>
+    rows.filter((row) => refuse.has(row.id)).map((row) => ({ id: row.id, error: "Not now." }))
   const archiveRows = (rows: { id: string; kind: string; session?: string }[]) => {
     for (const row of rows) {
-      if (row.kind === "room") continue
+      if (row.kind === "room" || refuse.has(row.id)) continue
       const rec = chats.get(row.id)
       const sid = rec?.value?.hermesSessionId
       if (!rec || typeof sid !== "string") continue
@@ -134,7 +147,9 @@ function host(options: { batchDelayed?: boolean } = {}) {
       const method = init?.method ?? "GET"
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
       if (method === "POST") posts.push(path)
-      if (path === "/info") return json({ features: FEATURES })
+      if (path === "/info") return json({ features: options.features ?? FEATURES })
+      if (/^\/sessions\/[^/]+\/close$/.test(path) && method === "POST")
+        return json(options.close ?? { kept: [] })
       if (path === "/chats" && method === "POST") {
         for (const [id, incoming] of Object.entries((body.chats ?? {}) as Record<string, Rec>)) {
           const held = chats.get(id)
@@ -173,7 +188,7 @@ function host(options: { batchDelayed?: boolean } = {}) {
           verb: body.verb,
           total: rows.length,
           done: rows.length,
-          refused: [],
+          refused: refusedOf(rows),
           started_at: Date.now(),
           ended_at: Date.now(),
         }
@@ -197,7 +212,7 @@ function host(options: { batchDelayed?: boolean } = {}) {
           state: "done",
           total: held.rows.length,
           done: held.rows.length,
-          refused: [],
+          refused: refusedOf(held.rows),
         })
       }
       if (path === "/reads") return json({ object: "gots.reads", reads: {} })
@@ -299,5 +314,48 @@ test("archiving a selection through the batch waits for the host and keeps every
     assert.equal(server.flag(one.hermesSessionId), true, "and both carry Hermes's flag")
     assert.equal(server.flag(two.hermesSessionId), true)
     assert.ok(server.posts.includes("/batch"), "the selection went through the batch route")
+  })
+})
+
+test("a row the batch refuses is said and keeps the host's flag", async () => {
+  const one = conversation("c1", { title: "First" })
+  const two = conversation("c2", { title: "Second" })
+  const server = host({ batchDelayed: true, refuse: [two.id] })
+  await withHost(server, [one, two], async (bot) => {
+    const said = await archiveThreads(bot, [one.id, two.id], true)
+    assert.ok(said, "the refusal is said")
+    const rows = await db.conversations.bulkGet([one.id, two.id])
+    assert.equal(rows[0]?.archived, true, "the row the host took stays archived")
+    assert.equal(Boolean(rows[1]?.archived), false, "the refused row takes its host flag back")
+    assert.equal(server.flag(two.hermesSessionId), false)
+  })
+})
+
+test("a session whose close the host reports failed is not archived on an older plugin", async () => {
+  const chat = conversation("run", { projectId: "gots" })
+  const server = host({
+    features: FEATURES.filter((feature) => feature !== "batch" && feature !== "closes"),
+    close: { error: "The worktree is busy.", kept: [] },
+  })
+  await withHost(server, [chat], async (bot) => {
+    const said = await archiveThreads(bot, [chat.id], true)
+    assert.ok(said, "the failed close is said")
+    assert.equal(server.flag(chat.hermesSessionId), false, "the host's flag was never written")
+    const row = await db.conversations.get(chat.id)
+    assert.equal(Boolean(row?.archived), false, "and the row is back in the list")
+  })
+})
+
+test("a failed close leaves the marks alone on a plugin without the archive flag", async () => {
+  const chat = conversation("run", { projectId: "gots", pinned: true, pinnedAt: T - 5_000 })
+  const server = host({
+    features: FEATURES.filter((f) => !["batch", "closes", "session_archive"].includes(f)),
+    close: { error: "The worktree is busy.", kept: [] },
+  })
+  await withHost(server, [chat], async (bot) => {
+    assert.ok(await archiveThreads(bot, [chat.id], true), "the failed close is said")
+    const row = await db.conversations.get(chat.id)
+    assert.equal(Boolean(row?.archived), false, "the row is not archived")
+    assert.equal(row?.pinned, true, "and keeps its pin")
   })
 })

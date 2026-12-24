@@ -13,6 +13,7 @@ import { Hub, Toast } from "./hub"
 import { OptionsMenu } from "./options-menu"
 import { Layer, Presence } from "./presence"
 import { useDevice } from "./responsive"
+import { BarButton, SelectionBar, SelectionScope, useSelection } from "./selection"
 import {
   AtButton,
   NewRoomBar,
@@ -54,6 +55,7 @@ export type RoomsStart =
   | "new-refused"
   | "menu"
   | "disband"
+  | "select"
 
 const hermes = botById("hermes")
 const scout = botById("scout")
@@ -168,7 +170,7 @@ const FILES: LogRow[] = [
 
 const isNew = (start: RoomsStart) => start.startsWith("new")
 const isList = (start: RoomsStart) =>
-  ["list", "loading", "empty", "needs", "norooms"].includes(start)
+  ["list", "loading", "empty", "needs", "norooms", "select"].includes(start)
 
 export function RoomsScreen({ start = "list" }: { start?: RoomsStart }) {
   const device = useDevice()
@@ -180,6 +182,7 @@ export function RoomsScreen({ start = "list" }: { start?: RoomsStart }) {
   )
   const [words, setWords] = useState("")
   const [toast, setToast] = useState("")
+  const sel = useSelection(undefined, true, start === "select" ? [ROOMS[1].id, ROOMS[2].id] : [])
 
   const rooms =
     start === "needs" ? ROOMS.map((r) => (r.id === "launch" ? { ...r, needs: true } : r)) : ROOMS
@@ -195,7 +198,13 @@ export function RoomsScreen({ start = "list" }: { start?: RoomsStart }) {
           onNew={writes ? () => {} : undefined}
         />
       ) : (
-        <RoomList rooms={rooms} current={isList(start) ? undefined : "launch"} />
+        <SelectionScope value={sel}>
+          <RoomList
+            rooms={rooms}
+            current={isList(start) ? undefined : "launch"}
+            pickKeyOf={isList(start) ? (room) => room.id : undefined}
+          />
+        </SelectionScope>
       )}
     </div>
   )
@@ -207,6 +216,36 @@ export function RoomsScreen({ start = "list" }: { start?: RoomsStart }) {
         place="rooms"
         lines={
           start === "needs" ? { rooms: { line: "1 need you", tone: "info", dot: true } } : undefined
+        }
+        dock={
+          sel.selecting ? (
+            <SelectionBar count={sel.picked.length} onDone={sel.clear}>
+              <BarButton
+                icon={ArchiveIcon}
+                label="Archive"
+                onClick={() => {
+                  sel.clear()
+                  setToast("Archived")
+                }}
+              />
+              <BarButton icon={Trash2Icon} label="Disband" danger onClick={() => setAsking(true)} />
+            </SelectionBar>
+          ) : undefined
+        }
+        over={
+          sel.selecting && asking ? (
+            <AskOnce
+              title={`Disband ${sel.picked.length} rooms?`}
+              body="The rooms and their messages go for every member."
+              yes="Disband"
+              no="Cancel"
+              onYes={() => {
+                sel.clear()
+                setAsking(false)
+              }}
+              onNo={() => setAsking(false)}
+            />
+          ) : undefined
         }
       >
         <div className="mx-auto flex max-w-[672px] flex-col">{list}</div>

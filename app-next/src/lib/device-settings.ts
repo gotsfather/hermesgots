@@ -7,6 +7,7 @@ import { db, type Profile } from "@/lib/db"
 import { normalizePlaceOrder, type HubPlaceId } from "@/lib/place-order"
 import { normalizePinCount } from "@/lib/places-navigation"
 import { readSyncServer } from "@/lib/link-host"
+import type { SmartEngineId } from "@/lib/local-model"
 import type { Thinking } from "@/lib/thinking-level"
 
 export interface DeviceSettings {
@@ -28,6 +29,8 @@ export interface DeviceSettings {
   developer?: boolean
   /** Developer › Dictation › Smart Cleanup: off by default (ADR 0279). */
   smartCleanup?: boolean
+  /** Developer › Dictation › Smart model: which model stands behind Smart on a phone; Coot Scribe when unset. */
+  smartEngine?: SmartEngineId
   /** Developer › Composer › Model selector: off by default (ADR 0299). */
   composerModelPicker?: boolean
   /** Developer › External agents › OpenAI & Anthropic agents: off by default (ADR 0298). */

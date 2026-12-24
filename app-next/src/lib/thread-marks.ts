@@ -10,6 +10,7 @@ import { recordRead } from "@/lib/read-sync"
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { hasFeature, pluginCall, PluginRefused, type HostConnection } from "@/lib/plugin-info"
 import { kindOf, PIN_FULL, PIN_LIMIT } from "@/lib/threads"
+import { closeNow, startClose } from "@/lib/session-host"
 import { randomId } from "@/lib/utils"
 
 const hostOf = (bot: Profile): HostConnection => ({ baseUrl: bot.baseUrl, apiKey: bot.apiKey })
@@ -93,9 +94,16 @@ export async function renameThread(bot: Profile, id: string, title: string) {
  * its session, and the list's merge lays that flag back over the record, so the host's flag is
  * written before this device's mark is merged: merging first would hand the list back the old flag
  * and undo the archive. A batch reads back until the host has its rows. A refusal is said rather
- * than undone quietly by the next merge.
+ * than undone quietly by the next merge. A code session's work is closed before its flag, on the host
+ * through the batch or from here for a plugin without one, as the session's own Archive orders them.
  */
-export async function archiveThreads(bot: Profile, ids: string[], archived: boolean) {
+export async function archiveThreads(
+  bot: Profile,
+  ids: string[],
+  archived: boolean,
+  /** The sessions' work was closed already, by the session's own Archive. */
+  { closed = false } = {},
+) {
   const at = Date.now()
   const chats = (await db.conversations.bulkGet(ids)).filter((c): c is Conversation => Boolean(c))
   const bots = await writeMarks(
@@ -111,19 +119,52 @@ export async function archiveThreads(bot: Profile, ids: string[], archived: bool
   let merge = true
   if (own.length) {
     const single = await hasFeature(host, "session_archive")
-    if (archived && (await hasFeature(host, "batch")) && (own.length > 1 || !single)) {
-      const taken = await triedBatch(() => startBatch(host, "archive", own))
+    // A code session's Archive closes its work first (ADR 0235), which the batch does on the host.
+    const sessions = closed ? [] : own.filter((chat) => kindOf(chat) === "session")
+    if (
+      archived &&
+      (await hasFeature(host, "batch")) &&
+      (own.length > 1 || !single || sessions.length > 0)
+    ) {
+      const taken = await answerOf(() => startBatch(host, "archive", own))
+      const settled = taken && (await settledBatch(host, taken))
       if (!taken) landed = false
-      else if (!(await settledBatch(host, taken))) {
+      else if (!settled) {
         // The host is still working or lost the batch before its flag was written: do not merge the
         // mark back over an old flag, which would undo it. The next list pass takes up its answer.
         merge = false
+      } else if (settled.refused?.length) {
+        // The host finishes a batch as done with the rows it refused listed; the merge below hands
+        // those rows their host flag back.
+        landed = false
       }
-    } else if (single) {
-      for (const chat of own) landed = (await archiveOne(host, chat, archived)) && landed
+    } else {
+      // A session whose close the host didn't take keeps its flag, as the session's own Archive does.
+      const unclosed = new Set<string>()
+      if (archived && sessions.length) {
+        const closes = await hasFeature(host, "closes")
+        for (const chat of sessions) {
+          const close = await answerOf(() =>
+            closes ? startClose(host, chat.hermesSessionId) : closeNow(host, chat.hermesSessionId),
+          )
+          if (close?.state !== "closing" && close?.state !== "done") unclosed.add(chat.id)
+        }
+        if (unclosed.size) landed = false
+        // Its marks go back as they were, so the merge carries no archive to a host without the flag.
+        for (const { id, archived, archivedAt, pinned, pinnedAt } of sessions)
+          if (unclosed.has(id))
+            await writeMarks([id], () => ({ archived, archivedAt, pinned, pinnedAt }))
+      }
+      if (single)
+        for (const chat of own)
+          if (!unclosed.has(chat.id)) landed = (await archiveOne(host, chat, archived)) && landed
     }
   }
   if (merge) await syncChats(bots)
+  if (!landed && own.length > 1)
+    return archived
+      ? "Couldn’t archive all of them on the host. Try again."
+      : "Couldn’t bring all of them back on the host. Try again."
   if (!landed)
     return archived
       ? "Couldn’t archive it on the host. Try again."
@@ -211,7 +252,7 @@ const BATCH_POLL_MS = 1_000
 const BATCH_FOLLOW_MS = 2 * 60_000
 const BATCH_MISSES = 3
 
-async function triedBatch(task: () => Promise<BatchRecord>): Promise<BatchRecord | undefined> {
+async function answerOf<T>(task: () => Promise<T>): Promise<T | undefined> {
   try {
     return await task()
   } catch {
@@ -219,11 +260,17 @@ async function triedBatch(task: () => Promise<BatchRecord>): Promise<BatchRecord
   }
 }
 
-/** Reads a batch the host took back until it is done; false says it is still running, lost or away. */
-async function settledBatch(host: HostConnection, started: BatchRecord): Promise<boolean> {
+/**
+ * Reads a batch the host took back until it is done and answers its last record, whose `refused`
+ * names the rows the host turned back; undefined says it is still running, lost or away.
+ */
+async function settledBatch(
+  host: HostConnection,
+  started: BatchRecord,
+): Promise<BatchRecord | undefined> {
   let batch = started
-  if (batch.state === "done") return true
-  if (batch.state !== "running" || !batch.id) return false
+  if (batch.state === "done") return batch
+  if (batch.state !== "running" || !batch.id) return undefined
   const id = batch.id
   const until = Date.now() + BATCH_FOLLOW_MS
   let wait = BATCH_FIRST_MS
@@ -237,10 +284,10 @@ async function settledBatch(host: HostConnection, started: BatchRecord): Promise
       })
       misses = 0
     } catch {
-      if (++misses >= BATCH_MISSES) return false
+      if (++misses >= BATCH_MISSES) return undefined
     }
   }
-  return batch.state === "done"
+  return batch.state === "done" ? batch : undefined
 }
 
 function startBatch(host: HostConnection, verb: "archive" | "delete", chats: Conversation[]) {

@@ -334,18 +334,32 @@ export async function readLiveRun(
  * has no other way to learn it. Undefined where the host cannot answer, or waits on nothing this
  * screen can answer.
  */
+/** The host's own run projection, shared by live recovery and the prompt reader. */
+export async function readRunState(connection: Connection, runId: string, signal?: AbortSignal) {
+  const response = await callHost(
+    connection,
+    `${root(connection)}/v1/runs/${encodeURIComponent(runId)}`,
+    {
+      headers: headers(connection),
+      signal: within(signal),
+    },
+  )
+  if (!response.ok) throw new Error("The host could not report the last turn.")
+  return (await response.json()) as {
+    status: string
+    output?: string
+    pending_controls?: unknown[]
+    approval?: unknown
+    clarify?: unknown
+  }
+}
 export async function readRun(
   connection: Connection,
   runId: string,
   signal?: AbortSignal,
 ): Promise<Waiting | undefined> {
   try {
-    const response = await callHost(connection, `${root(connection)}/v1/runs/${encodeURIComponent(runId)}`, {
-      headers: headers(connection),
-      signal: within(signal),
-    })
-    if (!response.ok) return undefined
-    return promptOf((await response.json()) as unknown, runId)
+    return promptOf(await readRunState(connection, runId, signal), runId)
   } catch {
     return undefined
   }

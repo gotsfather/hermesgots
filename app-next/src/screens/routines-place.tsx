@@ -37,6 +37,12 @@ import { FailCard, NextHero, RoutineRow } from "@/components/routine-parts"
 import { FormSheet, RoutinePage, type FormValues, type Landing } from "@/components/routine-pages"
 import { RunReadOnlyNote, RunThreadBody } from "@/components/run-thread"
 import { OptionsMenu } from "@/components/options-menu"
+import {
+  SelectionScope,
+  useListed,
+  useSelection,
+  useSelectionScope,
+} from "@/components/selection"
 import { SheetRow } from "@/components/sheets"
 import { ThreadBar } from "@/components/thread-bar"
 import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "@/components/work-marks"
@@ -64,6 +70,7 @@ import {
   formProblem,
   formWords,
   inWords,
+  isPaused,
   kindOf,
   newForm,
   patchOf,
@@ -79,6 +86,7 @@ import {
   type Planned,
 } from "@/lib/routine-plan"
 import { jobsOwner, shareJobs } from "@/lib/routines-today"
+import { useRoutinesBar, type RoutineBatch } from "./routines-selection"
 import {
   ROUTINE_FEATURES as F,
   controlRoutine,
@@ -91,6 +99,7 @@ import {
   readRuns,
   updateRoutine,
 } from "@/lib/routines-host"
+import { eachSideBySide, pickKey } from "@/lib/selection"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
@@ -133,6 +142,8 @@ export interface RoutinesBoard {
   later: Part[]
   paused: Part[]
   over: ReactNode
+  /** What the bot's routines answer to Lineup's selection. */
+  batch: RoutineBatch
   /** Asks for a routine; `failed` puts the words back where the host never took them. */
   ask: (words: string, failed: () => void) => void
   form: () => void
@@ -230,7 +241,53 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   }, [gone, onScreen])
   const sheetFor = current ? sheet : sheet === "new" ? sheet : ""
 
-  const visible = (routines ?? []).filter((r) => chip === "all" || kindOf(r.schedule) === chip)
+  // Lineup's selection is its page's, over every bot's routines; one bot's Routines holds its own.
+  const outer = useSelectionScope()
+  const own = useSelection(undefined, onScreen && !open && !openRun && !lineup)
+  const sel = outer ?? own
+  const keyOf = (r: HostRoutine) => pickKey(bot.id, r.id)
+  useListed(sel, bot.id, routines?.map(keyOf))
+  // A pause or a resume the reader pressed, drawn at once until the host's list says the same.
+  const [held, setHeld] = useState<Record<string, "pause" | "resume">>({})
+  const landed = Object.keys(held).filter((id) => {
+    const r = routines?.find((one) => one.id === id)
+    return !r || isPaused(r) === (held[id] === "pause")
+  })
+  if (landed.length)
+    setHeld((was) => Object.fromEntries(Object.entries(was).filter(([id]) => !landed.includes(id))))
+  const drawnAs = (r: HostRoutine): HostRoutine =>
+    held[r.id] === "pause"
+      ? { ...r, enabled: false, state: "paused" }
+      : held[r.id] === "resume"
+        ? { ...r, enabled: true, state: "scheduled" }
+        : r
+  const batch: RoutineBatch = {
+    paused: (id) => {
+      const r = routines?.find((one) => one.id === id)
+      return r && isPaused(drawnAs(r))
+    },
+    control: async (ids, action) => {
+      if (!host) return ids
+      setHeld((was) => ({ ...was, ...Object.fromEntries(ids.map((id) => [id, action])) }))
+      const refused = await eachSideBySide(ids, (id) => controlRoutine(host, id, action))
+      setHeld((was) =>
+        Object.fromEntries(Object.entries(was).filter(([id]) => !refused.includes(id))),
+      )
+      read.reread()
+      return refused
+    },
+    remove: async (ids) => {
+      if (!host) return ids
+      const refused = await eachSideBySide(ids, (id) => deleteRoutine(host, id))
+      read.reread()
+      return refused
+    },
+  }
+  const picking = useRoutinesBar(own, new Map([[bot.id, batch]]))
+  const visible = (routines ?? [])
+    .filter((r) => !sel.gone.has(keyOf(r)))
+    .map(drawnAs)
+    .filter((r) => chip === "all" || kindOf(r.schedule) === chip)
   const plan = planOf(
     visible.map((r) => (isStarted(r) ? { ...r, state: "running" } : r)),
     runs,
@@ -488,6 +545,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
             name={r.name}
             sub={words(r)}
             onOpen={() => onOpen(r.id)}
+            pickKey={keyOf(r)}
           />
   )
   const planRow = ({ routine: r, next }: Planned) => (
@@ -500,6 +558,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
               sub={words(r)}
               strip={!phone && finished(r).length ? stripOf(runsOf(r), 8) : undefined}
               onOpen={() => onOpen(r.id)}
+              pickKey={keyOf(r)}
             />
   )
   const pausedRow = (r: HostRoutine) => (
@@ -512,6 +571,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
             faded
             onOpen={() => onOpen(r.id)}
             acts={[{ t: "Resume", label: `Resume ${r.name}`, go: () => void resume(r) }]}
+            pickKey={keyOf(r)}
           />
   )
 
@@ -745,7 +805,11 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       <ActivityRail work={runActivity} onClose={() => setActivity(undefined)} inline />
     ) : undefined
 
-  const body = runPage ?? (openRun ? null : current ? page : open && !routines ? null : home)
+  const body =
+    runPage ??
+    (openRun ? null : current ? page : open && !routines ? null : (
+      <SelectionScope value={own}>{home}</SelectionScope>
+    ))
 
   const closeSheet = () => setSheet("")
   const over = (
@@ -848,8 +912,9 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     </>
   )
 
-  const dock =
-    openRun && runFor && runRoutine ? (
+  const dock = picking.bar ? (
+    picking.bar
+  ) : openRun && runFor && runRoutine ? (
       <RunReadOnlyNote botName={bot.name} />
     ) : !current && !openRun && host ? (
       <AskBox
@@ -892,12 +957,26 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       later: plan.later.map(planned),
       paused: plan.paused.map((r) => part(r, 0, pausedRow(r))),
       over,
+      batch,
       ask: (words, failed) => void ask(words, failed),
       form: () => setSheet("new"),
     }
   }
 
-  return { board, head: runHead, body, over, dock, aside: runAside, wide: "scroll" as const }
+  return {
+    board,
+    head: runHead,
+    body,
+    over: (
+      <>
+        {over}
+        {picking.over}
+      </>
+    ),
+    dock,
+    aside: runAside,
+    wide: "scroll" as const,
+  }
 }
 
 /** A run picked from the list or the strip: the list counts the finished runs, oldest first. */

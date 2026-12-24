@@ -1,7 +1,7 @@
-/** Settings › Developer, on its own: its Dictation, Composer, External agents and Browser groups with their switches off and on. */
+/** Settings › Developer, on its own: its Dictation (with a phone's Smart model row), Composer, External agents and Browser groups with their switches off and on. */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { DeveloperSettings } from "./developer-settings"
+import { DeveloperSettings, SmartEngineSheet } from "./developer-settings"
 import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
 
@@ -41,6 +41,8 @@ export const On: Story = {
           kimiWebBridge: true,
         }}
         onSmartCleanup={noop}
+        smartEngines
+        onSmartEngine={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
@@ -63,6 +65,24 @@ export const ComposerOnly: Story = {
   ),
 }
 
+/** The Smart model row pressed: the sheet over the page, with the engine behind Smart checked. */
+export const SmartModel: Story = {
+  render: () => (
+    <HubScope bot={BOTS[0]} className="mx-auto flex w-[390px] max-w-full flex-col gap-6">
+      <DeveloperSettings
+        settings={{ developer: true, smartCleanup: true, smartEngine: "muesli" }}
+        onSmartCleanup={noop}
+        smartEngines
+        onSmartEngine={noop}
+        onComposerModelPicker={noop}
+        onOpenaiAnthropicAgents={noop}
+        onKimiWebBridge={noop}
+      />
+      <SmartEngineSheet chosen="muesli" onPick={noop} onClose={noop} />
+    </HubScope>
+  ),
+}
+
 /** The wide page's measure: Settings stands at 600 px on a tablet or desktop. */
 export const Wide: Story = {
   render: () => (
@@ -76,6 +96,8 @@ export const Wide: Story = {
           kimiWebBridge: true,
         }}
         onSmartCleanup={noop}
+        smartEngines
+        onSmartEngine={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}

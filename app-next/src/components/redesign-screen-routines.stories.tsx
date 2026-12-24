@@ -135,3 +135,13 @@ export const Super: Story = {
     </Screen>
   ),
 }
+
+export const Select: Story = {
+  name: "Hold to select",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <RoutinesScreen start="select" />
+    </Screen>
+  ),
+}

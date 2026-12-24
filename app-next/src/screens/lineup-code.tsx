@@ -3,12 +3,14 @@
  * its bot's face, and a box that starts one in a project. The project comes first and says which bots
  * can take it, so the send button offers only those. A session opens in its own bot's Code.
  */
-import { CodeXmlIcon } from "lucide-react"
+import { ArchiveIcon, CheckCheckIcon, CodeXmlIcon } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
 import { allAway, LineupPage, LineupSub, liveParts, useFaceChoice } from "@/components/lineup-parts"
 import { PageTitle, SectionHead } from "@/components/page-frame"
+import { CodeArchiveConfirm } from "@/components/code-archive-confirm"
+import { BarButton, SelectionBar, SelectionScope, useSelection } from "@/components/selection"
 import { ThreadRow } from "@/components/thread-row"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
 import type { Thread, ThreadState } from "@/components/threads-data"
@@ -31,7 +33,9 @@ import {
   type CodeCard,
   type CodeSession,
 } from "@/lib/session-work"
+import { byBot, pickKey, refusedWords } from "@/lib/selection"
 import { tell } from "@/lib/tell"
+import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { isThread, titleOf, whenOf } from "@/lib/threads"
 import { readLocal, writeLocal } from "@/lib/local"
 import { useMinute } from "@/lib/use-minute"
@@ -157,6 +161,11 @@ export function useLineupCode(
   const [doneShown, setDoneShown] = useState(DONE_FIRST)
 
   const byId = useMemo(() => new Map(sessions.map((c) => [c.id, c])), [sessions])
+  const sel = useSelection(
+    useMemo(() => sessions.map((c) => pickKey(c.profileId, c.id)), [sessions]),
+    onScreen,
+  )
+  const [archiving, setArchiving] = useState<string[]>()
   const row = (card: CodeCard, state: ThreadState | undefined, line: string) => {
     const chat = byId.get(card.id)
     if (!chat) return null
@@ -172,7 +181,14 @@ export function useLineupCode(
       unread: card.unread,
       bot: bots.find((b) => b.id === chat.profileId),
     }
-    return <ThreadRow key={card.id} thread={thread} onOpen={() => onOpen(chat)} />
+    return (
+      <ThreadRow
+        key={card.id}
+        thread={thread}
+        onOpen={() => onOpen(chat)}
+        pickKey={pickKey(chat.profileId, chat.id)}
+      />
+    )
   }
 
   // The box: its project first, then the bots on that project.
@@ -278,62 +294,111 @@ export function useLineupCode(
       }
     />
   )
+  const pickedChats = sessions.filter((c) => sel.has(pickKey(c.profileId, c.id)))
+  /** Archives each bot's picked sessions on its own host, side by side. */
+  const archive = (keys: string[]) =>
+    sel.run(
+      keys,
+      async (all) => {
+        const refused: string[] = []
+        await Promise.all(
+          [...byBot(all)].map(async ([botId, ids]) => {
+            const profile = profiles.find((p) => p.id === botId)
+            const said = profile ? await archiveThreads(profile, ids, true) : "gone"
+            if (said) refused.push(...ids.map((id) => pickKey(botId, id)))
+          }),
+        )
+        return refused
+      },
+      { failed: (n) => refusedWords(n, "archive", "session") },
+    )
+  const selectionBar = (
+    <SelectionBar count={sel.picked.length} onDone={sel.clear}>
+      <BarButton
+        icon={CheckCheckIcon}
+        label="Resolve"
+        disabled={pickedChats.some((c) => typeof c.resolvedAt === "number")}
+        onClick={() =>
+          sel.run(sel.picked, (keys) => resolveThreads([...byBot(keys).values()].flat()), {
+            failed: (n) => refusedWords(n, "resolve", "session"),
+          })
+        }
+      />
+      <BarButton icon={ArchiveIcon} label="Archive" onClick={() => setArchiving(sel.picked)} />
+    </SelectionBar>
+  )
   const body = (
-    <LineupPage top={top(title)}>
-      {chips.length > 1 && (
-        <FilterChips
-          label="Which project"
-          value={chosen}
-          onChange={(next) => {
-            setChip(next)
-            setDoneShown(DONE_FIRST)
-          }}
-          items={[{ key: "all", name: "All" }, ...chips.map((name) => ({ key: name, name }))]}
-        />
-      )}
-      {cards.length === 0 && !allAway(bots) && (
-        <EmptyState icon={<CodeXmlIcon />} className="pt-16">
-          Nothing is being built. Pick a project below and say what to change.
-        </EmptyState>
-      )}
-      <Band name="Needs you" dot="bg-info" count={board.needs.length}>
-        {board.needs.map((c) => row(c, "waiting", needWords(c)))}
-      </Band>
-      <Band name="Working" dot={GREEN_FILL} count={board.working.length}>
-        {board.working.map((c) =>
-          row(
-            c,
-            "working",
-            c.helpers
-              ? `${c.helpers} ${c.helpers === 1 ? "sub-agent" : "sub-agents"} at work`
-              : "Working",
-          ),
+    <SelectionScope value={sel}>
+      <LineupPage top={top(title)}>
+        {chips.length > 1 && (
+          <FilterChips
+            label="Which project"
+            value={chosen}
+            onChange={(next) => {
+              setChip(next)
+              setDoneShown(DONE_FIRST)
+            }}
+            items={[{ key: "all", name: "All" }, ...chips.map((name) => ({ key: name, name }))]}
+          />
         )}
-      </Band>
-      <Band name="Ready" dot={GREEN_FILL} count={board.ready.length}>
-        {board.ready.map((c) => row(c, "ready", c.sub ?? ""))}
-      </Band>
-      <Band name="Idle" dot="bg-muted-foreground/60" count={board.resting.length}>
-        {board.resting.map((c) => row(c, undefined, c.sub ?? ""))}
-      </Band>
-      <Band name="Done" dot="bg-muted-foreground/60" count={board.resolved.length}>
-        {board.resolved.slice(0, doneShown).map((c) => row(c, undefined, c.sub ?? ""))}
-        {doneMore && (
-          <button
-            type="button"
-            onClick={() => setDoneShown((n) => n + DONE_PAGE)}
-            className="mx-auto h-11 rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-          >
-            Show more
-          </button>
+        {cards.length === 0 && !allAway(bots) && (
+          <EmptyState icon={<CodeXmlIcon />} className="pt-16">
+            Nothing is being built. Pick a project below and say what to change.
+          </EmptyState>
         )}
-      </Band>
-    </LineupPage>
+        <Band name="Needs you" dot="bg-info" count={board.needs.length}>
+          {board.needs.map((c) => row(c, "waiting", needWords(c)))}
+        </Band>
+        <Band name="Working" dot={GREEN_FILL} count={board.working.length}>
+          {board.working.map((c) =>
+            row(
+              c,
+              "working",
+              c.helpers
+                ? `${c.helpers} ${c.helpers === 1 ? "sub-agent" : "sub-agents"} at work`
+                : "Working",
+            ),
+          )}
+        </Band>
+        <Band name="Ready" dot={GREEN_FILL} count={board.ready.length}>
+          {board.ready.map((c) => row(c, "ready", c.sub ?? ""))}
+        </Band>
+        <Band name="Idle" dot="bg-muted-foreground/60" count={board.resting.length}>
+          {board.resting.map((c) => row(c, undefined, c.sub ?? ""))}
+        </Band>
+        <Band name="Done" dot="bg-muted-foreground/60" count={board.resolved.length}>
+          {board.resolved.slice(0, doneShown).map((c) => row(c, undefined, c.sub ?? ""))}
+          {doneMore && (
+            <button
+              type="button"
+              onClick={() => setDoneShown((n) => n + DONE_PAGE)}
+              className="mx-auto h-11 rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+            >
+              Show more
+            </button>
+          )}
+        </Band>
+      </LineupPage>
+    </SelectionScope>
   )
   return {
     body,
-    dock: able.length > 0 ? starter.dock : undefined,
-    over: starter.over,
+    dock: sel.selecting ? selectionBar : able.length > 0 ? starter.dock : undefined,
+    over: (
+      <>
+        {starter.over}
+        {archiving && (
+          <CodeArchiveConfirm
+            count={archiving.length}
+            onArchive={() => {
+              archive(archiving)
+              setArchiving(undefined)
+            }}
+            onCancel={() => setArchiving(undefined)}
+          />
+        )}
+      </>
+    ),
     /** Draws nothing: each bot's host is asked by a part of its own, so one away holds up none. */
     readers: onScreen
       ? profiles.map((p) => <ProjectsReader key={p.id} profile={p} onRead={onRead} />)

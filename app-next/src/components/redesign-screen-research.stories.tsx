@@ -345,3 +345,13 @@ export const ReviewMethod: Story = {
     </Screen>
   ),
 }
+
+export const Select: Story = {
+  name: "Hold to select",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ResearchScreen start="select" />
+    </Screen>
+  ),
+}

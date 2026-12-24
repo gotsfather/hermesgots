@@ -8,6 +8,7 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { PillButton } from "./page-frame"
+import { PICKED, usePick } from "./selection"
 import {
   KIND,
   KIND_ORDER,
@@ -309,6 +310,7 @@ export function MeetingCard({
   moments,
   fresh,
   onOpen,
+  pickKey,
 }: {
   meta: string
   title: string
@@ -317,14 +319,19 @@ export function MeetingCard({
   moments: Moment[]
   fresh?: boolean
   onOpen?: () => void
+  /** Its key in the selection drawn above it: a hold picks the card. */
+  pickKey?: string
 }) {
+  const pick = usePick(pickKey ?? "", onOpen)
+  const pickable = pickKey !== undefined
   return (
     <button
       type="button"
-      onClick={onOpen}
+      {...(pickable ? pick.props : { onClick: onOpen })}
       className={cn(
         "flex flex-col gap-2.5 rounded-3xl bg-card p-4 text-left ring-1 ring-border hover:bg-accent/40",
         fresh && "motion-safe:animate-in motion-safe:fade-in",
+        pickable && pick.picked && PICKED,
       )}
     >
       <span className="text-sm text-muted-foreground">{meta}</span>

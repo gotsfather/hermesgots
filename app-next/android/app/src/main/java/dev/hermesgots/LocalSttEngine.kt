@@ -2,6 +2,7 @@ package dev.hermesgots
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import com.google.ai.edge.litert.Accelerator
 import com.google.ai.edge.litert.CompiledModel
 import com.google.ai.edge.litert.Environment
@@ -81,13 +82,46 @@ object LocalSttEngine {
         )
     }
 
-    /**
-     * Whether the transcription model is loaded in this process right now. A phone holds one
-     * on-device model at a time: this one is 0.6–1.2 GB, and Coot Scribe beside it is another 0.9 GB
-     * that a phone already swapping its native heap cannot find (see `LocalSmartEngine`).
-     */
+    /** Whether the transcription model is loaded in this process right now. */
     @Synchronized
     fun loaded(): Boolean = loaded != null
+
+    /**
+     * Frees room for the transcription model before a take is heard. This model is 0.6–1.2 GB and the
+     * Smart model holds another 0.5–1.3 GB: the Smart model stays loaded from the last take only while
+     * the phone has room for both ([ModelRoom]), and is released first otherwise.
+     */
+    fun makeRoom(context: Context) {
+        if (loaded() || !LocalSmartEngine.isLoaded()) return
+        val bytes = LocalModelStore.selected(context)
+            ?.let { LocalSttModels.model(it) }
+            ?.let { LocalSttModels.totalBytes(it) + ModelRoom.SPEECH_WORK_BYTES }
+            ?: return
+        if (LocalModelStore.roomBeside(context, bytes)) {
+            Log.i("gots-smart", "Keeping the cleanup model loaded beside the transcription.")
+            return
+        }
+        Log.i("gots-smart", "Releasing the cleanup model to make room for the transcription.")
+        LocalSmartEngine.close()
+    }
+
+    /**
+     * Gives back both on-device models when the system asks for memory (`onTrimMemory`), so a phone
+     * that runs short frees them before it kills anything. Off the caller's thread: a model in use
+     * finishes its take first, and the next take loads it again.
+     */
+    fun onTrim(level: Int) {
+        if (!ModelRoom.releaseOnTrim(level)) return
+        if (!loaded() && !LocalSmartEngine.isLoaded()) return
+        Thread(
+            {
+                Log.i("gots-smart", "The system asked for memory (level $level); releasing the on-device models.")
+                close()
+                LocalSmartEngine.close()
+            },
+            "gots-model-trim",
+        ).start()
+    }
 
     @Synchronized
     fun close() {

@@ -9,6 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 
 /**
  * The phone's copy of the Fluid Speech Pro files: downloads them from the model repository into
@@ -50,6 +51,17 @@ object LocalModelStore {
         return info.availMem
     }
 
+    /**
+     * Whether a model needing `needBytes` can load while the other on-device model stays in memory,
+     * by the system's own reading of how much it has free right now (see [ModelRoom]).
+     */
+    fun roomBeside(context: Context, needBytes: Long): Boolean {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        return ModelRoom.fits(info.availMem, info.threshold, info.lowMemory, needBytes)
+    }
+
     fun recommended(context: Context): String = LocalSttModels.recommendedId(totalMemoryBytes(context))
 
     /** The transcription model this phone has chosen and that is on disk; null until one is. */
@@ -84,12 +96,45 @@ object LocalModelStore {
         return true
     }
 
-    fun dir(context: Context, id: String): File =
-        File(File(context.filesDir, DIR), id)
+    /** A model's catalogue row on this phone: Smart carries the file of the engine Developer picked. */
+    fun model(context: Context, id: String): LocalSttModels.SttModel? =
+        if (id == LocalSttModels.SMART_ID) {
+            LocalSttModels.smartModel(BubbleConfig.smartEngine(context))
+        } else {
+            LocalSttModels.model(id)
+        }
+
+    fun dir(context: Context, id: String): File {
+        val name = if (id == LocalSttModels.SMART_ID) BubbleConfig.smartEngine(context).folder else id
+        return File(File(context.filesDir, DIR), name)
+    }
+
+    /**
+     * Points Smart at another engine. A Smart download in flight is stopped first, since it was
+     * fetching the other engine's file; its part stays behind and resumes if that engine comes back.
+     * The engine left behind is released, since nothing would run it again until it is picked.
+     */
+    fun setSmartEngine(context: Context, id: String) {
+        if (LocalSttModels.smartEngine(id).id == BubbleConfig.smartEngine(context).id) return
+        cancelDownload(context, LocalSttModels.SMART_ID)
+        val lock = locks.computeIfAbsent(LocalSttModels.SMART_ID) { Any() }
+        synchronized(lock) {
+            cancelled.remove(LocalSttModels.SMART_ID)
+            BubbleConfig.setSmartEngine(context, id)
+        }
+        // Off this thread: a take being tidied holds the engine until it is done.
+        thread(name = "gots-smart-switch") {
+            LocalSmartEngine.closeUnless(BubbleConfig.smartEngine(context).id)
+        }
+    }
+
+    /** Where one Smart engine's file lives. */
+    fun smartDir(context: Context, engine: LocalSttModels.SmartEngine): File =
+        File(File(context.filesDir, DIR), engine.folder)
 
     /** Whether every file is present at its stated size and the set was fully verified. */
     fun isReady(context: Context, id: String): Boolean {
-        val model = LocalSttModels.model(id) ?: return false
+        val model = model(context, id) ?: return false
         val folder = dir(context, id)
         if (!File(folder, VERIFIED).isFile) return false
         return model.files.all { File(folder, it.name).let { file -> file.isFile && file.length() == it.bytes } }
@@ -154,9 +199,11 @@ object LocalModelStore {
      * first already holds the model's lock.
      */
     fun download(context: Context, id: String, onProgress: ((Int) -> Unit)? = null) {
-        val model = LocalSttModels.model(id) ?: return
+        if (model(context, id) == null) return
         val lock = locks.computeIfAbsent(id) { Any() }
         synchronized(lock) {
+            // Read under the lock: Smart's engine can only move while no download holds it.
+            val model = model(context, id) ?: return
             if (isReady(context, id)) return
             cancelled.remove(id)
             failures.remove(id)

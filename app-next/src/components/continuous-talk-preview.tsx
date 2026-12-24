@@ -1,0 +1,135 @@
+/** Interactive fixture-only stories for the live Continuous Talk surface. */
+import { useState } from "react"
+import { useWide } from "@/lib/media"
+import { BOTS } from "./bots"
+import { CodeScreen } from "./code-screen"
+import { ResearchScreen } from "./research-screen"
+import { ThreadsScreen } from "./threads-screen"
+import {
+  ContinuousTalkSurface,
+  type TalkJob,
+  type TalkLine,
+  type TalkSignal,
+} from "./continuous-talk"
+import { Button } from "./ui/button"
+
+export type TalkStart =
+  | "listening"
+  | "speaking"
+  | "compact"
+  | "transcript"
+  | "activity"
+  | "needs"
+  | "reconnecting"
+  | "muted"
+  | "ended"
+const bot = BOTS[0]
+const lines: TalkLine[] = [
+  { who: "You", text: "Start a code session for the Storybook redesign." },
+  { who: "Bot", text: "The Storybook session is running. I'll keep you posted." },
+  { who: "You", text: "While that runs, research local LLMs." },
+  { who: "Bot", text: "The home server research mission is running too." },
+  { who: "You", text: "How is the Storybook redesign going?" },
+  { who: "Bot", text: "The foundation is done. I'm writing the Atoms stories now." },
+]
+const jobs: TalkJob[] = [
+  {
+    id: "code",
+    title: "Storybook redesign section",
+    kind: "code",
+    status: "working",
+    detail: "Writing stories",
+  },
+  {
+    id: "research",
+    title: "Running LLMs on a home server",
+    kind: "research",
+    status: "working",
+    detail: "Reading sources",
+  },
+  {
+    id: "chat",
+    title: "Heat pump quotes",
+    kind: "chat",
+    status: "working",
+    detail: "2 subagents at work",
+  },
+]
+export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkStart }) {
+  const full = !useWide()
+  const [signal, setSignal] = useState<TalkSignal>(
+    start === "speaking" || start === "muted" || start === "reconnecting" || start === "ended"
+      ? start
+      : "listening",
+  )
+  const [compact, setCompact] = useState(start === "compact")
+  const [hidden, setHidden] = useState(false)
+  const [destination, setDestination] = useState("home")
+  const [viewKey, setViewKey] = useState(0)
+  const selected =
+    start === "needs"
+      ? [
+          {
+            id: "approval",
+            title: "Fix the sync test",
+            kind: "code",
+            status: "needs_you",
+          } as TalkJob,
+          ...jobs,
+        ]
+      : jobs
+  const reset = () => {
+    setSignal("listening")
+    setCompact(false)
+    setHidden(false)
+    setViewKey((v) => v + 1)
+  }
+  return (
+    <div className="relative size-full overflow-hidden bg-background" data-talk-preview>
+      <div className="size-full" inert={full && !compact && !hidden}>
+        {destination === "research" ? (
+          <ResearchScreen key="research" start="reading" />
+        ) : destination === "chat" ? (
+          <ThreadsScreen key="chat" start="work" />
+        ) : (
+          <CodeScreen
+            key={destination}
+            start={
+              destination === "approval" ? "approval" : destination === "code" ? "session" : "home"
+            }
+          />
+        )}
+      </div>
+      {hidden ? (
+        <Button
+          className="absolute right-4 bottom-20 z-50 h-11 shadow-lg lg:bottom-4"
+          onClick={reset}
+        >
+          Continuous Talk
+        </Button>
+      ) : (
+        <ContinuousTalkSurface
+          key={viewKey}
+          bot={bot}
+          signal={signal}
+          elapsed="04:32"
+          compact={compact}
+          onCompact={setCompact}
+          onMute={() => setSignal((s) => (s === "muted" ? "listening" : "muted"))}
+          onEnd={() => {
+            setSignal("ended")
+            setCompact(false)
+          }}
+          onRetry={reset}
+          onClose={() => setHidden(true)}
+          onWork={(job) => setDestination(job.id)}
+          jobs={selected}
+          lines={lines}
+          caption={signal === "speaking" ? lines[5].text : lines[4].text}
+          initialView={start === "transcript" || start === "activity" ? start : "call"}
+          initialCaptions={start === "speaking"}
+        />
+      )}
+    </div>
+  )
+}

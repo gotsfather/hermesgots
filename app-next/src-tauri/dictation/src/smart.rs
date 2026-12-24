@@ -19,16 +19,14 @@ use crate::smart_pass;
 pub const SYSTEM_PROMPT: &str =
     include_str!("../../../android/app/src/main/res/raw/smart_cleanup_prompt.txt");
 
-/// The exact prompt the phone sends (`bench/smart_cleanup/__main__.py`'s `phone_prompt`): its ChatML
-/// wrapper around a user turn that already closes itself and writes an empty think block, which keeps
-/// Coot Scribe from answering with a thinking trace.
+/// The exact turn the phone sends for Coot Scribe (`SmartTurn.kt`, and `phone_turn` in
+/// `bench/smart_cleanup/__main__.py`): its system prompt, the model card's `<transcript>` wrapper and
+/// Qwen3.5's assistant turn with thinking off, which keeps Coot Scribe from answering with a thinking
+/// trace.
 pub fn prompt(words: &str) -> String {
-    let user = format!(
-        "<transcript>\n{words}\n</transcript>\n\nOutput only the cleaned transcript.\
-         <|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-    );
     format!(
-        "<|im_start|>system\n{}<|im_end|>\n<|im_start|>user\n{user}<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\n{}<|im_end|>\n<|im_start|>user\n<transcript>\n{words}\n</transcript>\n\n\
+         Output only the cleaned transcript.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
         SYSTEM_PROMPT.trim()
     )
 }
@@ -229,7 +227,10 @@ mod tests {
             rendered.starts_with("<|im_start|>system\nYou are a text filter, not an assistant.")
         );
         assert!(rendered.contains("<transcript>\nhello there\n</transcript>"));
-        assert!(rendered.ends_with("</think>\n\n<|im_end|>\n<|im_start|>assistant\n"));
+        assert!(rendered.ends_with(
+            "cleaned transcript.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        ));
+        assert_eq!(rendered.matches("<|im_start|>assistant").count(), 1);
     }
 
     #[test]

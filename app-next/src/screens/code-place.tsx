@@ -10,6 +10,8 @@
  */
 import { useLiveQuery } from "dexie-react-hooks"
 import {
+  ArchiveIcon,
+  CheckCheckIcon,
   CircleAlertIcon,
   CodeXmlIcon,
   MapIcon,
@@ -21,7 +23,9 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
+import { CodeArchiveConfirm } from "@/components/code-archive-confirm"
 import { NeedView, SessionRow, WorkingRow, type Act } from "@/components/code-parts"
+import { BarButton, SelectionBar, SelectionScope, useSelection } from "@/components/selection"
 import { StartEmpty } from "@/components/start-empty"
 import { useThreadStart, type ThreadsSend } from "@/components/thread-start"
 import { PageTitle, PillButton, SectionHead, PageTopBar } from "@/components/page-frame"
@@ -57,6 +61,8 @@ import {
   toggleRepo as toggledRepo,
   type CodeStartChoice,
 } from "@/lib/code-start-choice"
+import { refusedWords } from "@/lib/selection"
+import { archiveThreads, resolveThreads } from "@/lib/thread-marks"
 import { isThread, titleOf, whenOf } from "@/lib/threads"
 import { cn } from "@/lib/utils"
 import { useProjectList, useSessionPrs } from "@/screens/host-reads"
@@ -128,6 +134,11 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       (chats ?? []).filter((c) => isThread(c) && typeof c.projectId === "string" && !c.archived),
     [chats],
   )
+  const sel = useSelection(
+    useMemo(() => sessions.map((c) => c.id), [sessions]),
+    onScreen && !newSession,
+  )
+  const [archiving, setArchiving] = useState<string[]>()
   const watched = useMemo(
     () => (profile && onScreen && !newSession ? [profile] : NO_PROFILES),
     [profile, onScreen, newSession],
@@ -368,6 +379,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                     unread={card.unread}
                     acts={needActs(card)}
                     onOpen={() => onThread(card.id)}
+                    pickKey={card.id}
                   />
                 )
               })}
@@ -386,6 +398,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   when={whenOf(card.at, now)}
                   unread={card.unread}
                   onOpen={() => onThread(card.id)}
+                  pickKey={card.id}
                 />
               ))}
             </div>
@@ -401,6 +414,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   unread={card.unread}
                   onOpen={() => onThread(card.id)}
                   acts={github(card)}
+                  pickKey={card.id}
                 />
               ))}
             </div>
@@ -414,6 +428,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   sub={`${card.sub} · ${card.project}`}
                   unread={card.unread}
                   onOpen={() => onThread(card.id)}
+                  pickKey={card.id}
                 />
               ))}
             </div>
@@ -427,6 +442,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
                   sub={`${card.sub} · ${card.project}`}
                   unread={card.unread}
                   onOpen={() => onThread(card.id)}
+                  pickKey={card.id}
                 />
               ))}
             </div>
@@ -506,15 +522,61 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     },
   })
   const canStart = has("sessions") && has(F.list)
-  const dock = canStart ? starter.dock : undefined
-  const over = canStart ? starter.over : undefined
+  const canClose = has("closes") || has("close")
+  const pickedChats = sessions.filter((c) => sel.has(c.id))
+  const archive = (ids: string[]) =>
+    sel.run(
+      ids,
+      async (keys) => {
+        if (!profile) return keys
+        const said = await archiveThreads(profile, keys, true)
+        if (said) tell.error(said)
+      },
+      { failed: (n) => refusedWords(n, "archive", "session") },
+    )
+  const selectionBar = (
+    <SelectionBar count={sel.picked.length} onDone={sel.clear}>
+      <BarButton
+        icon={CheckCheckIcon}
+        label="Resolve"
+        disabled={pickedChats.some((c) => typeof c.resolvedAt === "number")}
+        onClick={() =>
+          sel.run(sel.picked, (keys) => resolveThreads(keys), {
+            failed: (n) => refusedWords(n, "resolve", "session"),
+          })
+        }
+      />
+      <BarButton
+        icon={ArchiveIcon}
+        label="Archive"
+        disabled={!canClose}
+        onClick={() => setArchiving(sel.picked)}
+      />
+    </SelectionBar>
+  )
+  const dock = sel.selecting ? selectionBar : canStart ? starter.dock : undefined
+  const over = (
+    <>
+      {canStart && starter.over}
+      {archiving && (
+        <CodeArchiveConfirm
+          count={archiving.length}
+          onArchive={() => {
+            archive(archiving)
+            setArchiving(undefined)
+          }}
+          onCancel={() => setArchiving(undefined)}
+        />
+      )}
+    </>
+  )
 
   return {
     body: newSession
       ? info && !canStart
         ? <p className="px-4 py-8 text-center text-muted-foreground">Update the Gots plugin on {bot.host} to start a code session.</p>
         : <StartEmpty bot={bot} repos={projectRepos} selected={selectedRepos} onToggle={toggleRepo} />
-      : body,
+      : <SelectionScope value={sel}>{body}</SelectionScope>,
     dock, over, wide: newSession ? ("fill" as const) : ("scroll" as const),
     needs: board.needs.length, project,
   }
