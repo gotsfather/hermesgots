@@ -1,10 +1,12 @@
 """Continuous Talk host contracts: no real provider, GitHub or network is contacted."""
 import asyncio
 import json
+import sys
+from contextvars import ContextVar
 import uuid
 import threading
 import unittest
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import patch, AsyncMock
 
 from plugin import continuous_talk as talk, chats, outbox, store, sessions, research
@@ -149,6 +151,99 @@ class ContinuousTalkTest(unittest.TestCase):
             self.assertIn("error",json.loads(talk.handle({"action":"projects"},session_id="gots-unrelated")))
             talk.end_call(self.path,self.session)
             self.assertIn("error",json.loads(talk.handle({"action":"projects"},session_id=self.session)))
+
+
+class AppCallIdentityTest(unittest.TestCase):
+    """The real registered app route serves a directly connected profile without a Charm link."""
+
+    def setUp(self):
+        self.home = temp_hermes_home(self)
+        self.path = store.db_path(self.home)
+        self.adapter = RouteAdapter()
+        self.app = wire(self, self.adapter)
+        self.start = route(self.app, "/api/plugins/gots/continuous-talk", "POST")
+        self.ready = patch.object(talk, "capability", return_value={"ready": True, "mode": "chained"})
+        self.ready.start()
+        self.addCleanup(self.ready.stop)
+
+    def request(self, bot=None, call_id=None):
+        return SimpleNamespace(query={"bot": bot} if bot is not None else {},
+                               headers={"Authorization": "Bearer synthetic"},
+                               json=AsyncMock(return_value={"call_id": call_id or str(uuid.uuid4())}))
+
+    def test_direct_connection_has_no_link_or_charm_token(self):
+        self.assertFalse(talk.link.load_state(self.home).get("url"))
+        bot = "host:https://my-hermes.example/path"
+        req = self.request(bot)
+        self.adapter.denied = {"status": 401}
+        self.assertEqual(asyncio.run(self.start(req)), self.adapter.denied)
+        self.assertEqual(req.json.await_count, 0)
+        self.adapter.denied = None
+        answer = asyncio.run(self.start(req))
+        self.assertEqual(answer["status"], 200, answer)
+        chat = chats.one(self.path, answer["payload"]["chat_id"])["value"]
+        self.assertEqual(chat["profileId"], bot)
+        call = talk._read(self.path, answer["payload"]["session_id"])
+        self.assertEqual(call["bot_id"], bot)
+        self.assertFalse(talk.link.load_state(self.home).get("url"))
+        charm = route(self.app, "/api/plugins/gots/talk", "GET")
+        self.assertEqual(asyncio.run(charm(req))["status"], 409)
+
+    def test_linked_host_can_use_its_app_address_without_changing_link(self):
+        talk.link.save_state(self.home, {"url": "https://old-address.example"})
+        answer = asyncio.run(self.start(self.request("host:https://new-address.example")))
+        self.assertEqual(answer["status"], 200)
+        self.assertEqual(talk.link.load_state(self.home)["url"], "https://old-address.example")
+        self.assertEqual(chats.one(self.path, answer["payload"]["chat_id"])["value"]["profileId"],
+                         "host:https://new-address.example")
+
+    def test_app_id_uses_the_canonical_host_key(self):
+        for raw, expected in (
+            ("host:HTTPS://Example.INVALID/", "host:https://example.invalid"),
+            ("host:https://Example.INVALID:443/root/V1/", "host:https://example.invalid/root"),
+            ("host:http://Example.INVALID:80", "host:http://example.invalid"),
+            ("host:https://Example.INVALID:8642/Case", "host:https://example.invalid:8642/Case"),
+            ("host:https://[2001:0db8::1]:443/", "host:https://[2001:db8::1]"),
+        ):
+            with self.subTest(raw=raw):
+                answer = asyncio.run(self.start(self.request(raw)))
+                self.assertEqual(answer["status"], 200, answer)
+                self.assertEqual(chats.one(self.path, answer["payload"]["chat_id"])["value"]["profileId"], expected)
+                self.assertEqual(talk._read(self.path, answer["payload"]["session_id"])["bot_id"], expected)
+
+    def test_bad_bot_metadata_is_rejected(self):
+        for bot in (None, "not a bot", "host:ftp://example.invalid", "host:https://user:pass@example.invalid", "host:https://[malformed", "host:https://example.invalid/p/sibling"):
+            with self.subTest(bot=bot):
+                self.assertEqual(asyncio.run(self.start(self.request(bot)))["status"], 400)
+
+    def test_named_profile_call_uses_that_store_and_retains_renamed_id(self):
+        named = self.home / "profiles" / "work"
+        named.mkdir(parents=True)
+        named_path = store.db_path(named)
+        # Mirror Hermes's context variable so the actual registered route (not just the
+        # validation helper) must enforce a multiplexed request's profile suffix.
+        api_server = ModuleType("gateway.platforms.api_server")
+        api_server._api_request_profile = ContextVar("api_request_profile", default="work")
+        with patch("hermes_constants.get_hermes_home", return_value=str(named)), \
+             patch.object(talk.link, "previous_names", return_value=["old-work"]), \
+             patch.dict(sys.modules, {"gateway.platforms.api_server": api_server}):
+            good = "host:https://example.invalid/p/old-work"
+            answer = asyncio.run(self.start(self.request(good)))
+            self.assertEqual(answer["status"], 200, answer)
+            session = answer["payload"]["session_id"]
+            chat = answer["payload"]["chat_id"]
+            self.assertEqual(chats.one(named_path, chat)["value"]["profileId"], good)
+            self.assertIsNone(chats.one(self.path, chat))
+            for bad in ("host:https://example.invalid", "host:https://example.invalid/p/other",
+                        "host:https://example.invalid/p/other/v1", "host:https://example.invalid/p/other/"):
+                with self.subTest(bad=bad):
+                    self.assertEqual(asyncio.run(self.start(self.request(bad)))["status"], 400)
+            self.assertEqual(talk._read(named_path, session)["bot_id"], good)
+            self.assertEqual(talk.app_bot_id(named_path, good, "work"), good)
+            with self.assertRaises(talk.TalkError):
+                talk.app_bot_id(named_path, "host:https://example.invalid", "work")
+        with self.assertRaises(talk.TalkError):
+            talk._read(self.path, session)
 
 
 if __name__=="__main__":

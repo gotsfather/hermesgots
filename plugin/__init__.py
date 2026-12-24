@@ -4435,12 +4435,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # fact spelled once, so a bump cannot move one and leave the other behind.
     app.router.add_get(f"{PREFIX}/talk", get_talk)
     app.router.add_post(f"{PREFIX}/talk/v{talk.VERSION}/turn", talk_turn)
-    async def continuous_talk_bot(request):
-        ids = await asyncio.to_thread(_talk_bot_ids, profile_home())
-        return _talk_bot(web, request, ids)
-
     continuous_talk.register_routes(
-        app, PREFIX, adapter, unauthorized, store_path, continuous_talk_bot, _request_profile, _error
+        app, PREFIX, adapter, unauthorized, store_path, _request_profile, _error
     )
     app.router.add_post(f"{PREFIX}/speak", speak_block)
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/label", label_session)

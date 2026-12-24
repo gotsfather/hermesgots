@@ -10,15 +10,18 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 import uuid
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any, Optional
 
 from . import chats, dictation, link, new_chats, outbox, prompt_builder, research, sessions, tools_common
 from .store import current_path, get_setting, home_of, put_setting
 from .profile_scope import profile_scope
+from .host_env import split_profile_url
 
 logger = logging.getLogger(__name__)
 FEATURE = "continuous_talk"
@@ -91,6 +94,63 @@ def _scope(path: Path, *ids: Any) -> Optional[str]:
             except TalkError:
                 at = sessions._parent_of(home_of(path), at)
     return None
+
+
+def app_bot_id(path: Path, asked: Any, request_profile: Any = None) -> str:
+    """The app's chat-list id, not an address to dial or a credential.
+
+    The authenticated API route already fixes the profile and its store, just as a new Canvas
+    does. The app supplies its own stable profile id so a call and delegated chats appear under
+    that bot. Unlike the external Charm, it need not provision a separate token or link record.
+    A named profile's explicitly multiplexed address must name that profile (or its former name).
+    """
+    if (not isinstance(asked, str) or not asked or len(asked) > 512
+            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in asked)):
+        raise TalkError("Open Continuous Talk from the bot’s Main chat.")
+    if not asked.startswith("host:"):
+        # Legacy app profile ids are opaque UUIDs or short alphanumeric identifiers.
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,200}", asked):
+            raise TalkError("Not a bot id.")
+        return asked
+    address = asked[len("host:"):]
+    try:
+        valid = link.base_address(address, exact=True)
+    except ValueError:
+        valid = None
+    if not valid:
+        raise TalkError("Not a bot id.")
+    # Match the app's hostBotId for case, default ports, trailing slashes and the API suffix.
+    # This address is metadata only; do not lower-case the path or the profile name.
+    parts = urlsplit(valid)
+    host = parts.hostname or ""
+    try:
+        if ":" in host:
+            from ipaddress import IPv6Address
+
+            host = f"[{IPv6Address(host).compressed}]"
+        else:
+            host = host.encode("idna").decode("ascii").lower()
+    except (UnicodeError, ValueError):
+        raise TalkError("Not a bot id.") from None
+    port = parts.port
+    if port is not None and port != (443 if parts.scheme == "https" else 80):
+        host = f"{host}:{port}"
+    pathname = parts.path.rstrip("/")
+    if pathname.lower().endswith("/v1"):
+        pathname = pathname[:-3].rstrip("/")
+    # The browser has already resolved dot segments before it writes a bot id. Refuse ambiguous
+    # raw paths rather than letting a noncanonical profile suffix slip past the guard.
+    if any(segment.lower().replace("%2e", ".") in (".", "..") for segment in pathname.split("/")):
+        raise TalkError("Not a bot id.")
+    valid = f"{parts.scheme}://{host}{pathname}"
+    _, named = split_profile_url(valid)
+    home = home_of(path)
+    profile = link.profile_name(home)
+    if named is not None and named != profile and named not in link.previous_names(home):
+        raise TalkError("This is not the selected bot’s profile.")
+    if request_profile and profile != "default" and named is None:
+        raise TalkError("This is not the selected bot’s profile.")
+    return f"host:{valid}"
 
 
 def open_call(path: Path, bot_id: str, call_id: str, mode: str = "chained") -> dict:
@@ -441,7 +501,7 @@ def release(path: Path, session: str) -> None:
             logger.warning("gots: couldn't release Continuous Talk voice session", exc_info=True)
 
 
-def register_routes(app: Any, prefix: str, adapter: Any, unauthorized, store_path, bot_for, request_profile, shared_error) -> None:
+def register_routes(app: Any, prefix: str, adapter: Any, unauthorized, store_path, request_profile, shared_error) -> None:
     """Use the same profile-scoped bearer protection as every other Gots API route."""
     from aiohttp import web
 
@@ -452,14 +512,12 @@ def register_routes(app: Any, prefix: str, adapter: Any, unauthorized, store_pat
         return web.json_response(await asyncio.to_thread(capability, store_path()))
 
     async def start(request):
-        bot, refused = await bot_for(request)
-        if refused is not None:
-            return refused
         try:
             body = await request.json()
             if not isinstance(body, dict):
                 return error("A call request must be an object.")
             path = store_path()
+            bot = await asyncio.to_thread(app_bot_id, path, request.query.get("bot"), request_profile())
             ready = await asyncio.to_thread(capability, path)
             if not ready["ready"]:
                 return error(ready["reason"] or "Continuous Talk is unavailable.", 503)
