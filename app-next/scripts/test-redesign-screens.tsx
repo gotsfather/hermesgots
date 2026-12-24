@@ -49,6 +49,7 @@ import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
 import { RoutinesScreen } from "@/components/routines-screen"
 import { RoomsScreen } from "@/components/rooms-screen"
 import { MarketScreen } from "@/components/market-screen"
+import { SearchScreen } from "@/components/search-screen"
 import { Screen } from "@/components/screen-story"
 import { ThreadsScreen } from "@/components/threads-screen"
 import { BOTS } from "@/components/bots"
@@ -77,6 +78,7 @@ import * as shelfStories from "@/components/redesign-screen-shelf.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
 import * as roomsStories from "@/components/redesign-screen-rooms.stories"
 import * as marketStories from "@/components/redesign-screen-marketplace.stories"
+import * as searchStories from "@/components/redesign-screen-search.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
 import { absent, click, leave as playedOut, missing, mount, pressDown } from "./component-kit.tsx"
@@ -128,6 +130,7 @@ const BOARDS: Board[] = [
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
   board("hosts", (start) => <HostsScreen start={start} />, hostsStories),
   board("rooms", (start) => <RoomsScreen start={start} />, roomsStories),
+  board("search", (start) => <SearchScreen start={start} />, searchStories),
   board("marketplace", (start) => <MarketScreen start={start} />, marketStories),
 ]
 
@@ -270,6 +273,21 @@ const SAYS = new Map<string, Record<string, string>>([
       reading: "It shows up on your shelf when it’s ready.",
       failed: "Use your Chrome",
       empty: "Save it once. Your bots read it and can answer from it.",
+    },
+  ],
+  [
+    "search",
+    {
+      before: "Last open",
+      found: "away from the neighbour’s window",
+      go: "Place",
+      opened: "4 of 4",
+      none: "Nothing for “solar tiles”",
+      "none-narrowed": "Search everything",
+      "host-away": "Laptop is offline. Only names from Scout and Courier.",
+      "all-away": "You’re offline.",
+      "old-plugin": "Laptop needs a newer Gots plugin.",
+      "by-day": "11 Dec",
     },
   ],
   [
