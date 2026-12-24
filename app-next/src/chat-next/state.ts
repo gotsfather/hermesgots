@@ -17,9 +17,12 @@ import type { Queued, RunEvent, Started } from "./api"
 import { overlay, prepend } from "./pages.ts"
 import {
   foldTurns,
+  keptArchive,
+  standInArchive,
   thinkingOf,
   withArchive,
   withCarried,
+  type Replaced,
   withSteer,
   settleSteer,
   withoutSteer,
@@ -47,8 +50,18 @@ export interface ThreadState {
    * reads them on, and a read that joins what is held leaves it as it was.
    */
   partial?: boolean
-  /** The rows a compaction archived, once the reader has asked for them; kept across every read. */
+  /**
+   * The rows a compaction archived, kept across every read: the host's own, or until it has answered
+   * the rows this device drew before the compaction (`standInArchive`).
+   */
   archived?: Row[]
+  /** The archive is this device's own rows, and the host's is still to be read. */
+  standIn?: boolean
+  /**
+   * What this device drew before a read took rows away. Once the chat is whole they stand in for the
+   * archive where a compaction is what took them. Not kept on the device.
+   */
+  replaced?: Replaced
   /** The record's summary rows, which is what says a hidden row is the boundary (`namesCompaction`). */
   summaries?: SummaryRows
   /**
@@ -1192,6 +1205,28 @@ function keptThinking(
   return next
 }
 
+/** What the rows a read takes away were drawn as, where it takes any: their archive above them. */
+function replacedBy(state: ThreadState, rows: Row[]): Replaced | undefined {
+  // An open reads the newest page over a whole copy and walks on from there: what the copy held
+  // stands until the walk ends, whatever is read meanwhile.
+  if (state.partial && state.replaced) return state.replaced
+  const next = new Set(rows.map((row) => row.id))
+  if (state.rows.every((row) => next.has(row.id))) return state.replaced
+  if (!state.archived) return { rows: state.rows }
+  const live = new Set(state.rows.map((row) => row.id))
+  return {
+    rows: withArchive(state.rows, state.archived),
+    archived: new Set(state.archived.flatMap((row) => (live.has(row.id) ? [] : [row.id]))),
+  }
+}
+
+/** The state with the replaced rows standing in for the archive, once a compaction shows. */
+function withStandIn(state: ThreadState): ThreadState {
+  if (!state.replaced || state.partial) return state
+  const archived = standInArchive(state.replaced, state.rows, state.summaries)
+  return archived ? { ...state, archived, standIn: true, replaced: undefined } : state
+}
+
 /** The one place the thread changes: what is on screen is this state and nothing else. */
 export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
   switch (event.type) {
@@ -1284,10 +1319,11 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
               return over && { ...over, turn: { ...over.turn, done: true } }
             })()
           : state.live
-      return {
+      return withStandIn({
         ...state,
         status: "ready",
         rows,
+        replaced: replacedBy(state, rows),
         lastRow: last?.row,
         // A copy can read as finished while the host still runs the turn (a call it has not written
         // yet), so only the steers it holds go: the run's end, or the host saying nothing runs, takes
@@ -1318,7 +1354,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
               questionSet: questionsFor(state, state.waiting, rows) ?? state.questionSet,
             }),
         ...(done ? { settled: settledWith(state) } : {}),
-      }
+      })
     }
     case "older": {
       // A page that lands after the chat was made whole (a read of all of it) has nothing to add.
@@ -1330,11 +1366,16 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // A page above the held rows can move which turn is last: the cache the cost of a turn is read
       // against is re-derived here rather than left saying the row it said before.
       const lastRow = foldedOf(rows, state).at(-1)?.row
-      return { ...state, rows, partial, lastRow }
+      return withStandIn({ ...state, rows, partial, lastRow })
     }
     case "earlier":
       // Drawn by the next read of the transcript, which folds the archive in with the live rows.
-      return { ...state, archived: event.rows }
+      return {
+        ...state,
+        archived: keptArchive(state.rows, event.rows, state.summaries),
+        standIn: undefined,
+        replaced: undefined,
+      }
     case "sent": {
       const kept = event.replaces
         ? state.unsent?.filter((row) => row.id !== event.replaces)
@@ -1488,7 +1529,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // A record that says the same thing leaves the state alone: a new state wakes the store's fold.
       return sameSummaryRows(state.summaries, event.summaries)
         ? state
-        : { ...state, summaries: event.summaries }
+        : withStandIn({ ...state, summaries: event.summaries })
     case "queue": {
       const next = { items: event.items, paused: event.paused }
       const started = event.started?.length ? event.started : undefined
