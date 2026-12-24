@@ -23,11 +23,13 @@ import {
   createElement,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react"
 
 import type { Face } from "@/lib/face"
@@ -191,20 +193,30 @@ function capture(el: Element, pointer: number) {
   }
 }
 
-/** Whether the grid is being arranged, and the tile held up while it's dragged. */
-const Arranging = createContext<{ editing: boolean; lifted?: string }>({ editing: false })
+/**
+ * Whether the grid is being arranged, the one tile that is where only one is arranged at a time,
+ * and the tile held up while it's dragged.
+ */
+const Arranging = createContext<{ editing: boolean; chosen?: string; lifted?: string }>({
+  editing: false,
+})
 
 const WIGGLE = "motion-safe:animate-[wiggle_0.3s_ease-in-out_infinite_alternate]"
 
-/** A tile's look while the grid is arranged: it wiggles, and the one dragged stands lifted. */
+/**
+ * A tile's look while it is arranged: it wiggles, holds its touches for the drag, and the one
+ * dragged stands lifted.
+ */
 function useArranging(key: string) {
-  const { editing, lifted } = useContext(Arranging)
+  const { editing: grid, chosen, lifted } = useContext(Arranging)
+  const editing = grid && (!chosen || chosen === key)
   const up = lifted === key
   return {
     editing,
     tile: {
       "data-tile": key,
       className: cn(
+        editing && "touch-none",
         editing && !up && WIGGLE,
         up && "z-10 scale-105 opacity-90 shadow-xl transition-transform",
       ),
@@ -333,11 +345,12 @@ export function FaceTile({
 }
 
 /**
- * Every canvas in one grid of square cells, about the 170 px a widget step is drawn at: two across
- * on a phone, four on a tablet, six wider. A card takes 4×2, a face its widget's size, and the grid
- * packs the small faces into the gaps. Holding a tile starts arranging it, where the grid can be
- * arranged: the tiles wiggle, a drag moves the one held, a tap on a tile opens nothing, and a
- * press anywhere else ends it.
+ * Every canvas in one grid of square cells, about the 170 px a widget step is drawn at: two or four
+ * across on a phone's layout, by how wide the grid is, four on a tablet, six wider. A card takes
+ * 4×2, a face its widget's size, and the grid packs the small faces into the gaps. Holding a tile
+ * starts arranging it, where the grid can be arranged: on a phone only the tile held, wider every
+ * tile. Those wiggle, a drag moves the one held, a tap on one opens nothing, and a tap anywhere else
+ * ends it, opening nothing on another tile.
  */
 export function CanvasGrid({
   children,
@@ -355,9 +368,15 @@ export function CanvasGrid({
   onMove?: (from: string, to: string, shown: string[]) => void
 }) {
   const device = useDevice()
-  const cols = device === "phone" ? 2 : device === "tablet" ? 4 : 6
-  const gap = device === "phone" ? 12 : 16
+  const phone = device === "phone"
+  const gap = phone ? 12 : 16
+  const box = useRef<HTMLDivElement>(null)
+  const width = useWidth(box)
+  const cols = phone ? phoneCols(width, gap) : device === "tablet" ? 4 : 6
   const [lifted, setLifted] = useState<string>()
+  const [heldKey, setChosen] = useState<string>()
+  /** On a phone one tile is arranged at a time: the one held, or the first face a story opens on. */
+  const chosen = phone && editing ? heldKey : undefined
   const grid = useRef<HTMLDivElement>(null)
   const liftedNow = useRef<string>(undefined)
   /** The tile the held one last moved to, so hovering on over it doesn't move it back and forth. */
@@ -386,13 +405,14 @@ export function CanvasGrid({
     if ((e.target as HTMLElement).closest("[data-resize]")) return
     const key = (e.target as HTMLElement).closest<HTMLElement>("[data-tile]")?.dataset.tile
     if (!key) return
-    if (editing) return lift(key, e.pointerId)
+    if (editing) return chosen && key !== chosen ? undefined : lift(key, e.pointerId)
     const pointer = e.pointerId
     held.current = {
       x: e.clientX,
       y: e.clientY,
       timer: setTimeout(() => {
         swallow.current = true
+        setChosen(key)
         onEditing?.(true)
         navigator.vibrate?.(10)
         lift(key, pointer)
@@ -419,15 +439,30 @@ export function CanvasGrid({
     setLifted(undefined)
   }
   useEffect(() => () => clearTimeout(held.current?.timer), [])
-  // A press anywhere but on a tile ends arranging.
+  // A story opens arranging with no tile held: on a phone it arranges the first face.
+  useEffect(() => {
+    if (!phone || !editing || heldKey) return
+    const first = grid.current?.querySelector<HTMLElement>("[data-face]") ?? undefined
+    setChosen(first?.dataset.tile ?? shownKeys()[0])
+  }, [phone, editing, heldKey])
+  // A tap anywhere but on a tile being arranged ends arranging, and opens nothing on another tile. A
+  // tap rather than a press, so a scroll keeps it; a drag ends as a click on the grid itself.
   useEffect(() => {
     if (!editing || !onEditing) return
-    const away = (e: PointerEvent) => {
-      if (!(e.target as Element | null)?.closest?.("[data-tile]")) onEditing(false)
+    const away = (e: MouseEvent) => {
+      const target = e.target as Element | null
+      if (target === grid.current) return
+      const tile = (target?.closest?.("[data-tile]") as HTMLElement | null)?.dataset.tile
+      if (tile && (!chosen || tile === chosen)) return
+      if (tile) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+      onEditing(false)
     }
-    document.addEventListener("pointerdown", away, true)
-    return () => document.removeEventListener("pointerdown", away, true)
-  }, [editing, onEditing])
+    document.addEventListener("click", away, true)
+    return () => document.removeEventListener("click", away, true)
+  }, [editing, onEditing, chosen])
   // A touch that lifts a tile mid-press would otherwise scroll the page, which cancels the drag: a
   // touch-action set once the press has begun doesn't reach it, so its moves are held here.
   useEffect(() => {
@@ -441,11 +476,11 @@ export function CanvasGrid({
   }, [arrangeable])
 
   return (
-    <div className="@container" aria-label={label}>
-      <Arranging.Provider value={{ editing, lifted }}>
+    <div ref={box} className="@container" aria-label={label}>
+      <Arranging.Provider value={{ editing, chosen, lifted }}>
         <div
           ref={grid}
-          className={cn("grid", arrangeable && "select-none", editing && "touch-none")}
+          className={cn("grid", arrangeable && "select-none")}
           style={{
             gap,
             gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
@@ -474,6 +509,34 @@ export function CanvasGrid({
 
 /** How long a press holds before it starts arranging the grid. */
 const HOLD_MS = 450
+
+/** The cell a widget step is drawn at, which the grid's cells stay near. */
+const CELL = 170
+
+/**
+ * Columns for a phone's layout, which a 768 px tablet held upright draws too: two on a phone and
+ * four once the grid is wide enough that four cells come nearer 170 px than two do, so a widget
+ * isn't drawn twice its size.
+ */
+// oxlint-disable-next-line react/only-export-components
+export function phoneCols(width: number, gap: number) {
+  return width && (width + gap) / (CELL + gap) >= 3 ? 4 : 2
+}
+
+/** An element's width, again on every resize; 0 until it's measured. */
+function useWidth(ref: RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    setWidth(el.clientWidth)
+    if (typeof ResizeObserver === "undefined") return
+    const seen = new ResizeObserver(() => setWidth(el.clientWidth))
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [ref])
+  return width
+}
 
 /** A page's bars, as a canvas's card and a story's page draw its numbers. */
 export function PageBars({
