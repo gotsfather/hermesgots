@@ -199,6 +199,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Capacitor's WebView asks for both before it lets a page record audio. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- The proximity lock that turns the screen off while a call is held to the ear. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The Bubble draws over the app in front, and holds the microphone while it does. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Android's battery exemption keeps the Bubble running when Gots stays in the background. -->
