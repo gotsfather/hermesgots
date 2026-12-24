@@ -16,8 +16,9 @@ import { PlaceMark } from "./place-mark"
 import { hubPlace, type HubPlaceId } from "./places"
 import { TONE_CLASS, type PlaceLine } from "./menu-data"
 import { useOverlayLayer } from "./overlay"
-import { Presence } from "./presence"
+import { Layer, Presence } from "./presence"
 import { useClosing } from "@/lib/motion"
+import { useMouseRest } from "@/lib/use-mouse-rest"
 import { PLACE_WIGGLE_ANIMATION, placeEditTone, type PlaceEditor } from "./use-places-editor"
 
 type Lines = Partial<Record<HubPlaceId, PlaceLine>>
@@ -208,7 +209,9 @@ export function PlacesDock({
           data-more-active={moreActive || undefined}
           aria-label={[
             label,
-            !editor && moreActive && current ? `${lines[current]?.name ?? hubPlace(current).name} is open` : "",
+            !editor && moreActive && current
+              ? `${lines[current]?.name ?? hubPlace(current).name} is open`
+              : "",
             !moreOpen && urgent.length ? `${urgent.length} places need attention` : "",
           ]
             .filter(Boolean)
@@ -349,7 +352,11 @@ export function DesktopPlaceRow({
   )
 }
 
-/** Both wide layouts place the toggle *after* the revealed items, unlike the phone's second row. */
+/**
+ * The desktop's More. Pressed, it opens in the sidebar above its toggle and stays until Less. While
+ * it is closed, a mouse resting on it floats the same places over what stands below, so nothing
+ * moves under the pointer (ADR 0321).
+ */
 export function SideMoreSection({
   order,
   pinCount = QUICK_PLACES,
@@ -357,9 +364,7 @@ export function SideMoreSection({
   lines,
   open,
   editor,
-  editButtonRef,
   onToggle,
-  onClose,
   onGo,
 }: {
   order: readonly HubPlaceId[]
@@ -368,25 +373,15 @@ export function SideMoreSection({
   lines: Lines
   open: boolean
   editor?: PlaceEditor
-  editButtonRef?: RefObject<HTMLButtonElement | null>
   onToggle: () => void
-  onClose: () => void
   onGo: (id: HubPlaceId) => void
 }) {
-  const surface = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
-  useAnchoredClose(surface, trigger, onClose, {
-    enabled: open && !editor,
-    additionalInside: editButtonRef,
-    onEscape: () => trigger.current?.focus({ preventScroll: true }),
-  })
   const { more } = splitPlaces(order, pinCount)
+  const hidden = open ? [] : more.filter((id) => id !== current)
+  const { resting, dismiss, area } = useMouseRest(hidden.length > 0)
   if (!more.length) return null
   const moreActive = current !== null && more.includes(current)
-  const { urgent, dot, label, tone } = urgentSummary(
-    open ? more : more.filter((id) => id !== current),
-    lines,
-  )
+  const { urgent, dot, label, tone } = urgentSummary(open ? more : hidden, lines)
   const orderedMore = editor ? more : sortByAttention(more, lines)
   const visibleMore = open ? orderedMore : more.filter((id) => id === current)
   const showing = visibleMore.length > 0
@@ -394,7 +389,7 @@ export function SideMoreSection({
   const row =
     "relative isolate flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm whitespace-nowrap"
   return (
-    <div ref={surface} className="flex shrink-0 flex-col gap-1">
+    <div className="flex shrink-0 flex-col gap-1">
       <div
         role={open ? "group" : undefined}
         aria-label={open ? "More destinations" : undefined}
@@ -424,46 +419,75 @@ export function SideMoreSection({
           </Presence>
         </div>
       </div>
-      <button
-        type="button"
-        ref={trigger}
-        data-more-toggle
-        aria-expanded={open}
-        data-more-active={moreActive || undefined}
-        aria-label={[
-          toggleLabel,
-          !open && urgent.length ? `${urgent.length} places need attention` : "",
-        ]
-          .filter(Boolean)
-          .join(", ")}
-        onClick={onToggle}
-        className={cn(row, DOCK_IDLE)}
-      >
-        <span className="relative shrink-0">
-          <LayoutGridIcon className="size-[18px]" aria-hidden />
-          {!open && dot && (
-            <span
-              aria-hidden
-              className={cn(
-                "absolute -top-0.5 -right-1.5 size-2 rounded-full ring-1 ring-sidebar",
-                dot,
-              )}
-            />
-          )}
-        </span>
-        <span className="flex-1 truncate">{toggleLabel}</span>
-        {!open && label && (
-          <span className={cn("text-xs font-medium whitespace-nowrap", TONE_CLASS[tone])}>
-            {label}
+      <div data-more-area className="relative" {...area}>
+        <button
+          type="button"
+          data-more-toggle
+          aria-expanded={open}
+          data-more-active={moreActive || undefined}
+          aria-label={[
+            toggleLabel,
+            !open && urgent.length ? `${urgent.length} places need attention` : "",
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          onClick={() => {
+            dismiss()
+            onToggle()
+          }}
+          className={cn(row, DOCK_IDLE)}
+        >
+          <span className="relative shrink-0">
+            <LayoutGridIcon className="size-[18px]" aria-hidden />
+            {!open && dot && (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute -top-0.5 -right-1.5 size-2 rounded-full ring-1 ring-sidebar",
+                  dot,
+                )}
+              />
+            )}
           </span>
-        )}
-        {
-          <ChevronDownIcon
-            aria-hidden
-            className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")}
-          />
-        }
-      </button>
+          <span className="flex-1 truncate">{toggleLabel}</span>
+          {!open && label && (
+            <span className={cn("text-xs font-medium whitespace-nowrap", TONE_CLASS[tone])}>
+              {label}
+            </span>
+          )}
+          {
+            <ChevronDownIcon
+              aria-hidden
+              className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")}
+            />
+          }
+        </button>
+        <Presence>
+          {resting && (
+            <Layer className="absolute inset-x-0 top-full z-30 pt-1 data-closing:pointer-events-none">
+              <div
+                role="group"
+                aria-label="Other places"
+                className="m-menu flex flex-col gap-1 rounded-2xl bg-popover p-1 text-popover-foreground shadow-xl ring-1 ring-border"
+              >
+                {sortByAttention(hidden, lines).map((id) => (
+                  <DesktopPlaceRow
+                    key={id}
+                    id={id}
+                    current={current}
+                    line={lines[id]}
+                    onGo={(next) => {
+                      dismiss()
+                      onGo(next)
+                    }}
+                    overflow
+                  />
+                ))}
+              </div>
+            </Layer>
+          )}
+        </Presence>
+      </div>
     </div>
   )
 }
