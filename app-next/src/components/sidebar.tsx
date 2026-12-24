@@ -36,12 +36,25 @@ import { CoinFace } from "./coin-face"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { BottomSheet, SheetRow } from "./sheets"
-import { AWAY, NO_LINES, TODAY, TONE_CLASS, type PlaceLine, type SideGroup } from "./menu-data"
+import {
+  AWAY,
+  NO_LINES,
+  TODAY,
+  TONE_CLASS,
+  type PlaceLine,
+  type SideGroup,
+} from "./menu-data"
 import { DEFAULT_PLACE_ORDER, hubPlace, type HubPlaceId } from "./places"
 import { splitPlaces } from "@/lib/places-navigation"
 import { usePlacesChrome } from "./use-places-chrome"
 import { CountBadge } from "./status-marks"
-import { DONE_SHOWN, KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
+import {
+  DONE_SHOWN,
+  KIND_ICON,
+  todayGroups,
+  type LaterRow,
+  type Thread,
+} from "./threads-data"
 const DEFAULT_SHORTCUTS = splitPlaces(DEFAULT_PLACE_ORDER).quick
 
 interface BotCardProps {
@@ -170,16 +183,12 @@ export function PlaceList({
   return (
     <div
       className="flex flex-col gap-3"
-      onKeyDown={
-        editingPlaces
-          ? (e) => {
-              if (e.key !== "Escape") return
-              e.preventDefault()
-              e.stopPropagation()
-              finishEdit()
-            }
-          : undefined
-      }
+      onKeyDown={editingPlaces ? (e) => {
+        if (e.key !== "Escape") return
+        e.preventDefault()
+        e.stopPropagation()
+        finishEdit()
+      } : undefined}
     >
       {(head || onEditPlaces) && (
         <div className="flex items-start justify-end gap-1">
@@ -223,16 +232,7 @@ export function PlaceList({
         </div>
       )}
       <nav aria-label="Places" className="flex flex-col gap-1">
-        {places.map((id) => (
-          <DesktopPlaceRow
-            key={id}
-            id={id}
-            current={current}
-            line={lines[id]}
-            onGo={onGo}
-            editor={editor}
-          />
-        ))}
+        {places.map(id => <DesktopPlaceRow key={id} id={id} current={current} line={lines[id]} onGo={onGo} editor={editor} />)}
         {overflow}
       </nav>
     </div>
@@ -409,88 +409,88 @@ export function ThreadSideList({
           {at === pinned.length && (
             <h3 className="px-3 pt-3 pb-1 text-[13px] font-semibold text-foreground">Today</h3>
           )}
-          <section
-            key={g.id}
-            aria-label={g.name}
-            className="flex flex-col gap-1"
-            style={{ order: g.id === "done" ? 2 : 0 }}
-          >
-            <h3
-              className={cn(
-                "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
-                g.urgent ? "text-info-ink" : "text-muted-foreground",
-              )}
-            >
-              {g.name}
-              {g.note && <span className="font-normal">{g.note}</span>}
-            </h3>
-            {g.rows.map((r) => {
-              const waiting = r.state === "waiting"
-              const working = r.state === "working"
-              const Icon = KIND_ICON[r.kind]
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  aria-current={r.id === current ? "page" : undefined}
-                  onClick={() => onOpen(r)}
-                  className={cn(
-                    "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent",
-                    r.id === current && "bg-accent",
-                  )}
-                >
-                  {r.bot ? (
-                    <FacedKind bot={r.bot} icon={Icon} waiting={waiting} />
-                  ) : (
-                    <span
-                      className={cn(
-                        "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
-                        waiting
-                          ? "bg-info/12 text-info-ink"
-                          : working
-                            ? "bg-(--hub-soft) text-(--hub-fg)"
-                            : "bg-muted text-muted-foreground",
-                      )}
-                    >
-                      <Icon className="size-3.5" aria-hidden />
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cn(
-                        "block truncate text-sm",
-                        r.unread ? "font-semibold" : "font-medium",
-                      )}
-                    >
-                      {r.title}
-                    </span>
-                    <span
-                      className={cn(
-                        "block truncate text-xs",
-                        waiting ? "text-info-ink" : "text-muted-foreground",
-                      )}
-                    >
-                      {(waiting && r.reason) || r.line || r.when}
-                    </span>
-                  </span>
-                  {working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
-                  {!working && r.unread && (
-                    <span aria-label="Unread" className="size-2 shrink-0 rounded-full bg-info" />
-                  )}
-                </button>
-              )
-            })}
-            {g.id === "done" && done.length > DONE_SHOWN && (
-              <button
-                type="button"
-                aria-expanded={allDone}
-                onClick={() => setAllDone(!allDone)}
-                className="mx-3 flex min-h-11 items-center justify-center rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-              >
-                {allDone ? "Show less" : "Show more"}
-              </button>
+        <section
+          key={g.id}
+          aria-label={g.name}
+          className="flex flex-col gap-1"
+          style={{ order: g.id === "done" ? 2 : 0 }}
+        >
+          <h3
+            className={cn(
+              "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
+              g.urgent ? "text-info-ink" : "text-muted-foreground",
             )}
-          </section>
+          >
+            {g.name}
+            {g.note && <span className="font-normal">{g.note}</span>}
+          </h3>
+          {g.rows.map((r) => {
+            const waiting = r.state === "waiting"
+            const working = r.state === "working"
+            const Icon = KIND_ICON[r.kind]
+            return (
+              <button
+                key={r.id}
+                type="button"
+                aria-current={r.id === current ? "page" : undefined}
+                onClick={() => onOpen(r)}
+                className={cn(
+                  "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent",
+                  r.id === current && "bg-accent",
+                )}
+              >
+                {r.bot ? (
+                  <FacedKind bot={r.bot} icon={Icon} waiting={waiting} />
+                ) : (
+                  <span
+                    className={cn(
+                      "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
+                      waiting
+                        ? "bg-info/12 text-info-ink"
+                        : working
+                          ? "bg-(--hub-soft) text-(--hub-fg)"
+                          : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    <Icon className="size-3.5" aria-hidden />
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={cn(
+                      "block truncate text-sm",
+                      r.unread ? "font-semibold" : "font-medium",
+                    )}
+                  >
+                    {r.title}
+                  </span>
+                  <span
+                    className={cn(
+                      "block truncate text-xs",
+                      waiting ? "text-info-ink" : "text-muted-foreground",
+                    )}
+                  >
+                    {(waiting && r.reason) || r.line || r.when}
+                  </span>
+                </span>
+                {working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
+                {!working && r.unread && (
+                  <span aria-label="Unread" className="size-2 shrink-0 rounded-full bg-info" />
+                )}
+              </button>
+            )
+          })}
+          {g.id === "done" && done.length > DONE_SHOWN && (
+            <button
+              type="button"
+              aria-expanded={allDone}
+              onClick={() => setAllDone(!allDone)}
+              className="mx-3 flex min-h-11 items-center justify-center rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+            >
+              {allDone ? "Show less" : "Show more"}
+            </button>
+          )}
+        </section>
         </Fragment>
       ))}
       {shown.every((g) => g.id === "pinned") && (
@@ -582,7 +582,7 @@ export function SidebarFrame({
       aria-label="Sidebar"
       className="relative flex h-full w-80 shrink-0 flex-col border-r border-border bg-sidebar"
     >
-      <div className="m-side flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-3 overflow-y-auto p-3">
+      <div className="m-side flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
         {children}
       </div>
       <SidebarFoot
@@ -640,13 +640,7 @@ export function DockedSidebar({
         {...chrome.list}
         head={
           <>
-            <BotCard
-              bot={bot}
-              others={others}
-              superAgent={superAgent}
-              open={open}
-              onClick={onCard}
-            />
+            <BotCard bot={bot} others={others} superAgent={superAgent} open={open} onClick={onCard} />
             {roster}
           </>
         }
@@ -704,43 +698,28 @@ export function NewChatButton({
 }) {
   const device = useDevice()
   const [open, setOpen] = useState(false)
-  if (device === "phone")
-    return (
-      <>
-        <button
-          type="button"
-          aria-label="New thread or code session"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          onClick={() => setOpen(true)}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90"
-        >
-          <PlusIcon className="size-5" aria-hidden />
-        </button>
-        <Presence>
-          {open && (
-            <BottomSheet label="New" onClose={() => setOpen(false)}>
-              <SheetRow
-                icon={MessageSquarePlusIcon}
-                title="New thread"
-                onClick={() => {
-                  setOpen(false)
-                  onNewThread?.()
-                }}
-              />
-              <SheetRow
-                icon={CodeXmlIcon}
-                title="New code session"
-                onClick={() => {
-                  setOpen(false)
-                  onNewCode?.()
-                }}
-              />
-            </BottomSheet>
-          )}
-        </Presence>
-      </>
-    )
+  if (device === "phone") return (
+    <>
+      <button
+        type="button"
+        aria-label="New thread or code session"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--hub-soft) text-(--hub-fg) hover:opacity-90"
+      >
+        <PlusIcon className="size-5" aria-hidden />
+      </button>
+      <Presence>
+        {open && (
+          <BottomSheet label="New" onClose={() => setOpen(false)}>
+            <SheetRow icon={MessageSquarePlusIcon} title="New thread" onClick={() => { setOpen(false); onNewThread?.() }} />
+            <SheetRow icon={CodeXmlIcon} title="New code session" onClick={() => { setOpen(false); onNewCode?.() }} />
+          </BottomSheet>
+        )}
+      </Presence>
+    </>
+  )
   if (device === "tablet")
     return (
       <>
@@ -828,13 +807,7 @@ export function NewChatButton({
 }
 
 function RailPlace({
-  id,
-  bot,
-  current,
-  line,
-  editor,
-  overflowPlace,
-  onGo,
+  id, bot, current, line, editor, overflowPlace, onGo,
 }: {
   id: HubPlaceId
   bot: Bot
@@ -854,26 +827,17 @@ function RailPlace({
       type="button"
       aria-current={on ? "page" : undefined}
       data-edit-place={editor ? id : undefined}
-      onPointerDown={(e) => editor?.begin(id, e)}
-      onKeyDown={(e) => editor?.key(id, e)}
-      onClick={() => (editor ? editor.toggle(id) : onGo?.(id))}
-      aria-label={
-        editor
-          ? `${editor.pinned(id) ? "Unpin" : "Pin"} ${name}`
-          : L.line
-            ? `${name}: ${L.line}`
-            : name
-      }
+      onPointerDown={e => editor?.begin(id, e)}
+      onKeyDown={e => editor?.key(id, e)}
+      onClick={() => editor ? editor.toggle(id) : onGo?.(id)}
+      aria-label={editor ? `${editor.pinned(id) ? "Unpin" : "Pin"} ${name}` : L.line ? `${name}: ${L.line}` : name}
       aria-pressed={editor ? editor.pinned(id) : undefined}
       className={cn(
         "relative flex h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-transparent bg-clip-padding text-[11px]",
         !editor && on
           ? "bg-(--hub-soft) font-semibold text-(--hub-fg)"
           : "font-medium text-muted-foreground hover:bg-accent",
-        editor && PLACE_WIGGLE,
-        editor && placeEditTone(editor.pinned(id)),
-        editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)",
-        editor?.target === id && "ring-2 ring-(--hub)",
+        editor && PLACE_WIGGLE, editor && placeEditTone(editor.pinned(id)), editor?.dragging === id && "opacity-55 ring-2 ring-(--hub)", editor?.target === id && "ring-2 ring-(--hub)",
       )}
     >
       <span className="relative">
@@ -893,7 +857,11 @@ function RailPlace({
           data-place-status
           className={cn(
             "absolute top-2 right-3 size-2 rounded-full",
-            L.tone === "danger" ? "bg-destructive" : L.tone === "green" ? "bg-success" : "bg-info",
+            L.tone === "danger"
+              ? "bg-destructive"
+              : L.tone === "green"
+                ? "bg-success"
+                : "bg-info",
           )}
         />
       )}
@@ -907,8 +875,7 @@ function RailPlace({
 export function Rail({
   bot,
   editor,
-  editingPlaces,
-  current,
+  editingPlaces,  current,
   lines = NO_LINES,
   places = DEFAULT_SHORTCUTS,
   railMorePlaces,
@@ -958,16 +925,7 @@ export function Rail({
     <CoinFace coin={bot} state={faceState(bot)} size={44} label={bot.name} cue={false} />
   )
   const tile = (id: HubPlaceId, overflowPlace = false) => (
-    <RailPlace
-      key={id}
-      id={id}
-      bot={bot}
-      current={current}
-      line={lines[id]}
-      editor={editor}
-      overflowPlace={overflowPlace}
-      onGo={onGo}
-    />
+    <RailPlace key={id} id={id} bot={bot} current={current} line={lines[id]} editor={editor} overflowPlace={overflowPlace} onGo={onGo} />
   )
   return (
     <nav
@@ -997,10 +955,8 @@ export function Rail({
         aria-label="Sidebar places"
         className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5"
       >
-        <div
-          data-places-scroll
-          className="flex min-h-0 w-full shrink [scrollbar-width:none] flex-col items-center gap-0.5 overflow-y-auto overscroll-contain [&::-webkit-scrollbar]:hidden"
-        >
+        <div data-places-scroll
+          className="flex min-h-0 w-full shrink flex-col items-center gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {places.map((id) => tile(id))}
           <div
             role={railMoreOpen ? "group" : undefined}

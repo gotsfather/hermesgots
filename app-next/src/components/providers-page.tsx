@@ -89,7 +89,10 @@ export function ProvidersPage({
       : { providers: [], endpoints: [] }
   const speechRead = speech.read
   const sttProviders = speechRead.state === "read" ? speechRead.value : []
-  const sttRows = speechRead.state === "read" ? sttProviderRows(sttProviders, block) : []
+  const sttRows =
+    speechRead.state === "read"
+      ? sttProviderRows(sttProviders, block)
+      : []
   const rows = (() => {
     const q = query.trim().toLowerCase()
     const matches = (row: { title: string; purpose: string }) =>
@@ -123,7 +126,10 @@ export function ProvidersPage({
         <SearchField value={query} onChange={setQuery} label="Search providers" />
       )}
       {sttOn && speechRead.state === "failed" && (
-        <Banner tone="warning" action={<Retry onRetry={async () => speech.again()} />}>
+        <Banner
+          tone="warning"
+          action={<Retry onRetry={async () => speech.again()} />}
+        >
           {speechRead.said}
         </Banner>
       )}
@@ -169,7 +175,9 @@ export function ProvidersPage({
         </p>
       )}
       {total === 0 && (
-        <p className="py-8 text-center text-muted-foreground">{name}’s host lists no providers.</p>
+        <p className="py-8 text-center text-muted-foreground">
+          {name}’s host lists no providers.
+        </p>
       )}
       <Presence>
         {row && (

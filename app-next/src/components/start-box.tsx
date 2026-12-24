@@ -366,56 +366,56 @@ function StartBoxBase({
           >
             {!targetOnly &&
               choices.map((c, i) => {
-                const on = c.id === value
-                const Icon = c.icon
-                const hidden = open && !on
-                const tone = toneClasses(c.tone)
-                return (
-                  <span
-                    key={c.id}
-                    data-in={!hidden ? "" : undefined}
-                    className={cn(
-                      "start-choice inline-flex shrink-0 items-center overflow-hidden",
-                      hidden
-                        ? "pointer-events-none max-w-0 -translate-x-2 pr-0 opacity-0"
-                        : "max-w-[220px] translate-x-0 pr-1 opacity-100",
-                    )}
+              const on = c.id === value
+              const Icon = c.icon
+              const hidden = open && !on
+              const tone = toneClasses(c.tone)
+              return (
+                <span
+                  key={c.id}
+                  data-in={!hidden ? "" : undefined}
+                  className={cn(
+                    "start-choice inline-flex shrink-0 items-center overflow-hidden",
+                    hidden
+                      ? "pointer-events-none max-w-0 -translate-x-2 pr-0 opacity-0"
+                      : "max-w-[220px] translate-x-0 pr-1 opacity-100",
+                  )}
+                >
+                  <button
+                    ref={(el) => {
+                      chips.current[i] = el
+                    }}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-hidden={hidden || undefined}
+                    aria-disabled={choicesOff || c.off || undefined}
+                    tabIndex={hidden ? -1 : on ? 0 : -1}
+                    onClick={() => {
+                      if (!hidden) control(c)
+                    }}
+                    className="inline-flex h-11 shrink-0 items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   >
-                    <button
-                      ref={(el) => {
-                        chips.current[i] = el
-                      }}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      aria-hidden={hidden || undefined}
-                      aria-disabled={choicesOff || c.off || undefined}
-                      tabIndex={hidden ? -1 : on ? 0 : -1}
-                      onClick={() => {
-                        if (!hidden) control(c)
-                      }}
-                      className="inline-flex h-11 shrink-0 items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    <span
+                      className={cn(
+                        "relative inline-flex h-9 items-center gap-1.5 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap",
+                        on ? tone.text : "text-muted-foreground ring-1 ring-border ring-inset",
+                        c.off && "opacity-50",
+                      )}
                     >
-                      <span
-                        className={cn(
-                          "relative inline-flex h-9 items-center gap-1.5 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap",
-                          on ? tone.text : "text-muted-foreground ring-1 ring-border ring-inset",
-                          c.off && "opacity-50",
-                        )}
-                      >
-                        {on && (
-                          <span
-                            aria-hidden
-                            className={cn("absolute inset-0 rounded-full", tone.wash)}
-                          />
-                        )}
-                        <Icon aria-hidden className="relative size-[15px]" />
-                        <span className="relative">{c.label}</span>
-                      </span>
-                    </button>
-                  </span>
-                )
-              })}
+                      {on && (
+                        <span
+                          aria-hidden
+                          className={cn("absolute inset-0 rounded-full", tone.wash)}
+                        />
+                      )}
+                      <Icon aria-hidden className="relative size-[15px]" />
+                      <span className="relative">{c.label}</span>
+                    </span>
+                  </button>
+                </span>
+              )
+            })}
             {target && (
               <span
                 aria-hidden={!targetShown || undefined}
@@ -468,28 +468,29 @@ function StartBoxBase({
             </Layer>
           )}
         </Presence>
-        {children ?? voice ?? (
-          <PromptForm
-            multiline
-            fieldRef={fieldRef}
-            value={text}
-            onChange={onText}
-            onCaret={onCaret}
-            onFieldKey={onFieldKey}
-            onSend={onSend}
-            onEscape={onEscape}
-            onFieldFocus={onActivate ? activate : undefined}
-            noKeyboard={Boolean(onActivate)}
-            onPasteFiles={onPasteFiles}
-            autoFocus={autoFocus}
-            ready={ready}
-            marks={marks}
-            label={placeholder}
-            ariaLabel={label}
-            before={before}
-            after={controls}
-          />
-        )}
+        {children ??
+          voice ?? (
+            <PromptForm
+              multiline
+              fieldRef={fieldRef}
+              value={text}
+              onChange={onText}
+              onCaret={onCaret}
+              onFieldKey={onFieldKey}
+              onSend={onSend}
+              onEscape={onEscape}
+              onFieldFocus={onActivate ? activate : undefined}
+              noKeyboard={Boolean(onActivate)}
+              onPasteFiles={onPasteFiles}
+              autoFocus={autoFocus}
+              ready={ready}
+              marks={marks}
+              label={placeholder}
+              ariaLabel={label}
+              before={before}
+              after={controls}
+            />
+          )}
       </ComposerBox>
     </div>
   )

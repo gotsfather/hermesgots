@@ -487,7 +487,8 @@ export function WidgetSheet({
           <SheetRow
             icon={HardDriveDownloadIcon}
             title="Enable local background refresh"
-            onClick={canvas.build ? undefined : onUpgrade}
+            disabled={Boolean(canvas.build)}
+            onClick={onUpgrade}
           />
         )}
         <SheetRow icon={RefreshCwIcon} title="Refresh now" onClick={onRefreshNow} />

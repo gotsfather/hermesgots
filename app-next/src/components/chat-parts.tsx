@@ -64,134 +64,132 @@ export const CompactionLine = memo(function CompactionLine() {
 export type SendState = "sent" | "queued" | "failed" | "steer"
 
 /** Your message. Queued ones wait outlined with Send now and Remove; failed ones keep Retry. */
-export const MyBubble = memo(
-  function MyBubble({
-    text,
-    state = "sent",
-    botName,
-    onAgain,
-    onRemove,
-    files,
-    onOpenFile,
-    opens,
-    waiting = false,
-    at,
-    picks,
-  }: {
-    text: string
-    /** The `/skill` and `@reference` names to accent in the words, as the composer did. */
-    picks?: PickNames
-    state?: SendState
-    botName: string
-    /** The names of the files the message carried. */
-    files?: string[]
-    /** Opens one of them in the Previewer, by its place in `files`; a file it can't open is a label. */
-    onOpenFile?: (at: number) => void
-    /** Which files open, where only some can; with none given, every file does. */
-    opens?: boolean[]
-    /** Try again on a failed one, Send now on a queued one. */
-    onAgain?: () => void
-    onRemove?: () => void
-    /** Try again or Send now can't be pressed yet, while the bot is still at work. */
-    waiting?: boolean
-    /** When you sent it, in ms: the age a sent message carries under its bubble. */
-    at?: number
-  }) {
-    const queued = state === "queued"
-    const failed = state === "failed"
-    const blockId = useId()
-    // A phone caps a bubble at 290 px; a wider screen lets it run to two thirds of the column.
-    const cap = useDevice() === "phone" ? "max-w-[290px]" : "max-w-[448px]"
-    return (
-      <div className="flex flex-col items-end gap-1">
-        {files?.map((name, at) => {
-          const chip = (
-            <>
-              <FileIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="truncate">{name}</span>
-            </>
-          )
-          const look = cn(
-            "inline-flex items-center gap-1.5 rounded-2xl bg-muted px-3 py-2 text-sm font-medium",
-            cap,
-          )
-          return onOpenFile && opens?.[at] !== false ? (
-            <button
-              key={`${name}-${at}`}
-              type="button"
-              aria-label={`Open ${name}`}
-              onClick={() => onOpenFile(at)}
-              className={cn(look, "min-h-11 text-left hover:bg-accent")}
-            >
-              {chip}
-            </button>
-          ) : (
-            <span key={`${name}-${at}`} className={look}>
-              {chip}
-            </span>
-          )
-        })}
-        {text && (
-          <div
-            data-slot="my-bubble"
-            className={cn(
-              cap,
-              "rounded-[22px] px-4 py-2.5 text-base break-words",
-              queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
-              failed && "ring-[1.5px] ring-destructive/50 ring-inset",
-              queued && "opacity-85",
-            )}
+export const MyBubble = memo(function MyBubble({
+  text,
+  state = "sent",
+  botName,
+  onAgain,
+  onRemove,
+  files,
+  onOpenFile,
+  opens,
+  waiting = false,
+  at,
+  picks,
+}: {
+  text: string
+  /** The `/skill` and `@reference` names to accent in the words, as the composer did. */
+  picks?: PickNames
+  state?: SendState
+  botName: string
+  /** The names of the files the message carried. */
+  files?: string[]
+  /** Opens one of them in the Previewer, by its place in `files`; a file it can't open is a label. */
+  onOpenFile?: (at: number) => void
+  /** Which files open, where only some can; with none given, every file does. */
+  opens?: boolean[]
+  /** Try again on a failed one, Send now on a queued one. */
+  onAgain?: () => void
+  onRemove?: () => void
+  /** Try again or Send now can't be pressed yet, while the bot is still at work. */
+  waiting?: boolean
+  /** When you sent it, in ms: the age a sent message carries under its bubble. */
+  at?: number
+}) {
+  const queued = state === "queued"
+  const failed = state === "failed"
+  const blockId = useId()
+  // A phone caps a bubble at 290 px; a wider screen lets it run to two thirds of the column.
+  const cap = useDevice() === "phone" ? "max-w-[290px]" : "max-w-[448px]"
+  return (
+    <div className="flex flex-col items-end gap-1">
+      {files?.map((name, at) => {
+        const chip = (
+          <>
+            <FileIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="truncate">{name}</span>
+          </>
+        )
+        const look = cn(
+          "inline-flex items-center gap-1.5 rounded-2xl bg-muted px-3 py-2 text-sm font-medium",
+          cap,
+        )
+        return onOpenFile && opens?.[at] !== false ? (
+          <button
+            key={`${name}-${at}`}
+            type="button"
+            aria-label={`Open ${name}`}
+            onClick={() => onOpenFile(at)}
+            className={cn(look, "min-h-11 text-left hover:bg-accent")}
           >
-            <Markdown text={text} tone="bubble" picks={picks} />
-          </div>
-        )}
-        {!queued && !failed && text && at !== undefined && (
-          <MyActions id={`${blockId}-me`} text={text} at={at} />
-        )}
-        {(queued || failed) && (
-          <div className="flex items-center gap-1 text-xs">
-            <span className={failed ? "font-medium text-destructive-ink" : "text-muted-foreground"}>
-              {failed ? "Not sent" : `Next up, after ${botName} finishes`}
-            </span>
-            {onAgain && (
-              <button
-                type="button"
-                onClick={onAgain}
-                disabled={waiting}
-                className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent disabled:opacity-50 disabled:hover:bg-muted"
-              >
-                {failed ? "Try again" : "Send now"}
-              </button>
-            )}
-            {onRemove && (
-              <button
-                type="button"
-                onClick={onRemove}
-                className="h-11 rounded-full px-3 text-muted-foreground hover:bg-accent"
-              >
-                Remove
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    )
-  },
-  (a, b) =>
-    a.text === b.text &&
-    a.state === b.state &&
-    a.botName === b.botName &&
-    a.at === b.at &&
-    a.waiting === b.waiting &&
-    Boolean(a.onOpenFile) === Boolean(b.onOpenFile) &&
-    Boolean(a.onAgain) === Boolean(b.onAgain) &&
-    Boolean(a.onRemove) === Boolean(b.onRemove) &&
-    (a.files === b.files || equal(a.files, b.files)) &&
-    (a.opens === b.opens || equal(a.opens, b.opens)) &&
-    // Compared by value: the thread builds the names afresh on every draw, and skills read after the
-    // bubble mounted must still reach it.
-    equal(a.picks?.skills, b.picks?.skills) &&
-    equal(a.picks?.mentions, b.picks?.mentions),
+            {chip}
+          </button>
+        ) : (
+          <span key={`${name}-${at}`} className={look}>
+            {chip}
+          </span>
+        )
+      })}
+      {text && (
+        <div
+          data-slot="my-bubble"
+          className={cn(
+            cap,
+            "rounded-[22px] px-4 py-2.5 text-base break-words",
+            queued ? "bg-background ring-[1.5px] ring-border ring-inset" : "bg-muted",
+            failed && "ring-[1.5px] ring-destructive/50 ring-inset",
+            queued && "opacity-85",
+          )}
+        >
+          <Markdown text={text} tone="bubble" picks={picks} />
+        </div>
+      )}
+      {!queued && !failed && text && at !== undefined && (
+        <MyActions id={`${blockId}-me`} text={text} at={at} />
+      )}
+      {(queued || failed) && (
+        <div className="flex items-center gap-1 text-xs">
+          <span className={failed ? "font-medium text-destructive-ink" : "text-muted-foreground"}>
+            {failed ? "Not sent" : `Next up, after ${botName} finishes`}
+          </span>
+          {onAgain && (
+            <button
+              type="button"
+              onClick={onAgain}
+              disabled={waiting}
+              className="h-11 rounded-full bg-muted px-3 font-medium whitespace-nowrap hover:bg-accent disabled:opacity-50 disabled:hover:bg-muted"
+            >
+              {failed ? "Try again" : "Send now"}
+            </button>
+          )}
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              className="h-11 rounded-full px-3 text-muted-foreground hover:bg-accent"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}, (a, b) =>
+  a.text === b.text &&
+  a.state === b.state &&
+  a.botName === b.botName &&
+  a.at === b.at &&
+  a.waiting === b.waiting &&
+  Boolean(a.onOpenFile) === Boolean(b.onOpenFile) &&
+  Boolean(a.onAgain) === Boolean(b.onAgain) &&
+  Boolean(a.onRemove) === Boolean(b.onRemove) &&
+  (a.files === b.files || equal(a.files, b.files)) &&
+  (a.opens === b.opens || equal(a.opens, b.opens)) &&
+  // Compared by value: the thread builds the names afresh on every draw, and skills read after the
+  // bubble mounted must still reach it.
+  equal(a.picks?.skills, b.picks?.skills) &&
+  equal(a.picks?.mentions, b.picks?.mentions),
 )
 
 /** The bot's words, full width. A super agent's members sign theirs with a 20 px face. */
@@ -265,7 +263,13 @@ export const BotText = memo(function BotText({
       )}
       {endsInMedia && end && <ReplyEnd end={end} />}
       {!caret && lastText < 0 && (
-        <BlockActions id={`${blockId}-end`} text="" at={at} thread={thread} onThread={onThread} />
+        <BlockActions
+          id={`${blockId}-end`}
+          text=""
+          at={at}
+          thread={thread}
+          onThread={onThread}
+        />
       )}
     </div>
   )
@@ -352,66 +356,64 @@ export function RoutineLine({
 }
 
 /** The bot's words in a routine's answer: its line above them, the words alone for hold and copy. */
-export const RoutineMessage = memo(
-  function RoutineMessage({
-    text,
-    routine,
-    by,
-    caret,
-    stopped,
-    host,
-    onOpenMedia,
-    at,
-    thread,
-    onThread,
-  }: {
-    text: string
-    routine?: RoutineLineData
-    by?: Bot
-    caret?: boolean
-    stopped?: boolean
-    host?: HostConnection
-    onOpenMedia?: (path: string) => void
-    /** When the host wrote the routine's words, in ms. */
-    at?: number
-    /** The message's words in full, given only to the row the reply ends on. */
-    thread?: string
-    onThread?: (quote: string) => void
-  }) {
-    return (
-      <div className="flex w-full flex-col items-start gap-[2px]">
-        {routine?.name && <RoutineLine {...routine} />}
-        <BotText
-          text={text}
-          by={by}
-          caret={caret}
-          stopped={stopped}
-          host={host}
-          onOpenMedia={onOpenMedia}
-          at={at}
-          thread={thread}
-          onThread={onThread}
-        />
-      </div>
-    )
-  },
-  (a, b) =>
-    a.text === b.text &&
-    a.by === b.by &&
-    a.caret === b.caret &&
-    a.stopped === b.stopped &&
-    a.at === b.at &&
-    a.thread === b.thread &&
-    a.onThread === b.onThread &&
-    a.host === b.host &&
-    a.onOpenMedia === b.onOpenMedia &&
-    a.routine?.name === b.routine?.name &&
-    a.routine?.when === b.routine?.when &&
-    a.routine?.runId === b.routine?.runId &&
-    a.routine?.jobId === b.routine?.jobId &&
-    a.routine?.pressed === b.routine?.pressed &&
-    a.routine?.focused === b.routine?.focused &&
-    Boolean(a.routine?.onOpen) === Boolean(b.routine?.onOpen),
+export const RoutineMessage = memo(function RoutineMessage({
+  text,
+  routine,
+  by,
+  caret,
+  stopped,
+  host,
+  onOpenMedia,
+  at,
+  thread,
+  onThread,
+}: {
+  text: string
+  routine?: RoutineLineData
+  by?: Bot
+  caret?: boolean
+  stopped?: boolean
+  host?: HostConnection
+  onOpenMedia?: (path: string) => void
+  /** When the host wrote the routine's words, in ms. */
+  at?: number
+  /** The message's words in full, given only to the row the reply ends on. */
+  thread?: string
+  onThread?: (quote: string) => void
+}) {
+  return (
+    <div className="flex w-full flex-col items-start gap-[2px]">
+      {routine?.name && <RoutineLine {...routine} />}
+      <BotText
+        text={text}
+        by={by}
+        caret={caret}
+        stopped={stopped}
+        host={host}
+        onOpenMedia={onOpenMedia}
+        at={at}
+        thread={thread}
+        onThread={onThread}
+      />
+    </div>
+  )
+}, (a, b) =>
+  a.text === b.text &&
+  a.by === b.by &&
+  a.caret === b.caret &&
+  a.stopped === b.stopped &&
+  a.at === b.at &&
+  a.thread === b.thread &&
+  a.onThread === b.onThread &&
+  a.host === b.host &&
+  a.onOpenMedia === b.onOpenMedia &&
+  a.routine?.name === b.routine?.name &&
+  a.routine?.when === b.routine?.when &&
+  a.routine?.runId === b.routine?.runId &&
+  a.routine?.jobId === b.routine?.jobId &&
+  a.routine?.pressed === b.routine?.pressed &&
+  a.routine?.focused === b.routine?.focused &&
+  Boolean(a.routine?.onOpen) === Boolean(b.routine?.onOpen),
 )
 
 export { WorkRow } from "./work-row"
@@ -545,7 +547,9 @@ export function Failed({
   return (
     <div className="flex flex-col items-start gap-1">
       <p className="text-sm break-words text-destructive-ink">{words.line}</p>
-      {words.detail && <p className="text-xs break-words text-muted-foreground">{words.detail}</p>}
+      {words.detail && (
+        <p className="text-xs break-words text-muted-foreground">{words.detail}</p>
+      )}
       {onRetry && (
         <button
           type="button"

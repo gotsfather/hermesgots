@@ -419,7 +419,10 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone && <PhoneTop search="Search meetings" />}
-      <PageTitle title="Meetings" sub={<LeadParts parts={lead} />} />
+      <PageTitle
+        title="Meetings"
+        sub={<LeadParts parts={lead} />}
+      />
       {workShown.length > 0 && (
         <section aria-label="In progress" className="flex flex-col gap-3">
           <SectionHead

@@ -9,7 +9,7 @@ import {
 } from "react"
 
 import { cn } from "@/lib/utils"
-import { nearestWidgetSize, WIDGET_SPAN, type WidgetSize } from "@/lib/widget-sizes"
+import { nearestWidgetSize, WIDGET_SIZES, WIDGET_SPAN, type WidgetSize } from "@/lib/widget-sizes"
 
 /** A launcher cell and the gap between two, so two cells are a 170 px tile and four are 356. */
 const CELL = 77
@@ -20,13 +20,18 @@ const SIDE = 4 * CELL + 3 * GAP
 const O = GAP / 2
 const BOX = SIDE + GAP
 
+/** The smallest size that reaches a cell, counted from 1 at the top left. */
+const reaching = (col: number, row: number): WidgetSize =>
+  WIDGET_SIZES.find((s) => col <= WIDGET_SPAN[s][0] && row <= WIDGET_SPAN[s][1]) ?? "4x4"
+
 const px = (cells: number) => cells * CELL + (cells - 1) * GAP
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
 /**
  * A widget on a home screen's grid, drawn as lines between its cells, sized by dragging its corner: the frame follows the
  * finger and the widget snaps to the nearest size it comes in, drawn at that size as it goes. A
- * tap on a cell sizes it to reach that cell, and the corner takes the arrow keys. Shown in the
+ * tap on a cell sizes it to the smallest size that reaches that cell, and the corner, drawn outside
+ * the scaled grid so it stays 44 px, takes the arrow keys. Shown in the
  * widget sheet, which draws `children` for whatever size is under the finger.
  */
 export function WidgetResizeGrid({
@@ -69,6 +74,7 @@ export function WidgetResizeGrid({
   }
   const onDown = (e: PointerEvent<HTMLButtonElement>) => {
     e.preventDefault()
+    e.currentTarget.focus()
     e.currentTarget.setPointerCapture(e.pointerId)
     setDrag(pointAt(e))
   }
@@ -119,8 +125,8 @@ export function WidgetResizeGrid({
             />
             {[1, 2, 3].map((i) => (
               <g key={i} stroke="currentColor">
-                <line x1={i * STEP + O} x2={i * STEP + O} y1={0} y2={BOX} />
-                <line y1={i * STEP + O} y2={i * STEP + O} x1={0} x2={BOX} />
+                <line x1={i * STEP} x2={i * STEP} y1={0} y2={BOX} />
+                <line y1={i * STEP} y2={i * STEP} x1={0} x2={BOX} />
               </g>
             ))}
           </svg>
@@ -142,7 +148,7 @@ export function WidgetResizeGrid({
                 aria-hidden
                 data-cell={`${c + 1}x${r + 1}`}
                 onClick={() => {
-                  const next = nearestWidgetSize(c + 1, r + 1)
+                  const next = reaching(c + 1, r + 1)
                   if (next !== size) onSize(next)
                 }}
                 className="absolute"
@@ -179,24 +185,27 @@ export function WidgetResizeGrid({
               style={{ width: drag.w, height: drag.h }}
             />
           )}
-          <span
-            className="absolute"
-            style={{ left: O + (drag?.w ?? px(cols)) - 30, top: O + (drag?.h ?? px(rows)) - 30 }}
-          >
-            <button
-              type="button"
-              aria-label={`Resize, ${live.replace("x", "×")}`}
-              onPointerDown={onDown}
-              onPointerMove={onMove}
-              onPointerUp={onUp}
-              onPointerCancel={() => setDrag(null)}
-              onKeyDown={onKey}
-              className="inline-flex size-11 cursor-nwse-resize touch-none items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md ring-4 ring-background"
-            >
-              <MoveDiagonal2Icon aria-hidden className="size-5" />
-            </button>
-          </span>
         </div>
+        <span
+          className="absolute"
+          style={{
+            left: (O + (drag?.w ?? px(cols)) - 8) * scale - 22,
+            top: (O + (drag?.h ?? px(rows)) - 8) * scale - 22,
+          }}
+        >
+          <button
+            type="button"
+            aria-label={`Resize, ${live.replace("x", "×")}`}
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={() => setDrag(null)}
+            onKeyDown={onKey}
+            className="inline-flex size-11 cursor-nwse-resize touch-none items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md ring-4 ring-background"
+          >
+            <MoveDiagonal2Icon aria-hidden className="size-5" />
+          </button>
+        </span>
       </div>
     </div>
   )

@@ -116,13 +116,15 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The widget stands on a home screen's grid, drawn as hairlines down the middle of the gaps between
   cells, at the top left, drawn at its size.
 - Drag the corner: a frame follows the finger and the widget snaps to the nearest of 2×2, 4×2 and
-  4×4, drawn at that size as it goes. There is no tall 2×4. A tap on a cell sizes it to reach it,
-  and the corner takes the arrow keys.
+  4×4, drawn at that size as it goes. There is no tall 2×4. A tap on a cell sizes it to the smallest
+  size that reaches it, and the corner, 44 px whatever the grid's scale, takes the arrow keys.
 - No size label: the grid says it. A size the widget isn't made for is drawn faded inside a dashed
   frame, with Not made yet over the grid and a line saying to ask for it in Change it.
 - Light or dark is one icon button over the grid. Under a divider, Refresh is a stepped slider from
-  15 min at one end to By hand at the other, the pace named in the accent colour; under another, the actions as Material 3 list rows with icons: Add to home screen, Refresh now and Remove
-  widget, the last in the destructive colour. No buttons pinned at the foot.
+  15 min at one end to By hand at the other, the pace named in the accent colour. Under another, the
+  actions as Material 3 list rows with icons: Add to home screen, Enable local background refresh
+  (only for a legacy HTML widget, greyed while a build runs), Refresh now and Remove widget, the last
+  in the destructive colour. No buttons pinned at the foot.
 
 ### The board
 

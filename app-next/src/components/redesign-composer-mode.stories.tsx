@@ -53,7 +53,10 @@ export const NewSession: Story = {
 /** Typing: the Plan badge stays on + and the words take the room the pill used to hold. */
 export const Typing: Story = {
   render: () => (
-    <Box mode="plan" value="Check the failing tests on the sync branch and fix what they show." />
+    <Box
+      mode="plan"
+      value="Check the failing tests on the sync branch and fix what they show."
+    />
   ),
 }
 /** Working: Stop replaces send, and + wears no badge on Auto. */

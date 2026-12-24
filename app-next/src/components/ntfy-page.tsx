@@ -72,7 +72,8 @@ export function NtfyPage({ name, profile }: { name: string; profile: Profile }) 
   const [editing, setEditing] = useState<NtfyField>()
   const [removing, setRemoving] = useState(false)
 
-  if (state === undefined) return <NtfySkeleton label={`Reading ${name}’s ntfy…`} />
+  if (state === undefined)
+    return <NtfySkeleton label={`Reading ${name}’s ntfy…`} />
   if (state === null)
     return <p className="py-12 text-center text-muted-foreground">{name}’s host didn’t answer.</p>
   const row = (field: NtfyField) => (

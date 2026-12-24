@@ -709,7 +709,10 @@ export function AnswerPage({
           {answer.question}
         </h1>
         {waiting ? (
-          <span aria-hidden className="m-skeleton-block h-4 w-40 rounded-full" />
+          <span
+            aria-hidden
+            className="m-skeleton-block h-4 w-40 rounded-full"
+          />
         ) : (
           <p className="text-sm text-muted-foreground">
             Searched {answer.searched} · used {answer.used.length}
@@ -840,7 +843,10 @@ export function ShelfHome({
   const phone = device === "phone"
   const bar = phone && inHub && !homeRow
   const heading = (
-    <PageTitle title={title} sub={loading || !empty ? <LeadParts parts={lead} /> : undefined} />
+    <PageTitle
+      title={title}
+      sub={loading || !empty ? <LeadParts parts={lead} /> : undefined}
+    />
   )
   return (
     <div

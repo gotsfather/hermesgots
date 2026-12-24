@@ -68,7 +68,16 @@ function SkillSheetSkeleton({ label }: { label: string }) {
       className="m-skeleton flex min-h-40 flex-1 flex-col gap-2 rounded-2xl bg-muted p-3"
     >
       <span className="sr-only">{label}</span>
-      {["w-3/4", "w-1/2", "w-5/6", "w-2/3", "w-1/3", "w-4/5", "w-1/2", "w-3/5"].map((width, i) => (
+      {[
+        "w-3/4",
+        "w-1/2",
+        "w-5/6",
+        "w-2/3",
+        "w-1/3",
+        "w-4/5",
+        "w-1/2",
+        "w-3/5",
+      ].map((width, i) => (
         <span key={i} aria-hidden className={`m-skeleton-block h-3.5 rounded-sm ${width}`} />
       ))}
     </div>
@@ -136,7 +145,8 @@ export function SkillsPage({
     }
   }
 
-  if (read.state === "reading") return <SkillsSkeleton label={`Reading ${name}’s skills…`} />
+  if (read.state === "reading")
+    return <SkillsSkeleton label={`Reading ${name}’s skills…`} />
   if (read.state === "failed")
     return <Banner action={<Retry onRetry={async () => list.again()} />}>{read.said}</Banner>
   if (!read.value.length)

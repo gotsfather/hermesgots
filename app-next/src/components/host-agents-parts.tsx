@@ -123,7 +123,15 @@ const FIELD =
 const ACTION_CLASS =
   "flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-base whitespace-nowrap text-foreground transition-colors hover:bg-background/40 disabled:opacity-50"
 
-function Field({ id, label, children }: { id?: string; label: string; children: ReactNode }) {
+function Field({
+  id,
+  label,
+  children,
+}: {
+  id?: string
+  label: string
+  children: ReactNode
+}) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="px-4 text-sm font-medium text-muted-foreground">
@@ -796,7 +804,7 @@ export function ExternalAgentEditor({
           <div className="flex flex-col gap-5">
             <SettingsSection title="MCP URL">
               <div className="flex min-h-[60px] items-center gap-3 px-4 py-3">
-                <code className="min-w-0 flex-1 font-mono text-[13px] leading-relaxed break-all text-foreground">
+                <code className="min-w-0 flex-1 break-all font-mono text-[13px] leading-relaxed text-foreground">
                   {mcpUrl}
                 </code>
                 <button
@@ -820,7 +828,7 @@ export function ExternalAgentEditor({
                   <h3 className="text-sm font-semibold text-muted-foreground">Bearer token</h3>
                 </div>
                 <div className="flex min-h-[60px] items-center gap-3 rounded-[20px] bg-card px-4 py-3 ring-1 ring-border">
-                  <code className="min-w-0 flex-1 font-mono text-[13px] leading-relaxed break-all text-foreground">
+                  <code className="min-w-0 flex-1 break-all font-mono text-[13px] leading-relaxed text-foreground">
                     {generatedToken}
                   </code>
                   <button
@@ -844,31 +852,31 @@ export function ExternalAgentEditor({
               <SettingsSection title="Bearer token">
                 <div className="flex items-center justify-between gap-3 p-4">
                   <span className="text-sm text-muted-foreground">Token active on this host</span>
+                    <button
+                      type="button"
+                      disabled={minting || !onMintToken}
+                      onClick={() => setAskRegenerate(true)}
+                      className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium whitespace-nowrap text-secondary-foreground hover:bg-accent disabled:opacity-50"
+                    >
+                      <RefreshCwIcon className="size-4" aria-hidden />
+                      {minting ? "Regenerating…" : "Regenerate token"}
+                    </button>
+                  </div>
+                </SettingsSection>
+              ) : (
+                <section className="flex flex-col gap-2">
+                  <div className="flex items-baseline justify-between px-5">
+                    <h3 className="text-sm font-semibold text-muted-foreground">Bearer token</h3>
+                  </div>
                   <button
                     type="button"
                     disabled={minting || !onMintToken}
-                    onClick={() => setAskRegenerate(true)}
-                    className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-medium whitespace-nowrap text-secondary-foreground hover:bg-accent disabled:opacity-50"
+                    onClick={() => void mintNewToken()}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-(--hub) px-5 text-sm font-semibold whitespace-nowrap text-primary-foreground disabled:opacity-50"
                   >
-                    <RefreshCwIcon className="size-4" aria-hidden />
-                    {minting ? "Regenerating…" : "Regenerate token"}
+                    <KeyRoundIcon className="size-4" aria-hidden />
+                    {minting ? "Generating…" : "Generate token"}
                   </button>
-                </div>
-              </SettingsSection>
-            ) : (
-              <section className="flex flex-col gap-2">
-                <div className="flex items-baseline justify-between px-5">
-                  <h3 className="text-sm font-semibold text-muted-foreground">Bearer token</h3>
-                </div>
-                <button
-                  type="button"
-                  disabled={minting || !onMintToken}
-                  onClick={() => void mintNewToken()}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-(--hub) px-5 text-sm font-semibold whitespace-nowrap text-primary-foreground disabled:opacity-50"
-                >
-                  <KeyRoundIcon className="size-4" aria-hidden />
-                  {minting ? "Generating…" : "Generate token"}
-                </button>
                 {mintError && (
                   <p className="m-0 pt-1 text-center text-sm text-destructive-ink">{mintError}</p>
                 )}

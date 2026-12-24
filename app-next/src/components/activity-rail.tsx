@@ -115,7 +115,7 @@ export function ActivityReveal({
       >
         {children}
       </div>
-      {
+      {(
         // The keyboard's way to the same pill: hidden until it holds focus.
         <button
           type="button"
@@ -125,7 +125,7 @@ export function ActivityReveal({
         >
           {open ? "Hide how it worked" : "Show how it worked"}
         </button>
-      }
+      )}
       {open && (
         <div className="flex max-w-full flex-wrap items-center gap-2 pl-1">
           <button

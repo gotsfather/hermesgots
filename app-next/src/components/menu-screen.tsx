@@ -381,7 +381,7 @@ function TabletRail({ start }: { start: MenuStart }) {
           }
         />
         <ChatColumn bot={bot} />
-      </HubScope>
+        </HubScope>
     </PlacesPushFrame>
   )
 }

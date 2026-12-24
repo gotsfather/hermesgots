@@ -209,11 +209,7 @@ export function RunStrip({
           key={i}
           type="button"
           disabled={!r}
-          aria-label={
-            r
-              ? `Run ${i + 1} of ${runs.length}, ${r === "ok" ? "succeeded" : "failed"}`
-              : "No run yet"
-          }
+          aria-label={r ? `Run ${i + 1} of ${runs.length}, ${r === "ok" ? "succeeded" : "failed"}` : "No run yet"}
           onClick={() => onPick(i)}
           className={cn("w-2 rounded-full disabled:cursor-default", bar(r))}
           style={{ height }}
@@ -292,15 +288,7 @@ export function RunHistory({
 }
 
 /** The lines a change added and removed, in the code font. */
-export function LineDiff({
-  add,
-  rem,
-  className,
-}: {
-  add: number
-  rem: number
-  className?: string
-}) {
+export function LineDiff({ add, rem, className }: { add: number; rem: number; className?: string }) {
   return (
     <span
       aria-label={`${add} lines added, ${rem} removed`}
@@ -451,11 +439,7 @@ export function StageList({ steps, className }: { steps: StageRow[]; className?:
               <span
                 className={cn(
                   "text-[13px] leading-snug",
-                  s.tone === "stopped"
-                    ? "text-destructive-ink"
-                    : s.tone === "you"
-                      ? "text-info"
-                      : "text-muted-foreground",
+                  s.tone === "stopped" ? "text-destructive-ink" : s.tone === "you" ? "text-info" : "text-muted-foreground",
                 )}
               >
                 {s.sub}

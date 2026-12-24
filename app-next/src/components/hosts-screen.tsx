@@ -166,7 +166,9 @@ export function HostsScreen({ start = "host" }: { start?: HostsStart }) {
                   : undefined
             }
             initialTestResult={
-              start === "agent-tested" ? { ok: true, message: "Connected · 142 ms" } : undefined
+              start === "agent-tested"
+                ? { ok: true, message: "Connected · 142 ms" }
+                : undefined
             }
             initialAskRegenerate={start === "agent-regenerate"}
             initialAskDelete={start === "agent-delete"}

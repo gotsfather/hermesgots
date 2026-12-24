@@ -30,12 +30,10 @@ export function BotMenu({
 }) {
   const hosts = only
     ? [{ host: "", bots: only }]
-    : [...new Set(bots.map((b) => b.host))]
-        .map((host) => ({
-          host,
-          bots: bots.filter((b) => b.host === host && !recent.includes(b)),
-        }))
-        .filter((h) => h.bots.length > 0)
+    : [...new Set(bots.map((b) => b.host))].map((host) => ({
+        host,
+        bots: bots.filter((b) => b.host === host && !recent.includes(b)),
+      })).filter((h) => h.bots.length > 0)
   const row = (b: Bot) => {
     const off = offOf?.(b)
     return (

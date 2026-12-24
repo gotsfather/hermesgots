@@ -42,6 +42,24 @@ test("a tap on a cell sizes the widget to reach it", async () => {
   })
 })
 
+test("every cell's tap lands on a size that covers it", async () => {
+  const want: Record<string, string> = {
+    "3x1": "4x2",
+    "3x2": "4x2",
+    "1x3": "4x4",
+    "2x3": "4x4",
+    "4x3": "4x4",
+    "1x4": "4x4",
+    "2x2": "2x2",
+  }
+  await mount(<Harness start="2x2" made={["2x2", "4x2", "4x4"]} />, async () => {
+    for (const [cell, size] of Object.entries(want)) {
+      await click(find(`[data-cell="${cell}"]`))
+      assert.equal(drawn(), size, `tap ${cell}`)
+    }
+  })
+})
+
 test("the corner's arrow keys step through the sizes", async () => {
   await mount(<Harness start="2x2" made={["2x2", "4x2", "4x4"]} />, async () => {
     await press("ArrowRight")

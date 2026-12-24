@@ -303,7 +303,12 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
           ...(hero ? [{ t: `Next up: ${hero.r.name}.` }] : []),
         ]
 
-  const title = <PageTitle title="Routines" sub={<LeadParts parts={lead} />} />
+  const title = (
+    <PageTitle
+      title="Routines"
+      sub={<LeadParts parts={lead} />}
+    />
+  )
 
   const home = (
     <div className={cn("flex flex-col gap-6", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
@@ -609,40 +614,40 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
       }
       over={over}
     >
-      {r && sheet === "run" ? (
-        (() => {
-          const rs = runs(r)
-          const run = rs[Math.max(0, Math.min(runIdx, rs.length - 1))]
-          const line = run
-            ? `${run.now ? "Just now" : `${dayOf(run.t)} at ${clockOf(run.t)}`} · ${run.ok ? "Succeeded" : "Failed"}`
-            : undefined
-          const bot = superAgent ? botById(r.who) : BOTS[0]
-          return (
-            <div className="flex flex-col">
-              <div className="px-3 pt-2">
-                <ThreadBar
-                  bot={bot}
-                  phone={phone}
-                  title={r.name}
-                  line={line}
-                  backTo="Routines"
-                  onBack={() => setSheet("")}
-                />
+      {r && sheet === "run"
+        ? (() => {
+            const rs = runs(r)
+            const run = rs[Math.max(0, Math.min(runIdx, rs.length - 1))]
+            const line = run
+              ? `${run.now ? "Just now" : `${dayOf(run.t)} at ${clockOf(run.t)}`} · ${run.ok ? "Succeeded" : "Failed"}`
+              : undefined
+            const bot = superAgent ? botById(r.who) : BOTS[0]
+            return (
+              <div className="flex flex-col">
+                <div className="px-3 pt-2">
+                  <ThreadBar
+                    bot={bot}
+                    phone={phone}
+                    title={r.name}
+                    line={line}
+                    backTo="Routines"
+                    onBack={() => setSheet("")}
+                  />
+                </div>
+                <div className={cn(phone ? "px-4 py-4" : "px-7 py-5")}>
+                  <RunThreadBody
+                    bot={bot}
+                    snap={runSnap}
+                    prompt={r.prompt}
+                    loading={runLoading}
+                    failed={Boolean(run && !run.ok)}
+                    error={r.error}
+                  />
+                </div>
               </div>
-              <div className={cn(phone ? "px-4 py-4" : "px-7 py-5")}>
-                <RunThreadBody
-                  bot={bot}
-                  snap={runSnap}
-                  prompt={r.prompt}
-                  loading={runLoading}
-                  failed={Boolean(run && !run.ok)}
-                  error={r.error}
-                />
-              </div>
-            </div>
-          )
-        })()
-      ) : r ? (
+            )
+          })()
+        : r ? (
         <RoutinePage
           name={r.name}
           sub={tag(r) + r.words}

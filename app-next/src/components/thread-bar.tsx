@@ -166,7 +166,7 @@ export function ThreadBar({
               className={cn(
                 "truncate text-xs leading-tight",
                 lineTone === "mono"
-                  ? "font-mono text-muted-foreground"
+                  ? "text-muted-foreground font-mono"
                   : lineTone === "muted"
                     ? "text-muted-foreground"
                     : LINE_TONE[lineTone],
@@ -192,14 +192,13 @@ export function ThreadBar({
         )}
       >
         <span className="relative inline-flex">
-          <FloatButton
-            aria-label={`Back to ${backTo}`}
-            onClick={onBack}
-            className="pointer-events-auto"
-          >
+          <FloatButton aria-label={`Back to ${backTo}`} onClick={onBack} className="pointer-events-auto">
             <ArrowLeftIcon />
           </FloatButton>
-          <CountBadge count={elsewhere} className="pointer-events-none absolute -top-1 -right-1" />
+          <CountBadge
+            count={elsewhere}
+            className="pointer-events-none absolute -top-1 -right-1"
+          />
           {elsewhere > 0 && (
             <span role="status" className="sr-only">
               {`${elsewhere} new elsewhere`}
@@ -207,12 +206,7 @@ export function ThreadBar({
           )}
         </span>
         {phone && progress && !flying ? (
-          <button
-            type="button"
-            aria-label={progress.label}
-            onClick={progress.open}
-            className={pill}
-          >
+          <button type="button" aria-label={progress.label} onClick={progress.open} className={pill}>
             {inner}
           </button>
         ) : (

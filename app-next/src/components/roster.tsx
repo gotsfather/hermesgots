@@ -96,91 +96,84 @@ export function Roster({
               </svg>
             )}
             <div className="flex max-h-[650px] flex-col overflow-hidden rounded-3xl">
-              {bots.length > FLAT_MOST && (
-                <div className="mx-3 mt-2">
-                  <SearchField
-                    value={query}
-                    onChange={(q) => onQueryChange?.(q)}
-                    label="Search bots or hosts"
-                  />
-                </div>
-              )}
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-2 pb-2">
-                {superAgent && !query && (
-                  <div className="mb-1 flex min-h-14 items-center gap-3 rounded-2xl bg-muted/60 px-2 py-2">
-                    <CoinFace coin={BOTS[0]} members={bots.slice(0, 4)} size={40} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-semibold">Super agent</span>
-                      <span className="block text-xs text-muted-foreground">
-                        Speaks for all {bots.length} bots
-                      </span>
-                    </span>
-                    <FactTag fact="future" />
-                  </div>
-                )}
-                {alone ? (
-                  <p className="px-3 pt-1.5 pb-2.5 text-[15px] leading-[1.45] text-muted-foreground">
-                    {current.name} is your only bot. New ones show up here.
-                  </p>
-                ) : groups.length === 0 ? (
-                  <p className="px-3 pt-4 pb-2 text-[15px] leading-[1.4] text-muted-foreground">
-                    No bots or hosts match “{query}”
-                  </p>
-                ) : (
-                  groups.map((g, i) => (
-                    <section key={g.title ?? i} aria-label={g.title}>
-                      {g.title && (
-                        <h3
-                          className={cn(
-                            "px-2 pt-3 pb-1 text-xs font-semibold",
-                            g.urgent ? "text-info" : "text-muted-foreground",
-                          )}
-                        >
-                          {g.title}
-                        </h3>
-                      )}
-                      <ul>
-                        {g.bots.map((b, j) => (
-                          <li
-                            key={b.id}
-                            className="m-roster-row"
-                            style={{ "--i": Math.min(groupOffsets[i] + j, 10) } as CSSProperties}
-                          >
-                            <RosterRow
-                              bot={b}
-                              withHost={flat}
-                              lit={b.id === sliding}
-                              onPick={onPick}
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  ))
-                )}
-              </div>
-              <div className="flex gap-2 border-t border-border p-2">
-                <button
-                  type="button"
-                  data-new-bot
-                  onClick={() => onNew?.(noMatch ? query : undefined)}
-                  className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-muted px-3 text-sm font-medium whitespace-nowrap hover:bg-accent"
-                >
-                  <PlusIcon aria-hidden className="size-4 shrink-0" />
-                  <span className="truncate">
-                    {noMatch ? `New bot called ${query}` : "New bot"}
-                  </span>
-                </button>
-                {!noManage && (
-                  <button
-                    type="button"
-                    onClick={onManage}
-                    className="inline-flex h-11 shrink-0 items-center justify-center rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+        {bots.length > FLAT_MOST && (
+          <div className="mx-3 mt-2">
+            <SearchField
+              value={query}
+              onChange={(q) => onQueryChange?.(q)}
+              label="Search bots or hosts"
+            />
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-2 pb-2">
+          {superAgent && !query && (
+            <div className="mb-1 flex min-h-14 items-center gap-3 rounded-2xl bg-muted/60 px-2 py-2">
+              <CoinFace coin={BOTS[0]} members={bots.slice(0, 4)} size={40} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">Super agent</span>
+                <span className="block text-xs text-muted-foreground">
+                  Speaks for all {bots.length} bots
+                </span>
+              </span>
+              <FactTag fact="future" />
+            </div>
+          )}
+          {alone ? (
+            <p className="px-3 pt-1.5 pb-2.5 text-[15px] leading-[1.45] text-muted-foreground">
+              {current.name} is your only bot. New ones show up here.
+            </p>
+          ) : groups.length === 0 ? (
+            <p className="px-3 pt-4 pb-2 text-[15px] leading-[1.4] text-muted-foreground">
+              No bots or hosts match “{query}”
+            </p>
+          ) : (
+            groups.map((g, i) => (
+              <section key={g.title ?? i} aria-label={g.title}>
+                {g.title && (
+                  <h3
+                    className={cn(
+                      "px-2 pt-3 pb-1 text-xs font-semibold",
+                      g.urgent ? "text-info" : "text-muted-foreground",
+                    )}
                   >
-                    Manage
-                  </button>
+                    {g.title}
+                  </h3>
                 )}
-              </div>
+                <ul>
+                  {g.bots.map((b, j) => (
+                    <li
+                      key={b.id}
+                      className="m-roster-row"
+                      style={{ "--i": Math.min(groupOffsets[i] + j, 10) } as CSSProperties}
+                    >
+                      <RosterRow bot={b} withHost={flat} lit={b.id === sliding} onPick={onPick} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))
+          )}
+        </div>
+        <div className="flex gap-2 border-t border-border p-2">
+          <button
+            type="button"
+            data-new-bot
+            onClick={() => onNew?.(noMatch ? query : undefined)}
+            className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-muted px-3 text-sm font-medium whitespace-nowrap hover:bg-accent"
+          >
+            <PlusIcon aria-hidden className="size-4 shrink-0" />
+            <span className="truncate">{noMatch ? `New bot called ${query}` : "New bot"}</span>
+          </button>
+          {!noManage && (
+            <button
+              type="button"
+              onClick={onManage}
+              className="inline-flex h-11 shrink-0 items-center justify-center rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+            >
+              Manage
+            </button>
+          )}
+        </div>
             </div>
           </Dialog.Popup>
         </Dialog.Portal>

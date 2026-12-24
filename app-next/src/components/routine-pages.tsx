@@ -122,7 +122,9 @@ export function RoutinePage({
 
   return (
     <div className="flex flex-col">
-      <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
+      <header
+        className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
+      >
         <BackButton to={backLabel ?? "Routines"} onClick={onBack} />
         {face}
         <span className="min-w-0 flex-1">
@@ -177,7 +179,9 @@ export function RoutinePage({
           {running && (
             <p className={cn("flex items-center gap-2 text-sm font-medium", GREEN_TEXT)}>
               <WorkSpinner />
-              {landing.to === "chats" ? `Its answer lands in ${bot} when it’s done` : "Running now"}
+              {landing.to === "chats"
+                ? `Its answer lands in ${bot} when it’s done`
+                : "Running now"}
             </p>
           )}
           <section
@@ -315,7 +319,11 @@ export function RoutinePage({
               <RoutineFact
                 name="Where the answer lands"
                 value={
-                  landing.to === "none" ? "Nowhere" : landing.to === "other" ? landing.name : bot
+                  landing.to === "none"
+                    ? "Nowhere"
+                    : landing.to === "other"
+                      ? landing.name
+                      : bot
                 }
                 note={
                   landing.to === "none"
@@ -457,9 +465,7 @@ export function FormSheet({
             onChange={(e) => set({ at: e.target.value })}
           />
         </SheetField>
-        <span
-          className={cn("text-sm", can && problem ? "text-warning-ink" : "text-muted-foreground")}
-        >
+        <span className={cn("text-sm", can && problem ? "text-warning-ink" : "text-muted-foreground")}>
           {(can && problem) || (said ? `${said}, by ${bot}’s host clock` : "Check this time")}
         </span>
       </div>

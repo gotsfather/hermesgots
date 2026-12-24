@@ -93,10 +93,14 @@ export function PageFrame({
           </SidebarFrame>
         )}
         {device === "tablet" && (
-          <Rail bot={bot} {...chrome.list} face={superAgent ? RAIL_NAME : undefined} />
+          <Rail
+            bot={bot}
+            {...chrome.list}
+            face={superAgent ? RAIL_NAME : undefined}
+          />
         )}
         {column}
-        {over}
+          {over}
       </HubScope>
     </PlacesPushFrame>
   )
@@ -297,10 +301,7 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
 export function FootSlot({ className, children }: { className?: string; children: ReactNode }) {
   const device = useDevice()
   return (
-    <div
-      data-foot-slot
-      className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}
-    >
+    <div data-foot-slot className={cn("pt-2", device === "phone" ? "px-3 pb-6" : "px-7 pb-5", className)}>
       <div className="pointer-events-auto mx-auto max-w-[720px]">{children}</div>
     </div>
   )
