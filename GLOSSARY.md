@@ -981,7 +981,7 @@ A page of plain HTML a bot writes for you, keeps on its host and draws in a sand
 _Avoid_: app, space, studio, gadget, mini-app, artifact (a **Widget** is a canvas's optional home-screen view, never the canvas itself)
 
 **Widget**:
-An optional, glanceable home-screen view (`2x2`, `4x2` or `4x4`) that belongs to a canvas and is versioned beside its main page. A declarative layout is drawn on the device from the canvas's saved data, including an Android bitmap for background refresh. HTML-only widgets run in a read-only sandbox in the app where possible, retaining the gateway PNG renderer for compatibility and Android background refresh; Developer's **Draw on this device** draws every widget on the device instead, from its own HTML where the host's plugin sends the whole source, and never asks for a picture (ADR 0315); never an Interface in a reply and never a Canvas on its own.
+An optional, glanceable home-screen view (`2x2`, `4x2` or `4x4`) that belongs to a canvas and is versioned beside its main page. A declarative layout is drawn on the device from the canvas's saved data, including an Android bitmap for background refresh. HTML-only widgets run in a read-only sandbox in the app where possible, retaining the gateway PNG renderer for compatibility and Android background refresh; Developer's **Draw on this device** draws every widget on the device instead, from its own HTML where the host's plugin sends the whole source, and never asks for a picture (ADR 0315); never an Interface in a reply and never a Canvas on its own. In the app, a canvas can wear its widget in Canvas's list in place of its card, where the reader chooses (ADR 0316).
 _Avoid_: mini-canvas, tile, card, gadget
 
 **Canvas session**:

@@ -1,5 +1,9 @@
 # A versioned widget layout draws on the device
 
+**Superseded on the board point by [ADR 0316](0316-a-canvas-can-wear-its-widget-in-place-of-its-card.md)**:
+there is no board of widgets any more; a canvas wears its widget in Canvas's grid in place of its
+card, drawn the same way.
+
 **Extends ADR 0267**: Hermes model authoring and browser checking still belong to the bot, but
 rasterization need not. Android launchers cannot carry a WebView, and a detached background WebView
 is not reliable. Keep the existing browser renderer for arbitrary legacy widgets rather than

@@ -1,5 +1,5 @@
 /**
- * Canvas in Lineup: your board of widgets, then every bot's canvases, each wearing its bot's face.
+ * Canvas in Lineup: every bot's canvases, each as its card or its widget, wearing its bot's face.
  * The bot on the send button makes the next one; a Gallery canvas asks which bot gets it.
  */
 import { PlusIcon } from "lucide-react"
@@ -8,7 +8,7 @@ import { Fragment, useRef, useState, type ReactNode } from "react"
 import { stage, type Staged } from "@/chat-next/attach"
 import { BotMenu } from "@/components/bot-menu"
 import type { Bot } from "@/components/bots"
-import { STARTERS, leadParts, shownCanvases, type ListFilter } from "@/components/canvas-data"
+import { STARTERS, leadParts, shownCanvases } from "@/components/canvas-data"
 import { CanvasHome, CanvasStartSheet } from "@/components/canvas-pages"
 import {
   Gather,
@@ -29,18 +29,17 @@ import {
 import { PageSheet, PageTitle } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useStartChoice } from "@/components/start-box"
-import { useBoard } from "@/lib/canvas-board"
+import { useCanvasOrder } from "@/lib/canvas-order"
 import { tell } from "@/lib/tell"
 import { CANVAS_CHOICES, useCanvasPlace, type CanvasBoard } from "./canvas-place"
 
 interface With {
-  bots: Bot[]
   openIn: LineupPlaceProps["openIn"]
 }
 
 function CanvasOf({
   bot,
-  with: { bots, openIn },
+  with: { openIn },
   children,
 }: {
   bot: Bot
@@ -52,9 +51,7 @@ function CanvasOf({
     onScreen: true,
     homeRow: true,
     lineup: true,
-    bots,
     onOpen: (id) => id && openIn(bot.id, `canvas/${encodeURIComponent(id)}`),
-    onOther: (other, id) => openIn(other, `canvas/${encodeURIComponent(id)}`),
     onBack: none,
     onSearch: none,
   })
@@ -63,7 +60,7 @@ function CanvasOf({
 
 export function LineupCanvas(props: LineupPlaceProps) {
   return (
-    <Gather bots={props.bots} one={CanvasOf} with={{ bots: props.bots, openIn: props.openIn }}>
+    <Gather bots={props.bots} one={CanvasOf} with={{ openIn: props.openIn }}>
       {(boards) => <Page {...props} boards={boards} />}
     </Gather>
   )
@@ -75,10 +72,9 @@ function Page({
   slots,
   boards,
 }: LineupPlaceProps & { boards: Gathered<CanvasBoard>[] }) {
-  const widgets = useBoard().length
+  const order = useCanvasOrder()
   const able = bots.filter((b) => boardOf(boards, b)?.able)
   const faces = useFaceChoice(able)
-  const [filter, setFilter] = useState<ListFilter>("all")
   const [kind, setKind] = useStartChoice("lineup", "canvas", CANVAS_CHOICES)
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Staged[]>([])
@@ -112,15 +108,8 @@ function Page({
         top={top}
         botName="a bot"
         loading={!settled && !views.length}
-        lead={subParts(bots, leadParts(views, widgets))}
-        board={boards[0]?.board.board}
-        filter={filter}
-        onFilter={setFilter}
-        counts={{
-          building: views.filter((c) => c.build && !c.archived).length,
-          archived: views.filter((c) => c.archived).length,
-        }}
-        cards={shownCanvases(views, filter).map((c) => (
+        lead={subParts(bots, leadParts(views))}
+        cards={shownCanvases(views, order).map((c) => (
           <Fragment key={`${c.bot}/${c.id}`}>{nodes.get(c)}</Fragment>
         ))}
         empty={!views.length}
