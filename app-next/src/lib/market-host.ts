@@ -128,6 +128,7 @@ export function marketItem(raw: Raw): MarketItem | undefined {
     ...lookOf(own, texts(raw.tags)),
     ...(Object.hasOwn(MARKET_MARKS, mark) ? { mark: mark as MarkName } : {}),
     ...(raw.picture === true ? { picture: true } : {}),
+    ...(raw.logo === true ? { logo: true } : {}),
     ...(raw.cover === true ? { cover: true as const } : {}),
     ...(VOUCHED.has(vouched) ? { vouched: vouched as MarketItem["vouched"] } : {}),
     ...(typeof raw.installs === "number" && raw.installs > 0

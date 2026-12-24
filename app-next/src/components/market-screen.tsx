@@ -4,9 +4,10 @@
  * reading are pages; only a short step (a key, a sign-in, a server of your own) is a sheet. The pages
  * are the real screen's own (`market-view.tsx`), over mock listings.
  */
+import { KeyRoundIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
-import { botById } from "./bots"
+import { botById, type Bot } from "./bots"
 import { Hub, Toast } from "./hub"
 import {
   ADDED,
@@ -19,7 +20,14 @@ import {
   searchMarket,
 } from "./market-data"
 import type { MarketItem, MarketTab } from "./market-item"
-import { AsksSheet, NeedsSheet, OwnServerSheet, ScanSheet, SignInSheet } from "./market-sheets"
+import {
+  AsksSheet,
+  BotsSheet,
+  NeedsSheet,
+  OwnServerSheet,
+  ScanSheet,
+  SignInSheet,
+} from "./market-sheets"
 import { MarketNote, useMarketView, type MarketPage } from "./market-view"
 import { HomeTitle, PhoneTop } from "./page-frame"
 import { Presence } from "./presence"
@@ -50,12 +58,20 @@ export type MarketStart =
   | "command"
   | "yours"
   | "empty"
+  | "lineup"
+  | "bots"
+  | "everywhere"
+  | "installed"
 
 type Sheet =
+  | { on: "bots"; item?: MarketItem }
   | { on: "needs" | "signin" | "scan" | "refused" | "asks"; item: MarketItem }
   | { on: "own"; first: string }
 
 const hermes = botById("hermes")
+const scout = botById("scout")
+const courier = botById("courier")
+const LINEUP: readonly MarketStart[] = ["lineup", "bots", "everywhere", "installed"]
 const HOME: MarketPage = { on: "home" }
 const TABS: MarketTab[] = ["discover", "skills", "mcp", "plugins"]
 
@@ -83,6 +99,8 @@ const FIRST_PAGE: Partial<Record<MarketStart, MarketPage>> = {
   asks: listing(M.security),
   yours: { on: "yours" },
   empty: { on: "yours" },
+  everywhere: listing(M.todoist),
+  installed: { on: "yours" },
 }
 
 const FIRST_SHEET: Partial<Record<MarketStart, Sheet>> = {
@@ -92,14 +110,22 @@ const FIRST_SHEET: Partial<Record<MarketStart, Sheet>> = {
   refused: { on: "refused", item: M.scanned },
   asks: { on: "asks", item: M.security },
   custom: { on: "own", first: "https://mcp.granola.ai/mcp" },
+  bots: { on: "bots", item: M.linear },
   command: { on: "own", first: "npx -y @modelcontextprotocol/server-memory" },
+}
+
+interface Has {
+  item: MarketItem
+  bot: Bot
 }
 
 /** How long the mock's host takes to add something. */
 const ADDING_MS = 1200
 
 export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
-  const bot = hermes
+  const several = LINEUP.includes(start)
+  const bots = several ? [hermes, scout, courier] : [hermes]
+  const bot = bots[0]
   const [tab, setTab] = useState<MarketTab>(FIRST_TAB[start] ?? "discover")
   const [query, setQuery] = useState(
     start === "search" ? "github" : start === "nomatch" ? "mainframe" : "",
@@ -107,10 +133,15 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
   // The pages opened over the marketplace's home, so Back returns to the one before.
   const [pages, setPages] = useState<MarketPage[]>(FIRST_PAGE[start] ? [FIRST_PAGE[start]] : [])
   const [sheet, setSheet] = useState<Sheet | undefined>(FIRST_SHEET[start])
-  const [has, setHas] = useState<MarketItem[]>(
-    start === "empty" ? [] : start === "added" ? [M.flashcards, ...ADDED] : ADDED,
+  const [has, setHas] = useState<Has[]>(() =>
+    (start === "empty" ? [] : start === "added" ? [M.flashcards, ...ADDED] : ADDED).flatMap(
+      // In Lineup some are on one bot, some on two and some on all three.
+      (item, at) => bots.slice(0, (at % 3) + 1).map((one) => ({ item, bot: one })),
+    ),
   )
-  const [waiting, setWaiting] = useState(start === "yours" ? M.notion : undefined)
+  const [waiting, setWaiting] = useState(
+    start === "yours" || start === "installed" ? M.notion : undefined,
+  )
   const [off, setOff] = useState<string[]>([M.reddit.id])
   const [adding, setAdding] = useState(start === "adding" ? M.flashcards.id : "")
   const [toast, setToast] = useState(start === "added" ? `Added to ${bot.name}` : "")
@@ -119,17 +150,18 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
   const open = (next: MarketPage) => setPages((now) => [...now, next])
   const close = () => setSheet(undefined)
 
-  const finish = (item: MarketItem) => {
+  const finish = (item: MarketItem, to: Bot[] = bots.slice(0, 1)) => {
     close()
     setAdding(item.id)
     setTimeout(() => {
-      setHas((now) => [item, ...now])
+      setHas((now) => [...to.map((one) => ({ item, bot: one })), ...now])
       setWaiting((now) => (now?.id === item.id ? undefined : now))
       setAdding("")
-      setToast(`Added to ${bot.name}`)
+      setToast(`Added to ${to.map((one) => one.name).join(" and ")}`)
     }, ADDING_MS)
   }
   const add = (item: MarketItem) => {
+    if (several) return setSheet({ on: "bots", item })
     if (item === M.scanned) return setSheet({ on: "scan", item })
     if (item.needs) return setSheet({ on: "needs", item })
     if (item.signIn) return setSheet({ on: "signin", item })
@@ -141,8 +173,14 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
   const top = phone
     ? (words: ReactNode, end: ReactNode) => <PhoneTop end={end}>{words}</PhoneTop>
     : undefined
+  const rows = [...new Set(has.map((one) => one.item))].map((item) => ({
+    item,
+    sides: has
+      .filter((one) => one.item === item)
+      .map((one) => ({ key: item.id, bot: one.bot, on: !off.includes(item.id) })),
+  }))
   const view = useMarketView({
-    bot,
+    bots,
     page,
     tabs: TABS,
     tab,
@@ -157,12 +195,14 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
         ? undefined
         : { covers: tab === "discover" ? COVER_PICKS : [], shelves: SHELVES[tab] },
     found: searchMarket(query, tab),
-    added: has.map((item) => ({ key: item.id, item, on: !off.includes(item.id) })),
+    added: rows,
     waiting: waiting
       ? [
           {
             key: waiting.id,
             item: waiting,
+            bot: bots.at(-1)!,
+            icon: KeyRoundIcon,
             line: "Waiting for you to sign in",
             action: "Sign in",
             onAct: () => setSheet({ on: "signin", item: waiting }),
@@ -171,18 +211,20 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
       : [],
     own: true,
     stateOf: (item) =>
-      has.some((one) => one.id === item.id) ? "added" : adding === item.id ? "adding" : "open",
+      adding === item.id
+        ? "adding"
+        : has.filter((one) => one.item.id === item.id).length === bots.length
+          ? "added"
+          : "open",
     onOpen: (item) => open(listing(item)),
     onAdd: add,
     onShelf: (shelf) => open({ on: "shelf", title: shelf.title, items: shelf.items }),
     onYours: () => open({ on: "yours" }),
-    onSwitch: ({ key }, on) =>
+    onSwitch: (_item, { key }, on) =>
       setOff((now) => (on ? now.filter((id) => id !== key) : [...now, key])),
-    onOwn: () => setSheet({ on: "own", first: "" }),
-    onRemove:
-      page.on === "item"
-        ? () => setHas((now) => now.filter((one) => one.id !== page.item?.id))
-        : undefined,
+    onOwn: () => setSheet(several ? { on: "bots" } : { on: "own", first: "" }),
+    onRemove: (item, side) =>
+      setHas((now) => now.filter((one) => one.item.id !== item.id || one.bot !== side.bot)),
     onBack: () => setPages((now) => now.slice(0, -1)),
     top,
   })
@@ -191,6 +233,7 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
   return (
     <Hub
       bot={bot}
+      lineup={several}
       place={null}
       noRow
       bare={phone}
@@ -199,13 +242,28 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
       dock={nohost ? undefined : view.dock}
       over={
         <>
+          {view.over}
           <Presence>
             {sheet && (
               <BottomSheet
-                label={sheet.on === "own" ? "Your own server" : `Add ${sheet.item.name}`}
+                label={"item" in sheet && sheet.item ? `Add ${sheet.item.name}` : "Your own server"}
                 onClose={close}
               >
-                {sheet.on === "own" ? (
+                {sheet.on === "bots" ? (
+                  <BotsSheet
+                    title={sheet.item ? `Add ${sheet.item.name}` : "Your own server"}
+                    choices={bots.map((one) => ({
+                      bot: one,
+                      ...(has.some((had) => had.item === sheet.item && had.bot === one)
+                        ? { why: "Has it" }
+                        : {}),
+                    }))}
+                    onClose={close}
+                    onPick={(to) =>
+                      sheet.item ? finish(sheet.item, to) : setSheet({ on: "own", first: "" })
+                    }
+                  />
+                ) : sheet.on === "own" ? (
                   <OwnServerSheet
                     first={sheet.first}
                     onClose={close}

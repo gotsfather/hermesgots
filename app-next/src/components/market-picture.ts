@@ -14,9 +14,10 @@ export const MarketPictures = createContext<PictureOf | undefined>(undefined)
 export function usePicture(item: MarketItem, cover = false): string | undefined {
   const read = useContext(MarketPictures)
   const [got, setGot] = useState<{ key: string; src?: string }>()
-  const own = cover && typeof item.cover === "string" ? item.cover : undefined
+  const given = cover ? item.cover : item.picture
+  const own = typeof given === "string" ? given : undefined
   // A brand's mark is drawn in place of a picture, so none is asked for.
-  const wanted = own === undefined && (cover ? item.cover === true : item.picture && !item.mark)
+  const wanted = own === undefined && given === true && (cover || !item.mark)
   const key = `${item.id}\n${cover}`
   useEffect(() => {
     if (!read || !wanted) return

@@ -15,11 +15,15 @@ export interface MarketHeld {
   pages: Record<string, MarketItem>
   found: Record<string, MarketItem[]>
   added?: MarketAdded
+  /** Why what the bot has couldn't be read. */
+  missed?: string
+  /** The tabs the host can fill, or that it can't be reached or is too old to; unset until it says. */
+  can?: MarketTab[] | "away" | "old"
 }
 
 const EMPTY: MarketHeld = { homes: {}, shelves: {}, pages: {}, found: {} }
 /** A host's address names its bot too, so one bot's marketplace is never drawn as another's. */
-const byHost = new Map<string, MarketHeld>()
+let byHost: ReadonlyMap<string, MarketHeld> = new Map()
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -32,15 +36,14 @@ export const marketHeld = (host: string) => byHost.get(host) ?? EMPTY
 
 export function keepMarket(host: string, change: (was: MarketHeld) => Partial<MarketHeld>) {
   const was = marketHeld(host)
-  byHost.set(host, { ...was, ...change(was) })
+  byHost = new Map(byHost).set(host, { ...was, ...change(was) })
   for (const listener of listeners) listener()
 }
 
-export function useMarketHeld(host: string): MarketHeld {
-  return useSyncExternalStore(
-    subscribe,
-    useCallback(() => marketHeld(host), [host]),
-  )
+/** What each host's marketplace has answered, by its address. */
+export function useMarkets(): (host: string) => MarketHeld {
+  const all = useSyncExternalStore(subscribe, () => byHost)
+  return (host) => all.get(host) ?? EMPTY
 }
 
 /** A listing as any answer so far has it, which draws a page's head before the page is read. */

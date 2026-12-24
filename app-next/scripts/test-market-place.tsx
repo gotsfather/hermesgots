@@ -42,53 +42,56 @@ const KEYED = {
 }
 const LISTED = [SKILL, SERVER, KEYED]
 
-const profile = (base: string): Profile => ({
-  id: "p1",
-  name: "Hermes",
+const profile = (base: string, id = "p1", name = "Hermes"): Profile => ({
+  id,
+  name,
   baseUrl: `https://${base}.invalid/v1`,
   apiKey: "own",
   model: "",
-  botId: "p1",
+  botId: id,
   createdAt: 1,
   updatedAt: 1,
 })
 
 /** A host with the marketplace's routes. `ends` says how each listing's add settles. */
 function host(ends: Record<string, Raw>, features = ["market", "market_skills", "market_mcp"]) {
-  const added: Raw[] = []
-  let jobs: Raw[] = []
-  const writes: { route: string; body: Raw }[] = []
+  // Two bots' hosts are told apart by their address (`place`), so one's never answers for the other.
+  const hosts = new Map<string, { added: Raw[]; jobs: Raw[] }>()
+  const writes: { at: string; route: string; body: Raw }[] = []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     const route = url.pathname.split("/plugins/gots")[1] ?? url.pathname
+    const whose = url.host.includes("-p2") ? "p2" : "p1"
+    const mine = hosts.get(whose) ?? { added: [], jobs: [] }
+    hosts.set(whose, mine)
     const json = (body: unknown, status = 200) => Response.json(body as object, { status })
     if (route === "/info") return json({ version: "0.166.0", features })
     const body = init?.body ? (JSON.parse(String(init.body)) as Raw) : undefined
-    if (body) writes.push({ route, body })
-    const has = () => json({ items: added, missing: [], jobs })
+    if (body) writes.push({ at: url.host, route, body })
+    const has = () => json({ items: mine.added, missing: [], jobs: mine.jobs })
     if (route === "/market")
       return json({ covers: [], shelves: [{ id: "all", title: "Start here", items: LISTED }] })
     if (route === "/market/item")
       return json(LISTED.find((one) => one.id === url.searchParams.get("id")))
     if (route === "/market/added") return has()
     if (route === "/market/add" && body) {
-      jobs = [{ id: body.id, state: "adding" }]
-      return json(jobs[0])
+      mine.jobs = [{ id: body.id, state: "adding" }]
+      return json(mine.jobs[0])
     }
     if (route === "/market/jobs") {
-      jobs = jobs.map((job) => {
+      mine.jobs = mine.jobs.map((job) => {
         const id = String(job.id)
         const last = writes.filter((one) => one.route === "/market/add").at(-1)?.body
         const end = last?.anyway ? { state: "added" } : (ends[id] ?? { state: "added" })
         if (end.state === "added" || end.state === "signin")
-          added.push({ ...LISTED.find((one) => one.id === id), local: "it", on: true })
+          mine.added.push({ ...LISTED.find((one) => one.id === id), local: "it", on: true })
         return { id, ...end }
       })
-      return json({ jobs })
+      return json({ jobs: mine.jobs })
     }
     if (route === "/market/remove") {
-      added.length = 0
-      jobs = []
+      mine.added = []
+      mine.jobs = []
       return has()
     }
     if (route === "/mcp/custom") return json({})
@@ -105,6 +108,7 @@ function host(ends: Record<string, Raw>, features = ["market", "market_skills", 
 
 /** The place reads its host off the profile of its bot's id. */
 const BOT = { ...BOTS[0], id: "p1", name: "Hermes", host: "Hermes’s host" }
+const SCOUT = { ...BOTS[1], id: "p2", name: "Scout", host: "Scout’s host" }
 
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find(
@@ -122,10 +126,11 @@ const type = async (field: Element | null, value: string) => {
 
 let round = 0
 /** The place at an address, over a bot of its own, since what a host answered is held by its name. */
-async function place(address: string, body: (base: string) => Promise<void>) {
+async function place(address: string, body: (base: string) => Promise<void>, bots = [BOT]) {
   const base = `market${++round}`
   await db.profiles.clear()
-  await db.profiles.put(profile(base))
+  for (const { id, name } of bots)
+    await db.profiles.put(profile(id === "p1" ? base : `${base}-${id}`, id, name))
   const [under, search = ""] = address.split("?")
   // The hub's own two layers, which the search box and the sheets are drawn in.
   const slots = { dock: document.createElement("div"), over: document.createElement("div") }
@@ -133,7 +138,7 @@ async function place(address: string, body: (base: string) => Promise<void>) {
   try {
     await mount(
       <MarketPlace
-        bot={BOT}
+        bots={bots}
         at={marketAt(under || undefined, search)!}
         onVisit={() => undefined}
         onTab={() => undefined}
@@ -167,7 +172,7 @@ test("a listing is added on the host, and its row ends on a tick", async () => {
     await click(button("Add Pixel art"))
     assert.deepEqual(at.of("/market/add"), [{ id: SKILL.id, values: {}, anyway: false }])
     await ended(() => !button("Add Pixel art") && !button("Adding Pixel art"), "the add lands")
-    assert.ok(says("1 added"))
+    assert.ok(button("Pixel art"), "it stands under Installed")
     assert.ok(button("Add Notion"), "nothing else was added")
   })
 })
@@ -221,7 +226,7 @@ test("what the bot has is removed from its own page, after asking", async () => 
   const at = host({})
   await place("", async () => {
     await click(button("Add Pixel art"))
-    await ended(() => says("1 added"), "it is added")
+    await ended(() => Boolean(button("Pixel art")), "it is added")
   })
   await place(`item?id=${encodeURIComponent(SKILL.id)}`, async () => {
     await until(() => Boolean(button("Remove from Hermes")), "its page offers to remove it")
@@ -231,6 +236,93 @@ test("what the bot has is removed from its own page, after asking", async () => 
     assert.deepEqual(at.of("/market/remove"), [{ id: SKILL.id, local: "it" }])
     await until(() => Boolean(button("Add to Hermes")), "it can be added again")
   })
+})
+
+/** Ticks bots in the sheet that asks which ones, then its Done. */
+async function give(...names: string[]) {
+  const rows = [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')]
+  for (const name of names) {
+    const row = rows.find((one) => one.textContent?.startsWith(name))
+    assert.ok(row && !row.disabled, `${name} can be picked`)
+    if (row.getAttribute("aria-checked") !== "true") await click(row)
+  }
+  await click(button(`Add to ${names.join(", ")}`))
+}
+
+test("Lineup asks which bots an add is for, and shows the ones that have it", async () => {
+  const at = host({})
+  const lineup = [BOT, SCOUT]
+  await place(
+    "",
+    async (base) => {
+      await click(button("Add Pixel art"))
+      assert.deepEqual(at.of("/market/add"), [], "nothing is added before a bot is picked")
+      assert.ok((button("Pick a bot first") as HTMLButtonElement).disabled)
+      await give("Scout")
+      const to = at.writes.filter((one) => one.route === "/market/add").map((one) => one.at)
+      assert.deepEqual(to, [`${base}-p2.invalid`])
+      await ended(() => Boolean(button("Pixel art, on Scout")), "installed says who has it")
+      await click(button("Add Pixel art to another bot"))
+      const has = [...document.querySelectorAll('[role="checkbox"]')].find((one) =>
+        one.textContent?.startsWith("Scout"),
+      ) as HTMLButtonElement
+      assert.ok(has.disabled && has.textContent?.includes("Has it"))
+      await give("Hermes")
+      await ended(() => Boolean(button("Pixel art, on Hermes, Scout")), "one row for both")
+    },
+    lineup,
+  )
+})
+
+test("a key is asked for once and given to every bot picked", async () => {
+  const at = host({})
+  await place(
+    "",
+    async (base) => {
+      await click(button("Add GitHub"))
+      await give("Hermes", "Scout")
+      await until(() => says("GitHub token"), "the sheet asks")
+      assert.ok(says("For Hermes and Scout"))
+      await type(document.querySelector('[role="dialog"] input'), "ghp_x")
+      await click(button("Add"))
+      const adds = at.writes.filter((one) => one.route === "/market/add")
+      assert.deepEqual(adds.map((one) => one.at).toSorted(), [
+        `${base}-p2.invalid`,
+        `${base}.invalid`,
+      ])
+      for (const { body } of adds) assert.deepEqual(body.values, { GITHUB_TOKEN: "ghp_x" })
+    },
+    [BOT, SCOUT],
+  )
+})
+
+test("two bots stopped by the same finding are asked about once, and signed in one by one", async () => {
+  const findings = [{ what: "Pipes a download", where: "setup.sh" }]
+  const at = host({
+    [SKILL.id]: { state: "scan", findings },
+    [SERVER.id]: { state: "signin", server: "notion" },
+  })
+  await place(
+    "",
+    async () => {
+      await click(button("Add Pixel art"))
+      await give("Hermes", "Scout")
+      await ended(() => says("For Hermes and Scout"), "one sheet for both")
+      await click(button("Add anyway"))
+      const again = at.of("/market/add").filter((one) => one.anyway)
+      assert.equal(again.length, 2)
+      await click(button("Add Notion"))
+      await give("Hermes", "Scout")
+      await ended(() => says("Sign in to Notion"), "a sign-in opens")
+      const first = says("For Hermes") ? "Hermes" : "Scout"
+      await click(button("Not now"))
+      await until(
+        () => says(`For ${first === "Hermes" ? "Scout" : "Hermes"}`),
+        "the other bot's follows",
+      )
+    },
+    [BOT, SCOUT],
+  )
 })
 
 test("a phone's header is the menu and the title, with no bot's face and no app search", async () => {
@@ -260,7 +352,7 @@ test("a host without the marketplace says so and offers nothing", async () => {
   host({}, [])
   await place("", async () => {
     assert.ok(says("Hermes’s host can’t add from the marketplace yet."))
-    assert.equal(document.querySelector('[role="tablist"]'), null)
+    assert.equal(document.querySelector('[type="search"]'), null)
   })
 })
 

@@ -44,8 +44,10 @@ export interface MarketItem {
   mark?: MarkName
   glyph?: LucideIcon
   tint?: Tint
-  /** The host can fetch a picture for it. */
-  picture?: boolean
+  /** The host can fetch a picture for it; an address is one Storybook draws. */
+  picture?: boolean | string
+  /** That picture is the logo of a product it works with, which its publisher rarely owns. */
+  logo?: boolean
   /** Vouched for: Hermes's `official` and `trusted`, or the catalogue's `verified`. */
   vouched?: "Official" | "Verified" | "Trusted"
   installs?: string

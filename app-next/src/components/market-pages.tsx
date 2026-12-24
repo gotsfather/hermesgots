@@ -3,14 +3,22 @@
  * listing's own words are the page; its facts stand in a strip on a phone and beside the words on a
  * wide screen, where there is room for both.
  */
-import { ArrowLeftIcon, CheckIcon, FileCodeIcon, FileTextIcon, PlusIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  FileCodeIcon,
+  FileTextIcon,
+  PlusIcon,
+  Trash2Icon,
+  type LucideIcon,
+} from "lucide-react"
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
+import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
 import { KIND_NAME, type Audit, type MarketItem, type MarketKind } from "./market-item"
-import { Cover, ItemIcon, Vouched, type AddState } from "./market-parts"
+import { Coins, Cover, ItemIcon, RoundButton, Vouched, type AddState } from "./market-parts"
 import { Markdown } from "./markdown"
 import { BackButton } from "./page-frame"
 import { useDevice } from "./responsive"
@@ -29,46 +37,110 @@ export function MarketBar({ onBack }: { onBack: () => void }) {
   )
 }
 
-/** The page's one action: Add, a spinner while the host works, then who has it. */
-export function AddAction({
-  bot,
-  state,
-  wide,
-  onAdd,
-}: {
+/** One bot that has a listing, and how it stands there. */
+export interface Side {
+  /** Two of one listing can stand on one bot, so a side is known by what the bot calls it too. */
+  key: string
   bot: Bot
-  state: AddState
-  /** Fills a phone's foot. */
-  wide?: boolean
-  onAdd: () => void
-}) {
-  const size = wide ? "h-13 w-full text-base" : "h-11 px-5 text-[15px]"
-  if (state === "added")
-    return (
-      <span
-        className={cn(
-          "inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-muted font-semibold whitespace-nowrap",
-          size,
-        )}
-      >
-        <CheckIcon className="size-5" aria-hidden />
-        {bot.name} has it
-      </span>
-    )
+  on: boolean
+  /** What is wrong with it there. */
+  trouble?: string
+  /** A step only the reader can take. */
+  waits?: Step
+  saving?: boolean
+}
+
+/** What something waits for: a line, and the button that goes on with it. */
+export interface Step {
+  line: string
+  action: string
+  icon: LucideIcon
+  onAct: () => void
+}
+
+/** The page's one action, beside the name: a plus, or a spinner while the host works. */
+function AddAction({ label, state, onAdd }: { label: string; state: AddState; onAdd: () => void }) {
+  if (state === "added") return null
   return (
     <button
       type="button"
+      aria-label={state === "adding" ? "Adding" : label}
+      title={label}
       disabled={state === "adding"}
       onClick={onAdd}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground",
-        wide && "shadow-lg",
-        size,
-      )}
+      className="inline-flex size-13 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground"
     >
-      {state === "adding" ? <Spinner className="size-5" /> : null}
-      {state === "adding" ? "Adding…" : `Add to ${bot.name}`}
+      {state === "adding" ? (
+        <Spinner className="size-6" />
+      ) : (
+        <PlusIcon className="size-6.5" aria-hidden />
+      )}
     </button>
+  )
+}
+
+/** The bots that have it: each with its switch, what it waits for, and a way to take it off. */
+function Sides({
+  item,
+  sides,
+  onSwitch,
+  onRemove,
+}: {
+  item: MarketItem
+  sides: Side[]
+  onSwitch: (side: Side, on: boolean) => void
+  onRemove: (side: Side) => void
+}) {
+  return (
+    <section>
+      <h2 className="text-sm font-semibold text-muted-foreground">Installed on</h2>
+      <ul>
+        {sides.map((side) => {
+          const line = side.trouble ?? side.waits?.line
+          return (
+            <li key={`${side.bot.id} ${side.key}`} className="flex min-h-14 items-center gap-3">
+              <CoinFace coin={side.bot} size={36} cue={false} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{side.bot.name}</span>
+                {line && (
+                  <span
+                    className={cn(
+                      "block truncate text-sm",
+                      side.trouble ? "text-destructive-ink" : "text-muted-foreground",
+                    )}
+                  >
+                    {line}
+                  </span>
+                )}
+              </span>
+              {side.waits && (
+                <RoundButton
+                  tone="main"
+                  icon={side.waits.icon}
+                  label={`${side.waits.action} for ${side.bot.name}`}
+                  onClick={side.waits.onAct}
+                />
+              )}
+              <Switch
+                checked={side.on}
+                disabled={side.saving}
+                onCheckedChange={(on) => onSwitch(side, on)}
+                aria-label={`Use ${item.name} on ${side.bot.name}`}
+                className="data-checked:bg-(--hub)"
+              />
+              <span className="-mr-2">
+                <RoundButton
+                  tone="danger"
+                  icon={Trash2Icon}
+                  label={`Remove from ${side.bot.name}`}
+                  onClick={() => onRemove(side)}
+                />
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
@@ -204,10 +276,12 @@ export function ItemPage({
   item,
   reading,
   failure,
-  bot,
+  sides,
+  add,
   state,
   onBack,
   onAdd,
+  onSwitch,
   onRemove,
 }: {
   item: MarketItem
@@ -215,11 +289,15 @@ export function ItemPage({
   reading?: boolean
   /** Why its words couldn't be read. */
   failure?: ReactNode
-  bot: Bot
+  /** The bots that have it. */
+  sides: Side[]
+  /** What the plus does, in words. */
+  add: string
   state: AddState
   onBack: () => void
   onAdd: () => void
-  onRemove?: () => void
+  onSwitch: (side: Side, on: boolean) => void
+  onRemove: (side: Side) => void
 }) {
   const wide = useDevice() !== "phone"
   const by = item.by ? `${KIND_NAME[item.kind]} by ${item.by}` : KIND_NAME[item.kind]
@@ -240,14 +318,9 @@ export function ItemPage({
   ) : reading ? (
     <Skeleton count={3} label="Reading it" />
   ) : null
-  const remove = onRemove && state === "added" && (
-    <button
-      type="button"
-      onClick={onRemove}
-      className="-mx-4 h-11 self-start rounded-full px-4 text-[15px] font-medium whitespace-nowrap text-destructive-ink hover:bg-destructive/10"
-    >
-      Remove from {bot.name}
-    </button>
+  const action = <AddAction label={add} state={state} onAdd={onAdd} />
+  const has = sides.length > 0 && (
+    <Sides item={item} sides={sides} onSwitch={onSwitch} onRemove={onRemove} />
   )
   if (!wide)
     return (
@@ -256,13 +329,14 @@ export function ItemPage({
         <header className="flex items-center gap-4">
           {!item.cover && <ItemIcon item={item} size={64} />}
           {name}
+          {action}
         </header>
+        {has}
         {item.does && <p className="text-[17px] leading-snug">{sentence(item.does)}</p>}
         {leadFacts(item).length > 0 && <FactStrip item={item} />}
         {failure}
         {words}
         <Details item={item} />
-        {remove}
       </article>
     )
   return (
@@ -273,9 +347,9 @@ export function ItemPage({
       <header className="flex items-center gap-5">
         {!item.cover && <ItemIcon item={item} size={80} />}
         {name}
-        <AddAction bot={bot} state={state} onAdd={onAdd} />
+        {action}
       </header>
-      <div className="grid grid-cols-[minmax(0,1fr)_240px] items-start gap-12">
+      <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-12">
         <div className="flex max-w-[672px] flex-col gap-6">
           {item.cover && <Cover item={item} />}
           {item.does && <p className="text-xl leading-snug">{sentence(item.does)}</p>}
@@ -283,6 +357,7 @@ export function ItemPage({
           {words}
         </div>
         <aside className="sticky top-8 flex flex-col gap-6">
+          {has}
           {item.installs && (
             <p>
               <span className="block text-2xl font-semibold">{item.installs}</span>
@@ -290,7 +365,6 @@ export function ItemPage({
             </p>
           )}
           <Details item={item} />
-          {remove}
         </aside>
       </div>
     </article>
@@ -303,38 +377,36 @@ const KINDS: { kind: MarketKind; title: string }[] = [
   { kind: "plugin", title: "Plugins" },
 ]
 
-/** Something the bot has, with its switch. */
+/** Something installed, and every bot that has it. */
 export interface AddedRow {
-  /** Two of one listing can stand side by side, so a row is known by what the bot calls it. */
-  key: string
   item: MarketItem
-  on: boolean
-  /** What is wrong with it, in place of what it does. */
-  trouble?: string
-  saving?: boolean
+  sides: Side[]
 }
 
 /** Something that stopped on a step only the reader can take. */
-export interface WaitingRow {
+export interface WaitingRow extends Step {
   key: string
   item: MarketItem
-  /** What it waits for. */
-  line: string
-  action: string
-  onAct: () => void
+  bot: Bot
 }
 
-/** What the bot has from here, what waits on the reader first, each with its switch. */
+/**
+ * What is installed, what waits on the reader first. One bot's have a switch each; in Lineup a row is
+ * one thing however many bots have it, with their coins, and its page has their switches.
+ */
 export function AddedList({
   rows,
   waiting,
+  several,
   onOpen,
   onSwitch,
 }: {
   rows: AddedRow[]
   waiting: WaitingRow[]
+  /** The rows are every bot's. */
+  several?: boolean
   onOpen: (item: MarketItem) => void
-  onSwitch: (row: AddedRow, on: boolean) => void
+  onSwitch: (item: MarketItem, side: Side, on: boolean) => void
 }) {
   const open = (item: MarketItem, sub: string, trouble?: boolean) => (
     <button
@@ -356,6 +428,11 @@ export function AddedList({
       </span>
     </button>
   )
+  // A side that waits is in Needs you, so it isn't listed twice.
+  const settled = rows.flatMap((row) => {
+    const sides = row.sides.filter((side) => !side.waits)
+    return sides.length ? [{ ...row, sides }] : []
+  })
   return (
     <div className="flex flex-col gap-7">
       {waiting.length > 0 && (
@@ -365,37 +442,51 @@ export function AddedList({
             Needs you
           </h2>
           {waiting.map((row) => (
-            <div key={row.key} className="-mx-2 flex items-center gap-3">
+            <div key={row.key} className="-ml-2 flex items-center gap-3">
               {open(row.item, row.line)}
-              <button
-                type="button"
+              {several && <Coins bots={[row.bot]} />}
+              <RoundButton
+                tone="main"
+                icon={row.icon}
+                label={
+                  several
+                    ? `${row.action}: ${row.item.name} for ${row.bot.name}`
+                    : `${row.action}: ${row.item.name}`
+                }
                 onClick={row.onAct}
-                className="mr-2 h-11 shrink-0 rounded-full bg-(--hub) px-5 text-[15px] font-semibold whitespace-nowrap text-primary-foreground"
-              >
-                {row.action}
-              </button>
+              />
             </div>
           ))}
         </section>
       )}
       {KINDS.map(({ kind, title }) => {
-        const some = rows.filter((row) => row.item.kind === kind)
+        const some = settled.filter((row) => row.item.kind === kind)
         if (!some.length) return null
         return (
           <section key={kind}>
             <h2 className="flex min-h-11 items-center text-lg font-semibold">{title}</h2>
-            {some.map((row) => (
-              <div key={row.key} className="-mx-2 flex items-center gap-3">
-                {open(row.item, row.trouble ?? row.item.does, Boolean(row.trouble))}
-                <Switch
-                  checked={row.on}
-                  disabled={row.saving}
-                  onCheckedChange={(on) => onSwitch(row, on)}
-                  aria-label={`Use ${row.item.name}`}
-                  className="mr-2 data-checked:bg-(--hub)"
-                />
-              </div>
-            ))}
+            {some.map(({ item, sides }) => {
+              const trouble = sides.find((side) => side.trouble)?.trouble
+              return several ? (
+                <div key={item.id} className="-ml-2 flex items-center gap-3">
+                  {open(item, trouble ?? item.does, Boolean(trouble))}
+                  <Coins bots={[...new Map(sides.map((one) => [one.bot.id, one.bot])).values()]} />
+                </div>
+              ) : (
+                sides.map((side) => (
+                  <div key={side.key} className="-ml-2 flex items-center gap-3">
+                    {open(item, side.trouble ?? item.does, Boolean(side.trouble))}
+                    <Switch
+                      checked={side.on}
+                      disabled={side.saving}
+                      onCheckedChange={(on) => onSwitch(item, side, on)}
+                      aria-label={`Use ${item.name}`}
+                      className="data-checked:bg-(--hub)"
+                    />
+                  </div>
+                ))
+              )
+            })}
           </section>
         )
       })}

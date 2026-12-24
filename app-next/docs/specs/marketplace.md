@@ -1,6 +1,6 @@
 # Marketplace
 
-Where skills, MCP servers and Hermes plugins are found, read and added to a bot. It is a place of its own, last in the menu until someone moves it, and a bot's Skills and Tools pages open it. It adds to the bot whose page it was opened from, which Add names; in Lineup a chip by the title says which bot that is and changes it. A server no source lists can be added by hand; custom skills are later. Browsing and reading are pages. Only a short step is a sheet. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
+Where skills, MCP servers and Hermes plugins are found, read and added to a bot. It is a place of its own, last in the menu until someone moves it, and a bot's Skills and Tools pages open it. In Spotlight it is about the bot on screen and adds to that one. In Lineup it is about every bot at once: what any of them has is under Installed with the coins of the bots that have it, and every add asks which bots it is for. Neither has a bot picker in its header. A server no source lists can be added by hand; custom skills are later. Browsing and reading are pages. Only a short step is a sheet. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
 
 - **Live:** `useMarketRun` in `src/screens/market-place.tsx` and `lineup-market.tsx`, over the plugin's `/market` routes (`src/lib/market-host.ts`)
 - **Drawn:** `MarketScreen` in `src/components/market-screen.tsx`, over mock listings
@@ -19,7 +19,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 ### Discover
 
 - **Discover** · `discover` · Works today
-  A page of its own: the menu, the title and how many things the bot has stand in the phone's header, with no face and no app search there. Under it the four tabs, Hermes's own plugins as pictures (one on a phone, two, then three), then shelves named by use that mix skills, servers and plugins. Search floats at the foot.
+  A page of its own: the menu and the title stand in the phone's header, with no face and no app search there. Under it what is installed, as pictures in one line that scrolls sideways, then Hermes's own plugins as pictures (one on a phone, two, then three), then shelves named by use that mix skills, servers and plugins, and last a row for each kind. Search floats at the foot, and the button at its end narrows the page to one kind.
 - **Discover** · `discover` · Works today · tablet
   The rail stays, search stands beside the title, and pictures and rows take two columns.
 - **Discover** · `discover` · Works today · desktop
@@ -35,7 +35,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 - **A shelf** · `shelf` · Works today · desktop
   Back stands beside the shelf's name, over three columns.
 - **Searching** · `search` · Works today
-  On Discover the words look through every kind, and each row says which it is. On a kind's own tab they stay in that kind.
+  On Discover the words look through every kind, and each row says which it is. On a kind's own page they stay in that kind.
 - **Searching** · `search` · Works today · desktop
   The words are in the field beside the title and results take three columns.
 - **Nothing matches** · `nomatch` · Works today
@@ -43,14 +43,14 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 - **Reading the marketplace** · `loading` · Works today
   Skeleton rows while the host answers.
 - **Host can't add yet** · `nohost` · Works today
-  A plugin with none of the marketplace's routes: one sentence, no tabs and no search.
+  A plugin with none of the marketplace's routes: one sentence and no search.
 
 ### Reading one
 
 - **A skill** · `skill` · Works today
-  A full page: picture, name, publisher, what it does, then its SKILL.md. A phone puts installs, audits and files in a strip under the name and the full lists after the words, with Add floating at the foot.
+  A full page: picture, name, publisher, what it does, then its SKILL.md. A phone puts installs, audits and files in a strip under the name and the full lists after the words, with the plus that adds it beside the name.
 - **A skill** · `skill` · Works today · tablet
-  The words and the facts beside them, with Add by the name.
+  The words and the facts beside them, with the plus by the name.
 - **A skill** · `skill` · Works today · desktop
   The same page at its full 960 px.
 - **An MCP server** · `server` · Works today
@@ -65,11 +65,11 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 ### Adding
 
 - **Adding** · `adding` · Works today
-  The button says Adding… while the host scans and installs.
+  The plus turns into a spinner while the host scans and installs.
 - **Added** · `added` · Works today
-  The button says who has it, and a toast says Added to Hermes.
+  The plus goes, and the bot stands under the name with a switch and a bin. A toast says Added to Hermes.
 - **What it asks for** · `key` · Works today
-  A sheet with the values the listing declares. A secret is masked and never prefilled; Add waits for the ones it must have.
+  A sheet with the values the listing declares. A secret is masked and never prefilled; the tick waits for the ones it must have.
 - **What it asks for** · `key` · Works today · desktop
   The sheet is a 520 px card over the page.
 - **Signing in** · `signin` · Works today
@@ -87,6 +87,19 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 - **Your own command** · `command` · Works today
   The same sheet with a command in it asks for the values it runs with instead.
 
+### Every bot at once
+
+- **Every bot's** · `lineup` · Works today
+  Lineup's Marketplace: one tile for each thing any bot has, with their coins. A row shows the coins of the bots that have it in the plus's place, and a tap on them offers it to the rest.
+- **Every bot's** · `lineup` · Works today · desktop
+  The same page, three columns wide.
+- **Which bots** · `bots` · Works today
+  Asked at every add: a row for each bot, ticked to pick it. One that has it, or whose host can't be reached or can't add it, says so and can't be picked.
+- **On several bots** · `everywhere` · Works today
+  The page lists the bots that have it, each with its own switch, sign-in and bin. The plus stays until all of them do.
+- **What every bot has** · `installed` · Works today
+  One row for a thing however many bots have it, with their coins. What waits on the reader is a row for each bot, since each is answered for itself.
+
 ### What the bot has
 
 - **What's added** · `yours` · Works today
@@ -100,20 +113,24 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 
 - Rows stand on the page with no card, border or rule. A row is two lines and 60 px: a 44 px picture, the name, one line of what it does, and a 44 px Add target round a 36 px circle. Where kinds mix, the kind follows the name in small muted words. Under its cover a listing has no other picture, there or on its page, and what it does may take two lines, so three in all. Publisher and installs are on the listing's page, never on a row.
 - Rows take columns by the width they have, not the device: one, two from 640 px, three from 1000 px. A shelf shows four rows in one column and six in more.
-- A phone's header is the menu, the title at 32 px and the count alone; a wide screen's pill has pictures too. The header scrolls with the page.
-- The page is up to 1080 px wide. A listing's page is up to 960 px: words up to 672 px beside a 240 px rail. What's added is a 672 px column.
+- A phone's header is the menu and the title at 32 px, and scrolls with the page. A page narrowed to one kind has that kind's name and an ✕ back to everything.
+- An installed tile is 80 px wide: a 52 px picture, the coins on its corner, and one line of its name.
+- Add, switch, sign in and remove are icons, with their words in the button's label. Words stay where a choice has to be read: allowing what a plugin asks for, adding past a scan's warning, opening a site, removing for good.
+- The page is up to 1080 px wide. A listing's page is up to 960 px: words up to 672 px beside a 280 px rail. What's added is a 672 px column.
 - A picture is 44 px in a row, 64 px at the top of a phone's page and 80 px on a wide one. Covers are 2:1, as the catalogue draws them.
 
 ## Pictures
 
 No source has a picture for everything, so a listing takes the first of these it has:
 
-1. The brand's mark, from the same simple-icons set the provider marks use, on the brand's own colour.
-2. The icon a server gives the MCP Registry (39% of the first 2,500 have one).
-3. The GitHub picture of the repository's owner.
-4. A glyph chosen from its tags or shelf, on a tint.
+1. The brand's mark, for the listings Gots keeps, from the same simple-icons set the provider marks use, on the brand's own colour.
+2. The icon a server gives itself. The MCP spec has had one since 2025-11-25 (`icons`, SEP-973) and the MCP Registry's `server.json` carries it; 39% of the first 2,500 servers filled it in.
+3. The logo of the product its name says it works with (Outlook, Gmail, Slack and some 140 more, `plugin/market_icons.py`), read from Dashboard Icons at a pinned commit. Its publisher rarely owns that logo, so such a row names the publisher beside its name.
+4. The icon of its publisher's own site.
+5. The GitHub picture of the repository's owner.
+6. A glyph chosen from its tags or shelf, on a tint.
 
-The host fetches 2 and 3, so the reader's phone never calls a stranger's server. A plugin's `image` is a 2:1 cover and not an icon (1,106 of 3,328 have one).
+The host fetches 2 to 5, so the reader's phone never calls a stranger's server. A plugin's `image` is a 2:1 cover and not an icon (1,106 of 3,328 have one).
 
 ## Sources
 
@@ -128,8 +145,9 @@ Checked against Hermes main `764e5cc` on 2026-12-23.
 ## Rules
 
 - The host does the adding (`plugin/market.py`, ADR 0317). An add keeps going when the app closes, and a server left mid sign-in, or a plugin whose question went unanswered, waits first on What's added.
-- A tab shows only where the host can add its kind, and a source that didn't answer costs its own shelves and nothing else.
-- What the bot has is removed from its own page, as quiet words under everything else, and asks first.
+- A kind shows only where the host can add its kind, and a source that didn't answer costs its own shelves and nothing else.
+- What a bot has is switched and removed on the listing's page, bot by bot, and removing asks first.
+- An add for several bots runs on each bot's own host. A value it asks for is typed once and given to all of them, the same scan finding is asked about once, and each bot signs in for itself, one after another.
 - Plugins Hermes puts on every install aren't counted as added.
 - Signing in to a server ends at `/mcp/callback/<server>`. The Mac app can't take that address back, so it says to sign in from the web or a phone.
 - Hermes's scan runs on every skill from outside. Add anyway passes a warning, never a dangerous verdict.

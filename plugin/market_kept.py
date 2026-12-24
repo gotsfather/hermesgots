@@ -8,7 +8,7 @@ from its shelf when the shelf is read (``market.py``), so a stale row disappears
 
 ``mark`` names the brand whose logo the app draws. It is given here and nowhere else: a name in a
 registry proves nothing about who a server speaks for, so a listing that merely calls itself Notion
-never wears Notion's logo.
+wears Notion's logo only as a borrowed one, with its publisher named beside it (``market_icons.py``).
 
 Checked against the MCP Registry and Hermes main 764e5cc on 2026-12-23.
 """

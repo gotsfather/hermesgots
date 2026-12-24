@@ -207,9 +207,68 @@ class PictureTests(Sources):
         self.assertIsNone(market._picture_type(b"<html><body>hi</body></html>"))
 
     def test_an_id_that_is_no_listing_is_refused_before_anything_is_fetched(self):
-        for bad in (None, "", "mcp:", "own:x", "skill:../../etc", "mcp:https://evil.example/a?b"):
+        for bad in (None, "", "mcp:", "skill:../../etc", "mcp:https://evil.example/a?b"):
             with self.assertRaises(MarketError):
                 market.picture(None, bad)
+
+    def test_a_typed_servers_picture_is_its_sites_or_its_products_and_an_unknown_ones_none(self):
+        with mock.patch.object(market.mcp, "blocks", return_value={"desk": {"url": "https://mcp.a.example/x"}}):
+            with mock.patch.object(sources.icons, "site_icons", side_effect=lambda url: iter([url])):
+                self.assertEqual(list(market._own_picture(None, "desk")), ["https://a.example/"])
+            self.assertTrue(list(market._own_picture(None, "slack"))[0].endswith("/slack.png"))
+            with self.assertRaises(MarketError):
+                market.picture(None, "own:nobody")
+
+
+class IconTests(Sources):
+    def test_a_name_gives_the_product_it_works_with_and_a_plain_word_does_not(self):
+        for name, logo in (
+            ("Outlook Calendar", "microsoft-outlook"), ("Microsoft outlook mcp", "microsoft-outlook"),
+            ("Google Ads", "google"), ("Gmail Agent by Nova", "gmail"), ("Slack MCP by Box", "slack"),
+            ("Economic outlook", ""), ("Zoom into logs", ""), ("Weather", ""),
+        ):
+            self.assertEqual(sources.icons.product(name), logo, name)
+
+    def test_a_servers_own_icon_goes_before_the_logo_its_name_would_give(self):
+        own = sources._server_row({"name": "com.example/slack", "title": "Slack",
+                                   "icons": [{"src": "https://example.com/i.png"}]})
+        self.assertNotIn("logo", own)
+        self.assertEqual(next(sources.picture_urls(own, False)), "https://example.com/i.png")
+        bare = sources._server_row({"name": "com.example/slack", "title": "Slack"})
+        self.assertTrue(bare["logo"])
+        self.assertTrue(next(sources.picture_urls(bare, False)).endswith("/slack.png"))
+
+    def test_a_kept_brands_mark_is_never_joined_by_a_logo(self):
+        self.assertNotIn("logo", sources.kept_server("com.notion/mcp"))
+
+    def test_a_pages_sharp_icons_are_found_and_small_or_plain_http_ones_left(self):
+        page = """<link rel="icon" sizes="16x16" href="/16.png"><link rel="icon" type="image/svg+xml" href="/i.svg">
+                  <link rel="apple-touch-icon" href="touch.png"><link rel="icon" sizes="192x192" href="http://a.example/x.png">"""
+        self.assertEqual(sources.icons.named_icons(page, "https://a.example/docs/"),
+                         ["https://a.example/docs/touch.png", "https://a.example/i.svg"])
+
+    def test_a_shared_host_is_nobodys_own_site(self):
+        self.assertEqual(sources.icons.own_site("https://x.vercel.app/", "https://a.example/"), "https://a.example/")
+
+    def test_a_picture_that_does_not_answer_gives_way_to_the_next(self):
+        from plugin import shelf
+
+        asked = []
+
+        def fetch(url):
+            asked.append(url)
+            if url.endswith("/one.png"):
+                raise shelf.ShelfError("gone", 502)
+            return (b"\x89PNG", "image/png") if url.endswith("/two.png") else (b"<html>", "text/html")
+
+        with mock.patch.object(sources, "server_row", return_value={}), mock.patch.object(
+            sources, "picture_urls", side_effect=lambda *_a: iter(
+                ["https://a.example/one.png", "https://a.example/page", "https://a.example/two.png"])
+        ), mock.patch.object(shelf, "fetch", fetch):
+            sources.server_row.return_value = {"id": "x"}
+            self.assertEqual(market.picture(None, "mcp:a.example/x")[1], "image/png")
+            market.picture(None, "mcp:a.example/x")
+        self.assertEqual([url[-7:] for url in asked], ["one.png", "le/page", "two.png", "two.png"])
 
 
 class AddTests(Sources):

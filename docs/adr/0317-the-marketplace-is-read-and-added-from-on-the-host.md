@@ -34,5 +34,14 @@ kept on the device that started it, and an address with a state this device neve
 On Android the browser hands the address to the app as `gots://mcp`. The Mac app can't be handed one,
 so it says to sign in from the web or a phone.
 
+**Lineup has no bot picker.** Its Marketplace is every bot's: what any of them has is shown once, with
+the bots that have it, and every add asks which bots it is for. Each bot's add is its own job on its own
+host, so one that fails or stops on a question holds up none of the others.
+
+**A logo can be borrowed.** A server with no icon of its own wears the logo of the product its name says
+it works with, because a wall of made-up glyphs can't be scanned. A registry name proves nothing about
+who made a server, so a row with a borrowed logo names its publisher, and only the listings Gots keeps
+wear a brand's mark without that.
+
 **Considered and not done:** a catalogue of Gots's own (someone has to keep it honest, and it would be
 stale the day it shipped); skills of the reader's own (asked for later); ratings, which no source has.

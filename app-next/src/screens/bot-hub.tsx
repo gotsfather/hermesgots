@@ -79,7 +79,7 @@ import { marketAt, marketTabPath } from "@/lib/market-features"
 import { browserTabAt, subpageAt, subpageSegment, subpageTitle } from "@/lib/profile-subpages"
 import { SettingsPage } from "./settings-place"
 import { useThreadsPlace } from "./threads-place"
-import { LINEUP_ID, lineupPath, pickBot, useLineup } from "@/lib/layout-choice"
+import { LINEUP_ID, lineupPath, useLineup } from "@/lib/layout-choice"
 import { lineupLines } from "@/lib/lineup-lines"
 import { useLineupWork } from "@/lib/use-lineup-work"
 import { usePlaceOrder, useWidePlacesMore } from "@/lib/use-place-order"
@@ -228,7 +228,7 @@ function BotHub() {
   )
     return <Redirect to={botPath(bot.id)} replace />
   // In Lineup a place's list holds every bot's work, so a bot has only what is opened from one.
-  if (lineup && page !== "chat" && page !== "profile" && (!sub || page === "settings"))
+  if (lineup && page !== "chat" && page !== "profile" && (!sub || page === "settings" || page === "market"))
     return (
       <Redirect
         to={`${lineupPath(route.split("/").map(encodeURIComponent).join("/"))}${page === "market" ? search : ""}`}
@@ -678,8 +678,6 @@ function BotHubFor({
       backPage()
     },
     onMarket: (tab) => {
-      // Lineup's own Marketplace adds to the bot picked last, so this bot is picked on the way.
-      if (lineup) pickBot(bot.id)
       const to = marketTabPath(tab)
       turnPage(() => navigate(lineup ? lineupPath(to) : `/bot/${encodeURIComponent(bot.id)}/${to}`), "forward")
     },
@@ -1222,11 +1220,14 @@ function BotHubFor({
         <Suspense fallback={null}>
           <MarketPlace
             key={bot.id}
-            bot={bot}
+            bots={[bot]}
             at={market}
             onVisit={(path) => turnPage(() => navigate(`${marketPath}/${path}`), "forward")}
             onTab={(tab) =>
-              void navigate(`/bot/${encodeURIComponent(bot.id)}/${marketTabPath(tab)}`, { replace: true })
+              // Narrowing is a page to come back from; going from one kind to another isn't.
+              void navigate(`/bot/${encodeURIComponent(bot.id)}/${marketTabPath(tab)}`, {
+                replace: location.search !== "",
+              })
             }
             onBack={() => backPage()}
             slots={slots}

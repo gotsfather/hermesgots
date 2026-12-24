@@ -1,12 +1,25 @@
 /**
  * The marketplace's browsing pieces: a listing's picture, its row and its Add, a shelf, the
- * catalogue's covers, the tabs, and the pill that opens what the bot already has. Rows stand on the
- * page itself, with no card round them, and a shelf takes as many columns as its own width holds.
+ * catalogue's covers, what is installed, and the kinds it can be narrowed to. Rows stand on the page
+ * itself, with no card round them, and a shelf takes as many columns as its own width holds.
  */
-import { BadgeCheckIcon, CheckIcon, ChevronRightIcon, PlusIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import {
+  BadgeCheckIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  LayoutGridIcon,
+  ListFilterIcon,
+  PlugIcon,
+  PlusIcon,
+  PuzzleIcon,
+  SparklesIcon,
+  type LucideIcon,
+} from "lucide-react"
+import type { ReactNode, Ref } from "react"
 
 import { cn } from "@/lib/utils"
+import type { Bot } from "./bots"
+import { CoinFace } from "./coin-face"
 import { KIND_NAME, type MarketItem, type MarketTab, type Shelf, type Tint } from "./market-item"
 import { MARKET_MARKS, type MarketMark } from "./market-marks"
 import { usePicture } from "./market-picture"
@@ -60,7 +73,12 @@ export function ItemIcon({
           <path d={mark.path} />
         </svg>
       ) : picture ? (
-        <img src={picture} alt="" className="size-full object-cover" />
+        <img
+          src={picture}
+          alt=""
+          // A logo is a bare shape with nothing round it, where an icon fills its square.
+          className={item.logo ? "size-[68%] object-contain" : "size-full object-cover"}
+        />
       ) : (
         <Glyph style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={1.75} />
       )}
@@ -82,16 +100,108 @@ export function Vouched({ item, className }: { item: MarketItem; className?: str
 
 export type AddState = "open" | "adding" | "added"
 
-/** A row's Add: a plus, a spinner while the host adds it, then a tick. */
+/** The bots that have something, as their coins, overlapping. */
+export function Coins({
+  bots,
+  size = 24,
+  most = 3,
+}: {
+  bots: Bot[]
+  size?: number
+  most?: number
+}) {
+  const over = bots.length - most
+  return (
+    <span
+      role="img"
+      aria-label={`On ${bots.map((bot) => bot.name).join(", ")}`}
+      className="inline-flex shrink-0 items-center -space-x-2"
+    >
+      {bots.slice(0, over > 1 ? most - 1 : most).map((bot) => (
+        <span key={bot.id} className="inline-flex rounded-full ring-2 ring-background">
+          <CoinFace coin={bot} size={size} cue={false} />
+        </span>
+      ))}
+      {over > 1 && (
+        <span
+          className="inline-flex items-center justify-center rounded-full bg-muted text-[11px] font-semibold ring-2 ring-background"
+          style={{ width: size, height: size }}
+        >
+          +{over + 1}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** A round button with an icon in place of its words, which its name says. */
+export function RoundButton({
+  icon: Icon,
+  label,
+  tone = "quiet",
+  busy,
+  disabled,
+  onClick,
+}: {
+  icon: LucideIcon
+  label: string
+  /** The page's one main action is filled; the rest are quiet. */
+  tone?: "main" | "quiet" | "danger"
+  busy?: boolean
+  disabled?: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled || busy}
+      onClick={onClick}
+      className={cn(
+        "inline-flex size-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50",
+        tone === "main"
+          ? "bg-(--hub) text-primary-foreground"
+          : tone === "danger"
+            ? "text-destructive-ink hover:bg-destructive/10"
+            : "bg-muted hover:bg-accent",
+      )}
+    >
+      {busy ? <Spinner className="size-5" /> : <Icon className="size-5" aria-hidden />}
+    </button>
+  )
+}
+
+/**
+ * A row's Add: a plus, a spinner while the host adds it, then a tick. In Lineup the bots that have it
+ * stand there instead, and a tap on them offers it to the others.
+ */
 export function AddButton({
   item,
   state,
+  owners = [],
   onAdd,
 }: {
   item: MarketItem
   state: AddState
+  owners?: Bot[]
   onAdd: () => void
 }) {
+  if (owners.length && state !== "adding")
+    return state === "added" ? (
+      <span className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center">
+        <Coins bots={owners} />
+      </span>
+    ) : (
+      <button
+        type="button"
+        aria-label={`Add ${item.name} to another bot`}
+        onClick={onAdd}
+        className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
+      >
+        <Coins bots={owners} />
+      </button>
+    )
   if (state === "added")
     return (
       <span className="inline-flex size-11 shrink-0 items-center justify-center text-muted-foreground">
@@ -122,6 +232,7 @@ export function MarketRow({
   mixed,
   covered,
   state,
+  owners,
   onOpen,
   onAdd,
 }: {
@@ -131,9 +242,13 @@ export function MarketRow({
   /** It stands under its cover. */
   covered?: boolean
   state: AddState
+  /** The bots that have it, in Lineup. */
+  owners?: Bot[]
   onOpen: () => void
   onAdd: () => void
 }) {
+  // A borrowed logo says what it works with, so who made it is said beside the name.
+  const beside = item.logo && item.by ? item.by : mixed && KIND_NAME[item.kind]
   return (
     <div className="-mr-1 -ml-2 flex min-w-0 items-center gap-1">
       <button
@@ -149,8 +264,10 @@ export function MarketRow({
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-medium">{item.name}</span>
             <Vouched item={item} />
-            {mixed && (
-              <span className="shrink-0 text-xs text-muted-foreground">{KIND_NAME[item.kind]}</span>
+            {beside && (
+              <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">
+                {beside}
+              </span>
             )}
           </span>
           <span
@@ -163,7 +280,7 @@ export function MarketRow({
           </span>
         </span>
       </button>
-      <AddButton item={item} state={state} onAdd={onAdd} />
+      <AddButton item={item} state={state} owners={owners} onAdd={onAdd} />
     </div>
   )
 }
@@ -252,78 +369,155 @@ export function CoverPicks({
   )
 }
 
-const TABS: { id: MarketTab; name: string }[] = [
-  { id: "discover", name: "Discover" },
-  { id: "skills", name: "Skills" },
-  { id: "mcp", name: "MCP" },
-  { id: "plugins", name: "Plugins" },
-]
+/** What the marketplace can be narrowed to, and what each is called and drawn as. */
+// oxlint-disable-next-line react/only-export-components
+export const TAB_LOOK: Record<MarketTab, { name: string; icon: LucideIcon; line: string }> = {
+  discover: { name: "Everything", icon: LayoutGridIcon, line: "" },
+  skills: { name: "Skills", icon: SparklesIcon, line: "Things a bot knows how to do" },
+  mcp: { name: "MCP servers", icon: PlugIcon, line: "Your apps, connected" },
+  plugins: { name: "Plugins", icon: PuzzleIcon, line: "New powers for Hermes itself" },
+}
 
-/** Discover, then one tab a kind: plain words, with a plate under the one that is open. */
-export function MarketTabs({
-  tabs,
+/** The search field's end: what the words are looked for in, and the way to change it. */
+export function KindButton({
   tab,
-  onTab,
+  ref,
+  onClick,
 }: {
-  /** The ones the host can fill. */
-  tabs: readonly MarketTab[]
   tab: MarketTab
-  onTab: (tab: MarketTab) => void
+  ref?: Ref<HTMLButtonElement>
+  onClick: () => void
 }) {
+  const narrowed = tab !== "discover"
+  const Icon = narrowed ? TAB_LOOK[tab].icon : ListFilterIcon
   return (
-    <div role="tablist" aria-label="Marketplace" className="-mx-1 flex gap-0.5">
-      {TABS.filter((one) => tabs.includes(one.id)).map((one) => (
-        <button
-          key={one.id}
-          type="button"
-          role="tab"
-          aria-selected={tab === one.id}
-          onClick={() => onTab(one.id)}
-          className={cn(
-            "h-11 rounded-full px-4 text-[15px] font-medium whitespace-nowrap",
-            tab === one.id
-              ? "bg-(--hub-soft) text-(--hub-fg)"
-              : "text-muted-foreground hover:bg-accent",
-          )}
-        >
-          {one.name}
-        </button>
-      ))}
-    </div>
+    <button
+      ref={ref}
+      type="button"
+      aria-haspopup="menu"
+      aria-label={`Show ${TAB_LOOK[tab].name.toLowerCase()}. Change`}
+      title="Show"
+      onClick={onClick}
+      className="-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full"
+    >
+      <span
+        className={cn(
+          "inline-flex size-9 items-center justify-center rounded-full",
+          narrowed ? "bg-(--hub-soft) text-(--hub-fg)" : "text-muted-foreground",
+        )}
+      >
+        <Icon className="size-5" aria-hidden />
+      </span>
+    </button>
   )
 }
 
-/** What the bot already has, as a few pictures and a count, with a dot while one waits on you. */
-export function AddedPill({
-  items,
-  waits,
-  bare,
-  onClick,
+/** The kinds, each the way to all of its own. */
+export function KindRows({
+  tabs,
+  onTab,
 }: {
-  items: MarketItem[]
-  waits: boolean
-  /** The count alone, where the pictures don't fit beside a phone's title. */
-  bare?: boolean
-  onClick: () => void
+  tabs: readonly MarketTab[]
+  onTab: (tab: MarketTab) => void
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-muted pr-4 text-sm font-medium whitespace-nowrap hover:bg-accent",
-        bare ? "pl-4" : "pl-2.5",
-      )}
-    >
-      {!bare && (
-        <span className="flex -space-x-1.5">
-          {items.slice(0, 3).map((item) => (
-            <ItemIcon key={item.id} item={item} size={26} className="ring-2 ring-muted" />
-          ))}
-        </span>
-      )}
-      {items.length} added
-      {waits && <span role="img" aria-label="Needs you" className="size-2 rounded-full bg-info" />}
-    </button>
+    <section className="flex flex-col gap-1">
+      <h2 className="flex min-h-11 items-center text-lg font-semibold">Browse</h2>
+      <RowGrid>
+        {tabs
+          .filter((tab) => tab !== "discover")
+          .map((tab) => {
+            const { name, icon: Icon, line } = TAB_LOOK[tab]
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => onTab(tab)}
+                className="-mx-2 flex min-h-15 min-w-0 items-center gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent"
+              >
+                <span
+                  aria-hidden
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-(--hub-soft) text-(--hub-fg)"
+                >
+                  <Icon className="size-5.5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{name}</span>
+                  <span className="block truncate text-sm text-muted-foreground">{line}</span>
+                </span>
+                <ChevronRightIcon className="size-4.5 text-muted-foreground" aria-hidden />
+              </button>
+            )
+          })}
+      </RowGrid>
+    </section>
+  )
+}
+
+/** One installed thing in the strip at the top of the marketplace. */
+export interface InstalledTile {
+  item: MarketItem
+  /** The bots that have it, in Lineup. */
+  owners?: Bot[]
+  /** It stopped on a step only the reader can take. */
+  waits?: boolean
+}
+
+/** What is installed, as pictures in one line that scrolls sideways; its title opens the whole list. */
+export function InstalledStrip({
+  tiles,
+  onOpen,
+  onAll,
+}: {
+  tiles: InstalledTile[]
+  onOpen: (item: MarketItem) => void
+  onAll: () => void
+}) {
+  return (
+    <section className="flex flex-col gap-1">
+      <h2>
+        <button
+          type="button"
+          onClick={onAll}
+          className="-mx-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-lg font-semibold whitespace-nowrap hover:bg-accent"
+        >
+          Installed
+          <ChevronRightIcon className="size-4.5 text-muted-foreground" aria-hidden />
+        </button>
+      </h2>
+      <ul className="-mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto px-2 @min-[640px]:-mx-2 @min-[640px]:px-0">
+        {tiles.map(({ item, owners, waits }) => (
+          <li key={item.id} className="shrink-0">
+            <button
+              type="button"
+              aria-label={[
+                item.name,
+                owners && `on ${owners.map((bot) => bot.name).join(", ")}`,
+                waits && "needs you",
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              onClick={() => onOpen(item)}
+              className="flex w-20 flex-col items-center gap-1.5 rounded-2xl px-1 py-2 hover:bg-accent"
+            >
+              <span className="relative inline-flex">
+                <ItemIcon item={item} size={52} />
+                {waits && (
+                  <span className="absolute -top-1 -right-1 size-3 rounded-full bg-info ring-2 ring-background" />
+                )}
+                {owners && (
+                  <span className="absolute -right-2 -bottom-1.5">
+                    <Coins bots={owners} size={20} />
+                  </span>
+                )}
+              </span>
+              <span className={cn("w-full truncate text-center text-xs", owners && "pt-0.5")}>
+                {item.name}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

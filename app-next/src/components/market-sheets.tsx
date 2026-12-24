@@ -3,18 +3,21 @@
  * what Hermes's scan found, and a server of your own. Reading is never a sheet; it has a page.
  */
 import {
+  CheckIcon,
   ExternalLinkIcon,
   PlusIcon,
   ShieldQuestionIcon,
   ShieldXIcon,
   TriangleAlertIcon,
+  XIcon,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { commandWords, type Finding, type MarketItem } from "./market-item"
-import { ItemIcon } from "./market-parts"
-import { SheetHead } from "./sheets"
+import type { Bot } from "./bots"
+import { CoinFace } from "./coin-face"
+import { ItemIcon, RoundButton } from "./market-parts"
 import { Spinner } from "./ui/spinner"
 
 function Action({
@@ -43,20 +46,132 @@ function Action({
   )
 }
 
+/** A form's head: out at one end, done at the other, and what it is for between them. */
+function FormHead({
+  title,
+  who,
+  done,
+  busy,
+  disabled,
+  onClose,
+  onDone,
+}: {
+  title: string
+  who?: string
+  /** What the tick does, in words. */
+  done: string
+  busy?: boolean
+  disabled?: boolean
+  onClose: () => void
+  onDone: () => void
+}) {
+  return (
+    <div className="flex items-center gap-3 pb-2">
+      <RoundButton icon={XIcon} label="Cancel" onClick={onClose} />
+      <div className="min-w-0 flex-1 text-center">
+        <h2 className="truncate text-lg font-semibold">{title}</h2>
+        {who && <p className="truncate text-sm text-muted-foreground">{who}</p>}
+      </div>
+      <RoundButton
+        tone="main"
+        icon={CheckIcon}
+        label={done}
+        busy={busy}
+        disabled={disabled}
+        onClick={onDone}
+      />
+    </div>
+  )
+}
+
+/** A bot something can go to, or why it can't. */
+export interface Choice {
+  bot: Bot
+  why?: string
+}
+
+/** Lineup's pick of the bots something is added to. */
+export function BotsSheet({
+  title,
+  choices,
+  onClose,
+  onPick,
+}: {
+  title: string
+  choices: Choice[]
+  onClose: () => void
+  onPick: (bots: Bot[]) => void
+}) {
+  const open = choices.filter((one) => !one.why).map((one) => one.bot)
+  // With one bot left to give it to there is nothing to choose.
+  const [picked, setPicked] = useState<string[]>(open.length === 1 ? [open[0].id] : [])
+  const bots = open.filter((bot) => picked.includes(bot.id))
+  return (
+    <>
+      <FormHead
+        title={title}
+        done={bots.length ? `Add to ${bots.map((bot) => bot.name).join(", ")}` : "Pick a bot first"}
+        disabled={!bots.length}
+        onClose={onClose}
+        onDone={() => onPick(bots)}
+      />
+      <div role="group" aria-label={title} className="-mx-1 flex flex-col gap-0.5">
+        {choices.map(({ bot, why }) => {
+          const on = picked.includes(bot.id)
+          return (
+            <button
+              key={bot.id}
+              type="button"
+              role="checkbox"
+              aria-checked={on}
+              disabled={Boolean(why)}
+              onClick={() =>
+                setPicked((now) => (on ? now.filter((id) => id !== bot.id) : [...now, bot.id]))
+              }
+              className="flex min-h-15 items-center gap-3 rounded-2xl px-3 text-left hover:bg-accent disabled:pointer-events-none"
+            >
+              <CoinFace coin={bot} size={40} cue={false} className={why ? "opacity-60" : ""} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{bot.name}</span>
+                {why && <span className="block truncate text-sm text-muted-foreground">{why}</span>}
+              </span>
+              {!why && (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "inline-flex size-6 items-center justify-center rounded-full",
+                    on ? "bg-(--hub) text-primary-foreground" : "ring-2 ring-input ring-inset",
+                  )}
+                >
+                  {on && <CheckIcon className="size-4" strokeWidth={3} />}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
 /** A sheet about one listing opens with its picture and one line, in the middle. */
 function Lead({
   item,
   title,
+  who,
   children,
 }: {
   item: MarketItem
   title: string
+  /** The bots it is for, where there is more than one it could be. */
+  who?: string
   children?: ReactNode
 }) {
   return (
     <div className="flex flex-col items-center gap-3 px-4 pt-2 pb-3 text-center">
       <ItemIcon item={item} size={64} />
       <h2 className="text-xl font-semibold text-balance">{title}</h2>
+      {who && <p className="-mt-2 text-[15px] text-muted-foreground">{who}</p>}
       {children}
     </div>
   )
@@ -98,10 +213,12 @@ function Field({
 /** The values a listing asks for. A key is masked and never filled in. */
 export function NeedsSheet({
   item,
+  who,
   onClose,
   onAdd,
 }: {
   item: MarketItem
+  who?: string
   onClose: () => void
   onAdd: (values: Record<string, string>) => void
 }) {
@@ -112,8 +229,15 @@ export function NeedsSheet({
   const missing = needs.some((need) => !need.optional && !typed[need.name]?.trim())
   return (
     <>
-      <Lead item={item} title={`Add ${item.name}`} />
-      <div className="flex flex-col gap-4 pb-3">
+      <FormHead
+        title={`Add ${item.name}`}
+        who={who}
+        done="Add"
+        disabled={missing}
+        onClose={onClose}
+        onDone={() => onAdd(typed)}
+      />
+      <div className="flex flex-col gap-4 pb-1">
         {needs.map((need) => (
           <Field
             key={need.name}
@@ -125,14 +249,6 @@ export function NeedsSheet({
           />
         ))}
       </div>
-      <div className="flex gap-2">
-        <Action quiet onClick={onClose}>
-          Cancel
-        </Action>
-        <Action disabled={missing} onClick={() => onAdd(typed)}>
-          Add
-        </Action>
-      </div>
     </>
   )
 }
@@ -140,12 +256,14 @@ export function NeedsSheet({
 /** A server that signs you in on its own site. */
 export function SignInSheet({
   item,
+  who,
   site,
   state,
   onClose,
   onGo,
 }: {
   item: MarketItem
+  who?: string
   /** The site the button opens. */
   site: string
   /** Its address is still being asked for, or can't be opened, which says why. */
@@ -156,7 +274,7 @@ export function SignInSheet({
   const said = typeof state === "object" ? state.said : undefined
   return (
     <>
-      <Lead item={item} title={`Sign in to ${item.name}`}>
+      <Lead item={item} title={`Sign in to ${item.name}`} who={who}>
         {said && <p className="text-[15px] text-muted-foreground">{said}</p>}
       </Lead>
       <div className="flex gap-2">
@@ -181,16 +299,18 @@ export function SignInSheet({
 /** What a plugin that is on would also like to do, which it does without until allowed. */
 export function AsksSheet({
   item,
+  who,
   asks,
   onAnswer,
 }: {
   item: MarketItem
+  who?: string
   asks: string[]
   onAnswer: (allow: boolean) => void
 }) {
   return (
     <>
-      <Lead item={item} title={`${item.name} also wants to`} />
+      <Lead item={item} title={`${item.name} also wants to`} who={who} />
       <ul className="flex flex-col gap-4 px-2 pb-4">
         {asks.map((ask) => (
           <li key={ask} className="flex items-start gap-3">
@@ -212,12 +332,14 @@ export function AsksSheet({
 /** What Hermes's scan found while adding: things to weigh, or one it won't pass. */
 export function ScanSheet({
   item,
+  who,
   findings,
   refused,
   onClose,
   onAnyway,
 }: {
   item: MarketItem
+  who?: string
   findings: Finding[]
   refused?: boolean
   onClose: () => void
@@ -228,6 +350,7 @@ export function ScanSheet({
     <>
       <Lead
         item={item}
+        who={who}
         title={refused ? `Hermes won’t add ${item.name}` : `Check ${item.name} first`}
       />
       <ul className="flex flex-col gap-4 px-2 pb-4">
@@ -295,11 +418,13 @@ export type TypedServer = { name: string } & (
  */
 export function OwnServerSheet({
   first,
+  who,
   busy,
   onClose,
   onAdd,
 }: {
   first: string
+  who?: string
   busy?: boolean
   onClose: () => void
   onAdd: (server: TypedServer) => void
@@ -328,7 +453,15 @@ export function OwnServerSheet({
   }
   return (
     <>
-      <SheetHead title="Your own server" onClose={onClose} />
+      <FormHead
+        title="Your own server"
+        who={who}
+        done="Add server"
+        busy={busy}
+        disabled={missing}
+        onClose={onClose}
+        onDone={add}
+      />
       <div className="flex flex-col gap-4 py-2">
         <Field
           label="Address or command"
@@ -399,11 +532,6 @@ export function OwnServerSheet({
             </button>
           </>
         )}
-      </div>
-      <div className="flex">
-        <Action disabled={missing || busy} onClick={add}>
-          {busy ? "Adding…" : "Add server"}
-        </Action>
       </div>
     </>
   )

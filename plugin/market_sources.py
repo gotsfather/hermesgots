@@ -11,7 +11,8 @@
 
 A listing is a plain dict: ``id``, ``kind``, ``name``, ``does`` (one line), ``by`` and, where the
 source has them, ``vouched``, ``installs``, ``mark``, ``tags``, ``picture`` and ``cover`` (whether the
-host can fetch one; ``market.picture`` does). Every word in one was written by a stranger: it is shown
+host can fetch one; ``market.picture`` does) and ``logo`` (the picture is a product's it works with,
+``market_icons.py``). Every word in one was written by a stranger: it is shown
 and never followed. A detail adds what a listing's page draws.
 """
 
@@ -28,8 +29,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
+from . import market_icons as icons
 from . import market_kept as kept
 
 logger = logging.getLogger(__name__)
@@ -169,6 +171,10 @@ def listing(kind: str, key: str, name: str, does: str, by: str, **more: Any) -> 
     own = kept.KEPT.get(row["id"])
     if own:
         row.update({k: own[k] for k in ("name", "does", "mark") if own.get(k)})
+    # The logo of what it works with, where it has no mark and no icon of its own.
+    if not row.get("mark") and (own or not row.get("icon")) and icons.product(row["name"]):
+        row.update(logo=True, picture=True)
+    row.pop("icon", None)
     return row
 
 
@@ -565,7 +571,7 @@ def _server_row(server: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
     return {
         **listing("mcp", name, _server_name(server), one_line(server.get("description")), publisher(name),
-                  picture=bool(_icon(server) or _owner(server))),
+                  icon=_icon(server), picture=True),
         "about": text(server.get("description")),
         "_server": server,
     }
@@ -978,19 +984,21 @@ def _readme(entry: Any) -> str:
 # ------------------------------------------------------------------------------------------ pictures
 
 
-def picture_url(row: Dict[str, Any], cover: bool) -> str:
-    """The address of a listing's own picture, which only the host ever asks for."""
+def picture_urls(row: Dict[str, Any], cover: bool) -> Iterator[str]:
+    """Where a listing's own picture may be, which only the host ever asks for, the best first."""
     if cover:
-        return text(getattr(row.get("_entry"), "image", ""))
-    server = row.get("_server")
+        yield text(getattr(row.get("_entry"), "image", ""))
+        return
+    server = row.get("_server") or {}
+    logo = icons.product(row["name"]) if row.get("logo") else ""
+    site = ""
     if server:
-        icon = _icon(server)
-        if icon:
-            return icon
         owner = _owner(server)
+        by = publisher(text(server.get("name")))
+        site = icons.own_site(text(server.get("websiteUrl")), f"https://{by}/" if "." in by else "")
     elif row["kind"] == "skill":
         key = row["id"].partition(":")[2]
         owner = "" if key.startswith("official/") else key.split("/")[0]
     else:
         owner = row.get("_owner", "")
-    return f"https://github.com/{owner}.png?size=160" if re.match(r"^[A-Za-z0-9-]+$", owner) else ""
+    yield from icons.addresses(_icon(server), logo, site, owner)

@@ -18,6 +18,7 @@ export function McpSignIn({
   botId,
   host,
   item,
+  who,
   server,
   onClose,
   onSignedIn,
@@ -25,6 +26,8 @@ export function McpSignIn({
   botId: string
   host: HostConnection
   item: MarketItem
+  /** The bot it is for, where that isn't plain. */
+  who?: string
   server: string
   onClose: () => void
   /** The access the host holds still works, so there is nothing to open. */
@@ -56,6 +59,7 @@ export function McpSignIn({
   return (
     <SignInSheet
       item={item}
+      who={who}
       site={item.signIn ?? (address ? new URL(address).hostname : "")}
       state={stopped ? { said: stopped } : address ? undefined : "reading"}
       onClose={onClose}

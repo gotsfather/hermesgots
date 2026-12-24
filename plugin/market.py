@@ -28,7 +28,7 @@ import threading
 import time
 import urllib.parse
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from . import market_kept as kept
 from . import market_sources as sources
@@ -300,31 +300,62 @@ def _picture_type(body: bytes) -> Optional[str]:
     return None
 
 
-def picture(_profile: Optional[str], listing_id: Any, cover: Any = None) -> Tuple[bytes, str]:
+def _own_picture(profile: Optional[str], name: str) -> Iterator[str]:
+    """Where the picture of a server the reader typed may be: its product's logo, or its site's icon."""
+    try:
+        block = mcp.blocks(profile).get(name)
+    except mcp.McpError as error:
+        raise MarketError("There is no picture for that.", 404) from error
+    url = text(block.get("url")) if isinstance(block, dict) else ""
+    site = sources.icons.own_site(f"https://{sources.site(url)}/") if url else ""
+    return sources.icons.addresses("", sources.icons.product(name), site, "")
+
+
+def picture(profile: Optional[str], listing_id: Any, cover: Any = None) -> Tuple[bytes, str]:
     """A listing's picture, fetched by the host so a phone never calls a stranger's server.
 
     Only a picture a listing names is fetched, never an address the app sends, and only from a public
-    one (``shelf.fetch``). Blocking.
+    one (``shelf.fetch``). The address that answered is remembered, not the picture. Blocking.
     """
     from . import shelf as reader
 
-    kind, key = _split(listing_id)
-    row = (
-        sources.server_row(key) if kind == "mcp"
-        else sources.plugin_row(key) if kind == "plugin"
-        else sources.skill_row(key)
-    )
-    url = sources.picture_url(row, bool(cover)) if row else ""
-    if not url.startswith("https://"):
+    if text(listing_id).startswith("own:"):
+        found = _own_picture(profile, text(listing_id)[len("own:"):])
+    else:
+        kind, key = _split(listing_id)
+        row = (
+            sources.server_row(key) if kind == "mcp"
+            else sources.plugin_row(key) if kind == "plugin"
+            else sources.skill_row(key)
+        )
+        found = sources.picture_urls(row, bool(cover)) if row else iter(())
+    held: List[Tuple[bytes, str]] = []
+
+    def look() -> str:
+        for url in found:
+            got = _fetched(reader, url)
+            if got:
+                held.append(got)
+                return url
+        return ""
+
+    url = sources.remembered(f"picture:{profile}:{listing_id}:{bool(cover)}", look)
+    got = held[0] if held else _fetched(reader, url)
+    if got is None:
         raise MarketError("There is no picture for that.", 404)
+    return got
+
+
+def _fetched(reader: Any, url: str) -> Optional[Tuple[bytes, str]]:
+    """The picture at an address, or None where there is none a phone could draw."""
+    if not url.startswith("https://"):
+        return None
     try:
         body, _claimed = reader.fetch(url)
-    except reader.ShelfError as error:
-        raise MarketError("That picture couldn't be read.", 502) from error
-    kind_of = _picture_type(body)
-    if kind_of is None or len(body) > MAX_PICTURE:
-        raise MarketError("There is no picture for that.", 404)
-    return body, kind_of
+    except reader.ShelfError:
+        return None
+    kind = _picture_type(body)
+    return (body, kind) if kind and len(body) <= MAX_PICTURE else None
 
 
 # ---------------------------------------------------------------------------------------- what's added
@@ -412,7 +443,9 @@ def _added_servers(profile: Optional[str]) -> List[Dict[str, Any]]:
             listed = _shown(sources.kept_server(known))
         if not listed or not listed.get("id"):
             where = urllib.parse.urlsplit(url).hostname or "" if url else text(block.get("command"))
-            listed = {"id": f"own:{name}", "kind": "mcp", "name": name, "does": where, "by": ""}
+            logo = bool(sources.icons.product(name))
+            listed = {"id": f"own:{name}", "kind": "mcp", "name": name, "does": where, "by": "",
+                      **({"picture": True} if url or logo else {}), **({"logo": True} if logo else {})}
         rows.append({**listed, "local": name, "on": state["enabled"], "state": state["state"],
                      **({"reason": state["reason"]} if state.get("reason") else {}),
                      "access": state.get("access") is True})

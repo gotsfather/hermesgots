@@ -19,6 +19,10 @@ export interface LineupPlaceProps {
   slots: Slots
   /** Opens something of one bot's, in that bot's own screens. */
   openIn: (bot: string, path: string, state?: unknown) => void
+  /** Opens a page of the place's own, under `/all`. */
+  onVisit: (path: string, how?: { replace?: boolean }) => void
+  /** Leaves a page of the place's own. */
+  onBack: () => void
 }
 
 /** The bots a box can send to, the last picked first, and the one it points at now. */
