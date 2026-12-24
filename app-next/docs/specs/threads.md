@@ -20,6 +20,8 @@ unlike its line here fails the tests.
 
 - **All** · `all` · New in the app
   Today’s groups by date, Today to the month’s name, and today’s pills. New: side chats only, with pins drawn as their own band.
+- **Scrolled down** · `scrolled` · New in the app
+  The list scrolled down on a phone or tablet: the box has slid out of sight and the rows take its room. A small scroll up brings it back (ADR 0331).
 - **Archived** · `archived` · Works today
   The Archived pill, as on today’s chat list. Archiving a chat clears its pin, as it does today.
 
