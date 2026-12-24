@@ -4,7 +4,14 @@
  * that open Threads. The rows below keep today's titles and wording, in 20 px cards of 60 px rows.
  */
 import { CheckIcon, PencilIcon, XIcon, type LucideIcon } from "lucide-react"
-import { useEffect, useState, type ReactNode, type RefObject } from "react"
+import {
+  isValidElement,
+  useEffect,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react"
 
 import { Switch } from "@/components/ui/switch"
 import { swapTabsAcross } from "@/lib/motion"
@@ -275,7 +282,8 @@ export const NOT_SET = "Not set"
 
 interface SettingsRowProps {
   setupAnchor?: string
-  icon: LucideIcon
+  /** An icon, or a drawn mark where the row stands for something with one of its own. */
+  icon: LucideIcon | ReactElement
   title: string
   /** What the setting is for: only where the row drills in or its purpose isn't plain. */
   sub?: string
@@ -284,6 +292,8 @@ interface SettingsRowProps {
   /** A switch at the row's end. */
   checked?: boolean
   onCheckedChange?: (on: boolean) => void
+  /** The switch's accessible name where the title alone doesn't tell two rows apart. */
+  switchLabel?: string
   /** A switch held while its change is under way. */
   disabled?: boolean
   onClick?: () => void
@@ -303,6 +313,7 @@ export function SettingsRow({
   value,
   checked,
   onCheckedChange,
+  switchLabel,
   disabled,
   onClick,
   danger,
@@ -323,7 +334,7 @@ export function SettingsRow({
               : "bg-muted text-muted-foreground",
         )}
       >
-        <Icon className="size-4.5" aria-hidden />
+        {isValidElement(Icon) ? Icon : <Icon className="size-4.5" aria-hidden />}
       </span>
       <span className="min-w-0 flex-1">
         <span
@@ -360,7 +371,7 @@ export function SettingsRow({
           checked={checked}
           onCheckedChange={onCheckedChange}
           disabled={disabled}
-          aria-label={title}
+          aria-label={switchLabel ?? title}
           className="data-checked:bg-(--hub)"
         />
       </label>
