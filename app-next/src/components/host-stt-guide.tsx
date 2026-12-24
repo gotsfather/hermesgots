@@ -18,6 +18,7 @@ export function HostSttGuide({
   onDecline,
   onRoute,
   onPractice,
+  practiceBusy = false,
   onClose,
 }: {
   step: HostGuideStep
@@ -31,6 +32,7 @@ export function HostSttGuide({
   onDecline: () => void
   onRoute: (route: HostGuideRoute) => void
   onPractice: () => void
+  practiceBusy?: boolean
   onClose: () => void
 }) {
   if (step === "providers") return null // rendered by the actual Providers page (including its key sheet)
@@ -132,8 +134,14 @@ export function HostSttGuide({
           <Button size="lg" variant="ghost" onClick={onClose}>
             Not now
           </Button>
-          <Button size="lg" variant="secondary" onClick={onPractice}>
-            Try in new thread
+          <Button
+            size="lg"
+            variant="secondary"
+            onClick={onPractice}
+            disabled={practiceBusy}
+            aria-busy={practiceBusy}
+          >
+            {practiceBusy ? "Checking…" : "Try in new thread"}
           </Button>
         </>
       }

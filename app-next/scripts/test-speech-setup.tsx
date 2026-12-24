@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"
-import { MemoryRouter, Routes, Route } from "react-router"
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from "react-router"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { db, speechSetupKey, deleteProfile } from "@/lib/db"
 import { setLayout } from "@/lib/layout-choice"
@@ -35,6 +35,15 @@ function fakeHost() {
   const values: Record<string, string> = {}
   const writes: { url: string; body: Record<string, unknown> }[] = []
   const before = globalThis.fetch
+  let pendingRead:
+    { signal?: AbortSignal | null; resolve: (response: Response) => void } | undefined
+  let holdNextInfo = false
+  let infoReads = 0
+  const infoResponse = () =>
+    json({
+      features: ["speech_model", "stt_page", "stt_settings", "stt_keys"],
+      dictation: { ready: enabled, provider: { name: provider } },
+    })
   const answer = () => ({
     speech: {
       model: localModel,
@@ -83,21 +92,52 @@ function fakeHost() {
       }
       return json({ stt: answer().speech.stt })
     }
-    if (url.endsWith("/info"))
-      return json({
-        features: ["speech_model", "stt_page", "stt_settings", "stt_keys"],
-        dictation: { ready: enabled, provider: { name: provider } },
-      })
+    if (url.endsWith("/info")) {
+      infoReads++
+      if (holdNextInfo) {
+        holdNextInfo = false
+        // Deliberately ignore cancellation until the test releases this response; even a late
+        // response must never route to a new thread after the guide has been dismissed.
+        return new Promise<Response>((resolve) => {
+          pendingRead = { signal: init?.signal, resolve }
+        })
+      }
+      return infoResponse()
+    }
     if (url.endsWith("/config/stt")) return json(stt(enabled))
     if (url.endsWith("/speech")) return json(answer())
     return new Promise(() => undefined)
   }) as typeof fetch
   return {
     writes,
+    holdInfo: () => {
+      holdNextInfo = true
+    },
+    pending: () => pendingRead,
+    resolveInfo: () => {
+      pendingRead?.resolve(infoResponse())
+      pendingRead = undefined
+    },
+    infoReads: () => infoReads,
     restore: () => {
       globalThis.fetch = before
     },
   }
+}
+function HistoryControls() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  return (
+    <>
+      <button data-history-back onClick={() => navigate(-1)}>
+        Browser Back
+      </button>
+      <button data-leave-profile onClick={() => navigate(`/bot/${botId}/threads`)}>
+        Leave profile
+      </button>
+      <output data-route>{location.pathname}</output>
+    </>
+  )
 }
 async function profile(run: (mock: ReturnType<typeof fakeHost>) => Promise<void>) {
   await db.profiles.put({
@@ -113,6 +153,7 @@ async function profile(run: (mock: ReturnType<typeof fakeHost>) => Promise<void>
   try {
     await mount(
       <MemoryRouter initialEntries={[`/bot/${botId}/profile`]}>
+        <HistoryControls />
         <Routes>
           <Route path="/bot/:botId/*" element={<BotHubScreen />} />
         </Routes>
@@ -236,4 +277,78 @@ test("User can decline help and ordinary settings remain usable", async () =>
     await click(toggle())
     await until(() => toggle()?.getAttribute("aria-checked") === "true", "normal switch")
     assert.equal(button("Guide me"), null)
+  }))
+
+test("Provider coaching follows history back before and after a saved key", async () =>
+  profile(async (mock) => {
+    await start(mock, "Cloud provider")
+    // The existing saved provider row is a natural alternative to Add new provider.
+    await until(() => !!matching("OpenAI"), "saved provider row on profile")
+    await click(matching("OpenAI"))
+    await until(() => tip().includes("Choose any speech provider"), "provider coach from saved row")
+    await click(find("[data-history-back]"))
+    await until(() => tip().includes("Choose a speech provider"), "coach returns to add provider")
+    await click(anchored("host-stt-add-provider"))
+    await until(() => !!anchored("host-stt-provider-list"), "real provider page again")
+    await click(matching("OpenAI", anchored("host-stt-provider-list")!))
+    await until(() => !!button("Use saved key"), "saved key")
+    await click(button("Use saved key"))
+    await until(() => tip().includes("Provider ready"), "provider saved")
+    await click(find("[data-history-back]"))
+    await pick("OpenAI", "gpt-4o-transcribe")
+    await enable(mock, "openai")
+  }))
+
+test("The speech model row opens its original chooser before any guide offer", async () =>
+  profile(async () => {
+    await until(
+      () =>
+        !!anchored("host-stt-model") && !(anchored("host-stt-model") as HTMLButtonElement).disabled,
+      "real speech row",
+    )
+    await click(anchored("host-stt-model"))
+    await until(() => !!find('[role="dialog"][aria-label="Speech to text"]'), "direct chooser")
+    assert.equal(button("Guide me"), null)
+    assert.equal(await db.settings.get(speechSetupKey(botId)), undefined)
+  }))
+
+test("Dismissing a pending practice readiness cancels it and ignores a late answer", async () =>
+  profile(async (mock) => {
+    await start(mock, "Hermes host")
+    await pick("Local", "small")
+    await enable(mock, "local")
+    mock.holdInfo()
+    const count = mock.infoReads()
+    await click(button("Try in new thread"))
+    await until(
+      () => !!mock.pending() && !!button("Checking…"),
+      "in-flight readiness with busy button",
+    )
+    assert.ok(button("Checking…")?.disabled)
+    await click(button("Checking…"))
+    assert.equal(mock.infoReads(), count + 1, "no duplicate readiness read")
+    await click(find('[aria-label="Exit setup guide"]'))
+    await until(() => !tip(), "guide dismissed")
+    assert.equal(mock.pending()?.signal?.aborted, true, "request cancelled")
+    await act(async () => mock.resolveInfo())
+    await settle()
+    assert.ok(toggle(), "the actual profile is still open")
+    assert.equal(anchored("host-stt-practice-mic"), null)
+  }))
+
+test("Leaving the profile while readiness is checking aborts the request and ignores its result", async () =>
+  profile(async (mock) => {
+    await start(mock, "Hermes host")
+    await pick("Local", "small")
+    await enable(mock, "local")
+    mock.holdInfo()
+    await click(button("Try in new thread"))
+    await until(() => !!mock.pending(), "readiness pending")
+    await click(find("[data-leave-profile]"))
+    await until(() => find("[data-route]")?.textContent === `/bot/${botId}/threads`, "route change")
+    await until(() => mock.pending()?.signal?.aborted === true, "request aborted on scope change")
+    await act(async () => mock.resolveInfo())
+    await settle()
+    assert.equal(find("[data-route]")?.textContent, `/bot/${botId}/threads`)
+    assert.equal(anchored("host-stt-practice-mic"), null)
   }))

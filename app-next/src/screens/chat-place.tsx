@@ -6,6 +6,8 @@
  */
 import { useNavigate } from "react-router"
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -37,7 +39,6 @@ import { ThinkingPicker } from "@/components/thinking-chip"
 import { useThinking } from "@/lib/use-thinking"
 import { speak } from "@/chat-next/api"
 import { useVoiceTake } from "@/screens/use-voice-take"
-import { HostSttPracticeTip } from "@/components/host-stt-practice-tip"
 import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
@@ -74,6 +75,10 @@ import { Draft, useDraftWith } from "@/lib/draft"
 import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
 import { useChat, useProfile } from "@/lib/shared-records"
+
+const HostSttPracticeTip = lazy(() =>
+  import("@/components/host-stt-practice-tip").then((m) => ({ default: m.HostSttPracticeTip })),
+)
 
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
@@ -707,7 +712,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     onExitHostSttPractice?.()
   }
   const practiceTip = practising ? (
-    <HostSttPracticeTip phase={voiceTake.phase} heard={heardPractice} onExit={exitPractice} />
+    <Suspense fallback={null}>
+      <HostSttPracticeTip phase={voiceTake.phase} heard={heardPractice} onExit={exitPractice} />
+    </Suspense>
   ) : null
   // The Threads box's mic carries on here, once per new thread: it starts once the host can be
   // asked whether it hears.

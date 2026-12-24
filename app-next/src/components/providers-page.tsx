@@ -8,12 +8,11 @@
  * Adding and editing custom endpoints stays in today's app for now.
  */
 import { KeyRoundIcon, ServerIcon } from "lucide-react"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
-import { GuideTip } from "@/components/setup-guide-tip"
 import { Button } from "@/components/ui/button"
 import { SearchField } from "@/components/search-field"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
@@ -42,6 +41,10 @@ import {
 } from "@/lib/stt-host"
 import { sttProviderOf, sttProviderRows, type SttProviderRow } from "@/lib/stt-providers"
 import { tell } from "@/lib/tell"
+
+const GuideTip = lazy(() =>
+  import("@/components/setup-guide-tip").then((m) => ({ default: m.GuideTip })),
+)
 
 /** Past this many providers the page offers a search. */
 const SEARCH_FROM = 8
@@ -141,15 +144,17 @@ export function ProvidersPage({
         <p className="py-8 text-center text-muted-foreground">{name}’s host lists no providers.</p>
       )}
       {guide && !row && (
-        <GuideTip
-          anchor="host-stt-provider-list"
-          alignAnchor="host-stt-provider-list"
-          placement="below"
-          spotlightPadding={8}
-          title="Choose any speech provider"
-          body="These are the speech-to-text services. Open the one you want, then add its key or reuse a saved key."
-          onClose={guide.onClose}
-        />
+        <Suspense fallback={null}>
+          <GuideTip
+            anchor="host-stt-provider-list"
+            alignAnchor="host-stt-provider-list"
+            placement="below"
+            spotlightPadding={8}
+            title="Choose any speech provider"
+            body="These are the speech-to-text services. Open the one you want, then add its key or reuse a saved key."
+            onClose={guide.onClose}
+          />
+        </Suspense>
       )}
       <Presence>
         {row && (
@@ -388,32 +393,34 @@ export function KeySheet({
           </div>
         </form>
         {guide && (
-          <GuideTip
-            anchor="host-stt-provider-key"
-            alignAnchor="host-stt-provider-key"
-            placement="below"
-            spotlightPadding={3}
-            title={keySet ? "A key is already set" : "Add the provider’s key"}
-            body={
-              keySet
-                ? "Keep the saved key, or update it here if needed."
-                : "Enter your key and tap Save. The key stays with the bot’s Hermes host."
-            }
-            onClose={guide.onClose}
-            actions={
-              keySet && (
-                <Button
-                  variant="secondary"
-                  size="lg"
-                  type="button"
-                  disabled={busy}
-                  onClick={guide.onUseExisting}
-                >
-                  Use saved key
-                </Button>
-              )
-            }
-          />
+          <Suspense fallback={null}>
+            <GuideTip
+              anchor="host-stt-provider-key"
+              alignAnchor="host-stt-provider-key"
+              placement="below"
+              spotlightPadding={3}
+              title={keySet ? "A key is already set" : "Add the provider’s key"}
+              body={
+                keySet
+                  ? "Keep the saved key, or update it here if needed."
+                  : "Enter your key and tap Save. The key stays with the bot’s Hermes host."
+              }
+              onClose={guide.onClose}
+              actions={
+                keySet && (
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    type="button"
+                    disabled={busy}
+                    onClick={guide.onUseExisting}
+                  >
+                    Use saved key
+                  </Button>
+                )
+              }
+            />
+          </Suspense>
         )}
       </BottomSheet>
       <Presence>

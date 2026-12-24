@@ -27,7 +27,7 @@ import {
   SparklesIcon,
   WrenchIcon,
 } from "lucide-react"
-import { useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { readDictation } from "@/chat-next/api"
 import { Button } from "@/components/ui/button"
@@ -40,8 +40,7 @@ import { HostSettings } from "@/components/host-settings"
 import { McpPage } from "@/components/mcp-page"
 import { NtfyPage } from "@/components/ntfy-page"
 import { WebBrowserPage } from "@/components/web-browser-page"
-import { HostSttGuide, type HostGuideStep, type HostGuideRoute } from "@/components/host-stt-guide"
-import { GuideTip } from "@/components/setup-guide-tip"
+import type { HostGuideStep, HostGuideRoute } from "@/components/host-stt-guide"
 import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
@@ -133,6 +132,13 @@ import { useModelMenu } from "@/lib/use-model-menu"
 import { useAllProfiles, useProfile } from "@/lib/shared-records"
 import { useHostRead } from "@/screens/host-reads"
 
+const HostSttGuide = lazy(() =>
+  import("@/components/host-stt-guide").then((m) => ({ default: m.HostSttGuide })),
+)
+const GuideTip = lazy(() =>
+  import("@/components/setup-guide-tip").then((m) => ({ default: m.GuideTip })),
+)
+
 /** The host key Dictation's switch writes. */
 const DICTATION_KEY = "stt.enabled"
 /** The model chooser's heading for each row that opens it. */
@@ -203,6 +209,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   )
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
+  const page = settings && host && subpageOffered(settings, has) ? settings : undefined
   const [sheet, setSheet] = useState<Sheet>()
   const [guide, setGuide] = useState<{
     step: HostGuideStep
@@ -217,7 +224,46 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     setPreviousGuideScope(guideScope)
     setGuide(undefined)
   }
-  const exitGuide = () => setGuide(undefined)
+  // Follow the visible subpage, not an individual navigation button. Browser/Android Back and
+  // the existing configured provider rows take the same path as the guide's own highlighted row.
+  const [previousPage, setPreviousPage] = useState(page)
+  if (previousPage !== page) {
+    setPreviousPage(page)
+    if (previousGuideScope === guideScope && guide) {
+      if (page === "providers" && guide.step === "add-provider") {
+        setGuide({ ...guide, step: "providers" })
+      } else if (previousPage === "providers" && !page) {
+        if (guide.step === "return") setGuide({ ...guide, step: "model" })
+        else if (guide.step === "providers") setGuide({ ...guide, step: "add-provider" })
+      } else if (page || (previousPage === "stt" && guide.step === "offer")) {
+        setGuide(undefined)
+      }
+    }
+  }
+  const practiceRead = useRef<AbortController | null>(null)
+  const [checkingGuide, setCheckingGuide] = useState<typeof guide>()
+  const checkingPractice = !!guide && checkingGuide === guide
+  const cancelPractice = () => {
+    practiceRead.current?.abort()
+    practiceRead.current = null
+    setCheckingGuide(undefined)
+  }
+  // Abort on a change of guide, page, bot, evidence source or unmount. An old response can
+  // never navigate after dismissal; a new request has its own controller, not a shared flag.
+  useLayoutEffect(
+    () => () => {
+      if (practiceRead.current) {
+        practiceRead.current.abort()
+        practiceRead.current = null
+        setCheckingGuide(undefined)
+      }
+    },
+    [guide, guideScope, page, host, sheet],
+  )
+  const exitGuide = () => {
+    cancelPractice()
+    setGuide(undefined)
+  }
   const tabBody = useRef<HTMLDivElement>(null)
   const menuFrom = useRef<HTMLElement | null>(null)
   const [renaming, setRenaming] = useState(false)
@@ -365,11 +411,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       onScreen ? Boolean((await db.settings.get(speechSetupKey(bot.id)))?.value) : false,
     [bot.id, onScreen],
   )
-  const firstSetup =
-    setupOffered &&
-    !!hears &&
-    setupSeen === false &&
-    (!rowOn(hears, DICTATION_KEY) || shownSpeech?.provider.name === "none")
   const [hearSaving, setHearSaving] = useState(false)
   const rememberSetup = () =>
     db.transaction("rw", db.profiles, db.settings, async () => {
@@ -454,27 +495,24 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     setGuide({ route, step: route === "local" || !has(STT_KEYS) ? "model" : "add-provider" })
   }
   const startGuide = () => {
-    if (settings) onSettings(undefined)
+    if (settings) options.onTab("profile")
     if (shownSpeech && guideLocal !== guideCloud) chooseRoute(guideLocal ? "local" : "cloud")
     else setGuide({ step: "route" })
   }
-  const openProviders = () => {
-    if (guide?.step === "add-provider") setGuide({ ...guide, step: "providers" })
-    onSettings("providers")
-  }
-  const returnFromSettings = () => {
-    if (guide?.step === "return") {
-      setGuide({ ...guide, step: "model" })
-      speechModel.again()
-    } else if (guide?.step === "providers") {
-      setGuide({ ...guide, step: "add-provider" })
-    }
-    onSettings(undefined)
-  }
+  const openProviders = () => onSettings("providers")
+  const returnFromSettings = () => onSettings(undefined)
   const practice = async () => {
-    if (!host || !guide?.provider) return
+    if (!host || guide?.step !== "practice" || !guide.provider || practiceRead.current) return
+    const controller = new AbortController()
+    practiceRead.current = controller
+    setCheckingGuide(guide)
+    const active = () => practiceRead.current === controller && !controller.signal.aborted
     try {
-      const readiness = await readDictation({ server: host.baseUrl, key: host.apiKey })
+      const readiness = await readDictation(
+        { server: host.baseUrl, key: host.apiKey },
+        controller.signal,
+      )
+      if (!active()) return
       if (!readiness.ready || readiness.provider !== guide.provider) {
         tell.error(
           "Hermes hasn’t confirmed this speech provider is ready. Check its model and try again.",
@@ -485,7 +523,12 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       void rememberSetup().catch(() => undefined)
       options.onNewChat("", "host-stt")
     } catch {
-      tell.error("Couldn’t check speech-to-text readiness. Try again.")
+      if (active()) tell.error("Couldn’t check speech-to-text readiness. Try again.")
+    } finally {
+      if (active()) {
+        practiceRead.current = null
+        setCheckingGuide(undefined)
+      }
     }
   }
   const keyed =
@@ -525,7 +568,6 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const fileOpen = sheet?.kind === "file" ? FILES.find((f) => f.id === sheet.id) : undefined
   const fileHeld = fileOpen ? shownFiles?.find((f) => f.id === fileOpen.id) : undefined
 
-  const page = settings && host && subpageOffered(settings, has) ? settings : undefined
   const parent = page ? subpageBack(page) : undefined
   // A tab of your Chrome covers the whole app, so it is drawn over the hub rather than in its page.
   const body =
@@ -695,11 +737,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                         setupAnchor="host-stt-model"
                         value={speechWords(speechModel.read)}
                         disabled={!shownSpeech}
-                        onClick={() =>
-                          firstSetup && !guide
-                            ? setGuide({ step: "offer", entry: "host-stt-model" })
-                            : setSheet({ kind: "speech" })
-                        }
+                        onClick={() => setSheet({ kind: "speech" })}
                       />
                     )}
                   </SettingsSection>
@@ -750,7 +788,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                         icon={KeyRoundIcon}
                         title={one.title}
                         value={`Key ${one.value}`}
-                        onClick={() => onSettings("providers")}
+                        onClick={openProviders}
                       />
                     ))}
                     {speechRows.map((one) => (
@@ -759,7 +797,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                         icon={KeyRoundIcon}
                         title={one.title}
                         value={one.line}
-                        onClick={() => onSettings("providers")}
+                        onClick={openProviders}
                       />
                     ))}
                     <SettingsRow
@@ -992,26 +1030,28 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               onClose={close}
             />
             {sheet.kind === "speech" && guide?.step === "model" && (
-              <GuideTip
-                anchor={
-                  shownSpeech && speechMenu(shownSpeech)?.providers.length
-                    ? "host-stt-model-list"
-                    : "host-stt-model-refresh"
-                }
-                title={
-                  shownSpeech && speechMenu(shownSpeech)?.providers.length
-                    ? "Pick a model"
-                    : "Refresh speech models"
-                }
-                body={
-                  !shownSpeech || !speechMenu(shownSpeech)?.providers.length
-                    ? "Tap Refresh to ask Hermes for its speech models again."
-                    : guide.route === "local"
-                      ? "Open Local, then select the model you want Hermes to run."
-                      : "Open your configured speech provider and choose a model."
-                }
-                onClose={exitGuide}
-              />
+              <Suspense fallback={null}>
+                <GuideTip
+                  anchor={
+                    shownSpeech && speechMenu(shownSpeech)?.providers.length
+                      ? "host-stt-model-list"
+                      : "host-stt-model-refresh"
+                  }
+                  title={
+                    shownSpeech && speechMenu(shownSpeech)?.providers.length
+                      ? "Pick a model"
+                      : "Refresh speech models"
+                  }
+                  body={
+                    !shownSpeech || !speechMenu(shownSpeech)?.providers.length
+                      ? "Tap Refresh to ask Hermes for its speech models again."
+                      : guide.route === "local"
+                        ? "Open Local, then select the model you want Hermes to run."
+                        : "Open your configured speech provider and choose a model."
+                  }
+                  onClose={exitGuide}
+                />
+              </Suspense>
             )}
           </BottomSheet>
         )}
@@ -1019,51 +1059,55 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       {onScreen &&
         guide &&
         !sheet &&
-        (!page || page === "providers" || (page === "stt" && guide.step === "offer")) &&
-        (guide.step === "route" && (!shownSpeech || (!guideLocal && !guideCloud)) ? (
-          <GuideTip
-            alignAnchor="host-stt-dictation-card"
-            anchor="host-stt-enable"
-            title={
-              speechModel.read.state === "failed"
-                ? "Couldn’t read speech options"
-                : shownSpeech
-                  ? "No speech models available"
-                  : "Checking speech options"
-            }
-            body={
-              shownSpeech
-                ? "Hermes hasn’t offered a speech model. Check its configuration and retry."
-                : "When Hermes returns its speech options, you can choose where to process audio."
-            }
-            onClose={exitGuide}
-            actions={
-              (speechModel.read.state === "failed" || Boolean(shownSpeech)) && (
-                <Button size="lg" variant="secondary" onClick={speechModel.again}>
-                  Retry
-                </Button>
-              )
-            }
-          />
-        ) : (
-          <HostSttGuide
-            step={guide.step}
-            route={guide.route}
-            entry={guide.entry}
-            name={name}
-            local={guideLocal}
-            cloud={guideCloud}
-            readyCloud={readyCloud}
-            onAccept={startGuide}
-            onDecline={() => {
-              exitGuide()
-              void rememberSetup().catch(() => undefined)
-            }}
-            onRoute={chooseRoute}
-            onPractice={() => void practice()}
-            onClose={exitGuide}
-          />
-        ))}
+        (!page || page === "providers" || (page === "stt" && guide.step === "offer")) && (
+          <Suspense fallback={null}>
+            {guide.step === "route" && (!shownSpeech || (!guideLocal && !guideCloud)) ? (
+              <GuideTip
+                alignAnchor="host-stt-dictation-card"
+                anchor="host-stt-enable"
+                title={
+                  speechModel.read.state === "failed"
+                    ? "Couldn’t read speech options"
+                    : shownSpeech
+                      ? "No speech models available"
+                      : "Checking speech options"
+                }
+                body={
+                  shownSpeech
+                    ? "Hermes hasn’t offered a speech model. Check its configuration and retry."
+                    : "When Hermes returns its speech options, you can choose where to process audio."
+                }
+                onClose={exitGuide}
+                actions={
+                  (speechModel.read.state === "failed" || Boolean(shownSpeech)) && (
+                    <Button size="lg" variant="secondary" onClick={speechModel.again}>
+                      Retry
+                    </Button>
+                  )
+                }
+              />
+            ) : (
+              <HostSttGuide
+                step={guide.step}
+                route={guide.route}
+                entry={guide.entry}
+                name={name}
+                local={guideLocal}
+                cloud={guideCloud}
+                readyCloud={readyCloud}
+                onAccept={startGuide}
+                onDecline={() => {
+                  exitGuide()
+                  void rememberSetup().catch(() => undefined)
+                }}
+                onRoute={chooseRoute}
+                onPractice={() => void practice()}
+                practiceBusy={checkingPractice}
+                onClose={exitGuide}
+              />
+            )}
+          </Suspense>
+        )}
       <Presence>
         {sheet?.kind === "delete" && deleting && (
           <AskOnce
