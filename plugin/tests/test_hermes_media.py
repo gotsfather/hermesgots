@@ -70,11 +70,11 @@ class FakeCtx:
 
 class AdapterCase(unittest.TestCase):
     def setUp(self):
-        self._ctx = hermes_media._ctx
-        hermes_media._ctx = None
+        self._ctx = hermes_media._ctx, hermes_media._owner
+        hermes_media._ctx, hermes_media._owner = None, None
 
     def tearDown(self):
-        hermes_media._ctx = self._ctx
+        hermes_media._ctx, hermes_media._owner = self._ctx
 
     def with_media(self, media=None, **options):
         media = media or FakeMedia(**options)

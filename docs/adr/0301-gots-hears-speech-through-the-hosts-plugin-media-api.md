@@ -4,6 +4,11 @@ status: accepted
 
 # Gots hears speech through the host's plugin media API where it is offered
 
+**Amended by [ADR 0332](0332-plugin-media-answers-only-its-own-profile.md)** (2026-12-24): `ctx.media`
+belongs to the profile that registered Gots, so a served profile on a media host keeps the internals
+path and searches Hermes's speech modules as an older host does. What this record says of the launch
+profile stands.
+
 Gots heard dictation, voice turns, charm takes and meetings by reaching into Hermes's own
 transcription modules — `speech.transcription.transcriber`, `speech.transcription.local` and older
 names — with `getattr` and a `hermes_modules` search. One rename or move in Hermes could turn
