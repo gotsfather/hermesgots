@@ -4,6 +4,9 @@
 the draft is drawn in the plugin's own headless Chromium on the gateway host, not through Hermes's
 agent browser, so a sandboxed terminal no longer needs the desktop image for it.
 
+**Amended by [ADR 0327](0327-a-clean-check-publishes-a-canvas-change.md)** (2026-12-24): a clean
+check of a change to a published page publishes it, with no report turn.
+
 (2026-11-19; not built yet.)
 
 A canvas's write was checked by `scan` and `warnings` and nothing ran the page. **A build's draft is

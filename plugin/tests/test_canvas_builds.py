@@ -17,7 +17,8 @@ from typing import Any, Dict, List, Optional
 from unittest import mock
 from unittest.mock import patch
 
-from plugin import PREFIX, builds, canvas_checks, canvases, chats, events, outbox, progress, push
+from plugin import PREFIX, attachments, builds, canvas_checks, canvases, chats, events, outbox
+from plugin import progress, push
 from plugin.store import connect, db_path
 from plugin.tests._helpers import (
     FakeWeb,
@@ -711,6 +712,9 @@ class PlanWaitingTest(unittest.TestCase):
         self.assertIn("A request to change it is a build", seeded, "while a change is still a build")
 
 
+CHECK = {"name": "the heading is blue", "script": "return 1"}
+
+
 def passing_answer(request: Dict[str, Any]) -> Dict[str, Any]:
     """What the harness page answers for a draft that passes every test."""
     return {
@@ -943,6 +947,83 @@ class CheckedBeforePublishTest(unittest.TestCase):
             self.assertEqual(self.host.record()["flag"], canvas_checks.PASSING)
             self.assertEqual(self.host.record()["requests"], [PROMPT])
             self.assertEqual(self.host.record()["summary"], SUMMARY)
+
+    def change(self, answer: Any, **plan: Any) -> str:
+        """A change to a page already published, its first run ended under a check that answers so."""
+        first = self.build()
+        self.host.end(first["session_id"], completed=True)
+        self.assertEqual(self.host.version(), 1)
+        planted = plant_runner(answer)
+        self.addCleanup(planted.stop)
+        planted.start()
+        self.host.queue("make the heading blue")
+        # A tick opens the change's build on a session of its own.
+        self.host.adapter.run("run_1", first["session_id"], "completed", 2)
+        self.host.tick()
+        session = self.host.build()["session_id"]
+        filed = {"changes": "A blue heading.", "checks": [CHECK], "wait": False, **plan}
+        self.host.plan(session, **filed)
+        self.host.write(session, TWEAKED)
+        self.host.adapter.run("run_2", session, "completed", 3)
+        return session
+
+    def test_a_clean_check_of_a_change_publishes_with_no_report_turn(self) -> None:
+        session = self.change(passing_answer)
+        self.host.end(session, completed=True)
+        self.assertEqual(self.host.version(), 2, "a clean check publishes the change")
+        self.assertEqual(self.host.queued(session), [], "no report turn is queued")
+        self.assertEqual(self.host.record()["flag"], canvas_checks.PASSING)
+        self.assertEqual(self.host.record()["summary"], SUMMARY, "the run's own reply is kept")
+        self.assertEqual(self.host.newest()["rounds"], 1)
+        shots = attachments.folder(self.host.home, session) / "check-1"
+        self.assertFalse(shots.exists(), "no report names the screenshots, so none are left")
+
+    def test_a_check_with_anything_to_read_keeps_its_report_turn(self) -> None:
+        def noisy(request: Dict[str, Any]) -> Dict[str, Any]:
+            return {**passing_answer(request), "console": ["warn: a slow chart"]}
+
+        def silent(request: Dict[str, Any]) -> Dict[str, Any]:
+            return {"tests": [], "console": []}
+
+        for name, answer, plan in (
+            ("a failing test", failing_answer, {}),
+            ("a console line", noisy, {}),
+            ("a page that answered no test", silent, {}),
+            ("a plan with no tests", passing_answer, {"checks": []}),
+        ):
+            with self.subTest(name):
+                self.setUp()
+                session = self.change(answer, **plan)
+                self.host.end(session, completed=True)
+                self.assertEqual(self.host.version(), 1, "nothing is published yet")
+                self.assertEqual(len(self.host.queued(session)), 1, "the report is the next turn")
+
+    def test_a_widget_change_keeps_its_report_turn(self) -> None:
+        session = self.change(passing_answer)
+        canvases.handle_widget_write({"html": DOCUMENT}, session_id=session)
+        self.assertNotEqual(canvases.widget_draft_state(self.host.path, self.host.id).state, "none")
+        self.host.end(session, completed=True)
+        self.assertEqual(self.host.version(), 1)
+        self.assertEqual(len(self.host.queued(session)), 1)
+
+    def test_a_request_sent_during_a_clean_check_is_the_builds_next_turn(self) -> None:
+        session = self.change(passing_answer)
+        checking = canvas_checks.check
+
+        def asked(*args: Any, **kwargs: Any) -> Any:
+            self.host.queue("and bigger")
+            return checking(*args, **kwargs)
+
+        with patch.object(canvas_checks, "check", asked):
+            self.host.end(session, completed=True)
+        self.assertEqual(self.host.version(), 1, "the build waits for the request it was sent")
+        self.host.tick()
+        self.assertEqual(self.host.posted[-1]["body"]["session_id"], session)
+        # Its turn ends on the draft the check already passed, so that draft publishes once.
+        self.host.adapter.run("run_3", session, "completed", 4)
+        self.host.end(session, completed=True)
+        self.assertEqual(self.host.version(), 2)
+        self.assertEqual(self.host.record()["requests"], ["make the heading blue", "and bigger"])
 
     def test_a_build_whose_checks_keep_failing_publishes_flagged_failing(self) -> None:
         planted = plant_runner(failing_answer)

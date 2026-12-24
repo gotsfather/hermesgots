@@ -3245,7 +3245,8 @@ PLAN_SCHEMA = {
                 "type": "array",
                 "description": (
                     "The tests that check the draft, each a named script the host runs in the "
-                    "harness page. Leave it out where the change needs no test."
+                    "harness page. Leave it out where the change needs no test. A change to a "
+                    "published page goes live as soon as they all pass, so test what it changed."
                 ),
                 "items": {
                     "type": "object",

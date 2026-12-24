@@ -1030,7 +1030,7 @@ The requirements and decisions a canvas's builds keep in its folder, read by eve
 _Avoid_: notes, context, history
 
 **Check report**:
-What the host found when it drew a build's draft the way the app does (ADR 0171): each test's result, the console's errors and the screenshots, posted to the build as its next turn.
+What the host found when it drew a build's draft the way the app does (ADR 0171): each test's result, the console's errors and the screenshots, posted to the build as its next turn unless a clean check already published it (ADR 0327).
 _Avoid_: test run, lint, review
 
 **Check flag**:
