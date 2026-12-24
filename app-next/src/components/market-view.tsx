@@ -14,6 +14,7 @@ import {
   AddedList,
   ItemPage,
   MarketBar,
+  ImportCanvas,
   OwnServer,
   type AddedRow,
   type Side,
@@ -43,6 +44,7 @@ const SEARCH_WORDS: Record<MarketTab, string> = {
   skills: "Search skills",
   mcp: "Search MCP servers",
   plugins: "Search plugins",
+  canvases: "Search canvases",
 }
 
 export type MarketPage =
@@ -77,6 +79,9 @@ export interface MarketViewProps {
   waiting: WaitingRow[]
   /** The host can take a server no source lists. */
   own: boolean
+  /** A host can take a canvas file. */
+  imports: boolean
+  onImport: () => void
   stateOf: (item: MarketItem) => AddState
   onOpen: (item: MarketItem) => void
   onAdd: (item: MarketItem) => void
@@ -154,6 +159,7 @@ export function useMarketView(props: MarketViewProps) {
     />
   )
   const ownServer = own && <OwnServer onClick={props.onOwn} />
+  const importer = props.imports && <ImportCanvas onClick={props.onImport} />
   const failure = props.failed && (
     <Banner action={<Retry onRetry={async () => props.failed?.again()} />}>
       {props.failed.said}
@@ -181,6 +187,7 @@ export function useMarketView(props: MarketViewProps) {
         <div className="flex flex-col gap-4">
           <p className="py-6 text-muted-foreground">Nothing matches “{words}”.</p>
           {(tab === "mcp" || tab === "discover") && ownServer}
+          {tab === "canvases" && importer}
         </div>
       )
     }
@@ -189,6 +196,7 @@ export function useMarketView(props: MarketViewProps) {
     return (
       <>
         {tab === "mcp" && ownServer}
+        {tab === "canvases" && importer}
         {installed.length > 0 && (
           <InstalledStrip tiles={installed} onOpen={props.onOpen} onAll={props.onYours} />
         )}

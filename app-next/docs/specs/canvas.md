@@ -24,7 +24,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Canvas** · `home` · New in the app · phone
   Every canvas in one grid: most as their card, the ones you chose as their live widget, with the bottom box offering Page and Widget and a + sheet of ideas and files.
 - **No canvases yet** · `empty` · New in the app · phone
-  The home keeps its title and Gallery, with one line in place of the grid, and the start box at the foot.
+  The home keeps its title, with one line in place of the grid, and the start box at the foot.
 - **A canvas** · `page` · Works today · phone
   The page the bot wrote, full screen. Change it or open its widget.
 - **Standalone** · `standalone` · Works today · phone
@@ -107,8 +107,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Where Canvas lives
 
 - Stays one of the places, after Threads.
-- Opens on the canvases: the title, its lead line and Gallery in one row, then the grid. No
-  second heading and no filters; archived canvases stand faded at the end of the grid.
+- Opens on the canvases: the title and its lead line, then the grid. No second heading and no
+  filters; archived canvases stand faded at the end of the grid.
+- The Gallery's canvases, and importing a canvas file, are in the Marketplace under Canvases
+  (ADR 0329). Canvas keeps a Gallery canvas's newer version, export and Delete.
 - A canvas opens full size. Changes sit beside it, or full screen on a phone.
 - Opened from its home-screen shortcut, a canvas stands on its own: no head, no list lane, no
   Places dock, edge to edge, and a back press arms the exit rather than stepping into the app.
@@ -198,7 +200,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: making, its files on a new canvas, changing, the plan and its OK, pointing, versions, widgets and their
-  pictures, the libraries a page can ask for, tools a page may use, the Gallery, import and export,
+  pictures, the libraries a page can ask for, tools a page may use, export,
   wiki backup, pin and archive.
 - New in the app: faces in the list, the grid, the new page chrome and every bot’s canvases in
   one list.

@@ -9,6 +9,7 @@ import {
   CircleAlertIcon,
   FileCodeIcon,
   FileTextIcon,
+  ImportIcon,
   PlusIcon,
   Trash2Icon,
   type LucideIcon,
@@ -158,21 +159,26 @@ function Sides({
                   onClick={side.waits.onAct}
                 />
               )}
-              <Switch
-                checked={side.on}
-                disabled={side.saving}
-                onCheckedChange={(on) => onSwitch(side, on)}
-                aria-label={`Use ${item.name} on ${side.bot.name}`}
-                className="data-checked:bg-(--hub)"
-              />
-              <span className="-mr-2">
-                <RoundButton
-                  tone="danger"
-                  icon={Trash2Icon}
-                  label={`Remove from ${side.bot.name}`}
-                  onClick={() => onRemove(side)}
-                />
-              </span>
+              {/* A canvas is always on, and deleting one is Canvas's own Delete. */}
+              {item.kind !== "canvas" && (
+                <>
+                  <Switch
+                    checked={side.on}
+                    disabled={side.saving}
+                    onCheckedChange={(on) => onSwitch(side, on)}
+                    aria-label={`Use ${item.name} on ${side.bot.name}`}
+                    className="data-checked:bg-(--hub)"
+                  />
+                  <span className="-mr-2">
+                    <RoundButton
+                      tone="danger"
+                      icon={Trash2Icon}
+                      label={`Remove from ${side.bot.name}`}
+                      onClick={() => onRemove(side)}
+                    />
+                  </span>
+                </>
+              )}
             </li>
           )
         })}
@@ -412,6 +418,7 @@ const KINDS: { kind: MarketKind; tab: MarketTab; title: string; none: string }[]
   { kind: "skill", tab: "skills", title: "Skills", none: "No skills" },
   { kind: "mcp", tab: "mcp", title: "MCP servers", none: "No MCP servers" },
   { kind: "plugin", tab: "plugins", title: "Plugins", none: "No plugins" },
+  { kind: "canvas", tab: "canvases", title: "Canvases", none: "No canvases" },
 ]
 
 /** Something installed, and every bot that has it. */
@@ -536,13 +543,15 @@ export function AddedList({
                 sides.map((side) => (
                   <div key={side.key} className="-ml-2 flex items-center gap-3">
                     {open(item, side.trouble ?? item.does, Boolean(side.trouble))}
-                    <Switch
-                      checked={side.on}
-                      disabled={side.saving}
-                      onCheckedChange={(on) => onSwitch(item, side, on)}
-                      aria-label={`Use ${item.name}`}
-                      className="data-checked:bg-(--hub)"
-                    />
+                    {item.kind !== "canvas" && (
+                      <Switch
+                        checked={side.on}
+                        disabled={side.saving}
+                        onCheckedChange={(on) => onSwitch(item, side, on)}
+                        aria-label={`Use ${item.name}`}
+                        className="data-checked:bg-(--hub)"
+                      />
+                    )}
                   </div>
                 ))
               )
@@ -558,6 +567,39 @@ export function AddedList({
 /** The way to a server no source lists. */
 export function OwnServer({ onClick }: { onClick: () => void }) {
   return (
+    <DashedRow
+      icon={PlusIcon}
+      title="Add your own server"
+      sub="An address or a command"
+      onClick={onClick}
+    />
+  )
+}
+
+/** The way to a canvas no store lists: a file exported from Canvas. */
+export function ImportCanvas({ onClick }: { onClick: () => void }) {
+  return (
+    <DashedRow
+      icon={ImportIcon}
+      title="Import a canvas file"
+      sub="Exported from Canvas"
+      onClick={onClick}
+    />
+  )
+}
+
+function DashedRow({
+  icon: Icon,
+  title,
+  sub,
+  onClick,
+}: {
+  icon: LucideIcon
+  title: string
+  sub: string
+  onClick: () => void
+}) {
+  return (
     <button
       type="button"
       onClick={onClick}
@@ -567,13 +609,11 @@ export function OwnServer({ onClick }: { onClick: () => void }) {
         aria-hidden
         className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-dashed border-input text-muted-foreground"
       >
-        <PlusIcon className="size-5" />
+        <Icon className="size-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">Add your own server</span>
-        <span className="block truncate text-sm text-muted-foreground">
-          An address or a command
-        </span>
+        <span className="block truncate font-medium">{title}</span>
+        <span className="block truncate text-sm text-muted-foreground">{sub}</span>
       </span>
     </button>
   )

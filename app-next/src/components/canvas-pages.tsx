@@ -1,7 +1,7 @@
 /**
  * Canvas's home and sheets, as the board draws them and the live place reuses them: the home with
- * every canvas, each as its card or its widget, a widget's own sheet, a canvas's options and the
- * Gallery, and the Android home screen and picker the stories show.
+ * every canvas, each as its card or its widget, a widget's own sheet, a canvas's options, and the
+ * Android home screen and picker the stories show.
  */
 import {
   ArchiveIcon,
@@ -11,7 +11,6 @@ import {
   DownloadIcon,
   FrameIcon,
   HousePlusIcon,
-  ImportIcon,
   MoonIcon,
   LayoutGridIcon,
   PanelTopIcon,
@@ -21,7 +20,6 @@ import {
   RefreshCwIcon,
   SlidersHorizontalIcon,
   SmartphoneIcon,
-  StoreIcon,
   SunIcon,
   Trash2Icon,
 } from "lucide-react"
@@ -38,7 +36,6 @@ import {
   refreshWords,
   sizeWords,
   type CanvasView,
-  type GalleryView,
   type ToolView,
   type WidgetSize,
 } from "./canvas-data"
@@ -87,7 +84,7 @@ export function CanvasCachedBoard({
 }
 
 /**
- * Canvas's home: the title, what needs you and the Gallery, then every canvas in one grid, each as
+ * Canvas's home: the title and what needs you, then every canvas in one grid, each as
  * its card or, where you chose, its widget, archived ones faded at the end. Holding a tile arranges
  * the grid until a press outside it. With nothing made yet the grid's place holds one line.
  */
@@ -96,7 +93,6 @@ export function CanvasHome({
   lead,
   cards,
   empty,
-  onGallery,
   botName = "Hermes",
   inHub,
   loading,
@@ -114,8 +110,6 @@ export function CanvasHome({
   cards: ReactNode[]
   /** Nothing made at all. */
   empty: boolean
-  /** Opens the Gallery, where the host has one. */
-  onGallery?: () => void
   botName?: string
   /** Drawn in the app's hub, which brings its own phone header and gutters. */
   inHub?: boolean
@@ -136,17 +130,7 @@ export function CanvasHome({
   const arrange = (from: string, to: string, shown: string[]) =>
     setCanvasOrder((was) => moveIn(was, shown, from, to))
   const heading = (
-    <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1">
-        <PageTitle title={title} sub={loading || !empty ? <LeadParts parts={lead} /> : undefined} />
-      </div>
-      {onGallery && (
-        <PillButton size={44} onClick={onGallery} disabled={loading}>
-          <StoreIcon aria-hidden className="size-4" />
-          Gallery
-        </PillButton>
-      )}
-    </div>
+    <PageTitle title={title} sub={loading || !empty ? <LeadParts parts={lead} /> : undefined} />
   )
   return (
     <div
@@ -171,10 +155,7 @@ export function CanvasHome({
         <>
           <section aria-label="Canvases" className="flex flex-col gap-3">
             {empty ? (
-              <EmptySlot tall>
-                No canvases yet. Ask {botName} for a page below
-                {onGallery ? ", or pick one from the Gallery." : "."}
-              </EmptySlot>
+              <EmptySlot tall>No canvases yet. Ask {botName} for a page below.</EmptySlot>
             ) : (
               <CanvasGrid editing={editing} onEditing={setEditing} onMove={arrange}>
                 {cards}
@@ -660,58 +641,6 @@ export function DeleteSheet({
           Keep it
         </PillButton>
       </div>
-    </PageSheet>
-  )
-}
-
-/** The Gallery: ready-made canvases to install, and a canvas file to import. */
-export function GallerySheet({
-  items,
-  installed,
-  onInstall,
-  onImport,
-  note,
-  onClose,
-}: {
-  items: GalleryView[]
-  /** Slugs installed, or being installed. */
-  installed: Record<string, "busy" | "done">
-  onInstall: (slug: string) => void
-  onImport?: () => void
-  /** What the host said, where it couldn't list them. */
-  note?: string
-  onClose: () => void
-}) {
-  return (
-    <PageSheet title="Gallery" sub="Ready-made canvases" onClose={onClose}>
-      {note && <p className="text-sm text-muted-foreground">{note}</p>}
-      <ul className="flex flex-col divide-y divide-border">
-        {items.map((g) => (
-          <li key={g.slug} className="flex items-center gap-3 py-2.5">
-            <CanvasMark mark={g.mark} hue={g.hue} size={40} />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-medium">{g.title}</span>
-              <span className="block text-sm text-muted-foreground">{g.what}</span>
-            </span>
-            <PillButton
-              size={44}
-              dark={!installed[g.slug]}
-              disabled={Boolean(installed[g.slug])}
-              onClick={() => onInstall(g.slug)}
-            >
-              {installed[g.slug] === "done"
-                ? "Installed"
-                : installed[g.slug]
-                  ? "Installing…"
-                  : "Install"}
-            </PillButton>
-          </li>
-        ))}
-      </ul>
-      {onImport && <SheetRow icon={ImportIcon} title="Import a canvas file" onClick={onImport} />}
-      <p className="text-center text-[13px] text-muted-foreground">
-        Runs locked down until you trust it.
-      </p>
     </PageSheet>
   )
 }

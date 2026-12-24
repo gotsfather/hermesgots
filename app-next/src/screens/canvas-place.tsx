@@ -21,7 +21,6 @@ import {
   STARTERS,
   hasSettings,
   hueOf,
-  type GalleryView,
   type ToolView,
   type WidgetSize,
   leadParts,
@@ -47,7 +46,6 @@ import {
   CanvasHome,
   CanvasCachedBoard,
   CanvasStartSheet,
-  GallerySheet,
   CanvasMenu,
   DeleteSheet,
   SettingsSheet,
@@ -83,7 +81,7 @@ import {
   type CanvasGrant,
 } from "@/lib/canvas-bridge"
 import type { CanvasMode } from "@/lib/canvas-document"
-import { IMPORT_MAX_BYTES, canvasFileName } from "@/lib/canvas-file"
+import { canvasFileName } from "@/lib/canvas-file"
 import { saveToDevice } from "@/lib/device-save"
 import {
   CANVAS_FEATURES as F,
@@ -94,11 +92,8 @@ import {
   exportCanvas,
   grantTool,
   checkGalleryUpdate,
-  importCanvas,
-  installGallery,
   updateFromGallery,
   listCanvases,
-  listGallery,
   makeCanvas,
   readBuilds,
   readCanvas,
@@ -194,7 +189,6 @@ export interface CanvasBoard {
   settled: boolean
   views: CanvasView[]
   cards: (Part & { canvas: CanvasView })[]
-  onGallery?: () => void
   make: (words: string, kind: string, files: Staged[], taken: () => void) => void
   over: ReactNode
 }
@@ -268,12 +262,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const [stamp, setStamp] = useState(0)
   const [withData, setWithData] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [gallery, setGallery] = useState<{ items?: GalleryView[]; note?: string }>({})
-  const [installed, setInstalled] = useState<Record<string, "busy" | "done">>({})
   // Asks wait their turn: a second tool asking while one is on screen is answered after it.
   const [asks, setAsks] = useState<{ tool: string; answer: (yes: boolean) => void }[]>([])
   const consent = asks[0]
-  const importer = useRef<HTMLInputElement>(null)
   const menuFrom = useRef<HTMLElement | null>(null)
 
   const list = read.list ?? []
@@ -513,72 +504,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       await saveToDevice(blob, canvasFileName(c.title))
     })
 
-  const importFile = (file: File) => {
-    if (!host) return
-    if (file.size > IMPORT_MAX_BYTES) return tell.error("A canvas file can be at most 9 MB.")
-    void write(async () => {
-      let pkg: unknown
-      try {
-        pkg = JSON.parse(await file.text())
-      } catch {
-        throw new Error("This file isn’t a Gots canvas.")
-      }
-      const { canvas, unmet } = await importCanvas(host, bot.id, pkg)
-      read.put(canvas)
-      setSheet("")
-      onOpen(canvas.id)
-      tell(
-        unmet?.length
-          ? `Imported. ${bot.name} has no server for ${unmet.join(", ")}.`
-          : "Imported. It runs locked down until you trust it.",
-      )
-    })
-  }
-
-  const openGallery = () => {
-    setSheet("gallery")
-    if (!host || gallery.items) return
-    setGallery({})
-    listGallery(host)
-      .then((all) => {
-        const ready = all.filter((g) => !g.needs)
-        const later = all.length - ready.length
-        setGallery({
-          items: ready.map((g) => ({
-            slug: g.slug,
-            title: g.title,
-            what: g.summary,
-            ...(g.mark ? { mark: g.mark } : {}),
-            hue: hueOf(g.slug),
-          })),
-          ...(later
-            ? {
-                note: `${later} more need a newer Gots plugin on ${bot.host}.`,
-              }
-            : !all.length
-              ? { note: "The Gallery is empty right now." }
-              : {}),
-        })
-      })
-      // No items kept, so opening it again tries again.
-      .catch((error: unknown) => setGallery({ note: said(error, "Couldn’t open the Gallery") }))
-  }
-  const install = (slug: string) => {
-    if (!host) return
-    setInstalled((i) => ({ ...i, [slug]: "busy" }))
-    installGallery(host, bot.id, slug).then(
-      (c) => {
-        read.put(c)
-        setInstalled((i) => ({ ...i, [slug]: "done" }))
-        tell("Installed. It runs locked down until you trust it.")
-      },
-      (error: unknown) => {
-        setInstalled((was) => Object.fromEntries(Object.entries(was).filter(([k]) => k !== slug)))
-        tell.error(said(error, "Couldn’t install it"))
-      },
-    )
-  }
-
   const faceOf = (id: string) => board.find((t) => sameTile(t, { bot: bot.id, id }))
   const toggleFace = (c: HostCanvas, on: boolean, at?: WidgetSize) => {
     const w = c.widget
@@ -760,7 +685,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         lead={lead}
         cards={shown.map(canvasCard)}
         empty={!mine.length}
-        onGallery={has(F.gallery) ? openGallery : undefined}
       />
     )
 
@@ -1206,17 +1130,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             onKeep={() => setSheet("")}
           />
         )}
-        {sheet === "gallery" && (
-          <GallerySheet
-            key="gallery"
-            items={gallery.items ?? []}
-            installed={installed}
-            onInstall={install}
-            onImport={has(F.transfer) ? () => importer.current?.click() : undefined}
-            note={gallery.note ?? (gallery.items ? undefined : "Opening the Gallery…")}
-            onClose={() => setSheet("")}
-          />
-        )}
         {consent && (
           <PageSheet key="consent" title="Allow this tool?" onClose={() => answerConsent(false)}>
             <p className="text-[15px]">
@@ -1271,17 +1184,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           if (picked.length) addChangeFiles(picked)
         }}
       />
-      <input
-        ref={importer}
-        type="file"
-        accept=".json,application/json"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ""
-          if (file) importFile(file)
-        }}
-      />
     </>
   )
 
@@ -1301,7 +1203,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       node: canvasCard(c),
       canvas: c,
     })),
-    onGallery: has(F.gallery) ? openGallery : undefined,
     make: (words, kind, files, taken) =>
       makeIt(startAs(words, kind), files, taken, kind === "widget"),
     over,
