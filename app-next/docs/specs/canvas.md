@@ -115,7 +115,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   and nothing before its first version.
   A build under way is the edit button's to show on a phone and History's on a wider screen; the
   version is History's.
-- Pinned canvases come first in the list.
+- Pinning a canvas puts it first in your order; it can be dragged elsewhere after.
 
 ### A canvas's face
 

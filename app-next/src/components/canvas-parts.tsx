@@ -182,6 +182,15 @@ const span = (size: WidgetSize) => ({
   gridRow: `span ${size === "4x4" ? 2 : 1}`,
 })
 
+/** Holds a pointer's moves on an element; a pointer the browser has already let go can't be held. */
+function capture(el: Element, pointer: number) {
+  try {
+    el.setPointerCapture(pointer)
+  } catch {
+    // The drag still follows the moves the grid hears.
+  }
+}
+
 /** Whether the grid is being arranged, and the tile held up while it's dragged. */
 const Arranging = createContext<{ editing: boolean; lifted?: string }>({ editing: false })
 
@@ -241,7 +250,7 @@ export function FaceTile({
     e.stopPropagation()
     e.preventDefault()
     const handle = e.currentTarget
-    handle.setPointerCapture(e.pointerId)
+    capture(handle, e.pointerId)
     const r = el.getBoundingClientRect()
     const cell = r.width / (size === "2x2" ? 1 : 2)
     const x0 = e.clientX
@@ -351,6 +360,8 @@ export function CanvasGrid({
   const [lifted, setLifted] = useState<string>()
   const grid = useRef<HTMLDivElement>(null)
   const liftedNow = useRef<string>(undefined)
+  /** The tile the held one last moved to, so hovering on over it doesn't move it back and forth. */
+  const lastOver = useRef<string>(undefined)
   const held = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number } | undefined>(
     undefined,
   )
@@ -366,8 +377,9 @@ export function CanvasGrid({
 
   const lift = (key: string, pointer: number) => {
     liftedNow.current = key
+    lastOver.current = undefined
     setLifted(key)
-    grid.current?.setPointerCapture(pointer)
+    if (grid.current) capture(grid.current, pointer)
   }
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!arrangeable || e.button !== 0) return
@@ -395,12 +407,15 @@ export function CanvasGrid({
     }
     if (!lifted || !onMove) return
     const over = keyAt(e.clientX, e.clientY)
-    if (over && over !== lifted) onMove(lifted, over, shownKeys())
+    if (!over || over === lifted || over === lastOver.current) return
+    lastOver.current = over
+    onMove(lifted, over, shownKeys())
   }
   const up = () => {
     if (held.current?.timer) clearTimeout(held.current.timer)
     held.current = undefined
     liftedNow.current = undefined
+    lastOver.current = undefined
     setLifted(undefined)
   }
   useEffect(() => () => clearTimeout(held.current?.timer), [])

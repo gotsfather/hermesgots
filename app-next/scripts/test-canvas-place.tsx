@@ -10,10 +10,10 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { keepAnswer } from "@/lib/host-answers"
 import { widgetAuthKey, widgetSourceOf } from "@/lib/widget-source"
 import { setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
-import { inOrder, moveIn, toFront } from "@/lib/canvas-order"
+import { inOrder, moveIn, orderKey, toFront } from "@/lib/canvas-order"
 import { pictureStamp } from "@/lib/canvas-widget"
 import { canvasOf, pageOf } from "@/lib/canvas-host"
-import { updatedLine } from "@/components/canvas-data"
+import { shownCanvases, updatedLine } from "@/components/canvas-data"
 import { ageWords, buildView, canvasView, historyOf } from "@/lib/canvas-view"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
@@ -902,5 +902,68 @@ test("an arranged order puts unplaced canvases first and moves a tile to where i
   const shown = ["p1/a", "p1/b", "p1/c"]
   assert.deepEqual(moveIn(["p1/x"], shown, "p1/a", "p1/c"), ["p1/b", "p1/c", "p1/a", "p1/x"])
   assert.deepEqual(moveIn([], shown, "p1/c", "p1/a"), ["p1/c", "p1/a", "p1/b"])
-  assert.deepEqual(toFront(["p1/a", "p1/b"], "p1/b"), ["p1/b", "p1/a"])
+  assert.deepEqual(toFront(["p1/x"], ["p1/a", "p1/b"], "p1/b"), ["p1/b", "p1/a", "p1/x"])
+})
+
+test("pinning puts a canvas first even when nothing has been arranged yet", () => {
+  const all = ["a", "b", "c"].map((id) => ({ ...canvasView(canvasOf({ ...RECORD, id })!, "p1", T) }))
+  const shown = shownCanvases(all).map(orderKey)
+  const order = toFront([], shown, "p1/b")
+  const pinned = all.map((c) => (c.id === "b" ? { ...c, pinned: true } : c))
+  assert.deepEqual(
+    shownCanvases(pinned, order).map((c) => c.id),
+    ["b", "a", "c"],
+  )
+})
+
+test("Show as widget and Show as card in a canvas's menu, and Show as face in its widget sheet", async () => {
+  const faces = () => {
+    let board: ReturnType<typeof useBoard> = []
+    setBoard((was) => {
+      board = was
+      return was
+    })
+    return board.filter((t) => t.bot === "p1").map((t) => `${t.id}:${t.size}`)
+  }
+  const press = async (name: string, lead = false) => {
+    const b = [...document.querySelectorAll<HTMLElement>("button, [role=switch]")].find(
+      (x) =>
+        x.textContent?.trim() === name ||
+        x.getAttribute("aria-label") === name ||
+        (lead && x.textContent?.trim().startsWith(name)),
+    )
+    assert.ok(b, `${name} is offered`)
+    await click(b)
+  }
+  try {
+    await onCanvas(
+      "faces-menu",
+      ["canvas", "canvas_builds", "canvas_widgets", "canvas_widget_local"],
+      async () => {
+        await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
+        await press("Canvas options")
+        await press("Show as widget")
+        assert.deepEqual(faces(), ["c1:4x2"], "it shows as its widget at its default size")
+        await press("Canvas options")
+        await press("Show as card")
+        assert.deepEqual(faces(), [], "and as its card again")
+        await press("Canvas options")
+        await press("Widget", true)
+        await press("Show as face")
+        assert.deepEqual(faces(), ["c1:4x2"], "the widget sheet's switch does the same")
+      },
+      [RECORD],
+      {
+        at: "/bot/p1/canvas/c1",
+        extra: (path) =>
+          path.startsWith("/canvases/c1?")
+            ? new Response(
+                JSON.stringify({ canvas: { ...RECORD, html: "<p>Plants</p>", tools: [], grants: [] } }),
+              )
+            : undefined,
+      },
+    )
+  } finally {
+    setBoard(() => [])
+  }
 })

@@ -654,7 +654,10 @@ export function CanvasScreen({
           }}
           onPin={() => {
             setSheet("")
-            if (!current.pinned) setCanvasOrder((was) => toFront(was, orderKey(current)))
+            if (!current.pinned)
+              setCanvasOrder((was) =>
+                toFront(was, shownCanvases(mine, was).map(orderKey), orderKey(current)),
+              )
             patch(current.id, { pinned: !current.pinned })
           }}
           onSettings={() => setSheet("settings")}

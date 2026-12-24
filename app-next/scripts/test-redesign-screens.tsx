@@ -484,6 +484,37 @@ test("arranging the board: tiles open nothing, a face's handle steps its size, a
   })
 })
 
+test("dragging a held tile moves it once over the tile it lands on, and hovering on keeps it there", async () => {
+  localStorage.clear()
+  await mount(at("phone", <CanvasScreen start="arrange" />), async () => {
+    const tiles = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-tile]")].map((t) => t.dataset.tile)
+    const tile = (key: string) => document.querySelector<HTMLElement>(`[data-tile="${key}"]`)!
+    const before = tiles()
+    const was = document.elementFromPoint
+    document.elementFromPoint = () => tile("hermes/spend")
+    try {
+      const fire = async (el: Element, type: string) =>
+        act(async () => {
+          el.dispatchEvent(
+            new MouseEvent(type, { bubbles: true, button: 0, clientX: 1, clientY: 1 }),
+          )
+        })
+      await fire(tile("hermes/run").querySelector("button")!, "pointerdown")
+      await fire(tile("hermes/run"), "pointermove")
+      const moved = tiles()
+      assert.notDeepEqual(moved, before, "the held tile moved")
+      await fire(tile("hermes/run"), "pointermove")
+      await fire(tile("hermes/run"), "pointermove")
+      assert.deepEqual(tiles(), moved, "hovering on over the same tile keeps the order")
+      await fire(tile("hermes/run"), "pointerup")
+    } finally {
+      document.elementFromPoint = was
+      localStorage.clear()
+    }
+  })
+})
+
 test("Canvas keeps its saved faces while loading or away", async () => {
   for (const start of ["cachedloading", "cachedaway"] as const) {
     await mount(at("phone", <CanvasScreen start={start} />), async () => {

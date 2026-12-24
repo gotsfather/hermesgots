@@ -65,5 +65,12 @@ export function moveIn(order: string[], shown: string[], from: string, to: strin
   return [...next, ...order.filter((k) => !shown.includes(k))]
 }
 
-/** The order with a key put first, as pinning a canvas does. */
-export const toFront = (order: string[], key: string) => [key, ...order.filter((k) => k !== key)]
+/**
+ * The order with a key put first, as pinning a canvas does. Every canvas on screen is placed too,
+ * in the order it shows, since an unplaced one would otherwise stand before the one put first.
+ */
+export const toFront = (order: string[], shown: string[], key: string) => [
+  key,
+  ...shown.filter((k) => k !== key),
+  ...order.filter((k) => k !== key && !shown.includes(k)),
+]

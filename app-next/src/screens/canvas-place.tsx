@@ -1176,7 +1176,10 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             }}
             onPin={() => {
               setSheet("")
-              if (!record.pinned) setCanvasOrder((was) => toFront(was, orderKey(current)))
+              if (!record.pinned)
+                setCanvasOrder((was) =>
+                  toFront(was, shownCanvases(mine, was).map(orderKey), orderKey(current)),
+                )
               patch(record, { pinned: !record.pinned })
             }}
             onSettings={() => setSheet("settings")}
