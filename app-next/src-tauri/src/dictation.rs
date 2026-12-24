@@ -290,16 +290,33 @@ fn on_drag<R: Runtime>(app: &AppHandle<R>, dragged: crate::mac::Dragged) {
                 from.y + dragged.dy,
             ));
         }
-        crate::mac::Drag::Resize { side } => {
-            let card_width = overlay.card.map_or(PAGE_WIDTH, |card| card.2) * from_zoom;
-            let zoom = gots_dictation::overlay::zoom_after(from_zoom, card_width, side, dragged.dx);
-            let bottom = from.y + PAGE_HEIGHT * from_zoom;
-            let centre = from.x + PAGE_WIDTH * from_zoom / 2.0;
-            overlay.placement.zoom = zoom;
-            overlay.origin = Some(LogicalPosition::new(
-                centre - PAGE_WIDTH * zoom / 2.0,
-                bottom - PAGE_HEIGHT * zoom,
+        crate::mac::Drag::Resize { side, rise } => {
+            let (x, y, width, height) = overlay.card.unwrap_or((
+                PAGE_INSET,
+                PAGE_INSET,
+                PAGE_WIDTH - 2.0 * PAGE_INSET,
+                PAGE_HEIGHT - 2.0 * PAGE_INSET,
             ));
+            let card = gots_dictation::overlay::Card {
+                x,
+                y,
+                width,
+                height,
+            };
+            let zoom = gots_dictation::overlay::zoom_after(
+                from_zoom,
+                width * from_zoom,
+                height * from_zoom,
+                (side, rise),
+                dragged.dx,
+                dragged.dy,
+            );
+            // The card's own bottom centre holds still, not the window's, which sits under the
+            // page's inset.
+            let (x, y) =
+                gots_dictation::overlay::origin_after((from.x, from.y), from_zoom, card, zoom);
+            overlay.placement.zoom = zoom;
+            overlay.origin = Some(LogicalPosition::new(x, y));
             resized = Some((overlay.size(), zoom));
         }
     }
