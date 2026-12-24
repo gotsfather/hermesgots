@@ -95,28 +95,23 @@ def plant_chromium(found: bool = True) -> patch:
 
 
 def take_chromium_away() -> patch:
-    """A host with no Chromium in reach: both the check and the widget answer the reason."""
+    """A host with no Chromium in reach: a check answers the reason."""
     return plant_chromium(found=False)
 
 
-def plant_pages(*pages: "FakePage", timeouts: Optional[List[float]] = None) -> patch:
+def plant_pages(*pages: "FakePage") -> patch:
     """``headless.page`` answering the given fake pages in turn (the last one again once spent),
-    with a Chromium on the host; each drawing's ``timeout_s`` is appended to ``timeouts``."""
+    with a Chromium on the host."""
     from plugin import headless
 
     queue = list(pages)
-    allows: List[Tuple[str, ...]] = []
 
     @contextmanager
-    def page(timeout_s: float, allow: Iterable[str] = ()) -> Iterator[FakePage]:
-        if timeouts is not None:
-            timeouts.append(timeout_s)
-        allows.append(tuple(allow))
+    def page(timeout_s: float) -> Iterator[FakePage]:
         yield queue.pop(0) if len(queue) > 1 else queue[0]
 
     planted = patch.multiple(headless, page=page, available=lambda: None)
     planted.pages = list(pages)
-    planted.allows = allows
     return planted
 
 
@@ -176,7 +171,7 @@ def plant_runner(answer=None) -> patch:
     pages: List[FakePage] = []
 
     @contextmanager
-    def page(timeout_s: float, allow: Any = ()) -> Iterator[FakePage]:
+    def page(timeout_s: float) -> Iterator[FakePage]:
         drawn = FakePage(answer)
         drawn.timeout_s = timeout_s
         pages.append(drawn)

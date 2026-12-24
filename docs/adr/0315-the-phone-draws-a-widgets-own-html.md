@@ -1,5 +1,8 @@
 # The phone draws a widget's own HTML, behind a Developer switch
 
+**The switch, its fallback and the refresh log are superseded by [ADR 0317](0317-widgets-are-drawn-on-the-phone-alone.md)**: this is how every
+widget is drawn now. How it is drawn with the app closed, and what it can reach, stand.
+
 **Extends ADR 0312 and ADR 0314.** The app's preview draws a widget's HTML on the device, while the
 Android home screen shows either a picture its host drew in another browser or, for a widget with a
 layout, four kinds of block drawn a third way. Three renderers can't agree, and only one of them is

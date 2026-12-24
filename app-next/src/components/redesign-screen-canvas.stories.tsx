@@ -209,32 +209,6 @@ export const Everyone: Story = {
   ),
 }
 
-export const LocalUpgrade: Story = {
-  name: "Upgrade a widget",
-  tags: ["works-today"],
-  render: (_, context) => (
-    <Screen>
-      <CanvasScreen
-        start="widgetlegacy"
-        appearanceMode={context?.globals.mode === "dark" ? "dark" : "light"}
-      />
-    </Screen>
-  ),
-}
-
-export const WidgetMissingLayout: Story = {
-  name: "Local layout needed",
-  tags: ["works-today"],
-  render: (_, context) => (
-    <Screen>
-      <CanvasScreen
-        start="widgetmissing"
-        appearanceMode={context?.globals.mode === "dark" ? "dark" : "light"}
-      />
-    </Screen>
-  ),
-}
-
 export const CachedLoading: Story = {
   name: "Saved faces while reading",
   tags: ["works-today"],

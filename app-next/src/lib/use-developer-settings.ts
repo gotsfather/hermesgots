@@ -5,7 +5,6 @@ import {
   developerShown,
   kimiWebBridgeShown,
   openaiAnthropicAgentsShown,
-  phoneWidgetsShown,
   smartCleanupShown,
 } from "@/lib/developer-settings"
 import { getSettings } from "@/lib/device-settings"
@@ -33,9 +32,4 @@ export function useOpenaiAnthropicAgentsShown(): boolean | undefined {
 /** Whether Developer's Kimi WebBridge switch is on; undefined until the settings row is read. */
 export function useKimiWebBridgeShown(): boolean | undefined {
   return useLiveQuery(async () => kimiWebBridgeShown(await getSettings()), [])
-}
-
-/** Whether Developer's Draw on this device switch is on; undefined until the settings row is read. */
-export function usePhoneWidgets(): boolean | undefined {
-  return useLiveQuery(async () => phoneWidgetsShown(await getSettings()), [])
 }

@@ -11,103 +11,97 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
- * One refresh of a pinned widget with Developer › Draw on this device on (ADR 0315): its source is
- * read from the host, or from the copy kept here while the host is away, and drawn by the phone for
- * each of the launcher's cells. The host is never asked for a picture; a refresh that can't be drawn
- * keeps the last one that was.
+ * One refresh of a pinned widget (ADR 0317): its source is read from the host, or from the copy kept
+ * here while the host is away, and drawn by the phone for each of the launcher's cells. A refresh that
+ * can't be drawn keeps the last picture that was.
  */
 class PhoneWidgetRefresh(
     private val context: Context,
     private val binding: WidgetConfig.Binding,
-    encodedId: String,
-    private val size: String,
-    private val mode: String,
     private val offline: Boolean,
 ) {
-    /** What to log, and what WorkManager is told. */
-    class Outcome(val said: String, val result: Result)
+    /** What came of it, in words for the log, and what WorkManager is told. [kept]: the last picture still stands. */
+    class Outcome(val said: String, val result: Result, val kept: Boolean)
 
-    private val root = "${binding.botRoot}/canvases/$encodedId"
+    private val root = "${binding.botRoot}/canvases/${URLEncoder.encode(binding.canvasId, "UTF-8").replace("+", "%20")}"
+    private val mode = CanvasWidgetWorker.currentMode(context)
+    private val size = WidgetRules.clampSizeClass(binding.sizeClass, binding.supportedSizes)
+
+    private fun kept(why: String, result: Result) = Outcome(why, result, kept = true)
 
     fun run(): Outcome {
-        val cells = WidgetFit.cells(context, binding.appWidgetId)
-            .ifEmpty { listOf(WidgetFit.ofSizeClass(size, context.resources.displayMetrics.density)) }
-        val kept = if (binding.removed) null else LocalWidgetCache.page(context, binding)
-        if (offline) return if (kept == null) saved(cells) else draw(kept, cells, fresh = false)
+        val cells = cells()
+        val copy = if (binding.removed) null else LocalWidgetCache.page(context, binding)
+        if (offline) return if (copy == null) kept("offline", Result.success()) else draw(copy, cells, fresh = false)
 
         val connection = try {
+            // A plugin from before ADR 0317 cuts some widgets' documents down unless it is asked for them whole.
             open("$root/widget/source?data=whole", "GET")
         } catch (_: Exception) {
-            return Outcome("kept: the host's address can't be read", Result.failure())
+            return kept("the host's address can't be read", Result.failure())
         }
         try {
             val code = connection.responseCode
             if (code == HttpURLConnection.HTTP_OK) {
                 val body = runCatching { JSONObject(read(connection.inputStream)).optJSONObject("widget") }.getOrNull()
-                    ?: return Outcome("kept: the source couldn't be read", Result.retry())
-                val layout = body.optJSONObject("widget")?.optJSONObject("layout")
-                // An older plugin cuts a layout widget's documents to what its layout names, which its
-                // HTML can't be drawn from: the layout still can, on the phone all the same.
-                if (layout != null && !body.optBoolean("whole")) {
-                    val drawn = LocalWidgetCache.render(context, binding, body, null, size, mode, cells.first(), cells.drop(1))
-                    return if (drawn) Outcome("drawn from its layout", Result.success())
-                    else Outcome("kept: its layout couldn't be drawn", Result.failure())
-                }
+                    ?: return kept("the source couldn't be read", Result.retry())
                 return draw(body, cells, fresh = true)
             }
             val ours = runCatching { JSONObject(read(connection.errorStream)).has("error") }.getOrDefault(false)
             return when {
                 code == 401 || code == 403 -> {
                     LocalWidgetCache.clear(context, binding)
-                    Outcome("removed: the host refused the key", Result.failure())
+                    Outcome("removed: the host refused the key", Result.failure(), kept = false)
                 }
                 code == 404 && ours -> {
                     // Success keeps the clock running, so a widget made again comes back.
                     LocalWidgetCache.clear(context, binding)
-                    Outcome("removed: no such widget on the host", Result.success())
+                    Outcome("removed: no such widget on the host", Result.success(), kept = false)
                 }
-                code == 404 -> Outcome("kept: the Gots plugin on the host is too old", Result.failure())
-                code >= 500 || code == 429 -> Outcome("kept: the host answered $code", Result.retry())
-                else -> Outcome("kept: the host answered $code", Result.failure())
+                code == 404 -> kept("the Gots plugin on the host is too old", Result.failure())
+                code >= 500 || code == 429 -> kept("the host answered $code", Result.retry())
+                else -> kept("the host answered $code", Result.failure())
             }
         } catch (_: IOException) {
-            // Without its host a widget that has a picture keeps it; one that has none tries its copy.
-            if (kept != null && !WidgetConfig.imageFile(context, binding.appWidgetId).isFile) draw(kept, cells, fresh = false)
-            return Outcome("kept: the host can't be reached", Result.retry())
+            // Without its host a widget keeps the picture it has. One with none for the shape it now
+            // has is drawn from its copy, and the host is tried again later all the same.
+            if (copy != null && !WidgetConfig.cellImageFile(context, binding.appWidgetId, cells.first()).isFile) {
+                val drawn = draw(copy, cells, fresh = false)
+                return Outcome("the host can't be reached; ${drawn.said}", Result.retry(), drawn.kept)
+            }
+            return kept("the host can't be reached", Result.retry())
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun saved(cells: List<WidgetFit.Cell>): Outcome {
-        val layout = LocalWidgetCache.get(context, binding)
-        val drawn = layout != null && runCatching {
-            LocalWidgetCache.render(context, binding, null, layout, size, mode, cells.first(), cells.drop(1))
-        }.getOrDefault(false)
-        return Outcome(if (drawn) "drawn offline from its layout" else "kept: offline", Result.success())
-    }
+    private fun cells() = WidgetFit.cells(context, binding.appWidgetId)
+        .ifEmpty { listOf(WidgetFit.ofSizeClass(size, context.resources.displayMetrics.density)) }
 
     private fun draw(source: JSONObject, cells: List<WidgetFit.Cell>, fresh: Boolean): Outcome {
         val tokens = WidgetConfig.theme(context, mode)
         for ((index, cell) in cells.withIndex()) {
+            // A resize while this drew: the refresh it asked for draws the shape the widget has now.
+            if (cells() != cells) return Outcome("dropped: the widget was resized", Result.success(), kept = false)
             val drawing = LocalWidgetWeb.draw(context, binding.canvasId, source, size, mode, tokens, cell) { shape, args ->
                 if (fresh) call(shape, args) else throw IOException("offline")
             }
             val bitmap = drawing.bitmap
             try {
                 val hasPicture = WidgetConfig.imageFile(context, binding.appWidgetId).isFile
-                if (bitmap == null) return Outcome("kept: ${drawing.error}", Result.retry())
+                if (bitmap == null) return kept(drawing.error ?: "nothing was drawn", Result.retry())
                 if (drawing.missed && hasPicture)
-                    return Outcome("kept: a read never reached the host", if (fresh) Result.retry() else Result.success())
+                    return kept("a read never reached the host", if (fresh) Result.retry() else Result.success())
                 if (!keep(bitmap, source.takeIf { fresh && index == 0 }, cell, cells, first = index == 0))
-                    return Outcome("dropped: the widget changed meanwhile", Result.success())
+                    return Outcome("dropped: the widget changed meanwhile", Result.success(), kept = false)
             } finally {
                 bitmap?.recycle()
             }
         }
-        return Outcome(if (fresh) "drawn" else "drawn offline", Result.success())
+        return Outcome(if (fresh) "drawn" else "drawn from the copy kept here", Result.success(), kept = false)
     }
 
     /** Files one cell's picture and shows it, only while the widget is still the one it was drawn for. */
@@ -117,9 +111,8 @@ class PhoneWidgetRefresh(
         try {
             FileOutputStream(part).use { if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) throw IllegalStateException("no space") }
             return synchronized(LocalWidgetCache) {
-                // The switch may have gone off while this drew: its picture is the host's again.
-                if (!WidgetConfig.drawsHere(context)) return@synchronized false
                 val now = LocalWidgetCache.current(context, binding) ?: return@synchronized false
+                if (cells() != cells) return@synchronized false
                 val main = WidgetConfig.imageFile(context, binding.appWidgetId)
                 val own = WidgetConfig.cellImageFile(context, binding.appWidgetId, cell)
                 if (first) {
@@ -128,7 +121,7 @@ class PhoneWidgetRefresh(
                     if (source != null) LocalWidgetCache.keepPage(context, binding, source)
                 }
                 if (!part.renameTo(own)) return@synchronized false
-                val updated = now.withRemoved(false).copy(lastMode = mode, lastEtag = null, sizeClass = size)
+                val updated = now.withRemoved(false).copy(lastMode = mode, sizeClass = size)
                 WidgetConfig.put(context, updated)
                 CanvasWidgetProvider.renderWidget(context, binding.appWidgetId, binding = updated)
                 true
