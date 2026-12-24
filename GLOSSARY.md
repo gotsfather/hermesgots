@@ -689,7 +689,7 @@ not the work it started.
 ## Speech-to-text
 
 **Speech-to-text**:
-Speaking a message instead of typing it. In Gots its voice bar holds the composer's place while it runs, and its words land in the composer when it ends; in another app the **Bubble** starts the take and its words land in the field that app has focused.
+Speaking a message instead of typing it. In Gots its voice bar holds the composer's place while it runs, and its words land in the composer when it ends; in another app the **Bubble** starts the take and its words land in the field that app has focused. The first call opens a practice tour once for the synced app; Settings › Learn Gots can replay it without starting a call.
 _Avoid_: voice input, transcription, STT, voice typing, speed-to-text
 
 **Bubble**:

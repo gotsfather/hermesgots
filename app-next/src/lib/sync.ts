@@ -18,7 +18,7 @@ import { botsSync, botRow, type BotStore, type BotTombstone } from "@/lib/sync-b
 import { syncDocuments } from "@/lib/sync-engine"
 import { hostDocs } from "@/lib/sync-server"
 import { forgetResearchReferences } from "@/lib/research-references"
-import { syncPlaceOrders } from "@/lib/place-order-sync"
+import { syncAppSettings } from "@/lib/place-order-sync"
 import { syncThemeDocument } from "@/lib/theme-sync"
 
 /**
@@ -119,7 +119,7 @@ export function syncNow(): Promise<boolean> {
           bots: botsSync(bots),
           appearance: syncThemeDocument,
           settings: (transport: ReturnType<typeof hostDocs>) =>
-            syncPlaceOrders(
+            syncAppSettings(
               transport,
               () => readSyncServer()?.group === server.group,
               server.group,
@@ -160,16 +160,16 @@ export async function forgetDevice() {
 }
 
 let started = false
-let placesPolling = false
+let settingsPolling = false
 
-/** The other open device can adopt a Places edit without waiting for a visibility change.
+/** The other open device can adopt an app settings edit without waiting for a visibility change.
  * Keep this limited to the small settings document, rather than rerunning host discovery. */
-async function pollPlaceOrders() {
+async function pollAppSettings() {
   const server = readSyncServer()
-  if (!server || running || placesPolling || document.visibilityState !== "visible") return
-  placesPolling = true
+  if (!server || running || settingsPolling || document.visibilityState !== "visible") return
+  settingsPolling = true
   try {
-    await syncPlaceOrders(
+    await syncAppSettings(
       hostDocs(server),
       () => readSyncServer()?.group === server.group,
       server.group,
@@ -177,7 +177,7 @@ async function pollPlaceOrders() {
   } catch {
     // An offline device still keeps its local preference; the next pass retries.
   } finally {
-    placesPolling = false
+    settingsPolling = false
   }
 }
 
@@ -187,7 +187,7 @@ export function startSync() {
   started = true
   if (readSyncServer()) void syncNow()
   window.setInterval(() => {
-    void pollPlaceOrders()
+    void pollAppSettings()
   }, 30_000)
   window.addEventListener("online", () => {
     void syncNow()

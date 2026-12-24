@@ -1,4 +1,4 @@
-/** Per-bot Places Bar preferences in the existing sync group's settings document.
+/** App settings in the existing sync group's document. Per-bot Places Bar preferences:
  * The order and pin count share a clock so they cannot come from different edits. */
 import { db } from "@/lib/db"
 import { getSettings, type DeviceSettings } from "@/lib/device-settings"
@@ -7,6 +7,11 @@ import { mergeDocs, type Doc, type Entry } from "./merge"
 import { normalizePlaceOrder, type HubPlaceId } from "./place-order"
 import { normalizePinCount } from "./places-navigation"
 import { plaintextCodec, syncDocument } from "./sync-engine"
+import {
+  adoptTalkOnboarding,
+  exportTalkOnboarding,
+  TALK_ONBOARDING_KEY,
+} from "./talk-onboarding-state"
 
 const PLACE_ORDER_PREFIX = "places:"
 type Arrangement = { order: HubPlaceId[]; pinCount: number }
@@ -39,14 +44,16 @@ export function localEntry(
 async function localDocument(
   group: string | undefined,
   stillLinked: () => boolean,
-): Promise<Doc<Arrangement>> {
+): Promise<Doc<unknown>> {
   return db.transaction("rw", db.settings, db.profiles, async () => {
     if (!stillLinked()) return {}
     const [settings, ids] = await Promise.all([
       getSettings(),
       db.profiles.toCollection().primaryKeys(),
     ])
-    const doc: Doc<Arrangement> = {}
+    const doc: Doc<unknown> = {}
+    const onboarding = await exportTalkOnboarding(group)
+    if (onboarding) doc[TALK_ONBOARDING_KEY] = onboarding
     const groups = { ...settings.botPlaceOrderGroups }
     let changed = false
     for (const id of ids) {
@@ -103,7 +110,7 @@ function readEntry(entry: Entry<unknown>): Entry<Arrangement> | undefined {
   }
 }
 
-export async function syncPlaceOrders(
+export async function syncAppSettings(
   transport: DocTransport,
   stillLinked = () => true,
   group?: string,
@@ -124,6 +131,10 @@ export async function syncPlaceOrders(
         const groups = { ...settings.botPlaceOrderGroups }
         let changed = false
         for (const [key, raw] of pull) {
+          if (key === TALK_ONBOARDING_KEY) {
+            await adoptTalkOnboarding(raw, group)
+            continue
+          }
           if (!key.startsWith(PLACE_ORDER_PREFIX)) continue
           const id = key.slice(PLACE_ORDER_PREFIX.length)
           if (!id || id === "__proto__" || id === "constructor" || id === "prototype") continue

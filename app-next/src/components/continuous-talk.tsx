@@ -52,6 +52,12 @@ export interface TalkSurfaceProps {
   levels?: number[]
   meter?: TalkMeter
   modeLabel?: string
+  /** A hands-on tour uses this same surface without opening media or a host session. */
+  practice?: {
+    coach: ReactNode
+    onView: (view: TalkView) => void
+    onCaptions: (on: boolean) => void
+  }
 }
 
 const HEIGHTS = [
@@ -93,9 +99,14 @@ export function ContinuousTalkSurface({
   levels,
   meter,
   modeLabel,
+  practice,
 }: TalkSurfaceProps) {
   const full = !useWide()
-  const [view, setView] = useState<TalkView>(initialView)
+  const [view, setShownView] = useState<TalkView>(initialView)
+  const setView = (next: TalkView) => {
+    setShownView(next)
+    practice?.onView(next)
+  }
   const [captions, setCaptions] = useState(initialCaptions)
   const live = signal !== "ended" && signal !== "error"
   const waiting = jobs.find((job) => waitingWork(job.status))
@@ -109,40 +120,47 @@ export function ContinuousTalkSurface({
 
   if (compact && live)
     return (
-      <div
-        aria-label="Continuous Talk minimized"
-        data-talk-compact
-        className="pointer-events-auto absolute right-3 bottom-[calc(164px+var(--safe-bottom,0px))] z-50 flex h-[60px] max-w-[calc(100%-24px)] items-center gap-1 rounded-full border border-border bg-popover p-1.5 shadow-xl lg:right-5 lg:bottom-5"
-      >
-        <button
-          type="button"
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full px-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="Expand call"
-          onClick={() => onCompact(false)}
+      <>
+        {practice && (
+          <div className="pointer-events-auto absolute right-3 bottom-[calc(232px+var(--safe-bottom,0px))] z-50 w-[328px] max-w-[calc(100%-24px)] rounded-2xl border border-border bg-popover shadow-lg lg:right-5 lg:bottom-[92px]">
+            {practice.coach}
+          </div>
+        )}
+        <div
+          aria-label="Continuous Talk minimized"
+          data-talk-compact
+          className="pointer-events-auto absolute right-3 bottom-[calc(164px+var(--safe-bottom,0px))] z-50 flex h-[60px] max-w-[calc(100%-24px)] items-center gap-1 rounded-full border border-border bg-popover p-1.5 shadow-xl lg:right-5 lg:bottom-5"
         >
-          <CoinFace coin={bot} size={36} cue={false} />
-          <span className="min-w-0">
-            <span className="block truncate text-[14px] font-semibold">
-              {bot.name} <span className="ml-1 font-normal text-muted-foreground">{elapsed}</span>
+          <button
+            type="button"
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full px-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Expand call"
+            onClick={() => onCompact(false)}
+          >
+            <CoinFace coin={bot} size={36} cue={false} />
+            <span className="min-w-0">
+              <span className="block truncate text-[14px] font-semibold">
+                {bot.name} <span className="ml-1 font-normal text-muted-foreground">{elapsed}</span>
+              </span>
+              <span
+                className={cn(
+                  "block truncate text-xs",
+                  signal === "muted" || signal === "reconnecting"
+                    ? "text-muted-foreground"
+                    : "text-success-ink",
+                )}
+              >
+                {practice ? `Practice · ${STATUS[signal]}` : STATUS[signal]}
+              </span>
             </span>
-            <span
-              className={cn(
-                "block truncate text-xs",
-                signal === "muted" || signal === "reconnecting"
-                  ? "text-muted-foreground"
-                  : "text-success-ink",
-              )}
-            >
-              {STATUS[signal]}
-            </span>
-          </span>
-          <Maximize2Icon className="ml-1 size-4 shrink-0 text-muted-foreground" />
-        </button>
-        <MuteButton signal={signal} onMute={onMute} />
-        <CallButton end label="End call" onClick={onEnd}>
-          <PhoneOffIcon />
-        </CallButton>
-      </div>
+            <Maximize2Icon className="ml-1 size-4 shrink-0 text-muted-foreground" />
+          </button>
+          <MuteButton signal={signal} onMute={onMute} />
+          <CallButton end label="End call" onClick={onEnd}>
+            <PhoneOffIcon />
+          </CallButton>
+        </div>
+      </>
     )
   return (
     <section
@@ -174,7 +192,11 @@ export function ContinuousTalkSurface({
               )}
             />
             <span className="truncate">
-              {view === "call" ? (modeLabel ?? "Continuous Talk") : STATUS[signal]}
+              {practice
+                ? "Practice call"
+                : view === "call"
+                  ? (modeLabel ?? "Continuous Talk")
+                  : STATUS[signal]}
             </span>
             <span>·</span>
             <span className="font-mono tabular-nums">{elapsed}</span>
@@ -196,6 +218,7 @@ export function ContinuousTalkSurface({
           </Button>
         )}
       </div>
+      {practice && <div className="mx-3 shrink-0 rounded-2xl bg-muted/65">{practice.coach}</div>}
       {live ? (
         <>
           <div
@@ -333,6 +356,7 @@ export function ContinuousTalkSurface({
                 pressed={captions}
                 onClick={() => {
                   setCaptions(!captions)
+                  practice?.onCaptions(!captions)
                   setView("call")
                 }}
               >

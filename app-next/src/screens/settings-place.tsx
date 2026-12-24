@@ -7,6 +7,7 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   ArrowLeftIcon,
+  AudioLinesIcon,
   BellIcon,
   BellRingIcon,
   CheckIcon,
@@ -36,6 +37,7 @@ import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
 import { AccountSettings, SignInSettings } from "@/components/account-settings"
+import { useTalkContext } from "@/components/continuous-talk-provider"
 import { CommunitySettings } from "@/components/community-settings"
 import { DictationSection } from "@/components/bubble-settings"
 import { DeveloperSettings as DeveloperPanel } from "@/components/developer-settings"
@@ -128,6 +130,7 @@ export function SettingsList({
   /** Whether the Dictation row shows: Android's Bubble, or the Mac app's hold to dictate. */
   bubble?: boolean
 }) {
+  const talk = useTalkContext()
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const account = useAccountSession()
@@ -208,6 +211,17 @@ export function SettingsList({
           <SettingsSection title="Account">{accountRows.map(row)}</SettingsSection>
         )}
         {account.status === "signed-out" && <SignInSettings />}
+        {talk && (
+          <SettingsSection title="Learn Gots">
+            <SettingsRow
+              icon={AudioLinesIcon}
+              title="Continuous Talk"
+              sub="Replay onboarding"
+              disabled={!talk.available}
+              onClick={talk.replay}
+            />
+          </SettingsSection>
+        )}
       </section>
       {developer && (
         <SettingsSection title="">

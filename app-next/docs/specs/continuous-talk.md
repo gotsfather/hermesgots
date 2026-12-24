@@ -34,7 +34,30 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
 - **Call ended** · `ended` · New in the app · desktop
   End call leaves work running. Call again or return to the app.
 
+- **Onboarding welcome** · `onboarding-welcome` · New in the app · phone
+  The first launch for the synced app opens a short introduction, even if the selected bot already
+  has a live or chained voice configured. It shows the ready mode and explains the two kinds of voice.
+- **Practice conversation** · `onboarding-practice` · New in the app · phone
+  A clearly marked practice call uses sample requests rather than a microphone or host. The reader
+  tries a sample turn and sees the call state change.
+- **Practice call controls** · `onboarding-controls` · New in the app · tablet
+  Use the actual mute, captions and transcript controls on a sample conversation.
+- **Practice background work** · `onboarding-work` · New in the app · desktop
+  Try a simulated request for parallel Code, Research and Chat sessions; their ordinary call rows
+  show how to open work separately. No session or approval is actually created.
+- **Practice compact call** · `onboarding-compact` · New in the app · phone
+  The same minimized call lets the reader return to the app and restore its appropriate size.
+- **Tour complete** · `onboarding-complete` · New in the app · desktop
+  Ending practice explains that delegated work would keep running; Start call is an explicit real
+  launch, Done returns to the app. A Settings replay has no live launch action.
+
 ## Rules
+
+- The tour's completion (or deliberate Skip tour) is one app-wide record in the sync group's
+  `settings` document, not a bot field. Not now, closing or exiting practice do not complete it; replay in
+  Settings › Learn Gots › Continuous Talk never erases completion or requires another bot's setup.
+  The practice is local, ephemeral, and never starts a microphone, provider or real work. A live
+  request needs a separate explicit Start call action after the tour, or a later ordinary launch.
 
 - Use existing bot coin and theme colours; do not make a second bot avatar or a decorative
   assistant persona. State text accompanies the wave; respect reduced motion. All call controls
