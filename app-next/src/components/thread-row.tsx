@@ -10,6 +10,7 @@ import { useRef } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
+import { PickMark, PICKED, useSelectionScope } from "./selection"
 import { useHold } from "./use-hold"
 import { CoinFace } from "./coin-face"
 import { KIND_ICON, type Thread } from "./threads-data"
@@ -23,11 +24,20 @@ interface ThreadRowProps {
   onHold?: (thread: Thread) => void
   /** Whose thread it is, where the row's own `bot` doesn't say. */
   bot?: Bot
+  /** The row's key in the selection drawn above it (`SelectionScope`), in place of the three above. */
+  pickKey?: string
 }
 
 const KIND_WORD = { chat: "Chat", room: "Room", session: "Coding session" }
 
-export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold, bot = t.bot }: ThreadRowProps) {
+export function ThreadRow(props: ThreadRowProps) {
+  const { thread: t, bot = t.bot, pickKey } = props
+  const scope = useSelectionScope()
+  const sel = pickKey !== undefined ? scope : undefined
+  const selecting = sel ? sel.selecting : props.selecting
+  const picked = sel ? sel.has(pickKey!) : props.picked
+  const onHold = sel ? () => sel.hold(pickKey!) : props.onHold
+  const onOpen = sel?.selecting ? () => sel.toggle(pickKey!) : props.onOpen
   // The finger that held is still down: the click its lift makes is no tap. A right-click or the menu
   // key makes no click, so only a finger's hold sets this, and every new press starts clear.
   const held = useRef(false)
@@ -40,12 +50,13 @@ export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold, bot = 
   )
   const waiting = t.state === "waiting"
   const line = waiting && t.reason ? t.reason : t.line
-  const label = `${bot && bot.name !== t.title ? `${bot.name}’s ` : ""}${KIND_WORD[t.kind]}, ${t.title}. ${line}.${t.unread ? " Unread." : ""} Hold to select.`
+  const label = `${bot && bot.name !== t.title ? `${bot.name}’s ` : ""}${KIND_WORD[t.kind]}, ${t.title}. ${line}.${t.unread ? " Unread." : ""}${onHold ? " Hold to select." : ""}`
   return (
     <button
       type="button"
       aria-label={label}
       aria-pressed={selecting ? !!picked : undefined}
+      data-pick={onHold ? "" : undefined}
       {...hold}
       onPointerDown={(e) => {
         held.current = false
@@ -60,22 +71,10 @@ export function ThreadRow({ thread: t, selecting, picked, onOpen, onHold, bot = 
       }}
       className={cn(
         "flex min-h-16 w-full items-center gap-3 rounded-[18px] px-2 py-2 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-        picked && "bg-(--hub-soft)",
+        picked && PICKED,
       )}
     >
-      {selecting && (
-        <span
-          aria-hidden
-          className={cn(
-            "inline-flex size-6 shrink-0 items-center justify-center rounded-full",
-            picked
-              ? "bg-(--hub) text-primary-foreground"
-              : "ring-2 ring-muted-foreground/40 ring-inset",
-          )}
-        >
-          {picked && <CheckIcon className="size-4" />}
-        </span>
-      )}
+      {selecting && <PickMark picked={!!picked} />}
       {bot ? (
         <span aria-hidden className="relative inline-flex size-11 shrink-0">
           <CoinFace

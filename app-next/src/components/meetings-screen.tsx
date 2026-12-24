@@ -84,6 +84,7 @@ import {
 } from "./meetings-data"
 import { Toast } from "./hub"
 import { OptionsMenu } from "./options-menu"
+import { BarButton, SelectionBar, SelectionScope, useSelection } from "./selection"
 import { AskOnce, SheetRow } from "./sheets"
 import { FilterChips, LeadParts } from "./work-marks"
 
@@ -102,6 +103,7 @@ export type MeetingsStart =
   | "empty"
   | "super"
   | "super-who"
+  | "select"
 
 const PAGE: Partial<Record<MeetingsStart, string>> = {
   meeting: "m1",
@@ -413,6 +415,11 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
     name,
     cards: visible.filter((x) => x.grp === g).sort((a, b) => Number(!!b.fresh) - Number(!!a.fresh)),
   })).filter((g) => g.cards.length)
+  const sel = useSelection(
+    undefined,
+    true,
+    start === "select" ? (groups[0]?.cards.slice(0, 2).map((x) => x.id) ?? []) : [],
+  )
   const tallyOf = (x: Meeting) =>
     x.mom.filter((m, i) => !(m.k === "todo" && done.includes(`${x.id}:${i}`)))
 
@@ -525,6 +532,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
                 moments={tallyOf(x)}
                 fresh={x.fresh}
                 onOpen={() => setOpen(x.id)}
+                pickKey={x.id}
               />
             ))}
           </div>
@@ -759,6 +767,20 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
         }
       />
     </div>
+  ) : sel.selecting ? (
+    <FootSlot>
+      <SelectionBar count={sel.picked.length} onDone={sel.clear}>
+        <BarButton
+          icon={Trash2Icon}
+          label="Delete"
+          danger
+          onClick={() => {
+            setMeetings((all) => all.filter((z) => !sel.picked.includes(z.id)))
+            sel.clear()
+          }}
+        />
+      </SelectionBar>
+    </FootSlot>
   ) : (
     <FootSlot>
       <StartBox
@@ -1144,7 +1166,7 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
       foot={foot}
       over={over}
     >
-      {page ?? home}
+      {page ?? <SelectionScope value={sel}>{home}</SelectionScope>}
     </PageFrame>
   )
 }

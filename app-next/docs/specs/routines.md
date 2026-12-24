@@ -20,6 +20,8 @@ unlike its line here fails the tests.
 
 - **Routines** · `home` · New in the app · phone
   Needs you first, then the next routine, big, with what it said last time. Then Running now, Later today, Coming up and Paused.
+- **Hold to select** · `select` · New in the app · phone
+  Hold a routine row, or right-click it, to pick it; then a tap picks or drops a row. The selection bar holds the count, Pause (Resume when every pick is paused) and Delete, which asks once for the whole pick. A paused routine moves to Paused and a deleted one leaves the list at the press; any a host refused goes back, said once. Lineup's list picks across bots, each routine written on its own bot's host.
 - **A failing routine** · `failing` · New in the app · phone
   The host’s own error in the code font, Ask Hermes to fix it, and Run again. Today shows the same error and failure count.
 - **One run** · `run` · Works today · phone

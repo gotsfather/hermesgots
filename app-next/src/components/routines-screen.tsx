@@ -31,6 +31,7 @@ import { FormSheet, RoutinePage, type FormValues } from "./routine-pages"
 import { RunReadOnlyNote, RunThreadBody } from "./run-thread"
 import { FailCard, NextHero, RoutineRow } from "./routine-parts"
 import { OptionsMenu } from "./options-menu"
+import { BarButton, SelectionBar, SelectionScope, useSelection } from "./selection"
 import { SheetRow } from "./sheets"
 import { ThreadBar } from "./thread-bar"
 import {
@@ -73,6 +74,7 @@ export type RoutinesStart =
   | "empty"
   | "super"
   | "super-fan"
+  | "select"
 
 const OPEN: Partial<Record<RoutinesStart, string>> = {
   routine: "fares",
@@ -285,6 +287,11 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
   const today = rest.filter(({ n }) => n - (n % 1440) === NOW - (NOW % 1440))
   const later = rest.filter((x) => !today.includes(x))
   const homeRuns = (r: Routine) => runsBy[r.id] ?? runs(r)
+  const sel = useSelection(
+    undefined,
+    true,
+    start === "select" ? later.slice(0, 2).map(({ r }) => r.id) : [],
+  )
 
   const lead: { t: string; tone?: Tone }[] = empty
     ? [{ t: "No routines yet" }]
@@ -422,6 +429,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
             sub={tag(r) + r.words}
             who={superAgent ? r.who : undefined}
             onOpen={() => setOpen(r.id)}
+            pickKey={r.id}
           />
         )}
       />
@@ -444,6 +452,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
                 fresh={r.fresh}
                 strip={!phone && rs.length ? stripOf(rs, 8) : undefined}
                 onOpen={() => setOpen(r.id)}
+                pickKey={r.id}
               />
             )
           }}
@@ -463,6 +472,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
             who={superAgent ? r.who : undefined}
             onOpen={() => setOpen(r.id)}
             acts={[{ t: "Resume", label: `Resume ${r.name}`, go: () => resume(r) }]}
+            pickKey={r.id}
           />
         )}
       />
@@ -599,7 +609,27 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
       foot={
         sheet === "run" && r ? (
           <RunReadOnlyNote botName={botName(r)} />
-        ) : r ? undefined : (
+        ) : r ? undefined : sel.selecting ? (
+          <SelectionBar count={sel.picked.length} onDone={sel.clear}>
+            <BarButton
+              icon={PauseIcon}
+              label="Pause"
+              onClick={() => {
+                sel.picked.forEach((id) => setState(id, "paused"))
+                sel.clear()
+              }}
+            />
+            <BarButton
+              icon={Trash2Icon}
+              label="Delete"
+              danger
+              onClick={() => {
+                setRoutines((all) => all.filter((one) => !sel.picked.includes(one.id)))
+                sel.clear()
+              }}
+            />
+          </SelectionBar>
+        ) : (
           <RoutineAsk
             superAgent={superAgent}
             onForm={() => setSheet("new")}
@@ -698,7 +728,7 @@ export function RoutinesScreen({ start = "home" }: { start?: RoutinesStart }) {
           onResume={() => resume(r)}
         />
       ) : (
-        home
+        <SelectionScope value={sel}>{home}</SelectionScope>
       )}
     </PageFrame>
   )

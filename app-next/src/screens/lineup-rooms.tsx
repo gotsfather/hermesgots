@@ -5,13 +5,15 @@
 import type { ReactNode } from "react"
 
 import type { Bot } from "@/components/bots"
-import { Gather, LineupWide, boardOf, type Gathered } from "@/components/lineup-gather"
+import { Gather, InSlot, LineupWide, boardOf, type Gathered } from "@/components/lineup-gather"
 import { allAway, LineupSub, useFaceChoice, type LineupPlaceProps } from "@/components/lineup-parts"
 import { PageTitle } from "@/components/page-frame"
 import { NewRoomButton, RoomList, RoomsEmpty } from "@/components/room-parts"
+import { SelectionScope } from "@/components/selection"
 import type { Profile } from "@/lib/db"
 import { useHubBots } from "@/lib/hub-bots"
 import { useRoomsPlace } from "./rooms-place"
+import { useRoomsSelection } from "./rooms-selection"
 
 type RoomsBoard = ReturnType<typeof useRoomsPlace>["board"]
 
@@ -46,7 +48,7 @@ export function LineupRooms(props: LineupPlaceProps) {
   const { profiles } = useHubBots()
   return (
     <Gather bots={props.bots} one={RoomsOf} with={{ bots: props.bots, profiles }}>
-      {(boards) => <Page {...props} boards={boards} />}
+      {(boards) => <Page {...props} boards={boards} profiles={profiles} />}
     </Gather>
   )
 }
@@ -54,9 +56,11 @@ export function LineupRooms(props: LineupPlaceProps) {
 function Page({
   bots,
   top,
+  slots,
   boards,
+  profiles,
   openIn,
-}: LineupPlaceProps & { boards: Gathered<RoomsBoard>[] }) {
+}: LineupPlaceProps & { boards: Gathered<RoomsBoard>[]; profiles: Profile[] }) {
   const makers = bots.filter((b) => boardOf(boards, b)?.makes && b.presence !== "offline")
   const faces = useFaceChoice(makers)
   const maker = faces.bot ?? faces.bots[0]
@@ -69,9 +73,22 @@ function Page({
       const had = seat.get(room.id)
       if (!had || (had.presence === "offline" && bot.presence !== "offline")) seat.set(room.id, bot)
     }
-  const rooms = boards
+  const seated = boards
     .flatMap(({ bot, board }) => board.items.filter((room) => seat.get(room.id) === bot))
     .toSorted((a, b) => Number(a.archived) - Number(b.archived) || b.at - a.at)
+  const picking = useRoomsSelection(
+    seated.map((room) => {
+      const bot = seat.get(room.id)
+      return {
+        id: room.id,
+        archived: Boolean(room.archived),
+        by: profiles.find((p) => p.id === bot?.id),
+        disbands: Boolean(bot && boardOf(boards, bot)?.makes),
+      }
+    }),
+    true,
+  )
+  const rooms = seated.filter((room) => !picking.sel.gone.has(picking.keyFor(room.id)))
   const needs = rooms.filter((room) => room.needs && !room.archived).length
   const settled = boards.every(({ board }) => board.settled)
   const lead = needs
@@ -93,16 +110,21 @@ function Page({
       )}
     >
       {rooms.length > 0 ? (
-        <RoomList
-          rooms={rooms}
-          onOpen={(room) => {
-            const bot = seat.get(room.id)
-            if (bot) openIn(bot.id, `rooms/${encodeURIComponent(room.id)}`)
-          }}
-        />
+        <SelectionScope value={picking.sel}>
+          <RoomList
+            rooms={rooms}
+            onOpen={(room) => {
+              const bot = seat.get(room.id)
+              if (bot) openIn(bot.id, `rooms/${encodeURIComponent(room.id)}`)
+            }}
+            pickKeyOf={(room) => picking.keyFor(room.id)}
+          />
+        </SelectionScope>
       ) : (
         settled && !allAway(bots) && <RoomsEmpty faces={bots.slice(0, 4)} onNew={onNew} />
       )}
+      <InSlot slot={slots.dock}>{picking.bar}</InSlot>
+      <InSlot slot={slots.over}>{picking.over}</InSlot>
     </LineupWide>
   )
 }

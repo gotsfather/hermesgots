@@ -53,6 +53,7 @@ import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import type { Device } from "./responsive"
 import { Acts, type Act } from "./page-frame"
+import { PickMark, PICKED, usePick } from "./selection"
 import {
   doneOf,
   stepOf,
@@ -112,11 +113,13 @@ export function NeedCard({
   face,
   acts,
   onOpen,
+  pickKey,
 }: {
   session: Session
   face?: boolean
   acts: Act[]
   onOpen?: () => void
+  pickKey?: string
 }) {
   const s = session
   const kind = needOf(s)
@@ -133,6 +136,7 @@ export function NeedCard({
       face={face ? botById(s.who) : undefined}
       acts={acts}
       onOpen={onOpen}
+      pickKey={pickKey}
     />
   )
 }
@@ -149,6 +153,7 @@ export function NeedView({
   unread,
   acts,
   onOpen,
+  pickKey,
 }: {
   why: string
   icon: LucideIcon
@@ -162,14 +167,24 @@ export function NeedView({
   unread?: boolean
   acts: Act[]
   onOpen?: () => void
+  /** Its key in the selection drawn above it: a hold picks the card. */
+  pickKey?: string
 }) {
+  const pick = usePick(pickKey ?? "", onOpen)
+  const pickable = pickKey !== undefined
   return (
-    <div className="flex flex-col gap-3 rounded-3xl bg-card p-4 ring-[1.5px] ring-info/40">
+    <div
+      className={cn(
+        "flex flex-col gap-3 rounded-3xl bg-card p-4 ring-[1.5px] ring-info/40",
+        pickable && pick.picked && PICKED,
+      )}
+    >
       <button
         type="button"
-        onClick={onOpen}
+        {...(pickable ? pick.props : { onClick: onOpen })}
         className="-m-2 flex items-start gap-3 rounded-2xl p-2 text-left"
       >
+        {pickable && pick.selecting && <PickMark picked={pick.picked} />}
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-[13px] font-semibold text-info">
             <Icon aria-hidden className="size-4" />
@@ -204,11 +219,13 @@ export function WorkingCard({
   face,
   fresh,
   onOpen,
+  pickKey,
 }: {
   session: Session
   face?: boolean
   fresh?: boolean
   onOpen?: () => void
+  pickKey?: string
 }) {
   const s = session
   const [add, rem] = sumOf(s)
@@ -226,6 +243,7 @@ export function WorkingCard({
       face={face ? botById(s.who) : undefined}
       fresh={fresh}
       onOpen={onOpen}
+      pickKey={pickKey}
     />
   )
 }
@@ -249,6 +267,7 @@ export function WorkingRow({
   fresh,
   unread,
   onOpen,
+  pickKey,
 }: {
   title: string
   where: string
@@ -263,18 +282,24 @@ export function WorkingRow({
   fresh?: boolean
   unread?: boolean
   onOpen?: () => void
+  /** Its key in the selection drawn above it: a hold picks the row. */
+  pickKey?: string
 }) {
+  const pick = usePick(pickKey ?? "", onOpen)
+  const pickable = pickKey !== undefined
   const label = `Coding session, ${title}. ${step}. ${where}.${steps?.total ? ` ${steps.done} of ${steps.total} steps done.` : ""}${helpers ? ` ${helpers} ${helpers === 1 ? "sub-agent" : "sub-agents"}.` : ""}${unread ? " Unread." : ""}`
   return (
     <button
       type="button"
       aria-label={label}
-      onClick={onOpen}
+      {...(pickable ? pick.props : { onClick: onOpen })}
       className={cn(
         "-mx-2 flex min-h-16 items-center gap-3 rounded-[18px] px-2 py-2 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2",
+        pickable && pick.picked && PICKED,
       )}
     >
+      {pickable && pick.selecting && <PickMark picked={pick.picked} />}
       <span aria-hidden className="relative shrink-0">
         {steps?.total ? (
           <StepRing done={steps.done} total={steps.total} size={44} />
@@ -321,6 +346,7 @@ export function SessionRow({
   unread,
   acts,
   onOpen,
+  pickKey,
 }: {
   title: string
   sub: string
@@ -328,15 +354,23 @@ export function SessionRow({
   unread?: boolean
   acts?: Act[]
   onOpen?: () => void
+  /** Its key in the selection drawn above it: a hold picks the row. */
+  pickKey?: string
 }) {
   const Icon = ready ? GitPullRequestIcon : CodeXmlIcon
+  const pick = usePick(pickKey ?? "", onOpen)
+  const pickable = pickKey !== undefined
   return (
-    <div className={cn("flex items-center gap-3", !ready && "opacity-85")}>
+    <div className={cn("flex items-center gap-3", !ready && !pick.picked && "opacity-85")}>
       <button
         type="button"
-        onClick={onOpen}
-        className="-mx-2 my-0.5 flex min-w-0 flex-1 items-center gap-3 rounded-[18px] px-2 py-2 text-left"
+        {...(pickable ? pick.props : { onClick: onOpen })}
+        className={cn(
+          "-mx-2 my-0.5 flex min-w-0 flex-1 items-center gap-3 rounded-[18px] px-2 py-2 text-left",
+          pickable && pick.picked && PICKED,
+        )}
       >
+        {pickable && pick.selecting && <PickMark picked={pick.picked} />}
         <span
           aria-hidden
           className={cn(

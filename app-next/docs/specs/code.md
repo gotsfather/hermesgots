@@ -30,6 +30,8 @@ unlike its line here fails the tests.
   A file under Changes opens a sheet with all its edits drawn together as one diff. Its icon, name, folder and line counts lead the sheet's own header; the code below is a square, full-width block with the file's own line numbers.
 - **A plan to read** · `plan` · Works today · phone
   Today’s plan card: Start on Auto, Start with Accept edits, or Keep planning.
+- **Hold to select** · `select` · New in the app · phone
+  Hold a session, or right-click it, to pick it; then a tap picks or drops a session instead of opening it. The box gives way to the selection bar: the count, Resolve and Archive. Archive asks once for the whole pick and closes each session's work on its host. The pick leaves the list at the press and the host does the rest in the background; any it refused come back, said once.
 
 ### On a desktop
 

@@ -10,6 +10,7 @@ import { recordRead } from "@/lib/read-sync"
 import { WRITE_TIMEOUT_MS } from "@/lib/freshness"
 import { hasFeature, pluginCall, PluginRefused, type HostConnection } from "@/lib/plugin-info"
 import { kindOf, PIN_FULL, PIN_LIMIT } from "@/lib/threads"
+import { closeNow, startClose } from "@/lib/session-host"
 import { randomId } from "@/lib/utils"
 
 const hostOf = (bot: Profile): HostConnection => ({ baseUrl: bot.baseUrl, apiKey: bot.apiKey })
@@ -93,9 +94,16 @@ export async function renameThread(bot: Profile, id: string, title: string) {
  * its session, and the list's merge lays that flag back over the record, so the host's flag is
  * written before this device's mark is merged: merging first would hand the list back the old flag
  * and undo the archive. A batch reads back until the host has its rows. A refusal is said rather
- * than undone quietly by the next merge.
+ * than undone quietly by the next merge. A code session's work is closed before its flag, on the host
+ * through the batch or from here for a plugin without one, as the session's own Archive orders them.
  */
-export async function archiveThreads(bot: Profile, ids: string[], archived: boolean) {
+export async function archiveThreads(
+  bot: Profile,
+  ids: string[],
+  archived: boolean,
+  /** The sessions' work was closed already, by the session's own Archive. */
+  { closed = false } = {},
+) {
   const at = Date.now()
   const chats = (await db.conversations.bulkGet(ids)).filter((c): c is Conversation => Boolean(c))
   const bots = await writeMarks(
@@ -111,7 +119,13 @@ export async function archiveThreads(bot: Profile, ids: string[], archived: bool
   let merge = true
   if (own.length) {
     const single = await hasFeature(host, "session_archive")
-    if (archived && (await hasFeature(host, "batch")) && (own.length > 1 || !single)) {
+    // A code session's Archive closes its work first (ADR 0235), which the batch does on the host.
+    const sessions = closed ? [] : own.filter((chat) => kindOf(chat) === "session")
+    if (
+      archived &&
+      (await hasFeature(host, "batch")) &&
+      (own.length > 1 || !single || sessions.length > 0)
+    ) {
       const taken = await triedBatch(() => startBatch(host, "archive", own))
       if (!taken) landed = false
       else if (!(await settledBatch(host, taken))) {
@@ -119,8 +133,19 @@ export async function archiveThreads(bot: Profile, ids: string[], archived: bool
         // mark back over an old flag, which would undo it. The next list pass takes up its answer.
         merge = false
       }
-    } else if (single) {
-      for (const chat of own) landed = (await archiveOne(host, chat, archived)) && landed
+    } else {
+      if (archived && sessions.length) {
+        const closes = await hasFeature(host, "closes")
+        for (const chat of sessions)
+          landed =
+            (await tried(() =>
+              closes
+                ? startClose(host, chat.hermesSessionId)
+                : closeNow(host, chat.hermesSessionId),
+            )) && landed
+      }
+      if (single)
+        for (const chat of own) landed = (await archiveOne(host, chat, archived)) && landed
     }
   }
   if (merge) await syncChats(bots)

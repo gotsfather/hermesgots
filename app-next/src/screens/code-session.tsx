@@ -344,7 +344,7 @@ export function useCodeSession(
       const close = has("closes") ? await startClose(host, session) : await closeNow(host, session)
       if (close.state !== "closing" && close.state !== "done")
         return void tell.error(close.state === "failed" ? closeWords(close) : "The host didn’t accept the archive. Try again.")
-      const warning = await archiveThreads(profile, [row.id], true)
+      const warning = await archiveThreads(profile, [row.id], true, { closed: true })
       if (warning) tell.error(warning)
       onBack()
       if (close.state === "done") {

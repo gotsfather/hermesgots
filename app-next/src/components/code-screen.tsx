@@ -5,6 +5,8 @@
  * screen and behind the header pill on a phone; when it waits on you, the wait takes the box's place.
  */
 import {
+  ArchiveIcon,
+  CheckCheckIcon,
   CodeXmlIcon,
   EllipsisIcon,
   MapIcon,
@@ -47,6 +49,7 @@ import { ModeBadge } from "./mode-badge"
 import { StartEmpty } from "./start-empty"
 import { useThreadStart } from "./thread-start"
 import { Hub } from "./hub"
+import { BarButton, SelectionBar, SelectionScope, useSelection } from "./selection"
 import { OptionsMenu } from "./options-menu"
 import { ThreadMenuRows } from "./threads-screen"
 import { CodeArchiveConfirm } from "./code-archive-confirm"
@@ -92,6 +95,7 @@ export type CodeStart =
   | "started"
   | "empty"
   | "super"
+  | "select"
 
 const OPEN: Partial<Record<CodeStart, string>> = {
   session: "storybook",
@@ -187,6 +191,11 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const working = by("working")
   const ready = by("ready")
   const resting = by("resting")
+  const sel = useSelection(
+    undefined,
+    true,
+    start === "select" ? resting.slice(0, 2).map((x) => x.id) : [],
+  )
   const project = CODE_PROJECTS[startIdx % CODE_PROJECTS.length]
 
   const needActs = (s: Session): Act[] =>
@@ -257,6 +266,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                   face={superAgent}
                   acts={needActs(s)}
                   onOpen={() => go(s.id)}
+                  pickKey={s.id}
                 />
               ))}
             </div>
@@ -270,6 +280,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                   face={superAgent}
                   fresh={fresh.includes(s.id)}
                   onOpen={() => go(s.id)}
+                  pickKey={s.id}
                 />
               ))}
             </div>
@@ -282,6 +293,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                 title={s.title}
                 sub={`#${s.pr?.n} · Checks passed · ${s.project}`}
                 onOpen={() => go(s.id)}
+                pickKey={s.id}
                 acts={[
                   {
                     t: "GitHub",
@@ -300,6 +312,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                   title={s.title}
                   sub={`${s.since} · ${s.project}`}
                   onOpen={() => go(s.id)}
+                  pickKey={s.id}
                 />
               ))}
             </div>
@@ -312,6 +325,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
                   title={d.title}
                   sub={`Resolved this week · ${d.project}`}
                   onOpen={() => say(`Opens ${d.title}`)}
+                  pickKey={d.id}
                 />
               ))}
             </div>
@@ -376,7 +390,26 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     },
   })
   const box = (() => {
-    if (!s) return <FootSlot>{starter.dock}</FootSlot>
+    if (!s)
+      return (
+        <FootSlot>
+          {sel.selecting ? (
+            <SelectionBar count={sel.picked.length} onDone={sel.clear}>
+              <BarButton
+                icon={CheckCheckIcon}
+                label="Resolve"
+                onClick={() => {
+                  sel.picked.forEach(resolve)
+                  sel.clear()
+                }}
+              />
+              <BarButton icon={ArchiveIcon} label="Archive" onClick={() => setArchiving(true)} />
+            </SelectionBar>
+          ) : (
+            starter.dock
+          )}
+        </FootSlot>
+      )
     if (s.state === "approval")
       return (
         <FootSlot>
@@ -617,6 +650,19 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
               />
             </OptionsMenu>
           )}
+          {!s && archiving && (
+            <CodeArchiveConfirm
+              count={sel.picked.length}
+              onArchive={() => {
+                setSessions((all) => all.filter((one) => !sel.picked.includes(one.id)))
+                setDone((all) => all.filter((one) => !sel.picked.includes(one.id)))
+                sel.clear()
+                setArchiving(false)
+                say("Archived. You’ll hear what it kept when it’s done.")
+              }}
+              onCancel={() => setArchiving(false)}
+            />
+          )}
           {s && archiving && (
             <CodeArchiveConfirm
               onArchive={() => {
@@ -632,7 +678,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
         </>
       }
     >
-      {page ?? home}
+      {page ?? <SelectionScope value={sel}>{home}</SelectionScope>}
     </PageFrame>
   )
 }
