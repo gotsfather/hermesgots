@@ -12,6 +12,8 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
+  type ComponentProps,
 } from "react"
 import { ChevronRightIcon, LayersIcon, ListChecksIcon } from "lucide-react"
 
@@ -39,7 +41,7 @@ import { ChatSkeleton } from "@/components/chat-skeleton"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cardsOf } from "@/chat-next/agents"
-import type { ChatSnapshot } from "@/chat-next/driver"
+import type { ChatDriver, ChatSnapshot } from "@/chat-next/driver"
 import type { SentFile } from "@/chat-next/fold"
 import { loaderLook } from "@/chat-next/loader"
 import { chatRows, heldIn, withWork, type ChatRow, type HeldRow } from "@/chat-next/rows"
@@ -71,11 +73,21 @@ const offEnd = (scroller: HTMLElement) =>
   scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >
   scroller.clientHeight * SCROLL_TO_END_SHARE
 
+/** The log with the reply's words as they arrive: the one part of the page that draws for each. */
+export function LiveChatLog({
+  driver,
+  ...log
+}: { driver: ChatDriver } & Omit<ComponentProps<typeof ChatLog>, "snap" | "chat">) {
+  const snap = useSyncExternalStore(driver.subscribe, driver.get)
+  return <ChatLog {...log} chat={driver} snap={snap} />
+}
+
 /** A `/` that begins a word and is followed by one: a skill a message may name. */
 const SLASH_WORD = /(^|\s)\/[^\s/@]/
 
 export function ChatLog({
   bot,
+  chat,
   snap,
   onOlder,
   onEarlier,
@@ -100,6 +112,8 @@ export function ChatLog({
   onWorking,
 }: {
   bot: Bot
+  /** What tells one chat from the next where the log stays up between them. */
+  chat?: object
   snap: ChatSnapshot
   onOlder: () => void
   /** Reads the rows a compaction archived: on its own at the top of the log, or a retry's press. */
@@ -215,6 +229,13 @@ export function ChatLog({
   // Opens on its newest rows, which are what the screen shows, and draws the older ones above them a
   // few at a time once the page has landed: a long chat drawn whole held its own opening for a second.
   const [room, setRoom] = useState(FIRST_ROWS)
+  // A side thread opens in the log its parent was in: it starts on its own newest rows, not on as
+  // many as the parent had grown to.
+  const [roomFor, setRoomFor] = useState(chat)
+  if (roomFor !== chat) {
+    setRoomFor(chat)
+    setRoom(FIRST_ROWS)
+  }
   const whole = all.length <= room
   const shown = whole ? all : all.slice(-room)
   const waiting = thread.waiting

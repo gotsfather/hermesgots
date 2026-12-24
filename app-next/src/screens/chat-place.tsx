@@ -13,7 +13,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ComponentProps,
   type ReactNode,
 } from "react"
 import { useDismissChatPushes } from "@/lib/push"
@@ -23,7 +22,7 @@ import type { Bot } from "@/components/bots"
 import { ActivityRail, type ActivityWork } from "@/components/activity-rail"
 import { BotCoin } from "@/components/bot-coin"
 import { VoiceProvider } from "@/components/block-actions"
-import { ChatLog, TodoPill, type ThreadLaunch } from "@/components/chat-log"
+import { LiveChatLog, TodoPill, type ThreadLaunch } from "@/components/chat-log"
 import { ChatSkeleton } from "@/components/chat-skeleton"
 import { DraftComposer, EdgeNote, SendChoice } from "@/components/composer"
 import { ModelChooser, ModelPill } from "@/components/model-picker"
@@ -968,15 +967,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       </>
     )
   }
-}
-
-/** The log with the reply's words as they arrive: the one part of the page that draws for each. */
-function LiveChatLog({
-  driver,
-  ...log
-}: { driver: ChatDriver } & Omit<ComponentProps<typeof ChatLog>, "snap">) {
-  const snap = useSyncExternalStore(driver.subscribe, driver.get)
-  return <ChatLog {...log} snap={snap} />
 }
 
 /**
