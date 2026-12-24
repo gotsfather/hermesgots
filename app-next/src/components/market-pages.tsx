@@ -80,8 +80,16 @@ function leadFacts(item: MarketItem): { value: string; label: string }[] {
   if (item.installs) facts.push({ value: item.installs, label: "installs" })
   if (item.audits)
     facts.push({ value: `${passed(item.audits)} of ${item.audits.length}`, label: "audits passed" })
-  if (item.tools) facts.push({ value: String(item.tools.length), label: "tools" })
-  if (item.files) facts.push({ value: String(item.files.length), label: "files" })
+  if (item.tools)
+    facts.push({
+      value: String(item.tools.length),
+      label: item.tools.length === 1 ? "tool" : "tools",
+    })
+  if (item.files)
+    facts.push({
+      value: String(item.files.length),
+      label: item.files.length === 1 ? "file" : "files",
+    })
   if (item.vouched && facts.length < 3) facts.push({ value: item.vouched, label: "by Hermes" })
   return facts.slice(0, 3)
 }

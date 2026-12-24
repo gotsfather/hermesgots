@@ -495,7 +495,7 @@ def skill_detail(key: str) -> Dict[str, Any]:
             raw = raw_skill(key) if error.status == 502 and adapter_of(key) == "github" else None
             if raw is None:
                 raise
-            files = {"SKILL.md": raw}
+            return {"about": front_matter(raw).get("description", ""), "text": page_text(raw)}
         body = files.get("SKILL.md") or ""
         words = body.decode("utf-8", "replace") if isinstance(body, bytes) else body
         return {"about": front_matter(words).get("description", ""), "text": page_text(words),

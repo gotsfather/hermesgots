@@ -134,7 +134,9 @@ class ResolveTests(Sources):
     def test_a_skill_hermes_couldnt_fetch_still_reads_from_its_own_file(self):
         self.resolving(self.adapter("official", {"SKILL.md": "Hermes's"}), self.adapter("github", None))
         with mock.patch.object(sources, "get", return_value=b"Theirs, raw"):
-            self.assertEqual(sources.skill_detail("mattpocock/skills/grill-me")["text"], "Theirs, raw")
+            read = sources.skill_detail("mattpocock/skills/grill-me")
+        self.assertEqual(read["text"], "Theirs, raw")
+        self.assertNotIn("files", read, "how many files it has isn't known")
         with mock.patch.object(sources, "get", side_effect=MarketError("gone", 404)):
             self.assertNotIn("text", sources.skill_detail("mattpocock/skills/other"), "and never Hermes's own")
 
