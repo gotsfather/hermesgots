@@ -22,6 +22,16 @@ export const NewSession: Story = {
   render: () => <Screen><CodeScreen start="new" /></Screen>,
 }
 
+export const SelectRepositories: Story = {
+  name: "Select repositories",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CodeScreen start="repos" />
+    </Screen>
+  ),
+}
+
 export const Home: Story = {
   name: "Code",
   tags: ["new-in-the-app"],

@@ -62,6 +62,8 @@ export interface VoiceTake {
   listening: boolean
   /** Ends the take and sends it, for a caller that draws Send itself. */
   onSendTake: () => void
+  /** Ends the take and leaves its words in the draft. */
+  onStopTake: () => void
   /** The host can't hear you yet: the mic is greyed, and a press says why. */
   micOff: boolean
   /** Why the mic can't hear you, said on the box's edge; cleared once the host can hear you. */
@@ -452,6 +454,7 @@ export function useVoiceTake({
     onTalkPress: pressMic,
     listening: mic === "listening",
     onSendTake: () => void endTake(true),
+    onStopTake: () => void endTake(false),
     micOff: hears !== undefined && !hears.ready,
     note: micNote,
   }

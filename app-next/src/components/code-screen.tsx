@@ -82,6 +82,7 @@ import {
 export type CodeStart =
   | "home"
   | "new"
+  | "repos"
   | "session"
   | "agent"
   | "plan"
@@ -197,6 +198,18 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
     start === "select" ? resting.slice(0, 2).map((x) => x.id) : [],
   )
   const project = CODE_PROJECTS[startIdx % CODE_PROJECTS.length]
+  const blank = start === "new" || start === "repos"
+  const repos = CODE_REPOS[project] ?? []
+  const off = reposOff[project] ?? []
+  const chosenRepos = repos.map((one) => one.path).filter((one) => !off.includes(one))
+  const toggleRepo = (path: string) =>
+    setReposOff((all) => {
+      const mine = all[project] ?? []
+      return {
+        ...all,
+        [project]: mine.includes(path) ? mine.filter((one) => one !== path) : [...mine, path],
+      }
+    })
 
   const needActs = (s: Session): Act[] =>
     s.state === "approval"
@@ -370,7 +383,8 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   const starter = useThreadStart({
     botName: "Hermes",
     fixedCode: true,
-    onActivate: start === "new" ? undefined : () => say("Opens the new code session screen"),
+    start,
+    onActivate: blank ? undefined : () => say("Opens the new code session screen"),
     autoFocus: start === "new",
     tell: say,
     onNew: () => undefined, onStartWith: () => say("Starts a voice session"),
@@ -380,6 +394,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
       onProject: (picked) => {
         setStartIdx(CODE_PROJECTS.indexOf(picked.name))
       },
+      repos: { list: repos, selected: chosenRepos, onToggle: toggleRepo },
       onStart: (words) => {
         const id = `n${sessions.length + 2}`
         setSessions([makeSession(id, words, project), ...sessions])
@@ -528,9 +543,7 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
   })()
 
   const waiting = sessions.filter((x) => isWaiting(x.state)).length
-  if (start === "new") {
-    const repos = CODE_REPOS[project] ?? []
-    const off = reposOff[project] ?? []
+  if (blank) {
     return (
       <Hub
         bot={BOTS[0]}
@@ -550,18 +563,8 @@ export function CodeScreen({ start = "home" }: { start?: CodeStart }) {
         <StartEmpty
           bot={BOTS[0]}
           repos={repos}
-          selected={repos.map((one) => one.path).filter((one) => !off.includes(one))}
-          onToggle={(path) =>
-            setReposOff((all) => {
-              const mine = all[project] ?? []
-              return {
-                ...all,
-                [project]: mine.includes(path)
-                  ? mine.filter((one) => one !== path)
-                  : [...mine, path],
-              }
-            })
-          }
+          selected={chosenRepos}
+          onToggle={toggleRepo}
         />
       </Hub>
     )

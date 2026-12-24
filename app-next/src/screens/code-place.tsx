@@ -502,6 +502,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       failed: list.failed,
       onProject: (picked) => remember(picked.id),
       onProjects,
+      repos: { list: projectRepos, selected: selectedRepos, onToggle: toggleRepo },
       blocked:
         (newSession || rememberedPaths !== undefined) && !selectedRepos.length
           ? "Select a repository to start a session."
