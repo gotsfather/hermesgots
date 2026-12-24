@@ -181,8 +181,11 @@ function streamed() {
       async start(out) {
         const say = (event: object) =>
           out.enqueue(encoder.encode(`data: ${JSON.stringify({ run_id: run, ...event })}\n\n`))
-        for (const [seq, delta] of words.entries()) {
-          say({ event: "message.delta", seq, delta })
+        // By the clock, as a network does: a page too busy to read finds several words waiting.
+        const from = performance.now()
+        for (let seq = 0; seq < words.length;) {
+          const due = Math.min(words.length, 1 + Math.floor((performance.now() - from) / 25))
+          for (; seq < due; seq++) say({ event: "message.delta", seq, delta: words[seq] })
           await sleep(25)
         }
         const output = words.join("")
