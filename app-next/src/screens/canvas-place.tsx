@@ -115,6 +115,7 @@ import { forgetWidgetSource } from "@/lib/widget-source"
 import { forgetAnswer } from "@/lib/host-answers"
 import {
   WIDGET_CREATE_PROMPT,
+  ADD_WIDGET_ASK,
   WIDGET_DEFAULT_REFRESH_MINUTES,
   WIDGET_DEFAULT_SIZE,
   pictureStamp,
@@ -130,9 +131,6 @@ import { GALLERY_CHECK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 
 /** How long after a change is sent the list is read at a build's pace, before the host names it. */
 const HURRY_MS = 30_000
-
-/** What Add widget starts a canvas's box with, for the reader to say what it shows. */
-const ADD_WIDGET = "Add a home-screen widget to this canvas that shows: "
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { pointText, type CanvasPoint } from "@/lib/point-marker"
 import { canPinCanvas, pinCanvasShortcut } from "@/lib/canvas-shortcut"
@@ -492,7 +490,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   /** A canvas with no widget asks for one in its box, the words started for the reader to finish. */
   const addWidget = () => {
     setSheet("")
-    setChange((was) => (was.trim() ? `${was.trim()}\n\n${ADD_WIDGET}` : ADD_WIDGET))
+    setChange((was) => (was.trim() ? `${was.trim()}\n\n${ADD_WIDGET_ASK}` : ADD_WIDGET_ASK))
     if (phone) setComposing(true)
     else {
       setRunId("")
@@ -1523,12 +1521,14 @@ function useCanvases(
       const was = heldByHost.get(`${h.baseUrl}\n${h.apiKey}`)
       const record = was?.items?.find((c) => c.id === id)
       // Opened again, its page is read afresh, and what it last showed stands until that lands.
-      return record
-        ? readOpened(h, record, was?.details[id], signal, true)
-        : {
-            page: await readCanvas(h, id, signal),
-            lane: await readBuilds(h, id, signal).catch(() => []),
-          }
+      if (record) return readOpened(h, record, was?.details[id], signal, true)
+      // Side by side, so a slow page never eats its builds' time, and a page that fails is no
+      // reason to skip them.
+      const [page, lane] = await Promise.all([
+        readCanvas(h, id, signal),
+        readBuilds(h, id, signal).catch(() => []),
+      ])
+      return { page, lane }
     },
   })
   const opened = open ? held?.details[open] : undefined
