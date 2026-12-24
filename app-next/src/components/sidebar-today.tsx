@@ -8,9 +8,13 @@
  *    only what Today can't say: a failing routine, unread items, research reading.
  * 2. Today shows what needs a move. Needs you, Working and Later stay open; the threads that are
  *    idle or done today fold into one row, which carries the news dot when one of them is unread.
- * 3. Triage in place. A row that needs you, or is idle, can be snoozed (it moves to Later with its
- *    time) or marked done (a session resolves, a chat archives) without opening it: hover on a wide
- *    screen, swipe right on a phone, since a swipe left closes the menu. Each action leaves an Undo.
+ * 3. Triage in place. An idle row can be snoozed (it moves to Later with its time) or marked done (a
+ *    session resolves, a chat archives) without opening it: hover on a wide screen, swipe right on a
+ *    phone, since a swipe left closes the menu. Each action leaves an Undo.
+ *
+ * A row that waits on you gets neither, because its prompt runs out on the host whatever the app does:
+ * it wears the time left, the soonest first. One that ran out stays in Needs you with Ask again, which
+ * sends a new request, since the host can't open an expired one again. Opening it clears it.
  */
 import {
   AlarmClockIcon,
@@ -53,7 +57,7 @@ export type TodayLayout = "lineup" | "spotlight"
 export type TodayVersion = "now" | "proposed"
 
 const SIZES: Record<TodayFrame, string> = {
-  sidebar: "h-[1040px] w-[1280px]",
+  sidebar: "h-[1200px] w-[1280px]",
   phone: "h-[844px] w-[390px]",
 }
 const DEVICE: Record<TodayFrame, Device> = { sidebar: "desktop", phone: "phone" }
@@ -126,6 +130,15 @@ const ROWS: Thread[] = [
     bot: botById("chef"),
   },
   {
+    id: "disk",
+    kind: "session",
+    title: "Free up disk space",
+    line: "Skipped the cleanup",
+    when: "12:05",
+    day: 0,
+    bot: botById("homelab"),
+  },
+  {
     id: "budget",
     kind: "chat",
     title: "November budget",
@@ -177,6 +190,9 @@ const ROWS: Thread[] = [
     bot: botById("scout"),
   },
 ]
+
+/** Minutes until each prompt runs out on its host; 0 ran out with no answer. */
+const MINUTES_LEFT: Record<string, number> = { packages: 4, porto: 42, login: 55, disk: 0 }
 
 const LATER: LaterRow[] = [
   {
@@ -356,10 +372,17 @@ function ProposedToday({
   const [undo, setUndo] = useState<Moved | null>(snoozed.at(-1) ?? null)
   const [open, setOpen] = useState(Boolean(unfolded))
   const [swiped, setSwiped] = useState<string | null>(actionsOn ?? null)
+  // What became of a prompt that ran out: asked for again, or cleared by opening its thread.
+  const [expired, setExpired] = useState<Record<string, "asked" | "opened">>({})
 
   // A row done today joins Done; a snoozed one leaves the day's groups for Later, at its time.
   const shown = rows.flatMap((r) => {
     const m = moved.find((x) => x.id === r.id)
+    if (!m && MINUTES_LEFT[r.id] === 0) {
+      if (expired[r.id] === "asked")
+        return [{ ...r, state: "working" as const, line: "Asking again" }]
+      return [expired[r.id] ? r : { ...r, state: "waiting" as const, reason: "Timed out" }]
+    }
     if (!m) return [r]
     if (m.to !== "done") return []
     return [
@@ -387,7 +410,11 @@ function ProposedToday({
         : []
     }),
   ].sort((a, b) => clock(a.time) - clock(b.time))
-  const { need, working, idle, done } = todayGroups(shown)
+  const { need: waiting, working, idle, done } = todayGroups(shown)
+  // The soonest to run out first, and what already has last.
+  const need = [...waiting].sort(
+    (a, b) => (MINUTES_LEFT[a.id] || Infinity) - (MINUTES_LEFT[b.id] || Infinity),
+  )
   const folded = idle.length + done.length
   const news = idle.some((r) => r.unread)
 
@@ -410,9 +437,18 @@ function ProposedToday({
       <h3 className="px-3 pt-3 pb-1 text-[13px] font-semibold text-foreground">Today</h3>
       {need.length > 0 && (
         <Group name="Needs you" urgent>
-          {need.map((r) => (
-            <TodayRow key={r.id} row={r} {...triage(r)} />
-          ))}
+          {need.map((r) =>
+            MINUTES_LEFT[r.id] ? (
+              <TodayRow key={r.id} row={r} minutesLeft={MINUTES_LEFT[r.id]} />
+            ) : (
+              <ExpiredRow
+                key={r.id}
+                row={r}
+                onOpen={() => setExpired((e) => ({ ...e, [r.id]: "opened" }))}
+                onAskAgain={() => setExpired((e) => ({ ...e, [r.id]: "asked" }))}
+              />
+            ),
+          )}
         </Group>
       )}
       {working.length > 0 && (
@@ -535,6 +571,41 @@ function RowMark({ row }: { row: Thread }) {
   )
 }
 
+/** A prompt that ran out with no answer: Ask again sends a new request, and opening it clears it. */
+function ExpiredRow({
+  row,
+  onOpen,
+  onAskAgain,
+}: {
+  row: Thread
+  onOpen: () => void
+  onAskAgain: () => void
+}) {
+  return (
+    <div className="flex min-h-12 items-center gap-1">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
+      >
+        <RowMark row={{ ...row, state: undefined }} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{row.title}</span>
+          <span className="block truncate text-xs text-muted-foreground">{row.reason}</span>
+        </span>
+      </button>
+      <button
+        type="button"
+        aria-label={`Ask again: ${row.title}`}
+        onClick={onAskAgain}
+        className="inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-xs font-semibold whitespace-nowrap text-info-ink hover:bg-accent"
+      >
+        Ask again
+      </button>
+    </div>
+  )
+}
+
 const SWIPE = 112
 
 /**
@@ -544,6 +615,7 @@ const SWIPE = 112
 function TodayRow({
   row,
   faded,
+  minutesLeft,
   onDone,
   onSnooze,
   swiped,
@@ -553,6 +625,8 @@ function TodayRow({
 }: {
   row: Thread
   faded?: boolean
+  /** How long its prompt still waits on the host. */
+  minutesLeft?: number
   onDone?: () => void
   onSnooze?: (to: SnoozeId) => void
   swiped?: boolean
@@ -589,6 +663,11 @@ function TodayRow({
           {(waiting && row.reason) || row.line || row.when}
         </span>
       </span>
+      {minutesLeft !== undefined && (
+        <span className="shrink-0 text-xs whitespace-nowrap text-info-ink tabular-nums">
+          {minutesLeft} min left
+        </span>
+      )}
       {working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
       {!working && row.unread && (
         <span

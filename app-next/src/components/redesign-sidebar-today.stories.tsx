@@ -16,22 +16,25 @@ type Story = StoryObj<typeof meta>
 /** Lineup's sidebar as it is: a wait shows on its place and again in Today. */
 export const LineupNow: Story = { args: { version: "now" } }
 
-/** Places keep only what Today can't say; idle and done fold into one row. */
-export const LineupProposed: Story = {}
+/**
+ * Places keep only what Today can't say; idle and done fold into one row. A wait wears the time its
+ * prompt has left, and one that ran out offers Ask again.
+ */
+export const LineupProposed: Story = { tags: ["needs-plugin-work"] }
 
 export const LineupProposedUnfolded: Story = { args: { unfolded: true } }
 
-/** Hover or focus a row that needs you: Snooze and Done beside it. */
-export const LineupRowActions: Story = { args: { actionsOn: "porto" } }
+/** Hover or focus an idle row: Snooze and Done beside it. */
+export const LineupRowActions: Story = { args: { unfolded: true, actionsOn: "shopping" } }
 
 export const LineupSnoozeMenu: Story = {
-  args: { snoozing: "porto" },
+  args: { unfolded: true, snoozing: "shopping" },
   tags: ["needs-plugin-work"],
 }
 
-/** Snoozed to 15:30: the row leaves Needs you for Later, with Undo. */
+/** Snoozed to 15:30: the row leaves the fold for Later, with Undo. */
 export const LineupSnoozed: Story = {
-  args: { snoozed: [{ id: "porto", to: "hour" }] },
+  args: { snoozed: [{ id: "shopping", to: "hour" }] },
   tags: ["needs-plugin-work"],
 }
 
@@ -42,9 +45,11 @@ export const PhoneNow: Story = { args: { frame: "phone", version: "now" } }
 export const PhoneProposed: Story = { args: { frame: "phone" } }
 
 /** A row swiped right: Snooze and Done under it. */
-export const PhoneSwiped: Story = { args: { frame: "phone", actionsOn: "porto" } }
+export const PhoneSwiped: Story = {
+  args: { frame: "phone", unfolded: true, actionsOn: "shopping" },
+}
 
 export const PhoneSnoozeSheet: Story = {
-  args: { frame: "phone", actionsOn: "porto", snoozing: "porto" },
+  args: { frame: "phone", unfolded: true, actionsOn: "shopping", snoozing: "shopping" },
   tags: ["needs-plugin-work"],
 }
