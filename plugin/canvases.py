@@ -69,7 +69,6 @@ from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tu
 
 from . import (
     canvas_docs,
-    widget_layout,
     chats,
     cleanup,
     events,
@@ -131,8 +130,8 @@ MEMORY = "memory.md"
 # The tests a build's plan filed, kept in the folder as the check runner reads them (step 10): one
 # JSON list of named scripts, written whole by the plan tool like the memory is.
 TESTS = "tests.json"
-# A widget's optional HTML document (versioned beside the canvas's main page) and its rendered PNG
-# cache under `folder_of(home, canvas_id) / WIDGETS_DIR`.
+# A widget's optional HTML document, versioned beside the canvas's main page and drawn by the device
+# that shows it (ADR 0317). The viewports are what a build's check draws it at.
 WIDGET_MAX_BYTES = 128 * 1024
 WIDGET_SIZES = ("2x2", "4x2", "4x4")
 WIDGET_VIEWPORTS = {
@@ -144,7 +143,6 @@ WIDGET_DEFAULT_SIZE = "4x2"
 WIDGET_DEFAULT_REFRESH_MINUTES = 30
 WIDGET_MIN_REFRESH_MINUTES = 15
 WIDGET_MAX_REFRESH_MINUTES = 1440
-WIDGETS_DIR = "widgets"
 WIDGET_DRAFT = "widget-draft.html"
 WIDGET_META_DRAFT = "widget-meta.json"
 _UNSET = object()
@@ -591,18 +589,12 @@ def _widget_meta(raw: Any, *, strict: bool) -> Dict[str, Any]:
     else:
         refresh_minutes = WIDGET_DEFAULT_REFRESH_MINUTES
 
-    result = {
+    # A version from before 0.166.0 may also hold a `layout`, which nothing draws any more: left out.
+    return {
         "sizes": sizes,
         "default_size": default_size,
         "refresh_minutes": refresh_minutes,
     }
-    if raw.get("layout") is not None:
-        try:
-            result["layout"] = widget_layout.validate(raw["layout"])
-        except (ValueError, TypeError, OverflowError) as error:
-            if strict:
-                raise CanvasError(str(error)) from None
-    return result
 
 
 def check_widget_meta(raw: Any) -> Dict[str, Any]:
@@ -1226,12 +1218,11 @@ def widget_source(path: Path, canvas_id: str) -> Optional[Dict[str, Any]]:
         }
 
 
-def widget_payload(path: Path, canvas_id: str, whole: bool = False) -> Dict[str, Any]:
-    """One version-consistent widget source and bounded own-data snapshot, without Chromium.
+def widget_payload(path: Path, canvas_id: str) -> Dict[str, Any]:
+    """One version-consistent widget source and bounded own-data snapshot, for a device to draw.
 
-    ``whole`` is asked by an app that draws the widget's HTML itself (ADR 0315): its page may read any
-    field, so a layout's projection would hand it documents with the fields it needs missing. The
-    answer says which it is, since an older plugin ignores the ask.
+    ``whole`` says the documents carry every field, which an app from before 0.166.0 looks for: older
+    plugins left out the ones a widget's layout didn't name.
     """
     if not canvas_id or not path.exists():
         raise CanvasError("There is no such canvas.", 404)
@@ -1242,32 +1233,13 @@ def widget_payload(path: Path, canvas_id: str, whole: bool = False) -> Dict[str,
         version = _version(conn, canvas_id, found["version"])
         if not version or not version.get("widget_html"):
             raise CanvasError("This canvas has no widget.", 404, "no_widget")
-        layout = version["widget_meta"].get("layout")
-        whole = whole or layout is None
-        if whole:
-            total = conn.execute("SELECT COUNT(*) FROM canvas_docs WHERE canvas_id = ?", (canvas_id,)).fetchone()[0]
-            rows = canvas_docs.upto(conn, canvas_id, LEGACY_DATA_BYTES)
-            partial = len(rows) < total
-        else:
-            # Declarative widgets get only the document fields they name. Even a count-only
-            # widget needs no document values; large unrelated columns do not make it partial.
-            rows, used, partial = [], 0, False
-            for collection, names in sorted(widget_layout.fields(layout).items()):
-                for row in canvas_docs.each(conn, canvas_id, collection):
-                    doc = row["doc"] if isinstance(row["doc"], dict) else {}
-                    projected = {**row, "doc": {field: doc[field] for field in sorted(names) if field in doc}}
-                    cost = len(json.dumps(projected, ensure_ascii=False).encode("utf-8")) + 1
-                    if used + cost > LEGACY_DATA_BYTES:
-                        partial = True
-                        break
-                    rows.append(projected)
-                    used += cost
-                if partial:
-                    break
+        total = conn.execute("SELECT COUNT(*) FROM canvas_docs WHERE canvas_id = ?", (canvas_id,)).fetchone()[0]
+        rows = canvas_docs.upto(conn, canvas_id, LEGACY_DATA_BYTES)
+        partial = len(rows) < total
         return {"id": canvas_id, "version": found["version"], "at": found["at"],
                 "docs_at": found["docs_at"], "foreign": found["foreign"],
                 "html": version["widget_html"], "widget": version["widget_meta"],
-                "documents": rows, "partial": partial, "whole": whole}
+                "documents": rows, "partial": partial, "whole": True}
 
 
 def widget_snapshot(path: Path, canvas_id: str) -> Tuple[Dict[str, List[Dict[str, Any]]], bool]:
@@ -1594,15 +1566,19 @@ def _commit(
     return answer
 
 
-def mark_widgets_stale(conn: sqlite3.Connection, canvas_id: str) -> None:
-    """Marks every cached widget render of ``canvas_id`` stale inside the caller's write lock."""
-    changed = conn.execute(
-        "UPDATE canvas_widget_renders SET stale = 1 WHERE canvas_id = ?", (canvas_id,)
-    ).rowcount
-    if changed:
-        dirty = _dirty_widgets.get()
-        if dirty is not None:
-            dirty.add(canvas_id)
+def note_widget_moved(conn: sqlite3.Connection, canvas_id: str) -> None:
+    """Marks ``canvas_id``'s widget for a nudge to the phones that pin it, sent once the caller's
+    write commits. Any kept version with a widget counts, so a phone hears of its removal too."""
+    dirty = _dirty_widgets.get()
+    if dirty is None or canvas_id in dirty:
+        return
+    row = conn.execute(
+        "SELECT 1 FROM canvas_versions"
+        " WHERE canvas_id = ? AND widget_html IS NOT NULL AND widget_html != '' LIMIT 1",
+        (canvas_id,),
+    ).fetchone()
+    if row is not None:
+        dirty.add(canvas_id)
 
 
 def _notify_widget_refresh(path: Path, canvas_id: str) -> None:
@@ -1653,7 +1629,7 @@ def _store(
         "DELETE FROM canvas_versions WHERE canvas_id = ? AND version <= ?",
         (canvas_id, number - KEEP_VERSIONS),
     )
-    mark_widgets_stale(conn, canvas_id)
+    note_widget_moved(conn, canvas_id)
     return number
 
 
@@ -2005,7 +1981,7 @@ def update(path: Path, canvas_id: str, body: Any) -> Dict[str, Any]:
                 "UPDATE canvas_versions SET widget_meta = ? WHERE canvas_id = ? AND version = ?",
                 (json.dumps(updated_meta), canvas_id, found["version"]),
             )
-            mark_widgets_stale(conn, canvas_id)
+            note_widget_moved(conn, canvas_id)
         now = int(time.time() * 1000)
         # COALESCE: a body changes only the fields it names, so a pin never clears a title. A field
         # that is cleared is cleared by an empty string rather than a null, which is the one thing
@@ -2037,7 +2013,7 @@ def update(path: Path, canvas_id: str, body: Any) -> Dict[str, Any]:
                 % ",".join("?" * len(page_calls.HOST_SHAPES)),
                 (canvas_id, *map(page_calls.host_grant, page_calls.HOST_SHAPES)),
             )
-            mark_widgets_stale(conn, canvas_id)
+            note_widget_moved(conn, canvas_id)
         answer = _record(conn, canvas_id) or found
         # Whether a version sits under the drawn one rides the answer: the record alone would read as
         # a canvas with nothing to undo, and the screen would lose its Undo until the next read.
@@ -2061,7 +2037,6 @@ def _erase(conn: sqlite3.Connection, canvas_id: str) -> None:
     conn.execute("DELETE FROM canvas_versions WHERE canvas_id = ?", (canvas_id,))
     conn.execute("DELETE FROM canvas_docs WHERE canvas_id = ?", (canvas_id,))
     conn.execute("DELETE FROM canvas_grants WHERE canvas_id = ?", (canvas_id,))
-    conn.execute("DELETE FROM canvas_widget_renders WHERE canvas_id = ?", (canvas_id,))
     conn.execute(
         "DELETE FROM canvas_build_steps WHERE build_id IN"
         " (SELECT id FROM canvas_builds WHERE canvas_id = ?)",
@@ -2124,11 +2099,10 @@ def _close_folder(home: Path, canvas_id: str) -> None:
 
 
 def _folder_bytes(folder: Path, rewritten: str) -> int:
-    widgets_dir = folder / WIDGETS_DIR
     return sum(
         one.stat().st_size
         for one in folder.rglob("*")
-        if one.is_file() and one.name != rewritten and widgets_dir not in one.parents
+        if one.is_file() and one.name != rewritten
     )
 
 
@@ -2596,7 +2570,7 @@ def put_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any, doc: Any) 
                DO UPDATE SET value = excluded.value, at = excluded.at""",
             (canvas_id, collection, doc_id, value, now),
         )
-        mark_widgets_stale(conn, canvas_id)
+        note_widget_moved(conn, canvas_id)
     # The answer is the stored document read back, not the caller's object: what a page reads next
     # is exactly this, whatever it sent.
     _moved()
@@ -2641,7 +2615,7 @@ def put_docs(path: Path, canvas_id: str, docs: List[tuple]) -> int:
                 f"{-(-size // 1024)} KB."
             )
         if docs:
-            mark_widgets_stale(conn, canvas_id)
+            note_widget_moved(conn, canvas_id)
     if docs:
         _moved()
         _noted(path, session_id)
@@ -2693,7 +2667,7 @@ def remove_doc(path: Path, canvas_id: str, collection: Any, doc_id: Any) -> Dict
             (canvas_id, collection, doc_id),
         ).rowcount
         if removed:
-            mark_widgets_stale(conn, canvas_id)
+            note_widget_moved(conn, canvas_id)
     # A remove that found no row moved nothing, so the vault is not woken for it: a page asking
     # again for a remove whose answer came slowly would otherwise be a write every time it asks.
     if removed:
@@ -2872,7 +2846,7 @@ def grant(path: Path, canvas_id: str, tool: Any, allow: Any) -> Dict[str, Any]:
                DO UPDATE SET allowed = excluded.allowed, at = excluded.at""",
             (canvas_id, tool, 1 if allow else 0, now),
         )
-        mark_widgets_stale(conn, canvas_id)
+        note_widget_moved(conn, canvas_id)
         row = {"tool": tool, "allowed": allow, "at": now}
         return {"grant": row, "grants": _grants(conn, canvas_id)}
 
@@ -3353,11 +3327,6 @@ _WIDGET_META_PROPS = {
         "type": "string",
         "enum": list(WIDGET_SIZES),
         "description": "Preferred default widget size (must be included in sizes; defaults to 4x2).",
-    },
-    "layout": {
-        "type": "object",
-        "description": ("Preferred version 1 local widget layout (see gots:canvas-craft/widget.md). "
-                        "Include a complete layout when writing/editing widget HTML; omit it for HTML-only legacy rendering."),
     },
     "refresh_minutes": {
         "type": "integer",
@@ -3913,9 +3882,7 @@ def _widget_meta_from_args(
 ) -> Dict[str, Any]:
     """Merges any widget metadata fields provided in tool ``args`` over ``base`` and validates."""
     merged: Dict[str, Any] = dict(base) if base else {}
-    # HTML is edited independently. Only a layout supplied with this edit remains valid.
-    merged.pop("layout", None)
-    for key in ("sizes", "default_size", "refresh_minutes", "layout"):
+    for key in ("sizes", "default_size", "refresh_minutes"):
         if key in args and args[key] is not None:
             merged[key] = args[key]
     return check_widget_meta(merged if merged else None)
