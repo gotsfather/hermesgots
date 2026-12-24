@@ -791,13 +791,17 @@ function BotHubFor({
   /** Lineup starts nothing on its own page: New puts the cursor in the place's box, to pick a bot there. */
   const enterBox = (place: "threads" | "code") => {
     setDrawer(false)
-    turnPage(() => fromRoot(lineupPath(place), { focus: true }), "top")
+    turnPage(() => navigate(lineupPath(place), { state: { focus: true } }), "top")
   }
-  /** Sidebar actions start a new branch above Main; links inside a page keep their opener. */
+  /**
+   * Sidebar actions are visits like any other: the page goes on top of the one you were on, so Back
+   * returns to it. The page already on screen is not visited again.
+   */
   const enter = (to: string, state?: NewThread, pattern: PagePattern = "top") => {
     setDrawer(false)
     closeRoster()
-    turnPage(() => fromRoot(to, state), pattern)
+    if (to === location.pathname + location.search && !state) return
+    turnPage(() => navigate(to, state ? { state } : undefined), pattern)
   }
   const goRoot = (next: Page) => enter(lineup ? lineupPath(next) : botPath(bot.id, next))
   /** A place from Places: a destination, or a canvas added to them, opened on its own bot's Canvas. */

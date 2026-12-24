@@ -600,7 +600,7 @@ function RailPlace({
           />
         )}
       </span>
-      {overflowPlace && name}
+      {overflowPlace && <span className="max-w-full truncate px-1">{name}</span>}
       {!editor && (L.dot || L.tone === "danger" || L.tone === "info" || L.tone === "green") && (
         <span
           aria-hidden

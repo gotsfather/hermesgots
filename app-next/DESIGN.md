@@ -623,7 +623,7 @@ where the bot card does and the list holds every bot's threads ([lineup.md](docs
 
 The sidebar never lists bots; Roster does. A phone shows the Places shortcuts in a bottom dock
 under the composer and raises the entire page to reveal the remaining places in matching five-column dock rows below it. The phone drawer shows threads and account actions,
-not another Places list. Pinned phone and rail destinations have icons with accessible names, while the revealed rows keep their visible labels. Use More's edit control to reorder the Places Bar for this bot across linked devices. A canvas can join them from its … menu (**Pin to sidebar**), drawn with its own mark and named by its title, and is edited like any place (ADR 0322).
+not another Places list. Pinned phone and rail destinations have icons with accessible names, while the revealed rows keep their visible labels. Use More's edit control to reorder the Places Bar for this bot across linked devices. A canvas can join them from its … menu (**Add to sidebar**, at the foot of Places), drawn with its own mark and named by its title, and is edited like any place (ADR 0322).
 Editing leaves the navigation in place: phone tiles wiggle their inset plates inside fixed, clipped hit targets, and rail tiles wiggle; both drag across the pinned boundary; desktop rows hide live status while editing, expose pin controls when slots are available, and drag in the sidebar with a left grip that slides and fades in once, then stays still, and inset drag/drop rings. On a phone, the top dock's tiles keep one fifth of its width and a dock of fewer than five is centred; editing fills it to five with empty pinned slots, Done at the far right. Incomplete revealed rows align to the leftmost grid slots and scroll without a visible scrollbar. The rail retains 56px tiles and consistent gaps when expanded, scrolling without a visible scrollbar. The desktop and rail share a device-local More open/closed preference; phone expansion and edit mode are temporary. Phone and rail edit use bot-tinted backgrounds on pinned destinations and neutral backgrounds on unpinned destinations, rather than a divider; desktop keeps its plain rows. All live place indicators are hidden while editing. Rail Reset and Done scroll with the items; a quick vertical touch swipe scrolls, and holding a tile briefly before dragging reorders it. Reset restores the default catalog order and four pins.
 
 ## Elevation & Depth
@@ -665,9 +665,10 @@ One base radius, `0.625rem`, and the steps the redesign uses:
 ## Navigation history
 
 Back controls and browser Back retrace the pages the reader visited. Opening anything from the
-sidebar — a place, thread, More destination, Search, Settings or a new thread — starts a
-fresh branch above Main chat, so drilling in comes back the same way and ends on Main chat. Tabs
-and bot switches change in place instead of adding a step.
+sidebar — a place, a canvas added to it, a thread, a More destination, Search, Settings or a new
+thread — goes on top of the page it was opened on, so Back returns to that page (ADR 0324). A cold
+link or a notification has Main chat beneath it. Tabs and bot switches change in place instead of
+adding a step.
 
 ## Motion & Micro-interaction
 

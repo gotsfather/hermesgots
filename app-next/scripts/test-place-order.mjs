@@ -69,24 +69,18 @@ test("a record keeps its canvases where they stand, once each, up to the most it
   assert.equal(isDefaultPlaceOrder([...DEFAULT_PLACE_ORDER, a]), false)
 })
 
-test("a canvas added to Places joins the shortcuts, and taken out, gives its slot back", () => {
+test("a canvas added to Places goes to the foot of the order, and the pins stay as they were", () => {
   const a = canvasPlaceId("hermes", "a")
   const base = [...DEFAULT_PLACE_ORDER]
-  // Four shortcuts already: it takes the fourth slot and that one moves to the head of More.
-  const full = withCanvasPlace(base, 4, a, true)
-  assert.equal(full.pinCount, 4)
-  assert.deepEqual(full.order.slice(0, 5), ["chat", "canvas", "research", a, "meetings"])
-  // Room for one more: it is pinned last and the count grows.
-  const roomy = withCanvasPlace(base, 3, a, true)
-  assert.equal(roomy.pinCount, 4)
-  assert.deepEqual(roomy.order.slice(0, 4), ["chat", "canvas", "research", a])
+  const added = withCanvasPlace(base, 4, a, true)
+  assert.deepEqual(added, { order: [...base, a], pinCount: 4 })
+  assert.deepEqual(withCanvasPlace(base, 3, a, true), { order: [...base, a], pinCount: 3 })
   // Added twice is added once.
-  assert.deepEqual(withCanvasPlace(full.order, 4, a, true), full)
-  // Out of the shortcuts: gone, and the place it pushed into More is pinned again.
-  assert.deepEqual(withCanvasPlace(full.order, 4, a, false), { order: base, pinCount: 4 })
-  // Out of More: the pins are left as they were.
-  const inMore = [...base, a]
-  assert.deepEqual(withCanvasPlace(inMore, 4, a, false), { order: base, pinCount: 4 })
+  assert.deepEqual(withCanvasPlace(added.order, 4, a, true), added)
+  // Moved into the shortcuts and taken out: gone, and the pins are left as they were.
+  const moved = ["chat", a, ...base.slice(1)]
+  assert.deepEqual(withCanvasPlace(moved, 4, a, false), { order: base, pinCount: 4 })
+  assert.deepEqual(withCanvasPlace(added.order, 4, a, false), { order: base, pinCount: 4 })
 })
 
 test("a canvas past the most a Places arrangement keeps is refused, not swapped for another", () => {
