@@ -133,3 +133,26 @@ test("a hub that leaves and comes straight back keeps the sidebar", async () => 
   await new Promise((resolve) => setTimeout(resolve, 40))
   assert.equal(host.get(), undefined, "once it is gone for a frame, the sidebar goes")
 })
+
+test("a sheet opened on a wide screen spans the sidebar too", async () => {
+  setLayout("spotlight")
+  width(1400)
+  await mount(app("/bot/ada/chat"), async () => {
+    await until(() => Boolean(sidebar()), "a desktop draws the sidebar")
+    await act(async () => {
+      sidebar()
+        ?.querySelector("button")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+    })
+    await settle()
+    const add = [...document.querySelectorAll("button")].find((b) => b.textContent === "New bot")
+    assert.ok(add, "Roster offers a new bot")
+    await act(async () => {
+      add.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+    })
+    await settle()
+    const layer = find("[data-shell-layer]")
+    assert.ok(layer?.childElementCount, "the sheet is drawn in the shell's layer")
+    assert.ok(layer?.parentElement?.contains(sidebar()), "the layer's box holds the sidebar")
+  })
+})

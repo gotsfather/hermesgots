@@ -11,7 +11,15 @@
  *   card, search, the places, Today or All, then account actions — and the same column. The card
  *   opens Roster beside the sidebar, where the phone's face opens it under the face.
  */
-import { useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react"
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
+import { createPortal } from "react-dom"
 
 import { COLUMN, PAGE } from "@/lib/layout"
 import { cn } from "@/lib/utils"
@@ -175,7 +183,19 @@ function ShelledHub({ host, ...props }: HubProps & { host: SideHost<HubProps> })
   // Every draw: the rows, the current place and the callbacks are this draw's.
   useLayoutEffect(() => host.set(owner, props))
   useLayoutEffect(() => () => host.release(owner), [host, owner])
-  return <WideFrame {...props} rail={device === "tablet"} />
+  // Sheets, dialogs and toasts span the shell, sidebar included, as they spanned the whole hub: a
+  // scrim dims the sidebar too and a centred card centres on the screen. They keep the bot's colours.
+  const layer = useContext(ShellLayerContext)
+  const over =
+    props.over && layer
+      ? createPortal(
+          <HubScope bot={props.bot} className="contents">
+            {props.over}
+          </HubScope>,
+          layer,
+        )
+      : props.over
+  return <WideFrame {...props} over={over} rail={device === "tablet"} />
 }
 
 /**
@@ -209,17 +229,24 @@ function ShellSideFor({ rail, ...props }: HubProps & { rail: boolean }) {
  */
 export function HubShell({ children }: { children: ReactNode }) {
   const [host] = useState(() => createSideHost<HubProps>())
+  const [layer, setLayer] = useState<HTMLElement | null>(null)
   return (
     <SideHostContext value={host}>
-      <Responsive className="h-dvh">
-        <div className="flex size-full">
-          <ShellSide host={host} />
-          <div className="relative min-w-0 flex-1">{children}</div>
-        </div>
-      </Responsive>
+      <ShellLayerContext value={layer}>
+        <Responsive className="h-dvh">
+          <div className="relative flex size-full">
+            <ShellSide host={host} />
+            <div className="relative min-w-0 flex-1">{children}</div>
+            <div ref={setLayer} data-shell-layer className="contents" />
+          </div>
+        </Responsive>
+      </ShellLayerContext>
     </SideHostContext>
   )
 }
+
+/** Where a hub inside the shell draws what lies over everything: the shell's whole box. */
+const ShellLayerContext = createContext<HTMLElement | null>(null)
 
 /**
  * A hub's screen: inside the shell it fills the room beside the sidebar and takes the shell's

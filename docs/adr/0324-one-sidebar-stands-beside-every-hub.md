@@ -30,7 +30,13 @@ moves where the sidebar is drawn, not what it holds.
 
 **A screen with no hub has no sidebar.** Setup, the share screen and a canvas opened from its home
 screen shortcut draw none. A hub that leaves takes the sidebar with it only if no hub has taken it
-by the next frame, so one hub giving way to another, or to a loading screen, leaves it standing.
+by the next frame, so one hub giving way to another leaves it standing. A loading screen that lasts
+longer than a frame (a route still loading, a hub waiting on its bots) takes it down, and the next
+hub puts it up again.
+
+**What lies over the hub spans the shell.** A hub's sheets, dialogs, scrims and toasts are drawn
+into a layer of the shell's own, wearing the hub's colours, so a scrim dims the sidebar too and a
+centred card centres on the screen, as they did when the hub drew its own sidebar.
 
 **A phone is unchanged.** It has no sidebar standing beside the page: its menu is a drawer, and its
 dock of places belongs to the history entry it is on, as it already did.

@@ -10,8 +10,9 @@ export interface SideHost<P> {
   /** What `owner`, the hub on screen, wants drawn now. */
   set: (owner: object, props: P) => void
   /**
-   * The hub has left. The sidebar goes only if no other hub has taken it by the next frame, so a
-   * hub giving way to another, or to a loading screen, leaves the same sidebar standing.
+   * The hub has left. The sidebar goes only if no hub has taken it by the next frame, so a hub
+   * giving way to another within that frame leaves the same sidebar standing; a loading screen that
+   * lasts longer takes it down.
    */
   release: (owner: object) => void
   subscribe: (listener: () => void) => () => void
