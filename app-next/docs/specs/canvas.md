@@ -114,7 +114,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   Places dock, edge to edge, and a back press arms the exit rather than stepping into the app.
 - Its header on a phone is the floating pieces a thread and a room have, 48px each: back, the mark
   and title in a pill, History, and the … menu, which holds Widget. Wider, it is a page's row: back,
-  the mark and title, Widget, History and the … menu, with words on a desktop alone.
+  the mark and title, Widget, History and the … menu, with words on a desktop alone; the menu leaves
+  Widget to that button.
 - Under the title it says only when it was last updated, its page or its data, whichever is newer,
   and nothing before its first version.
   A build under way is the edit button's to show on a phone and History's on a wider screen; the

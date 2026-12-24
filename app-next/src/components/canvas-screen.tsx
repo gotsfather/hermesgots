@@ -621,7 +621,7 @@ export function CanvasScreen({
           canvas={current}
           anchor={menuFrom}
           settings
-          onWidget={() => setSheet("widget")}
+          onWidget={phone ? () => setSheet("widget") : undefined}
           face={Boolean(faceOf(current.id))}
           onFace={(on) => {
             setSheet("")

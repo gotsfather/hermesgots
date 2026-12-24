@@ -963,6 +963,41 @@ test("Show as widget and Show as card in a canvas's menu, and none in its widget
   }
 })
 
+test("a wide screen's canvas menu leaves Widget to the header's button", async () => {
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  const rows = () =>
+    [...document.querySelectorAll("button, [role=menuitem]")].map((b) => b.textContent?.trim())
+  try {
+    await onCanvas(
+      "wide-menu",
+      ["canvas", "canvas_builds", "canvas_widget_local"],
+      async () => {
+        await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
+        assert.equal(rows().filter((t) => t === "Widget").length, 1, "the header has Widget")
+        await click(find('button[aria-label="Canvas options"]'))
+        await until(() => rows().includes("Archive"), "the menu opens")
+        assert.equal(rows().filter((t) => t?.startsWith("Widget")).length, 1, "only the header's")
+      },
+      [RECORD],
+      {
+        at: "/bot/p1/canvas/c1",
+        extra: (path) =>
+          path.startsWith("/canvases/c1?")
+            ? new Response(
+                JSON.stringify({
+                  canvas: { ...RECORD, html: "<p>Plants</p>", tools: [], grants: [] },
+                }),
+              )
+            : undefined,
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+  }
+})
+
 test("Add to sidebar puts a canvas at the foot of the bot's Places, and Remove from sidebar takes it out", async () => {
   const dock = () =>
     [...(find('nav[aria-label="Places"]')?.querySelectorAll("button") ?? [])].map((b) =>
