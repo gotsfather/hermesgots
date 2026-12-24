@@ -52,6 +52,37 @@ class LocalSttModelsTest {
     }
 
     @Test
+    fun smartCanRunThreeEnginesEachInAFolderOfItsOwn() {
+        assertEquals(listOf("coot", "muesli", "emberon"), LocalSttModels.SMART_ENGINES.map { it.id })
+        assertEquals(3, LocalSttModels.SMART_ENGINES.map { it.folder }.toSet().size)
+        // Coot keeps the folder Smart always had, so a phone that downloaded it keeps it.
+        assertEquals("smart", LocalSttModels.smartEngine("coot").folder)
+        assertEquals("coot", LocalSttModels.smartEngine(null).id)
+        assertEquals("coot", LocalSttModels.smartEngine("nope").id)
+        for (engine in LocalSttModels.SMART_ENGINES) {
+            assertTrue(engine.file.name.endsWith(".gguf"))
+            assertTrue(engine.file.sha256.matches(Regex("[0-9a-f]{64}")))
+            assertTrue(engine.file.bytes > 0)
+        }
+        assertEquals(199_996_928L, LocalSttModels.smartEngine("emberon").file.bytes)
+        assertEquals("Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf", LocalSttModels.smartEngine("muesli").file.repo)
+    }
+
+    @Test
+    fun theSmartRowCarriesTheChosenEnginesFileAndStaysSmart() {
+        val emberon = LocalSttModels.smartModel(LocalSttModels.smartEngine("emberon"))
+        assertEquals(LocalSttModels.SMART_ID, emberon.id)
+        assertEquals("Smart", emberon.title)
+        assertEquals("cleanup", emberon.kind)
+        assertEquals("0.2 GB", emberon.sizeLabel)
+        assertEquals(listOf("Emberon-2-Q4_K_M.gguf"), emberon.files.map { it.name })
+        assertEquals(
+            LocalSttModels.model(LocalSttModels.SMART_ID)!!.files,
+            LocalSttModels.smartModel(LocalSttModels.smartEngine("coot")).files,
+        )
+    }
+
+    @Test
     fun cleanupKeepsRoomForALongTake() {
         val long = List(1362) { "word" }.joinToString(" ")
         assertTrue(LocalSttModels.cleanupTokens(long) > 1024)

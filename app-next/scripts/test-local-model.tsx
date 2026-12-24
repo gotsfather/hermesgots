@@ -12,7 +12,7 @@ import { Toaster } from "sonner"
 import type { BubbleBridge } from "@/lib/bubble-bridge"
 import type { BubbleState } from "@/lib/bubble-setup"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
-import type { LocalModelsState } from "@/lib/local-model"
+import { SMART_ENGINES, smartEngine, smartModelFor, type LocalModelsState } from "@/lib/local-model"
 import { db } from "@/lib/db"
 import { click, find, leave, mount, settle, until } from "./component-kit"
 
@@ -609,4 +609,28 @@ test("Apple Speech is listed only where the Mac's state offers it, and has nothi
       assert.deepEqual(picked, ["lite"])
     },
   )
+})
+
+test("Smart stays one row whose size follows the engine the phone reports behind it", () => {
+  assert.deepEqual(
+    SMART_ENGINES.map((one) => one.id),
+    ["coot", "muesli", "emberon"],
+  )
+  assert.equal(smartEngine(undefined).id, "coot")
+  assert.equal(smartEngine("nope").id, "coot")
+  const base: LocalModelsState = {
+    recommended: "full",
+    selected: null,
+    models: [],
+    cleanup: "normal",
+  }
+  assert.equal(smartModelFor(base)?.title, "Smart")
+  assert.equal(
+    smartModelFor(base)?.sizeLabel,
+    "0.5 GB",
+    "a Mac reports no engine and keeps Coot's size",
+  )
+  const emberon = smartModelFor({ ...base, smartEngine: "emberon" })
+  assert.equal(emberon?.title, "Smart")
+  assert.equal(emberon?.sizeLabel, "0.2 GB")
 })
