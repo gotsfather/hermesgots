@@ -161,6 +161,7 @@ function PhoneMenu({ start }: { start: MenuStart }) {
 /** The Mac shell's answers, for the Updates row the Mac app adds (ADR 0311). */
 const readStable = async () => "stable" as const
 const writeNothing = async () => undefined
+const upToDate = async () => undefined
 
 function PhoneSettings({ mac = false }: { mac?: boolean }) {
   const account = [
@@ -196,7 +197,7 @@ function PhoneSettings({ mac = false }: { mac?: boolean }) {
         </div>
         <SettingsSection title="This device">
           {rows(device)}
-          {mac && <UpdateChannelRow read={readStable} write={writeNothing} />}
+          {mac && <UpdateChannelRow read={readStable} write={writeNothing} check={upToDate} />}
         </SettingsSection>
         <SettingsSection title="Account">{rows(account)}</SettingsSection>
       </div>
@@ -381,7 +382,7 @@ function TabletRail({ start }: { start: MenuStart }) {
           }
         />
         <ChatColumn bot={bot} />
-        </HubScope>
+      </HubScope>
     </PlacesPushFrame>
   )
 }

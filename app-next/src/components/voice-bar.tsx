@@ -25,6 +25,8 @@ export function VoiceBar({
   onStop,
   onSend,
   end,
+  stopGuideAnchor,
+  retryGuideAnchor,
   onRetry,
 }: {
   state: VoiceState
@@ -37,6 +39,8 @@ export function VoiceBar({
   onSend: () => void
   /** Takes Send's place, as Lineup's box does to say who it sends to. */
   end?: ReactNode
+  stopGuideAnchor?: string
+  retryGuideAnchor?: string
   onRetry: () => void
 }) {
   // Escape cancels the take, read before anything else that listens for it.
@@ -107,6 +111,7 @@ export function VoiceBar({
           {failed ? (
             <button
               type="button"
+              data-setup-anchor={retryGuideAnchor}
               onClick={here(onRetry)}
               className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-(--hub) px-4 text-sm font-medium whitespace-nowrap text-primary-foreground"
             >
@@ -118,6 +123,7 @@ export function VoiceBar({
               <button
                 type="button"
                 aria-label="Stop"
+                data-setup-anchor={stopGuideAnchor}
                 disabled={hearing}
                 onClick={here(onStop)}
                 className={cn(ROUND, "text-foreground hover:bg-accent disabled:opacity-50")}

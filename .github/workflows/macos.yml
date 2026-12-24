@@ -61,7 +61,16 @@ jobs:
     name: Build the dmg
     runs-on: macos-latest
     timeout-minutes: 45
-    steps:
+    outputs:
+      started: ${{ steps.runner.outputs.started }}
+      signed: ${{ steps.update.outputs.signed }}
+    steps: &build
+      # Says a runner took the job. GitHub gives up on one it finds no Mac for, with no step run, so
+      # this is what tells that apart from a build that failed.
+      - name: A runner took it
+        id: runner
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
         with:
@@ -126,6 +135,9 @@ jobs:
       - name: Package the app
         working-directory: app-next
         env:
+          # The site a server's sign-in comes back to, as in android.yml: the page there hands the
+          # answer to the app (ADR 0324). The shell's own page is no address a browser can open.
+          VITE_SITE_URL: ${{ vars.MEMENTO_CANDIDATE_URL || vars.MEMENTO_SITE_URL }}
           TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
@@ -167,8 +179,21 @@ jobs:
             app-next/src-tauri/target/universal-apple-darwin/release/bundle/macos/Gots.app.tar.gz.sig
           if-no-files-found: error
           retention-days: 14
+
+  # The same build on the owner's own Mac, only when GitHub had no runner for the job above: it waits
+  # 15 minutes for one, then drops the job as cancelled. A build that started and failed is not tried
+  # again here, and a fork's pull request doesn't fall back to it.
+  dmg-self-hosted:
+    name: Build the dmg (self-hosted)
+    needs: dmg
+    if: >-
+      !cancelled() && needs.dmg.result != 'success' && needs.dmg.outputs.started != 'true' &&
+      github.event.pull_request.head.repo.fork != true
+    runs-on: self-hosted
+    timeout-minutes: 15
     outputs:
       signed: ${{ steps.update.outputs.signed }}
+    steps: *build
 
   # The Latest channel: every merge to main replaces the Mac files on the rolling `latest`
   # pre-release — a release other platforms' latest builds can join — and the Mac feed, `mac.json`,
@@ -177,8 +202,11 @@ jobs:
   # stays where the pre-release was first made; the feed's version names the build.
   latest:
     name: Publish the latest build
-    needs: dmg
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.dmg.outputs.signed == 'true'
+    needs: [dmg, dmg-self-hosted]
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      ((needs.dmg.result == 'success' && needs.dmg.outputs.signed == 'true') ||
+      (needs.dmg-self-hosted.result == 'success' && needs.dmg-self-hosted.outputs.signed == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

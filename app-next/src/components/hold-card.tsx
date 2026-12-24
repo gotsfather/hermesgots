@@ -31,8 +31,9 @@ import {
 import { cn } from "@/lib/utils"
 
 const PERMISSIONS: { id: HoldPermission; title: string; icon: typeof KeyboardIcon }[] = [
-  { id: "inputMonitoring", title: "Hear the key in other apps", icon: KeyboardIcon },
+  // Accessibility first: it takes effect at once and hears the key too, so the second row goes.
   { id: "accessibility", title: "Paste where you type", icon: ClipboardPasteIcon },
+  { id: "inputMonitoring", title: "Hear the key in other apps", icon: KeyboardIcon },
 ]
 
 export interface HoldCardProps {
@@ -54,6 +55,12 @@ export interface HoldCardProps {
   busy?: boolean
   onToggle: (on: boolean) => void
   onAllow: (which: HoldPermission) => void
+  /**
+   * The permissions Allow was pressed for this visit. Input Monitoring still missing after that
+   * offers Restart, since macOS hands that grant only to a new launch; Accessibility is read live.
+   */
+  asked?: readonly HoldPermission[]
+  onRestart?: () => void
   onPickKey: () => void
   onLook: (look: HoldLook) => void
   onPickModel: () => void
@@ -109,6 +116,8 @@ export function HoldCard({
   busy = false,
   onToggle,
   onAllow,
+  asked = [],
+  onRestart,
   onPickKey,
   onLook,
   onPickModel,
@@ -197,7 +206,7 @@ export function HoldCard({
             <div
               role="group"
               aria-label="Overlay"
-              className="flex flex-col gap-2 border-t border-border pt-3 pb-1"
+              className="flex flex-col gap-2 border-t border-border pt-3 pb-4"
             >
               <span className="text-[15px]">Overlay</span>
               <div className="grid grid-cols-2 gap-3">
@@ -217,6 +226,8 @@ export function HoldCard({
           {on &&
             missing.map((one) => {
               const Icon = one.icon
+              const restart =
+                Boolean(onRestart) && one.id === "inputMonitoring" && asked.includes(one.id)
               return (
                 <div
                   key={one.id}
@@ -231,10 +242,10 @@ export function HoldCard({
                   <span className="flex-1 text-[15px]">{one.title}</span>
                   <button
                     type="button"
-                    onClick={() => onAllow(one.id)}
+                    onClick={() => (restart ? onRestart?.() : onAllow(one.id))}
                     className="h-11 rounded-full bg-success-ink px-4 text-sm font-semibold whitespace-nowrap text-background"
                   >
-                    Allow
+                    {restart ? "Restart" : "Allow"}
                   </button>
                 </div>
               )

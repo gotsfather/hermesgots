@@ -623,7 +623,7 @@ where the bot card does and the list holds every bot's threads ([lineup.md](docs
 
 The sidebar never lists bots; Roster does. A phone shows the Places shortcuts in a bottom dock
 under the composer and raises the entire page to reveal the remaining places in matching five-column dock rows below it. The phone drawer shows threads and account actions,
-not another Places list. Pinned phone and rail destinations have icons with accessible names, while the revealed rows keep their visible labels. Use More's edit control to reorder the Places Bar for this bot across linked devices. A canvas can join them from its … menu (**Pin to sidebar**), drawn with its own mark and named by its title, and is edited like any place (ADR 0322).
+not another Places list. Pinned phone and rail destinations have icons with accessible names, while the revealed rows keep their visible labels. Use More's edit control to reorder the Places Bar for this bot across linked devices. A canvas can join them from its … menu (**Add to sidebar**, at the foot of Places), drawn with its own mark and named by its title, and is edited like any place (ADR 0322).
 Editing leaves the navigation in place: phone tiles wiggle their inset plates inside fixed, clipped hit targets, and rail tiles wiggle; both drag across the pinned boundary; desktop rows hide live status while editing, expose pin controls when slots are available, and drag in the sidebar with a left grip that slides and fades in once, then stays still, and inset drag/drop rings. On a phone, the top dock's tiles keep one fifth of its width and a dock of fewer than five is centred; editing fills it to five with empty pinned slots, Done at the far right. Incomplete revealed rows align to the leftmost grid slots and scroll without a visible scrollbar. The rail retains 56px tiles and consistent gaps when expanded, scrolling without a visible scrollbar. The desktop and rail share a device-local More open/closed preference; phone expansion and edit mode are temporary. Phone and rail edit use bot-tinted backgrounds on pinned destinations and neutral backgrounds on unpinned destinations, rather than a divider; desktop keeps its plain rows. All live place indicators are hidden while editing. Rail Reset and Done scroll with the items; a quick vertical touch swipe scrolls, and holding a tile briefly before dragging reorders it. Reset restores the default catalog order and four pins.
 
 ## Elevation & Depth
@@ -665,9 +665,10 @@ One base radius, `0.625rem`, and the steps the redesign uses:
 ## Navigation history
 
 Back controls and browser Back retrace the pages the reader visited. Opening anything from the
-sidebar — a place, thread, More destination, Search, Settings or a new thread — starts a
-fresh branch above Main chat, so drilling in comes back the same way and ends on Main chat. Tabs
-and bot switches change in place instead of adding a step.
+sidebar — a place, a canvas added to it, a thread, a More destination, Search, Settings or a new
+thread — goes on top of the page it was opened on, so Back returns to that page (ADR 0325). A cold
+link or a notification has Main chat beneath it. Tabs and bot switches change in place instead of
+adding a step.
 
 ## Motion & Micro-interaction
 
@@ -760,12 +761,17 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   content in when the read lands. The skeleton waits one frame so a quick answer never flashes it,
   and under reduced motion the blocks keep still and the content appears without a fade. Inline
   action spinners and the boot mark are state motion and stay.
+- **400 ms, then a skeleton, and never past a second** (ADR 0323): a screen aims to show its content
+  within 400 ms of the tap. Whatever can take longer, a host read above all, shows its skeleton
+  meanwhile; a title over a blank page is never the waiting state. No screen takes more than a
+  second of the app's own work: a long list draws the rows near the screen (`NearRows`), and a chat
+  opens on its newest rows with the older ones drawn in above.
 
 ### Pattern map
 
 | Flow | M3 pattern | Verdict | Evidence |
 |---|---|---|---|
-| Sidebar, rail, drawer, Places dock, More, search, Settings and Profile to a place | Top level | Have | `goRoot()` and `go()` in `src/screens/bot-hub.tsx` call `changePage(..., "top")`; `goRoot()` resets the in-app branch to Main chat before opening a sidebar destination (`lib/hub-navigation.ts`), and the phone drawer path changes without motion. `:root[data-page="top"]::view-transition-old/new(hub-page)` fades through on `--dur-short3` with accelerate then decelerate and a `--dur-short3` delay; there is no slide. |
+| Sidebar, rail, drawer, Places dock, More, search, Settings and Profile to a place | Top level | Have | `goRoot()` and `go()` in `src/screens/bot-hub.tsx` call `changePage(..., "top")`; the destination is pushed on top of the page on screen, so Back returns to it (ADR 0325, `lib/hub-navigation.ts`), and the phone drawer path changes without motion. `:root[data-page="top"]::view-transition-old/new(hub-page)` fades through on `--dur-short3` with accelerate then decelerate and a `--dur-short3` delay; there is no slide. |
 | Settings to an option, and Back to the list | Forward and backward | Have | `openSettings` and `leaveSettings` in `bot-hub.tsx` use `changePage(..., "settings", dir)`. The list and each option are real routes under one stationary sidebar; `:root[data-page="settings"]` slides the page 48px by `--page-dir`, old out on `--dur-short4` accelerate and new in on `--dur-medium2` decelerate. Back from the list to the hub is top level again. |
 | Threads to a thread, projects to a project, Code board to a session, Canvas to a canvas, Research to a mission, Meetings to a meeting, Routines to a routine, Shelf to an item | Forward and backward | Have | `openThread`, each board's `onOpen` and `openSettings`/`leaveSettings` in `bot-hub.tsx` call `changePage(..., "forward")` or `changePage(..., "back")`. `.m-page` defaults to `m-page-out` on `--dur-short4` with accelerate and an opaque `m-page-in` on `--dur-medium2` with decelerate, sliding 8px by `--page-dir`; the incoming page slides over the outgoing page without a fade of its own. |
 | Profile to a settings page under it | Forward and backward | Have | `onSettings` in `bot-hub.tsx` calls `changePage(..., "forward", 1)` and leaving calls `changePage(..., "back", -1)`. |
@@ -782,6 +788,7 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
 | Roster open and close | Enter and exit (within: expand from the anchor) | Have | `.m-roster` runs `m-grow`/`m-shrink` with `clip-path` from `transform-origin: top center` on `--dur-short4` (200ms) with emphasized decelerate/accelerate; the panel surface stays opaque, and rows run `m-row-in` on `--dur-short4` with 24ms `--i` delay. As a face-opened Roster opens, the status pill folds up and fades on `--dur-short4` decelerate (`.status-pill-away`) and the Roster drop closes 24px on the same token (114→90 phone, 118→94 wide), reversing as it closes. |
 | Phone bottom sheets, edge sheets, `MenuSheet` and the Previewer sheet | Enter and exit (beyond: slide on and off the edge) | Have | `.m-sheet` runs `m-rise` on `--dur-medium2` decelerate and `m-sink` on `--dur-short4` accelerate; `.m-scrim` fades in on `--dur-medium2` and out on `--dur-short4`, and `Presence` holds the layer for `EXIT_MS` in `src/lib/motion.ts`. |
 | Wide centred sheets and `AskOnce` cards | Enter and exit (within: short fade) | Have | `SheetFrame` selects `.m-card` on a wide screen: `m-fade-in` on `--dur-short4` decelerate and `[data-closing] .m-card` `m-fade-out` on `--dur-short3` accelerate, no scale; `AskOnce` uses the same fade classes. |
+| Error card beside a marketplace row's mark | Enter and exit (fade) | Have | `Trouble` in `market-pages.tsx` uses `.m-card`; Base UI keeps it drawn until the fade out ends. |
 | Desktop `…` dropdown, `AnchorDialog` and the composer `/` and `@` menu | Enter and exit (expand from the anchor edge) | Have | All three use `.m-menu` with `data-side` up/down (`options-menu.tsx`, `sheets.tsx`, `composer.tsx`): `m-menu-down-in`/`m-menu-up-in` on `--dur-short4` decelerate and the matching out keyframes on `--dur-short3` accelerate expand with `clip-path` from the anchor edge. |
 | Desktop More, on a resting mouse | Panel and chevron | Have | `.m-menu` with `data-side` right: `m-menu-right-in` on `--dur-medium2` decelerate comes out of the sidebar's edge, its rows following 24ms apart (`m-menu-row-in`), and `m-menu-right-out` leaves on `--dur-short3`. The chevron turns from down to right, and on to up when More is pressed, on `--dur-short4`. |
 | Phone drawer (menu) | Enter and exit (beyond: slide) | Have | `.m-drawer` runs `m-slide-in` on `--dur-medium2` decelerate and `m-slide-out` on `--dur-short4` accelerate from the left. |

@@ -4,13 +4,12 @@
  * draws the list in its middle and the box or the selection bar in its dock, so this hands back each
  * part.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useEffectEvent, useMemo } from "react"
 
 import type { Bot } from "@/components/bots"
 import type { Thread } from "@/components/threads-data"
 import { useThreadsList, type ThreadsSend } from "@/components/threads-screen"
-import { db, type Profile } from "@/lib/db"
+import type { Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import type { HostConnection } from "@/lib/plugin-info"
@@ -27,6 +26,7 @@ import {
 import { seatingBots } from "@/lib/rooms"
 import { isArchived, isThread, threadsOf } from "@/lib/threads"
 import { useMinute } from "@/lib/use-minute"
+import { useAllChats, useAllProfiles, useProfile } from "@/lib/shared-records"
 
 const NO_PROFILES: Profile[] = []
 
@@ -63,24 +63,23 @@ export function useThreadsPlace(
     onRemoved?: (ids: string[]) => void
   },
 ) {
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   // The bot's own chats, and every room its roster seats it in, whichever bot carried the record here,
   // with the bots each room seats for its faces.
-  const read = useLiveQuery(async () => {
-    const own = await db.conversations.where("profileId").equals(bot.id).toArray()
-    const rooms = await db.conversations.where("_isRoom").equals(1).toArray()
-    const profiles = rooms.length ? await db.profiles.toArray() : []
+  const all = useAllChats()
+  const profiles = useAllProfiles()
+  const read = useMemo(() => {
+    if (!all || !profiles) return undefined
     const seating = new Map<string, string[]>()
-    for (const room of rooms) {
-      const seated = seatingBots(room, profiles).map((seat) => seat.id)
-      if (seated.includes(bot.id)) seating.set(room.id, seated)
-    }
-    const chats = [
-      ...own.filter((chat) => !chat.room),
-      ...rooms.filter((room) => seating.has(room.id)),
-    ]
+    const chats = all.filter((chat) => {
+      if (!chat.room) return chat.profileId === bot.id
+      const seated = seatingBots(chat, profiles).map((seat) => seat.id)
+      if (!seated.includes(bot.id)) return false
+      seating.set(chat.id, seated)
+      return true
+    })
     return { chats, seating }
-  }, [bot.id])
+  }, [all, profiles, bot.id])
   const chats = read?.chats
   const seating = read?.seating
   const server = profile?.baseUrl

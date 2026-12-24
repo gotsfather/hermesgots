@@ -26,6 +26,11 @@
       "csp": null
     }
   },
+  "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["gots"] }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["app", "dmg"],

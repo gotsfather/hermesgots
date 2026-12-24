@@ -8,8 +8,10 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  checkForUpdate,
   externalFrom,
   isDesktop,
+  onDesktopLink,
   openInBrowser,
   openLinksOutside,
   setUpdateChannel,
@@ -158,4 +160,50 @@ test("a picked channel goes to the shell by the command's own argument name", as
   await setUpdateChannel("latest", shell)
   assert.deepEqual(shell.calls, [{ command: "set_update_channel", args: { channel: "latest" } }])
   await assert.rejects(setUpdateChannel("stable", undefined))
+})
+
+test("a check answers the version it installed, or nothing when this is the channel's build", async () => {
+  const installed = fakeShell(() => Promise.resolve("0.2.0"))
+  assert.equal(await checkForUpdate(installed), "0.2.0")
+  assert.deepEqual(installed.calls, [{ command: "check_for_update", args: undefined }])
+  assert.equal(await checkForUpdate(fakeShell(() => Promise.resolve(null))), undefined)
+  await assert.rejects(checkForUpdate(fakeShell(() => Promise.reject(new Error("offline")))))
+  await assert.rejects(checkForUpdate(undefined), "a browser has nothing to check")
+})
+
+test("a gots:// link is taken once: at launch, while it runs, and not again on a reload", async () => {
+  const kept = new Map()
+  const before = globalThis.sessionStorage
+  globalThis.sessionStorage = {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => kept.set(key, value),
+  }
+  const first = "gots://mcp?url=one"
+  const window = globalThis.window
+  try {
+    /** One load of the page: the shell answers the launch link, and hands over what arrives. */
+    const load = async () => {
+      let arrive
+      const shell = {
+        transformCallback: (callback) => {
+          arrive = callback
+          return 1
+        },
+        invoke: async (command) => (command === "plugin:deep-link|get_current" ? [first] : 1),
+      }
+      globalThis.window = { __TAURI_INTERNALS__: shell }
+      const taken = []
+      await onDesktopLink((url) => taken.push(url), shell)
+      return { taken, arrive: (url) => arrive({ payload: [url] }) }
+    }
+    const page = await load()
+    assert.deepEqual(page.taken, [first])
+    page.arrive("gots://mcp?url=two")
+    assert.deepEqual(page.taken, [first, "gots://mcp?url=two"])
+    kept.set("gots-launch-link", first)
+    assert.deepEqual((await load()).taken, [], "a reload")
+  } finally {
+    globalThis.sessionStorage = before
+    globalThis.window = window
+  }
 })

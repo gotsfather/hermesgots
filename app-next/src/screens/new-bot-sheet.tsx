@@ -4,20 +4,20 @@
  * or for another computer, the sheet shows the commands that link one. The moment a bot this device
  * hadn't seen arrives, the sheet closes on it.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import type { Bot } from "@/components/bots"
 import { INPUT, PageSheet, SheetField } from "@/components/page-frame"
 import { LinkStep } from "@/components/setup/setup"
 import { hostLabel } from "@/lib/bots"
-import { db, saveLocalProfile, type Profile } from "@/lib/db"
+import { saveLocalProfile, type Profile } from "@/lib/db"
 import { createHostProfile } from "@/lib/hermes"
 import { serverRoot } from "@/lib/host-url"
 import { hostBotId } from "@/lib/link-host"
 import { linkedHosts } from "@/lib/linked-hosts"
 import { syncNow } from "@/lib/sync"
 import { cn } from "@/lib/utils"
+import { useAllProfiles } from "@/lib/shared-records"
 
 export function NewBotSheet({
   bots,
@@ -38,7 +38,7 @@ export function NewBotSheet({
     if (joined) onJoined(joined)
   }, [joined, onJoined])
 
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const hosts = useMemo(() => linkedHosts(profiles ?? []), [profiles])
   const [linking, setLinking] = useState(false)
 

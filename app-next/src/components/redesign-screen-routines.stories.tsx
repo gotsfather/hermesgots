@@ -116,6 +116,16 @@ export const Delete: Story = {
   ),
 }
 
+export const Loading: Story = {
+  name: "Reading the routines",
+  tags: ["works-today"],
+  render: () => (
+    <Screen>
+      <RoutinesScreen start="loading" />
+    </Screen>
+  ),
+}
+
 export const Empty: Story = {
   name: "No routines yet",
   tags: ["new-in-the-app"],

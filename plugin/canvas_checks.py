@@ -139,7 +139,11 @@ def _draw(
                 raise NoAnswer("the harness answered no report")
             if index == 0:
                 report.tests = list(answer.get("tests") or [])
-                report.console = list(answer.get("console") or [])
+            # A line every drawing says is said once; one only the tablet or the dark drawing says is
+            # still heard, since a clean check publishes without anyone looking (ADR 0327).
+            for line in answer.get("console") or []:
+                if line not in report.console:
+                    report.console.append(line)
             path = folder / f"{width}-{mode}.png"
             drawing.screenshot(path)
             report.shots.append(Shot(width=width, mode=mode, path=str(path)))

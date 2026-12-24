@@ -53,7 +53,9 @@ unlike its line here fails the tests.
 - **Hold to dictate, Apple Speech** · `hold-apple` · New in the app · desktop
   The Model sheet on a Mac with macOS 26: Fluid Speech Pro and Fluid Speech Pro Lite, then Apple Speech (“On this Mac · Built into macOS”) wearing the tick and no delete icon; the card's Model row reads Apple Speech.
 - **Hold to dictate, not allowed yet** · `hold-allow` · New in the app · desktop
-  The card on before macOS allows it: “Hear the key in other apps” and “Paste where you type”, each with Allow, under the Key row and the Overlay pictures.
+  The card on before macOS allows it: “Paste where you type” and “Hear the key in other apps”, each with Allow, a gap under the Overlay pictures.
+- **Hold to dictate, restart to hear the key** · `hold-restart` · New in the app · desktop
+  Allow pressed on “Hear the key in other apps” and macOS hasn't handed the grant to this launch: that row's button reads Restart; “Paste where you type” still reads Allow.
 - **Hold key** · `hold-key` · New in the app · desktop
   The Key sheet recording: a dashed box holding the keys pressed so far as keycaps (⌃ Space) over “Press the keys you want to hold”.
 - **Holding, Dune** · `hold-dune` · New in the app · desktop
@@ -174,26 +176,38 @@ over the same History (ADR 0310).
 - The shortcut talks two ways, told apart by how long it is down. Held, it is push to talk: the take
   starts once it has been down 150 ms and stops when any of its keys is let go, if it was down
   300 ms or longer. Tapped (let go sooner), it starts a take that runs hands free; the next press of
-  the shortcut stops it, and so does Escape, which also stops a held take. Any other key or modifier
+  the shortcut stops it and keeps what was said. Escape, during a take held or hands free, throws it
+  away: nothing is pasted, copied or logged. Any other key or modifier
   pressed while the shortcut is down makes the press an app's shortcut, which starts nothing, or
   cancels the take it started; keys typed during a hands-free take are the person's own. Where
-  Accessibility is allowed, the shortcut's own key (Space in ⌃ Space), and an Escape that stops a
-  take, are kept from the app in front.
-- Overlay is Dune (the default) or Compact. Either shows at the bottom centre of the screen the pointer is on, 12 pt
-  above the Dock, in a window that never takes focus or a click, over full-screen apps too. While the
-  model hears the last piece or Smart tidies the take, the Dune view says Writing or Tidying and the
-  compact pill a spinner with the same word. Both show where the words are going: the icon of the app
+  Accessibility is allowed, the shortcut's own key (Space in ⌃ Space), and an Escape that throws a
+  take away, are kept from the app in front.
+- Overlay is Dune (the default) or Compact. Either shows, the first time, at the bottom centre of the
+  screen the pointer is on, 12 pt above the Dock, in a window that never takes focus, over
+  full-screen apps too. Dragging the card moves it and dragging one of its corners resizes it, about
+  its bottom centre, between a quarter and the whole of its full size; letting go keeps the place and
+  the size for every take after. The press never reaches the app below, and needs Accessibility.
+  While the model hears the last piece or Smart tidies the take, the Dune view says Writing or
+  Tidying and the compact pill a spinner with the same word, centred on the pill. Both show where the words are going: the icon of the app
   in front when a take starts, where something in it has keyboard focus and Accessibility is
   allowed, or a clipboard icon where the words will only be copied — in the Dune view where the
-  composer keeps its +, at the start of the compact pill. Then one chip says where the words went: “Pasted”,
-  “Copied” or “Didn’t hear anything”, and the overlay goes. A take stops itself at 10 minutes.
+  composer keeps its +, at the start of the compact pill. Pasted words need no word of their own, so
+  the overlay just goes; otherwise one chip says “Copied” or “Didn’t hear anything” first. A take stops itself at 10 minutes.
 - The words always go to the clipboard. ⌘V is pressed for the person only where Accessibility is
   allowed and something in the app in front has keyboard focus; otherwise the words stay on the
   clipboard and the chip reads Copied. The take is logged to History as a composer take the Mac
   heard.
-- macOS has to allow two things, each a row with Allow while it is missing: Input Monitoring (“Hear
-  the key in other apps”) and Accessibility (“Paste where you type”). The microphone is asked the
+- macOS has to allow two things, each a row with Allow while it is missing: Accessibility (“Paste
+  where you type”) and Input Monitoring (“Hear the key in other apps”). Accessibility also hears the
+  key in every app, so once it is allowed both rows go. macOS hands an Input Monitoring grant only to
+  a new launch, so once its Allow was pressed and it is still missing, that row offers Restart
+  instead; Accessibility is read live, so its row keeps Allow. The card reads the grants again every
+  2 seconds while one is missing. The microphone is asked the
   first time a key is held.
+- The overlay page is laid out at 640 × 240 and drawn at a zoom, 0.375 until a corner changes it, in
+  a window that size times the zoom; the window is lifted so its card stands 12 pt above the Dock.
+  The ⌘V that pastes comes from a source of its own with ⌘ pressed and let go around V, so no ⌘
+  stays down after it.
 - The models run on the Mac through LiteRT 2.4.1, the version the phone pins, with the Metal
   accelerator tried first for Fluid Speech Pro, and Smart cleanup through llama.cpp on Metal. Only an
   Apple Silicon Mac on macOS 14 or later can load them. One model is in memory at a time, as on the

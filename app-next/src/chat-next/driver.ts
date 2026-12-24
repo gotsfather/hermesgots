@@ -19,6 +19,7 @@ import {
   type ModelChoice,
   type Unsent,
 } from "@/lib/db"
+import { heldChat } from "@/lib/shared-records"
 import { NO_RUNS, type LiveRuns } from "@/lib/live-runs"
 import { PluginRefused } from "@/lib/plugin-info"
 import { chosenOf, pickFields, storedPick, withRecent } from "@/lib/model-pick"
@@ -118,6 +119,30 @@ export interface ChatSnapshot {
 /** The quiet line a prompt's answer leaves in the log: "You allowed it once". */
 export type AnswerNote = AnswerMark
 
+/** Whether every field of two objects but the ones named is the same value. */
+function sameBut<T extends object>(a: T, b: T, ...but: (keyof T)[]) {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>
+  return [...keys].every((key) => but.includes(key) || Object.is(a[key], b[key]))
+}
+
+/**
+ * Whether the live turn's thinking or the text at its foot is all that moved between two snapshots.
+ * Anything else, a field added later included, counts as news for the whole page.
+ */
+function onlyWordsMoved(was: ChatSnapshot, now: ChatSnapshot) {
+  if (!sameBut(was, now, "thread", "turns") || !sameBut(was.thread, now.thread, "live"))
+    return false
+  if (was.turns.length !== now.turns.length) return false
+  const before = was.thread.live?.turn.parts
+  const after = now.thread.live?.turn.parts
+  if (!before || !after || before.length !== after.length) return false
+  return after.every(
+    (part, at) =>
+      part === before[at] ||
+      (at === after.length - 1 && part.kind === "text" && before[at].kind === "text"),
+  )
+}
+
 /** A send the host never took, in today's words (`app/src/lib/format.ts`). */
 const NOT_TAKEN = "This host didn't take the message."
 /** A run whose stream broke off with no words of its own. */
@@ -150,6 +175,8 @@ const compacted = (turns: Turn[], compactions?: SessionCompaction[]) =>
 
 export class ChatDriver {
   private snap: ChatSnapshot
+  /** What the page around the log draws from: `snap`, but for words still arriving (`page`). */
+  private around: ChatSnapshot
   /** The Earlier messages control's own state, kept outside the thread as the page's doing. */
   private earlier: "idle" | "reading" | "failed" = "idle"
   /** The compactions this open has asked the host's archive for by itself, each once. */
@@ -220,6 +247,7 @@ export class ChatDriver {
       this.picked = true
     }
     this.snap = this.snapshotOf(initial, this.picked ? { pick: this.pick } : {})
+    this.around = this.snap
   }
 
   subscribe = (listener: () => void) => {
@@ -228,6 +256,22 @@ export class ChatDriver {
   }
 
   get = () => this.snap
+
+  /**
+   * The chat as the page around its log draws it. It stands still while a reply only gains words,
+   * which come many times a second and change nothing but the log: a hub that drew from `get` ran
+   * every one of its places again for each. Its last words can be behind, so what needs them reads
+   * `get`.
+   */
+  page = () => this.around
+
+  /** Takes a new snapshot, keeps it on the device and tells who draws it. */
+  private show(next: ChatSnapshot, { words = false } = {}) {
+    if (!words || !onlyWordsMoved(this.snap, next)) this.around = next
+    this.snap = next
+    this.keep(words)
+    for (const listener of this.listeners) listener()
+  }
 
   /** The chat open here, once there is one: a new thread's first message makes it. */
   get chat_(): string | undefined {
@@ -491,9 +535,7 @@ export class ChatDriver {
     if (!this.pendingDeltas.length) return
     const next = this.drainPending(this.snap.thread)
     if (next === this.snap.thread) return
-    this.snap = this.snapshotOf(next, {})
-    this.keep(true)
-    for (const listener of this.listeners) listener()
+    this.show(this.snapshotOf(next, {}), { words: true })
   }
 
   private scheduleDelta(event: ThreadEvent) {
@@ -515,16 +557,12 @@ export class ChatDriver {
 
   private set(patch: Partial<ChatSnapshot>) {
     const base = this.drainPending(this.snap.thread)
-    this.snap = this.snapshotOf(base, patch)
-    this.keep()
-    for (const listener of this.listeners) listener()
+    this.show(this.snapshotOf(base, patch))
   }
 
   private apply = (event: ThreadEvent) => {
     const base = this.drainPending(this.snap.thread)
-    this.snap = this.snapshotOf(reduce(base, event), {})
-    this.keep()
-    for (const listener of this.listeners) listener()
+    this.show(this.snapshotOf(reduce(base, event), {}))
     if (event.type === "transcript" || event.type === "older" || event.type === "summaries")
       this.reconcile()
   }
@@ -542,9 +580,7 @@ export class ChatDriver {
 
   /** Draws the session's kept copy before any host read, so a visited chat opens without one. */
   private adopt(state: ThreadState, hasCopy: boolean) {
-    this.snap = this.snapshotOf(state, { todos: todosOf(state.rows) ?? undefined, hasCopy })
-    this.keep()
-    for (const listener of this.listeners) listener()
+    this.show(this.snapshotOf(state, { todos: todosOf(state.rows) ?? undefined, hasCopy }))
   }
 
   /**
@@ -554,7 +590,8 @@ export class ChatDriver {
   private async chatToOpen() {
     if (this.opens === null) return undefined
     if (this.opens) {
-      const known = await db.conversations.get(this.opens)
+      // The list it was tapped in holds its record already; the table is busy with the tap's own write.
+      const known = heldChat(this.opens) ?? (await db.conversations.get(this.opens))
       if (known) return known
       await syncChats([this.profileId])
       return db.conversations.get(this.opens)
@@ -609,11 +646,17 @@ export class ChatDriver {
     const live = sendOf(this.session) ?? readLiveRun(this.connection, this.session, signal)
     this.readAt = Date.now()
     try {
-      const read = await readNewest(this.connection, this.session, signal)
+      // The copy already drawn is what the read joins: one page says whether the chat moved, and the
+      // rows above it stay on screen rather than going and being read in again. A chat that moved on
+      // by more than a page opens on that page, its older rows following, rather than wait for them.
+      const drawn = held?.hasCopy ? this.snap.thread.rows : undefined
+      const read = await readNewest(this.connection, this.session, signal, drawn, {
+        opening: true,
+      })
       if (signal.aborted) return
       this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
       this.copy?.confirm()
-      this.set({ todos: todosOf(read.rows) ?? undefined })
+      this.set({ todos: todosOf(this.snap.thread.rows) ?? undefined })
       this.set({ away: false, hasCopy: true, read: true })
     } catch (error) {
       if (signal.aborted) return

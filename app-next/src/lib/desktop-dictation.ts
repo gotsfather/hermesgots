@@ -49,7 +49,10 @@ export function holdLocal(settings: HoldSettings | undefined, models?: LocalMode
   return settings?.localTranscription ?? Boolean(chosenModelId(models))
 }
 
-/** What macOS has allowed: Accessibility pastes, Input Monitoring hears the key in other apps. */
+/**
+ * What macOS has allowed: Accessibility pastes, Input Monitoring hears the key in other apps. The
+ * shell reports Input Monitoring as allowed whenever Accessibility is, which hears the key too.
+ */
 export interface HoldPermissions {
   accessibility: boolean
   inputMonitoring: boolean
@@ -72,6 +75,8 @@ export interface HoldBridge {
   request: (which: HoldPermission) => Promise<void>
   /** While a new shortcut is recorded, the saved one starts nothing. */
   recording: (on: boolean) => Promise<void>
+  /** Quits and opens Gots again: macOS hands an Input Monitoring grant only to a new launch. */
+  restart: () => Promise<void>
 }
 
 export const liveHoldBridge: HoldBridge = {
@@ -85,6 +90,7 @@ export const liveHoldBridge: HoldBridge = {
   permissions: () => desktopInvoke("hold_permissions"),
   request: (which) => desktopInvoke("hold_request_permission", { which }),
   recording: (on) => desktopInvoke("hold_recording", { recording: on }),
+  restart: () => desktopInvoke("hold_restart"),
 }
 
 /** The Mac's models, behind the same bridge the phone's plugin answers. */
@@ -122,6 +128,11 @@ export interface Delivered {
 
 export function deliverTake(text: string): Promise<Delivered> {
   return desktopInvoke("hold_deliver", { text })
+}
+
+/** Where the overlay's card is drawn, in CSS pixels from its window's top left, for the shell to drag. */
+export function placeHoldCard(rect: { x: number; y: number; width: number; height: number }) {
+  return desktopInvoke<void>("hold_card", rect)
 }
 
 export function showHoldOverlay(visible: boolean): Promise<void> {

@@ -105,6 +105,20 @@ test("the window may open a link: the capability grants the plugin its default s
   assert.deepEqual(capabilities.windows, ["main"], "the window the config draws")
 })
 
+test("a gots:// link opens the app, which is how a server's sign-in comes back", () => {
+  assert.deepEqual(config.plugins["deep-link"].desktop.schemes, ["gots"])
+  assert.match(cargo, /^tauri-plugin-deep-link = "2"$/m)
+  assert.match(read("src/lib.rs"), /tauri_plugin_deep_link::init\(\)/)
+  const { permissions } = JSON.parse(read("capabilities/default.json"))
+  assert.ok(permissions.includes("deep-link:default"), "the page may read the link it started with")
+  // The provider needs a web address to return to, and the shell's own page isn't one.
+  for (const name of ["macos.yml", "macos-release.yml"])
+    assert.match(
+      readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), "utf8"),
+      /VITE_SITE_URL: \$\{\{ .*vars\.MEMENTO_SITE_URL \}\}/,
+    )
+})
+
 test("the repository can build it without a Mac", () => {
   assert.ok(pkg.devDependencies["@tauri-apps/cli"], "the CLI the scripts call")
   // Dictation's runtime is fetched, not committed, so both start by fetching it.

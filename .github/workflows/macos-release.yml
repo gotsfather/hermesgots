@@ -67,12 +67,20 @@ jobs:
     if: needs.changes.outputs.app == 'true'
     runs-on: macos-latest
     timeout-minutes: 45
-    env:
+    outputs:
+      started: ${{ steps.runner.outputs.started }}
+    env: &release-env
       TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       BUNDLE: app-next/src-tauri/target/universal-apple-darwin/release/bundle
-    steps:
+    steps: &release-steps
+      # Says a runner took the job. GitHub gives up on one it finds no Mac for, with no step run, so
+      # this is what tells that apart from a build that failed.
+      - name: A runner took it
+        id: runner
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+
       # Without the pair, every Mac would be handed a feed it refuses or a build that never checks.
       - name: The updater's key
         run: |
@@ -124,6 +132,9 @@ jobs:
 
       - name: Package the app
         working-directory: app-next
+        env:
+          # The site a server's sign-in comes back to (ADR 0324), production's as in android-release.yml.
+          VITE_SITE_URL: ${{ vars.MEMENTO_SITE_URL }}
         run: |
           node scripts/mac-updates.mjs config "$RUNNER_TEMP/updater.json" --artifacts
           pnpm exec tauri build --target universal-apple-darwin --config "$RUNNER_TEMP/updater.json"
@@ -156,3 +167,16 @@ jobs:
             || gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag
           gh release upload "$TAG" "$DIR"/*.dmg "$DIR"/*.app.tar.gz "$DIR"/*.sig --clobber
           gh release upload "$TAG" "$DIR/latest.json" --clobber
+
+  # The same build on the owner's own Mac, only when GitHub had no runner for the job above (macos.yml
+  # does the same).
+  release-self-hosted:
+    name: Build and attach the Mac app (self-hosted)
+    needs: [changes, release]
+    if: >-
+      !cancelled() && needs.changes.outputs.app == 'true' && needs.release.result != 'success' &&
+      needs.release.outputs.started != 'true'
+    runs-on: self-hosted
+    timeout-minutes: 45
+    env: *release-env
+    steps: *release-steps

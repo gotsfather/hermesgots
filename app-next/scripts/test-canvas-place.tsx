@@ -963,7 +963,42 @@ test("Show as widget and Show as card in a canvas's menu, and none in its widget
   }
 })
 
-test("Pin to sidebar puts a canvas in the bot's Places, and Unpin from sidebar takes it out", async () => {
+test("a wide screen's canvas menu leaves Widget to the header's button", async () => {
+  const wasRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
+  const rows = () =>
+    [...document.querySelectorAll("button, [role=menuitem]")].map((b) => b.textContent?.trim())
+  try {
+    await onCanvas(
+      "wide-menu",
+      ["canvas", "canvas_builds", "canvas_widget_local"],
+      async () => {
+        await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
+        assert.equal(rows().filter((t) => t === "Widget").length, 1, "the header has Widget")
+        await click(find('button[aria-label="Canvas options"]'))
+        await until(() => rows().includes("Archive"), "the menu opens")
+        assert.equal(rows().filter((t) => t?.startsWith("Widget")).length, 1, "only the header's")
+      },
+      [RECORD],
+      {
+        at: "/bot/p1/canvas/c1",
+        extra: (path) =>
+          path.startsWith("/canvases/c1?")
+            ? new Response(
+                JSON.stringify({
+                  canvas: { ...RECORD, html: "<p>Plants</p>", tools: [], grants: [] },
+                }),
+              )
+            : undefined,
+      },
+    )
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = wasRect
+  }
+})
+
+test("Add to sidebar puts a canvas at the foot of the bot's Places, and Remove from sidebar takes it out", async () => {
   const dock = () =>
     [...(find('nav[aria-label="Places"]')?.querySelectorAll("button") ?? [])].map((b) =>
       b.getAttribute("aria-label"),
@@ -989,26 +1024,30 @@ test("Pin to sidebar puts a canvas in the bot's Places, and Unpin from sidebar t
           ),
           "the home's own pin stays its own row",
         )
-        await press("Pin to sidebar")
+        await press("Add to sidebar")
         const place = canvasPlaceId("p1", "c1")
         let order: string[] = []
         for (let i = 0; i < 40 && !order.includes(place); i++) {
           await settle()
           order = await saved()
         }
-        assert.equal(order.indexOf(place), 3, "it takes the fourth shortcut, as a pin does")
+        assert.equal(order.at(-1), place, "it goes to the foot of the sidebar")
+        assert.equal((await getSettings()).botPlacePinCounts?.p1 ?? 4, 4, "and no pin moves")
         // The open page is a nested screen, so the phone's dock is the home's.
         await press("Back to Main chat")
-        await until(() => dock().includes("Plant log"), "the canvas stands in the shortcuts")
-        await press("Plant log")
+        await until(() => Boolean(find('nav[aria-label="Places"] button[data-more-toggle]')), "More")
+        assert.ok(!dock().slice(0, 4).includes("Plant log"), "the shortcuts stay as they were")
+        await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
+        await until(() => Boolean(find('[data-more-place="canvas:p1/c1"]')), "More ends with it")
+        await click(find('[data-more-place="canvas:p1/c1"]'))
         await until(() => Boolean(find('button[aria-label="Canvas options"]')), "it opens again")
         await press("Canvas options")
-        await press("Unpin from sidebar")
+        await press("Remove from sidebar")
         for (let i = 0; i < 40 && order.includes(place); i++) {
           await settle()
           order = await saved()
         }
-        assert.ok(!order.includes(place), "and Unpin from sidebar takes it out")
+        assert.ok(!order.includes(place), "and Remove from sidebar takes it out")
       },
       [RECORD],
       {
@@ -1028,7 +1067,7 @@ test("Pin to sidebar puts a canvas in the bot's Places, and Unpin from sidebar t
   }
 })
 
-test("in Lineup, Pin to sidebar puts the canvas in Lineup's Places, and it opens from there", async () => {
+test("in Lineup, Add to sidebar puts the canvas in Lineup's Places, and it opens from there", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = host(["canvas", "canvas_builds"], [RECORD], (path) =>
     path.startsWith("/canvases/c1?")
@@ -1082,7 +1121,7 @@ test("in Lineup, Pin to sidebar puts the canvas in Lineup's Places, and it opens
         await click(card())
         await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
         await press("Canvas options")
-        await press("Pin to sidebar")
+        await press("Add to sidebar")
         let lineup: string[] = []
         for (let i = 0; i < 40 && !lineup.includes(place); i++) {
           await settle()
@@ -1093,12 +1132,15 @@ test("in Lineup, Pin to sidebar puts the canvas in Lineup's Places, and it opens
           !((await getSettings()).botPlaceOrders?.p1 ?? []).includes(place),
           "and the bot's own Places don't",
         )
+        assert.equal(lineup.at(-1), place, "at the foot of the sidebar")
         await press("Back to Canvas")
         await until(
-          () => Boolean(find('nav[aria-label="Places"] button[aria-label="Plant log"]')),
-          "Lineup's places draw it",
+          () => Boolean(find('nav[aria-label="Places"] button[data-more-toggle]')),
+          "Lineup's places draw",
         )
-        await press("Plant log")
+        await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
+        await until(() => Boolean(find(`[data-more-place="${place}"]`)), "More ends with it")
+        await click(find(`[data-more-place="${place}"]`))
         await until(() => at === "/bot/p1/canvas/c1", "it opens on its bot's Canvas")
       },
     )

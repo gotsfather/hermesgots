@@ -18,6 +18,19 @@ const profiles: Profile[] = [
     updatedAt: 1,
   },
 ]
+const params = new URLSearchParams(location.search)
+// `?bots=N` adds bots beside the first, on two hosts, each with chats of its own: Lineup draws
+// every bot at once, so its cost is measured with more than one.
+const BOTS = Math.max(1, Number(params.get("bots") ?? 1))
+for (let b = 2; b <= BOTS; b++)
+  profiles.push({
+    ...profiles[0],
+    id: `p${b}`,
+    botId: `p${b}`,
+    name: `Bot ${b}`,
+    baseUrl: `https://perf${b % 2}.invalid/v1`,
+  })
+if (params.get("layout")) localStorage.setItem("gots-next:layout", params.get("layout")!)
 await db.settings.put({ key: "setupDone", value: true })
 await db.profiles.bulkPut(profiles)
 await db.conversations.clear()
@@ -111,15 +124,94 @@ const transcripts: Record<string, unknown[]> = {
   "s-code-a": turns("s-code-a", 6, true),
   "s-chat-b": turns("s-chat-b", 3, false),
 }
+for (let b = 2; b <= BOTS; b++) {
+  const mine = (id: string, title: string, minutesAgo: number, projectId?: string) => ({
+    ...chat(`${id}-${b}`, `${title} ${b}`, minutesAgo + b * 5, "Done.", projectId),
+    profileId: `p${b}`,
+  })
+  await db.conversations.bulkPut([
+    { ...mine("main", "Main", 0), main: true },
+    mine("chat", "Look into the thing", 1),
+    mine("code", "Patch the build", 2, "proj-1"),
+  ])
+  for (const id of ["main", "chat", "code"])
+    transcripts[`s-${id}-${b}`] = turns(`s-${id}-${b}`, 3, id === "code")
+}
 
-const params = new URLSearchParams(location.search)
+// `?history=N` adds N older chats, spread over the bots and the last year, one in three a code
+// session, with their lines already read, as a device that has been used holds them.
+const HISTORY = Number(params.get("history") ?? 0)
+await db.conversations.bulkPut(
+  Array.from({ length: HISTORY }, (_, i) => {
+    const owner = profiles[i % profiles.length].id
+    const at = now - 36e5 - Math.floor((i * 365 * 864e5) / HISTORY)
+    return {
+      ...chat(`old-${i}`, `Older chat number ${i}`, 0, "That is done, and here is what changed."),
+      profileId: owner,
+      createdAt: at - 36e5,
+      updatedAt: at,
+      changedAt: at,
+      readAt: at + 1,
+      lineAt: at + 1,
+      ...(Math.floor(i / profiles.length) % 3 === 0 ? { projectId: "proj-1" } : {}),
+    }
+  }),
+)
+// `?turns=N` makes the first chat a long one.
+const TURNS = Number(params.get("turns") ?? 0)
+if (TURNS) transcripts["s-chat-a"] = turns("s-chat-a", TURNS, false)
+if (TURNS)
+  (transcripts["s-chat-a"].at(-1) as { content: string }).content =
+    "Here is the answer for request 6."
+
+/** The turn in flight, if one is: a message sent streams a reply of `?words=` words, 40 a second. */
+const WORDS = Number(params.get("words") ?? 400)
+let flight: { session: string; run: string } | undefined
+let runs = 0
+const SAID = "The trip works best by train, with one long walk and **two** short stops on the way. "
+function streamed() {
+  const encoder = new TextEncoder()
+  const words = Array.from({ length: WORDS }, (_, i) => {
+    const word = SAID.split(" ")[i % 17] ?? "on"
+    return i > 0 && i % 60 === 0 ? `\n\n- ${word} ` : `${word} `
+  })
+  const { session, run } = flight!
+  return new Response(
+    new ReadableStream({
+      async start(out) {
+        const say = (event: object) =>
+          out.enqueue(encoder.encode(`data: ${JSON.stringify({ run_id: run, ...event })}\n\n`))
+        // By the clock, as a network does: a page too busy to read finds several words waiting.
+        const from = performance.now()
+        for (let seq = 0; seq < words.length;) {
+          const due = Math.min(words.length, 1 + Math.floor((performance.now() - from) / 25))
+          for (; seq < due; seq++) say({ event: "message.delta", seq, delta: words[seq] })
+          await sleep(25)
+        }
+        const output = words.join("")
+        transcripts[session].push(
+          row(session, "assistant", { content: output, finish_reason: "stop" }),
+        )
+        flight = undefined
+        say({ event: "run.completed", seq: words.length, output })
+        ;(globalThis as { __streamed?: boolean }).__streamed = true
+        out.close()
+      },
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  )
+}
+
 const DELAY = Number(params.get("delay") ?? 50)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
-globalThis.fetch = (async (input: RequestInfo | URL) => {
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input instanceof Request ? input.url : input), location.origin)
   const path = url.pathname
+  const asked = ((globalThis as { __asked?: Record<string, number> }).__asked ??= {})
+  const what = path.replace(/\/api\/sessions\/[^/]+/, "/api/sessions/:id")
+  asked[what] = (asked[what] ?? 0) + 1
   const messages = path.match(/\/api\/sessions\/([^/]+)\/messages$/)
   if (messages) {
     await sleep(DELAY)
@@ -128,11 +220,27 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
     const offset = Number(url.searchParams.get("offset") ?? 0)
     return json({ object: "list", data: rows.slice(offset, offset + limit).reverse() })
   }
+  if (path.endsWith("/v1/runs") && init?.method === "POST") {
+    const body = JSON.parse(String(init.body)) as { session_id?: string; input?: unknown }
+    const session = body.session_id ?? "s-chat-a"
+    transcripts[session] ??= []
+    transcripts[session].push(
+      row(session, "user", { content: typeof body.input === "string" ? body.input : "Go on" }),
+    )
+    flight = { session, run: `run-${++runs}` }
+    return json({ run_id: flight.run })
+  }
+  if (/\/v1\/runs\/[^/]+\/events$/.test(path)) return flight ? streamed() : json({}, 404)
   await sleep(DELAY / 2)
   if (path.endsWith("/health")) return json({ ok: true, version: "perf" })
   if (path.endsWith("/info"))
     return json({ features: ["sessions", "projects", "library", "prs_batch"] })
-  if (path.endsWith("/runs/live")) return json({ runs: [], waiting: [], live: [] })
+  if (path.endsWith("/runs/live"))
+    return json(
+      flight
+        ? { sessions: { [flight.session]: "running" }, run_ids: { [flight.session]: flight.run } }
+        : {},
+    )
   if (path.includes("/projects"))
     return json({ projects: [{ id: "proj-1", name: "webapp", repos: [] }] })
   if (path.includes("/api/plugins/gots")) return json({})
@@ -140,4 +248,5 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 }) as typeof fetch
 
 history.replaceState({}, "", params.get("path") ?? "/bot/p1/threads")
+;(globalThis as { __db?: unknown }).__db = db
 await import("@/main")

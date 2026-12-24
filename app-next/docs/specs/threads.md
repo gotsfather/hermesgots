@@ -65,9 +65,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 ### The list the sidebar draws
 
-- The sidebar holds the day (on every page except Threads, and on Threads while a thread is open): Pinned first, then Needs you, Working and Later, each a group with a count, then Idle and Done folded into one row (menu.md). A group with nothing in it is left out.
+- The sidebar holds the day on every page, Threads included: Pinned first, then Needs you, Working and Later, each a group with a count, then Idle and Done folded into one row (menu.md). A group with nothing in it is left out.
 - Needs you: every thread with a live wait, worded by the app’s wait text (“Approve rm -rf node_modules”, “2 questions to answer”), and every thread whose prompt ran out unseen. Working: running threads with today’s spinner. Idle: today’s live threads that are neither. Later: the bot’s routines whose next run falls before midnight, each opening the routine’s own page. Done: threads resolved or archived today, the five most recent with Show more and Show less.
-- On the Threads page itself, with no thread open, the sidebar lists side chats only and drops the Later group: rooms, code sessions and routines have their own pages.
+- Opening a place never narrows the sidebar: on the Threads page it still lists rooms, code sessions and Later beside the side chats.
 - The phone’s Menu button carries this bot’s waits and unread finished runs in a blue badge, in Threads’ old place in the row: waits alone read `N threads need you`, unread runs alone `N unread`, and both `N new`.
 - A place with unread finished runs — Threads, Code or Rooms — wears the blue unread dot on every tile, and its line reads `N unread` on the sidebar and drawer and in a phone tile's name; the rail draws the dot alone. A page-row tile wears the dot.
 - An open thread’s Back button is the way back to those rows, so it carries a blue count for unread or waiting updates in this bot’s other threads and sessions; the open thread is marked read and is not counted.

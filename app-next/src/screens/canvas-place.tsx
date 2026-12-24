@@ -8,7 +8,6 @@
  * Which canvases show as their widget is kept on this device. The Android app pins a widget to the home screen
  * and hands the launcher's picker each bot's canvases (`lib/canvas-widget-native.ts`).
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { notePlaceCanvases } from "@/lib/place-canvases"
 import { FrameIcon, LayoutGridIcon, PlusIcon, RotateCcwIcon } from "lucide-react"
 import { useTheme } from "next-themes"
@@ -126,7 +125,6 @@ import {
   syncCanvasWidgetConfig,
   type WidgetBot,
 } from "@/lib/canvas-widget-native"
-import { db } from "@/lib/db"
 import { GALLERY_CHECK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 
 /** How long after a change is sent the list is read at a build's pace, before the host names it. */
@@ -139,6 +137,7 @@ import { words as said } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
+import { useProfile } from "@/lib/shared-records"
 
 /** The canvas surface while its page version reads. */
 function CanvasPageSkeleton({ label }: { label: string }) {
@@ -214,7 +213,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const { inPlaces, onPlaces } = options
   const device = useDevice()
   const phone = device === "phone"
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   const baseUrl = profile?.baseUrl
   const apiKey = profile?.apiKey
   const host = useMemo<HostConnection | undefined>(
@@ -1147,7 +1146,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             canvas={current}
             anchor={menuFrom}
             settings={Boolean(settingsOf && hasSettings(settingsOf))}
-            onWidget={widgetsOffered ? () => setSheet("widget") : undefined}
+            // A wider screen's header has its own Widget button, so the menu doesn't say it twice.
+            onWidget={widgetsOffered && phone ? () => setSheet("widget") : undefined}
             face={Boolean(faceOf(record.id))}
             onFace={(on) => {
               setSheet("")

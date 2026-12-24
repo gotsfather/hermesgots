@@ -5,6 +5,7 @@
 import { TelescopeIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
+import { Skeleton } from "@/components/skeleton"
 import type { Bot } from "@/components/bots"
 import {
   Gather,
@@ -129,6 +130,9 @@ function Page({
     <LineupWide
       top={top(<PageTitle title="Research" sub={<LineupSub bots={bots} parts={lead} />} />)}
     >
+      {!settled && !needs.length && !working.length && !done.length && !allAway(bots) && (
+        <Skeleton label="Reading research…" />
+      )}
       {needs.length > 0 && (
         <section aria-label="Needs you" className="flex flex-col gap-2.5">
           <SectionHead name="Needs you" count={needs.length} dot="bg-info" tone="info" />

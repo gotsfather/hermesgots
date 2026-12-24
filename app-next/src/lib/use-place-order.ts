@@ -10,9 +10,25 @@ import { localEntry } from "@/lib/place-order-sync"
 import { syncNow } from "@/lib/sync"
 import { tell } from "@/lib/tell"
 
+interface PlaceSnapshot {
+  botId: string
+  group: string | undefined
+  clock: number
+  pinCount: number
+  order: PlaceId[]
+}
+
+/**
+ * The last Places and More each hub read, kept above the screens. Lineup and a bot's own screens are
+ * two routes, so a move between them mounts a new hub whose live query answers a beat later: until
+ * then it drew the default order and More folded, and the sidebar shut and opened again.
+ */
+const lastPlaces = new Map<string, PlaceSnapshot>()
+const lastMore: { open?: boolean } = {}
+
 export function usePlaceOrder(botId: string) {
   const group = useSyncExternalStore(subscribeSyncServer, readSyncServer)?.group
-  const snapshot = useLiveQuery(async () => {
+  const read = useLiveQuery(async (): Promise<PlaceSnapshot> => {
     const settings = await getSettings()
     const entry = localEntry(settings, botId, group)
     return {
@@ -23,6 +39,11 @@ export function usePlaceOrder(botId: string) {
       order: normalizePlaceOrder(entry?.value?.order),
     }
   }, [botId, group])
+  const placeKey = `${botId}\n${group ?? ""}`
+  useEffect(() => {
+    if (read) lastPlaces.set(`${read.botId}\n${read.group ?? ""}`, read)
+  }, [read])
+  const snapshot = read?.botId === botId && read.group === group ? read : lastPlaces.get(placeKey)
   const stored = snapshot?.botId === botId && snapshot.group === group ? snapshot : undefined
   const [optimistic, setOptimistic] = useState<{
     botId: string
@@ -77,7 +98,11 @@ export function usePlaceOrder(botId: string) {
 
 /** One device-wide browsing preference, independent of bot and of the edit session. */
 export function useWidePlacesMore() {
-  const stored = useLiveQuery(async () => (await getSettings()).widePlacesMoreOpen === true)
+  const read = useLiveQuery(async () => (await getSettings()).widePlacesMoreOpen === true)
+  useEffect(() => {
+    if (read !== undefined) lastMore.open = read
+  }, [read])
+  const stored = read ?? lastMore.open
   const [optimistic, setOptimistic] = useState<{ open: boolean; saved: boolean }>()
   useEffect(() => {
     if (!optimistic?.saved || stored !== optimistic.open) return

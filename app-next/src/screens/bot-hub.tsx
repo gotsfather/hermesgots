@@ -1,8 +1,8 @@
 /**
  * A bot's hub, with real bots: the header's face, Roster on a hold, the sidebar, rail or drawer, and
  * the bot's chat in the middle. The app opens on the bot this device was in last. History is the
- * way back: links inside a page push over what opened them, while a sidebar control starts a new
- * branch above Main chat (`lib/hub-navigation.ts`). Switching bots replaces the current address.
+ * way back: a link inside a page and a sidebar control alike push over the page on screen (ADR 0325,
+ * `lib/hub-navigation.ts`). Switching bots replaces the current address.
  *
  * Built so far are Chat, which talks to the bot (`chat-place.tsx`), Threads, Settings, the bot's
  * profile (`profile-place.tsx`), where a tap on the face goes while a hold opens Roster, and
@@ -27,7 +27,7 @@ import { useHubNavigation } from "@/lib/hub-navigation"
 
 import { needYou, type Bot } from "@/components/bots"
 import type { ProfileTab } from "@/components/profile-parts"
-import { Hub } from "@/components/hub"
+import { Hub, HubScreen } from "@/components/hub"
 import { InSlot, type Slots } from "@/components/lineup-gather"
 import { FaceButton } from "@/components/face-button"
 import { FaceBar, StartBack, ThreadBar } from "@/components/thread-bar"
@@ -42,7 +42,7 @@ import {
 } from "@/components/places"
 import { Presence } from "@/components/presence"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
-import { Responsive, useDevice } from "@/components/responsive"
+import { useDevice } from "@/components/responsive"
 import { PhoneTop } from "@/components/page-frame"
 import { Roster, RosterHint } from "@/components/roster"
 import { BotCard, SidebarFoot } from "@/components/sidebar"
@@ -145,6 +145,8 @@ interface NewThread {
   mentions?: Mention[]
   /** The Threads box's mic: the new thread opens with the mic on. */
   with?: "talk"
+  /** Guide explicitly opted into a new unsent Host STT practice thread. */
+  practice?: "host-stt"
 }
 
 /** `/`, and any address that isn't a bot's: the bot this device was in last. */
@@ -159,9 +161,9 @@ export function OpenLastBot() {
 
 export function BotHubScreen() {
   return (
-    <Responsive className="h-dvh">
+    <HubScreen>
       <BotHub />
-    </Responsive>
+    </HubScreen>
   )
 }
 
@@ -295,7 +297,7 @@ function BotHubFor({
     : page === "profile" ? "Profile"
     : HUB_PLACES.find((p) => p.id === page)?.name
       ?? (page === "settings" ? "Settings" : "Search")
-  const { visit: navigate, back, fromRoot, backTo } = useHubNavigation(
+  const { visit: navigate, back, fromRoot, passing, backTo } = useHubNavigation(
     lineup ? lineupPath() : botPath(bot.id),
     lineup && page === "chat" ? bot.name : pageLabel,
   )
@@ -393,7 +395,7 @@ function BotHubFor({
   const profileTabBody = useRef<RefObject<HTMLDivElement | null>>(undefined)
   const chat = useChatPlace(bot, {
     opens,
-    onScreen: page === "chat" || (page === "threads" && Boolean(thread)),
+    onScreen: !passing && (page === "chat" || (page === "threads" && Boolean(thread))),
     onAgent: (agent) => openAgentRef.current(agent.session),
     start: starting?.quote,
     startFiles: starting?.files,
@@ -401,6 +403,14 @@ function BotHubFor({
     sendMentions: starting?.mentions,
     sessionName: starting?.projectName,
     opensWith: starting?.with,
+    hostSttPractice: starting?.practice === "host-stt",
+    onExitHostSttPractice: () => {
+      if (starting?.practice !== "host-stt") return
+      navigate(location.pathname + location.search + location.hash, {
+        replace: true,
+        state: { ...starting, practice: undefined },
+      })
+    },
     starts:
       starting && (starting.projectId || starting.modelChoice !== undefined)
         ? {
@@ -544,7 +554,7 @@ function BotHubFor({
   }
   const projectsPath = botPath(bot.id, "projects")
   const useProjectsRun = () => useProjectsPlace(bot, bots, {
-    onScreen: page === "projects",
+    onScreen: !passing && page === "projects",
     homeRow: projectsHome,
     open: page === "projects" ? thread : undefined,
     onOpen: boardOpener(projectsPath),
@@ -557,7 +567,7 @@ function BotHubFor({
     onSearch: () => go("search"),
   })
   const useCodeRun = () => useCodePlace(bot, {
-    onScreen: page === "code",
+    onScreen: !passing && page === "code",
     homeRow: codeHome,
     newSession: newCode,
     onThread: (id) => {
@@ -581,7 +591,7 @@ function BotHubFor({
   })
   const routinesPath = botPath(bot.id, "routines")
   const routinesPage = useRoutinesPlace(bot, {
-    onScreen: page === "routines",
+    onScreen: !passing && page === "routines",
     homeRow: routinesHome,
     open: page === "routines" ? thread : undefined,
     openRun: page === "routines" ? runId : undefined,
@@ -599,7 +609,7 @@ function BotHubFor({
   })
   const meetingsPath = botPath(bot.id, "meetings")
   const useMeetingsRun = () => useMeetingsPlace(bot, {
-    onScreen: page === "meetings",
+    onScreen: !passing && page === "meetings",
     homeRow: pageHome,
     open: page === "meetings" ? thread : undefined,
     onOpen: boardOpener(meetingsPath),
@@ -612,7 +622,7 @@ function BotHubFor({
   })
   const researchPath = botPath(bot.id, "research")
   const useResearchRun = () => useResearchPlace(bot, {
-    onScreen: page === "research",
+    onScreen: !passing && page === "research",
     homeRow: pageHome,
     open: page === "research" ? thread : undefined,
     onOpen: boardOpener(researchPath),
@@ -625,7 +635,7 @@ function BotHubFor({
   const canvasStandalone =
     page === "canvas" && Boolean(thread) && standsAlone(new URLSearchParams(location.search))
   const useCanvasRun = () => useCanvasPlace(bot, {
-    onScreen: page === "canvas",
+    onScreen: !passing && page === "canvas",
     homeRow: pageHome,
     open: page === "canvas" ? thread : undefined,
     standalone: canvasStandalone,
@@ -638,7 +648,7 @@ function BotHubFor({
   })
   const shelfPath = botPath(bot.id, "shelf")
   const useShelfRun = () => useShelfPlace(bot, {
-    onScreen: page === "shelf",
+    onScreen: !passing && page === "shelf",
     homeRow: pageHome,
     open: page === "shelf" ? thread : undefined,
     backTo,
@@ -662,7 +672,7 @@ function BotHubFor({
   const market = page === "market" ? marketAt(thread, location.search) : undefined
   const marketPath = botPath(bot.id, "market")
   const roomsPage = useRoomsPlace(bot, bots, profiles, {
-    onScreen: page === "rooms",
+    onScreen: !passing && page === "rooms",
     open: page === "rooms" ? thread : undefined,
     homeRow: pageHome && page === "rooms" && !thread,
     backTo,
@@ -682,7 +692,7 @@ function BotHubFor({
   })
   const profileTab: ProfileTab = page === "profile" && isProfileTab(thread) ? thread : "profile"
   const useProfileRun = () => useProfilePlace(bot, bots, {
-    onScreen: page === "profile",
+    onScreen: !passing && page === "profile",
     tab: profileTab,
     counts: todayCounts(threads.rows, threads.later),
     jobs: threads.jobs,
@@ -713,7 +723,7 @@ function BotHubFor({
     },
     onBack: () => morphPage(back, "back"),
     onThreads: () => go("threads"),
-    onNewChat: (words) => openThread("new", { quote: words }),
+    onNewChat: (words, practice) => openThread("new", { quote: words, practice }),
     onRoutine: (id) => {
       changePage(() => void navigate(`${routinesPath}/${encodeURIComponent(id)}`), "forward", 1)
     },
@@ -781,13 +791,17 @@ function BotHubFor({
   /** Lineup starts nothing on its own page: New puts the cursor in the place's box, to pick a bot there. */
   const enterBox = (place: "threads" | "code") => {
     setDrawer(false)
-    turnPage(() => fromRoot(lineupPath(place), { focus: true }), "top")
+    turnPage(() => navigate(lineupPath(place), { state: { focus: true } }), "top")
   }
-  /** Sidebar actions start a new branch above Main; links inside a page keep their opener. */
+  /**
+   * Sidebar actions are visits like any other: the page goes on top of the one you were on, so Back
+   * returns to it. The page already on screen is not visited again.
+   */
   const enter = (to: string, state?: NewThread, pattern: PagePattern = "top") => {
     setDrawer(false)
     closeRoster()
-    turnPage(() => fromRoot(to, state), pattern)
+    if (to === location.pathname + location.search && !state) return
+    turnPage(() => navigate(to, state ? { state } : undefined), pattern)
   }
   const goRoot = (next: Page) => enter(lineup ? lineupPath(next) : botPath(bot.id, next))
   /** A place from Places: a destination, or a canvas added to them, opened on its own bot's Canvas. */
@@ -929,15 +943,10 @@ function BotHubFor({
     ...(unreadCode > 0 && { code: { line: `${unreadCode} unread`, tone: "info", dot: true } }),
   }
 
-  /**
-   * While the Threads list itself is the page, its sidebar lists side chats only, with no Later
-   * (routines) group. With a thread open, or on any other page, the sidebar keeps every row.
-   */
+  /** The sidebar holds the whole day on every page: opening a place never narrows it. */
   const sideThreads = lineup
     ? { rows: work.rows, later: work.later }
-    : page === ALL_THREADS && opens === undefined
-      ? { rows: threads.rows.filter((t) => t.kind === "chat"), later: [] as LaterRow[] }
-      : { rows: threads.rows, later: threads.later }
+    : { rows: threads.rows, later: threads.later }
   const side = {
     ...sideThreads,
     current: opens ?? undefined,
@@ -1239,7 +1248,7 @@ function BotHubFor({
       }
     >
       <TopOnNewPage page={opens !== undefined ? `${page}:open` : location.pathname} />
-      {page === "chat" ? (
+      {passing ? null : page === "chat" ? (
         chat.log
       ) : opens !== undefined ? (
         chat.log
