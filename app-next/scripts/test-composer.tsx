@@ -149,6 +149,29 @@ test("a coding session's box names the mode in +'s label and wears a badge only 
   )
 })
 
+test("Continuous Talk uses a live waveform separate from dictation and launches on tap", async () => {
+  let calls = 0
+  let takes = 0
+  await mount(
+    <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">
+      <Composer botName="Hermes" value="" onContinuousTalk={() => calls++} onTalk={() => takes++} />
+    </HubScope>,
+    async () => {
+      const live = find('[aria-label="Start Continuous Talk"]')
+      const mic = find('[aria-label="Talk"]')
+      assert.ok(live?.querySelector("svg.lucide-audio-lines"))
+      assert.ok(mic?.querySelector("svg.lucide-mic"))
+      assert.equal(live?.nextElementSibling, mic)
+      await click(live)
+      assert.equal(calls, 1)
+      assert.equal(takes, 0)
+      await click(mic)
+      assert.equal(takes, 1)
+      assert.equal(calls, 1)
+    },
+  )
+})
+
 test("the mic stays beside the send or stop button", async () => {
   await mount(
     <HubScope bot={BOTS[0]} className="flex w-[390px] flex-col gap-4">

@@ -27,6 +27,8 @@ copy of it. An entry that is still Open after two audits is an exception nobody 
 | E13 | Settings › Updates in the Mac app (`app-next/src/components/update-channel-row.tsx`) | Stable or Latest picks from a ghost-pill dropdown in `SettingsRow`'s `end` slot, not a value that drills into a picker sheet: two choices don't earn a sheet. For this row only it breaks settings-ux rule 1 (a card holds no picker), rule 2 (the value sits in the trailing control, not under the title) and rule 4 (the control carries a chevron) | owner's choice, ADR 0311 |
 | E12 | The redesign's screens (`app-next/src/components/`) | Draw their own sheet, yes-or-no question, bar, settings rows and cards, since the bar and its chrome are the design under review and the screens choose a sheet or a card by their own width (`responsive.tsx`), not the window's; the Coin's working ring and the sidebar's place ring spin by hand as state marks. Holds only while a screen is a Storybook proposal | ADR 0270, ADR 0271 |
 
+| E14 | Continuous Talk overlay (`continuous-talk.tsx`) | A persistent responsive call surface, not a dismiss-on-outside Popup or a route header; medium and compact modes must permit navigating other Places. Its bounded background-work/attention rows keep a call's distinct summary and status visible. Phone fullscreen makes the routed app inert. | Approved Continuous Talk design, PR #497 |
+
 ## Open
 
 ### N2 — Three empty states, no component

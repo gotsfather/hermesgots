@@ -4,14 +4,10 @@
  */
 import { useEffect, useState } from "react"
 
+import { elapsedClock } from "@/lib/clock"
 import { BARS } from "@/chat-next/take"
 
 const FLAT = Array<number>(BARS).fill(0)
-
-function clock(ms: number) {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-}
 
 /** How long a take has run, ticking four times a second. */
 export function Elapsed({ since }: { since: number }) {
@@ -22,7 +18,7 @@ export function Elapsed({ since }: { since: number }) {
   }, [])
   return (
     <span className="w-10 shrink-0 text-right text-sm text-muted-foreground tabular-nums">
-      {clock(now - since)}
+      {elapsedClock(now - since)}
     </span>
   )
 }

@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react"
 import { Route, Routes, useLocation, useNavigate } from "react-router"
 
+import { ContinuousTalkProvider } from "@/components/continuous-talk-provider"
 import { Mark } from "@/components/mark"
 import { CanvasShortcutLinks } from "@/components/canvas-shortcut-links"
 import { db } from "@/lib/db"
@@ -51,6 +52,7 @@ function Hubs() {
   const moves = useHubMoves()
   return (
     <HubMovesContext value={moves}>
+      <ContinuousTalkProvider>
       <Suspense fallback={<Mark />}>
         <Routes>
           <Route path="/bot/:botId/*" element={<BotHubScreen />} />
@@ -62,6 +64,7 @@ function Hubs() {
           <Route path="*" element={<OpenLastBot />} />
         </Routes>
       </Suspense>
+      </ContinuousTalkProvider>
     </HubMovesContext>
   )
 }

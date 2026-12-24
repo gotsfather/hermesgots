@@ -617,7 +617,7 @@ class Speaking(Routes):
     def test_the_turn_is_served_at_the_version_this_host_speaks(self) -> None:
         """The path's ``v1`` is ``talk.VERSION``: a bump cannot move one without the other."""
         served = [
-            path for method, path, _ in self.app.router.added if method == "POST" and path.endswith("/turn")
+            path for method, path, _ in self.app.router.added if method == "POST" and path.startswith(f"{plugin.PREFIX}/talk/") and path.endswith("/turn")
         ]
         self.assertEqual(served, [f"{plugin.PREFIX}/talk/v{talk.VERSION}/turn"])
 
