@@ -20,6 +20,14 @@ session, which refuses any other writer — on the plugin's own routes (``runs/{
 ``runs/{id}/clarify``). The app posts an approval to Hermes's route as it always has and falls through
 to the plugin on the refusal that means nothing waits there; a notification's button reaches the same
 answer through ``approvals.resolve``.
+
+Reading is not enough for a prompt to be asked at all. Hermes declines a question, and a scheduled
+job's card, the moment a delivered turn raises it while no attached viewer could answer
+(``LocalSessionAdapter._unanswerable_clarify``, ``approval/context.is_unwatched_local_turn``). The app
+is that viewer, so a projection attaches one to the session for as long as its run lasts.
+
+A steer has the same gap as an answer: ``POST /v1/runs/{id}/steer`` looks for an agent on the request,
+and a delivered turn's agent is the session's. ``steer`` hands the words to the session instead.
 """
 
 from __future__ import annotations
@@ -30,7 +38,8 @@ import logging
 import threading
 import time
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from types import SimpleNamespace
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -54,12 +63,17 @@ PROMPTS = frozenset({"approval", "clarify"})
 # The choices an approval answer may carry (``approval/gate.canonical_approval_choice``'s four).
 CHOICES = frozenset({"once", "session", "always", "deny"})
 
+# What an answering viewer holds: Hermes asks a delivered turn's question only while someone attached
+# holds ``session:respond``, and raises its job card only while someone holds ``session:approve``.
+ANSWERS = frozenset({"session:read", "session:approve", "session:respond"})
+STEERS = frozenset({"session:read", "session:control"})
+
 
 class Projection:
     """One delivered run: the live session behind it, and what was published onto it."""
 
     __slots__ = ("adapter", "run_id", "session_id", "authority", "live", "loop", "generation",
-                 "seen", "open", "given", "observer", "stopped")
+                 "seen", "open", "given", "observer", "viewer", "stopped")
 
     def __init__(self, adapter: Any, run_id: str, session_id: str, authority: Any, live: Any,
                  loop: Any, generation: Optional[int] = None) -> None:
@@ -78,6 +92,8 @@ class Projection:
         # (another device's card reads "Approved once", not "No longer waiting").
         self.given: Dict[str, Any] = {}
         self.observer = None
+        # The viewer attached for this run, as ``(actor, subscription id)``; see ``_attend``.
+        self.viewer: Optional[Tuple[Any, str]] = None
         self.stopped = False
 
     def adapter_status(self) -> Optional[str]:
@@ -91,6 +107,9 @@ _lock = threading.Lock()
 _live: Dict[str, Projection] = {}
 # Why a run could not be projected, by run id, so a host this module cannot read is logged once.
 _failed: Dict[str, str] = {}
+# Projections let go of while their viewer was still attached. Letting go is synchronous and a
+# detach is not, so the loop finishes it.
+_leaving: List[Projection] = []
 
 _loop: Optional[asyncio.AbstractEventLoop] = None
 _wake: Optional[asyncio.Event] = None
@@ -114,6 +133,12 @@ def on_prompt(**_kwargs: Any) -> None:
     wake()
 
 
+def on_turn(**_kwargs: Any) -> None:
+    """``pre_llm_call``: a turn is starting, and it may be a delivered one. Swept now, so its viewer is
+    attached before the model's first call can end in a question."""
+    wake()
+
+
 async def run(adapter: Any) -> None:
     """Sweeps until the process stops: the loop beside the plugin's others (``__init__``)."""
     global _loop, _wake
@@ -124,6 +149,7 @@ async def run(adapter: Any) -> None:
             # On the loop: the session authority is the loop's own, which a worker thread does not
             # see (the same reason `runs/live` reads its prompts here). A sweep touches no store.
             sweep(adapter)
+            await _attend()
         except Exception:
             logger.debug("gots: the Bot Chat projection's sweep failed", exc_info=True)
         try:
@@ -200,16 +226,55 @@ def _start(adapter: Any, run_id: str, status: Dict[str, Any]) -> None:
     loop = getattr(adapter, "_loop", None) or _loop
     if loop is None:
         return
-    running = getattr(live, "execution_state", None) == "running"
-    found = getattr(live, "execution_generation", None) if running else None
     projection = Projection(adapter, run_id, session_id, authority, live, loop,
-                            found if isinstance(found, int) else None)
+                            executing(authority, session_id))
     projection.observer = _observer(projection)
     with live.event_stream.lock:
         live.event_stream.observers.add(projection.observer)
     with _lock:
         _live[run_id] = projection
     _advance(projection)
+
+
+def executing(authority: Any, session_id: str) -> Optional[int]:
+    """The generation of the turn this session is running, or None where it runs none.
+
+    It is the authority's own fence (``SessionAuthority.executing``). The live entry carries no such
+    field on any release: the handle a store read answers with does, and the two are easy to mistake.
+    """
+    table = getattr(authority, "executing", None)
+    generation = table.get(session_id) if isinstance(table, dict) else None
+    return generation if isinstance(generation, int) else None
+
+
+async def _attend() -> None:
+    """Attaches a viewer to every run projected, and detaches the ones whose run is over.
+
+    One viewer per run rather than per session: it holds nothing but its subscription, and a run that
+    ends then never takes away the viewer another still needs.
+    """
+    with _lock:
+        waiting = [one for one in _live.values() if one.viewer is None]
+        leaving, _leaving[:] = list(_leaving), []
+    for projection in leaving:
+        viewer, projection.viewer = projection.viewer, None
+        if viewer is not None:
+            await _detach(projection.authority, projection.session_id, *viewer)
+    for projection in waiting:
+        try:
+            actor, ref = _acting(
+                projection.authority, projection.live, projection.session_id, ANSWERS)
+            snapshot = await projection.authority.attach(actor, ref, history=False)
+            projection.viewer = (actor, snapshot.subscription_id)
+        except Exception as error:
+            _note_failure(projection.run_id, error)
+
+
+async def _detach(authority: Any, session_id: str, actor: Any, subscription_id: str) -> None:
+    try:
+        await authority.detach(actor, subscription_id)
+    except Exception:
+        logger.debug("gots: couldn't detach from %s", session_id, exc_info=True)
 
 
 def serving(adapter: Any, session_id: str) -> Optional[Tuple[Any, Any]]:
@@ -341,9 +406,8 @@ RELAYED = {
 def _advance(projection: Projection) -> None:
     """Publishes the prompts this run has opened or closed since the last look."""
     live = projection.live
-    generation = getattr(live, "execution_generation", None)
-    running = getattr(live, "execution_state", None) == "running"
-    if not isinstance(generation, int) or not running:
+    generation = executing(projection.authority, projection.session_id)
+    if generation is None:
         _settle(projection, list(projection.open))
         return
     found: Dict[str, Dict[str, Any]] = {}
@@ -497,6 +561,8 @@ def _release(projection: Projection) -> None:
             logger.debug("gots: couldn't detach a projection", exc_info=True)
     with _lock:
         _live.pop(projection.run_id, None)
+        if projection.viewer is not None:
+            _leaving.append(projection)
     _failed.pop(projection.run_id, None)
 
 
@@ -506,11 +572,19 @@ def projection_of(run_id: str) -> Optional[Dict[str, Any]]:
     That function reads a run's admission through the store, which a delivered turn has none of, so
     the two callers that ask a run what it holds (``sessions.prompts``, ``clarify_answers``) read
     this instead where nothing else answers. ``None`` where this module projects no such run.
+
+    Read afresh rather than off the last sweep: a held form answers its questions one by one, and the
+    prompt it has just answered would otherwise still read as the open one.
     """
     with _lock:
         held = _live.get(run_id)
-        if held is None:
-            return None
+    if held is None:
+        return None
+    try:
+        _advance(held)
+    except Exception:
+        logger.debug("gots: couldn't read run %s afresh", run_id, exc_info=True)
+    with _lock:
         controls = [dict(prompt) for prompt in held.open.values()]
         session_id = held.session_id
     return {
@@ -597,9 +671,9 @@ async def answer_body(
     return prompt_id if await _respond(projection, prompt_id, value, "clarify") else None
 
 
-def _owner(projection: Projection) -> Optional[str]:
+def _owner(authority: Any, live: Any, session_id: str) -> Optional[str]:
     """The subject the session belongs to, or None where this host does not name one."""
-    source = getattr(projection.live, "source", None)
+    source = getattr(live, "source", None)
     subject = getattr(source, "user_id", None)
     if isinstance(subject, str) and subject:
         return subject
@@ -608,9 +682,9 @@ def _owner(projection: Projection) -> Optional[str]:
     except ImportError:
         return None
     try:
-        row = authority_store(projection.authority).sessions.get(projection.session_id)
+        row = authority_store(authority).sessions.get(session_id)
     except Exception:
-        logger.debug("gots: couldn't read %s's owner", projection.session_id, exc_info=True)
+        logger.debug("gots: couldn't read %s's owner", session_id, exc_info=True)
         return None
     subject = getattr(row, "user_id", None)
     return subject if isinstance(subject, str) and subject else None
@@ -668,8 +742,9 @@ def answer_soon(run_id: str, choice: Any) -> bool:
 SKIPPED = "\x00skipped"
 
 
-async def _respond(projection: Projection, prompt_id: str, value: Any, kind: str) -> bool:
-    """Settles one prompt through the session authority, as the chat's own owner answers it.
+def _acting(authority: Any, live: Any, session_id: str,
+            capabilities: FrozenSet[str]) -> Tuple[Any, Any]:
+    """The session's own owner, holding *capabilities*, and the session's reference.
 
     A Bot Chat is a **local** session, and the authority refuses every write into one from a subject
     that is not its owner (``session_authority.authorize``, ``same_owner``). So the actor is the
@@ -677,35 +752,72 @@ async def _respond(projection: Projection, prompt_id: str, value: Any, kind: str
     and the one this plugin mints a Main as (ADR 0252). A host that can name none acts as ``api``
     with ``session:operator``, which is the capability an owner-less write is let through by.
     """
-    generation = getattr(projection.live, "execution_generation", None)
-    if not isinstance(generation, int):
+    from gateway.session_contract import SessionActor, SessionRef
+
+    owner = _owner(authority, live, session_id)
+    if owner is None:
+        capabilities = capabilities | {"session:operator"}
+    actor = SessionActor(owner or "api", authority.profile_id, frozenset(capabilities),
+                         "gots-control:" + uuid.uuid4().hex)
+    return actor, SessionRef(authority.profile_id, session_id)
+
+
+async def _respond(projection: Projection, prompt_id: str, value: Any, kind: str) -> bool:
+    """Settles one prompt through the session authority, as the chat's own owner answers it."""
+    authority, session_id = projection.authority, projection.session_id
+    generation = executing(authority, session_id)
+    if generation is None:
         return False
     try:
-        from gateway.session_contract import SessionActor, SessionRef
+        actor, ref = _acting(authority, projection.live, session_id, ANSWERS)
     except ImportError:
         return False
-
-    authority = projection.authority
-    ref = SessionRef(authority.profile_id, projection.session_id)
-    owner = _owner(projection)
-    capabilities = {"session:read", "session:approve", "session:respond"}
-    if owner is None:
-        capabilities.add("session:operator")
-    actor = SessionActor(
-        owner or "api",
-        authority.profile_id,
-        frozenset(capabilities),
-        "gots-control:" + uuid.uuid4().hex,
-    )
+    response: Dict[str, Any] = {"choice" if kind == "approval" else "answer": value}
+    jobs = (projection.open.get(prompt_id) or {}).get("jobs")
+    if kind == "approval" and value != "deny" and isinstance(jobs, list) and jobs:
+        # One card for several jobs: Hermes takes an allow only with the jobs it keeps, and the card
+        # the app draws lists every one of them above a single Allow.
+        response["include"] = [job["index"] for job in jobs if isinstance(job, dict) and "index" in job]
     snapshot = await authority.attach(actor, ref, history=False)
     try:
-        field = "choice" if kind == "approval" else "answer"
-        await authority.respond(actor, ref, generation, prompt_id, {field: value}, kind=kind)
+        await authority.respond(actor, ref, generation, prompt_id, response, kind=kind)
         with _lock:
             projection.given[prompt_id] = value
-        return True
     finally:
-        try:
-            await authority.detach(actor, snapshot.subscription_id)
-        except Exception:
-            logger.debug("gots: couldn't detach from %s", projection.session_id, exc_info=True)
+        await _detach(authority, session_id, actor, snapshot.subscription_id)
+    try:
+        # The prompt is settled on the host now, so the app hears it now rather than a tick later.
+        _advance(projection)
+    except Exception:
+        logger.debug("gots: couldn't settle a prompt of run %s", projection.run_id, exc_info=True)
+    return True
+
+
+async def steer(adapter: Any, run: Dict[str, Any], text: str) -> Optional[str]:
+    """Hands *text* to the turn a delivered run waits on: None where the turn took it, else why not.
+
+    Hermes's own ``POST /v1/runs/{id}/steer`` can't: it steers the agent the request holds, and a
+    delivered turn's agent belongs to the session. ``session_busy_controls.correct`` is the step the
+    Desktop's and the TUI's own steer takes. Words the turn ends without reading are the session's
+    next turn, which Hermes sees to itself, so nothing comes back here to be queued again.
+    """
+    session_id = run.get("session_id")
+    found = serving(adapter, session_id) if isinstance(session_id, str) and session_id else None
+    if found is None:
+        return "This chat's reply is running somewhere this app can't steer."
+    authority, live = found
+    generation = executing(authority, session_id)
+    if generation is None:
+        return "The reply isn't running, so it can't be steered."
+    try:
+        from gateway.session_busy_controls import correct
+
+        actor, ref = _acting(authority, live, session_id, STEERS)
+        result = await correct(SimpleNamespace(authority=authority, actor=actor), ref,
+                               {"text": text, "execution_generation": generation}, verb="steer")
+    except Exception as error:
+        logger.debug("gots: couldn't steer %s", session_id, exc_info=True)
+        return f"Hermes didn't take the steer ({getattr(error, 'reason', None) or error})."
+    if isinstance(result, dict) and result.get("status") == "queued":
+        return None
+    return "The reply couldn't take that message."

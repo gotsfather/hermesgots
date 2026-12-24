@@ -86,7 +86,15 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], Union[str, Tuple[str, ...]]], ...] = (
     (("gateway/session_events.py",), "self.observers = set()"),
     (("gateway/session_pending_controls.py",), "def snapshot"),
     (("gateway/session_authority.py",), "async def respond"),
-    (("gateway/session_authority.py",), "execution_generation"),
+    # Which turn a session runs, the viewer that must be attached for Hermes to ask at all, the rule
+    # that declines a question without one, and the steer the Desktop's own takes. The first is the
+    # exact assignment: a looser word matched a field the live entry never had, and Main's prompts
+    # went unpublished on every release while this check passed.
+    (("gateway/session_authority.py",), "self.executing = {}"),
+    (("gateway/session_authority.py",), "async def attach"),
+    (("gateway/session_authority.py",), "async def detach"),
+    (("gateway/session_local.py",), "'session:respond' in member.capabilities"),
+    (("gateway/session_busy_controls.py",), "async def correct("),
     # How a prompt's wait ends and until when it runs, as `plugin/waits.py` reads them: the hook that
     # says a wait is over, the two words for nobody answering, and the stamp a pending prompt carries.
     (("approval/human_input_hooks.py",), "on_human_input_resolved"),

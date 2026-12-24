@@ -41,11 +41,33 @@ sessions are ordinary API sessions, which is why they were unaffected.
 - **The clarify hold reads the same projection** (`bot_chat.projection_of`), so the answers a reader
   gave ahead still go in one at a time.
 
+## Corrected on 24 December 2026: what the plugin must be, not only read
+
+Main's prompts still went unanswered on a real host, and a message sent into its running reply only
+ever queued. Three things were missing.
+
+- **Which turn is running is the authority's to say.** The projection read an execution state and
+  generation off the live session, which holds neither on any Hermes release, so it never published a
+  prompt; the tests' stand-in had both fields, so they passed. It reads the authority's own fence
+  now (`SessionAuthority.executing`), and the stand-in holds only what Hermes's class holds.
+- **A run has a viewer for as long as it lasts.** Hermes declines a delivered turn's question, and a
+  scheduled job's card, at once when no attached viewer could answer it (`session:respond`,
+  `session:approve`), and an observer is not a viewer. The projection attaches one as the session's
+  owner and detaches it when the run ends. A turn's start wakes the sweep (`pre_llm_call`), so the
+  viewer is there before the model can ask.
+- **A steer is settled in process too.** `POST /v1/runs/{id}/steer` answers `409` for a delivered
+  turn, so the queue took every one back. `outbox.steer` hands Main's to
+  `gateway.session_busy_controls.correct`, the step the Desktop's own steer takes. Words the turn ends
+  without reading are the session's next turn, which Hermes sees to.
+
+With somebody able to answer, a prompt nobody does answer now holds the turn for Hermes's own limit
+(`agent.clarify_timeout`, 90 seconds by default, and `approvals.timeout`, 300), as in every other chat.
+
 ## What this costs, said plainly
 
 - The plugin now reads Hermes internals by name — `_run_statuses`, `_run_streams`, the session
-  authority's `controls`, `event_stream.observers` and `respond`, and the delivery that causes it
-  all — and `.github/scripts/check-hermes-internals.py` pins each of them, so a host that moves one
+  authority's `controls`, `event_stream.observers`, `executing`, `attach` and `respond`, the busy
+  controls' `correct`, and the delivery that causes it all — and `.github/scripts/check-hermes-internals.py` pins each of them, so a host that moves one
   says so on a pull request rather than on a Main that has gone quiet.
 - A delivered approval costs one refused request before the plugin's route answers it. That is the
   price of leaving every ordinary run's answer exactly as it was.

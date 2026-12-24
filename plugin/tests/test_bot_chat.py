@@ -88,9 +88,10 @@ class Events:
 
 
 class Live:
+    """A live session, holding only what Hermes's ``LiveSession`` holds. It names no running turn: that
+    is the authority's ``executing``, and a field invented here once hid that no host has it."""
+
     def __init__(self) -> None:
-        self.execution_generation = 3
-        self.execution_state = "running"
         self.controls = Controls()
         self.event_stream = Events()
         # The owner a local session belongs to, which is the subject an answer acts as.
@@ -98,22 +99,30 @@ class Live:
 
 
 class Authority:
-    """The session authority, as far as an answer goes: attach, respond, detach."""
+    """The session authority: the turn each session runs, and attach, respond, detach."""
 
     profile_id = "default"
 
     def __init__(self, live: Live, session_id: str = "s_1") -> None:
         self.sessions = {session_id: live}
+        self.executing = {session_id: 3}
         self.answered: list = []
         self.attached: list = []
+        self.viewers: dict = {}
 
     async def attach(self, actor, ref, history=True):
         self.attached.append((actor, ref))
         self.actor = actor
-        return mock.Mock(subscription_id="sub-1")
+        subscription = f"sub-{len(self.attached)}"
+        self.viewers[subscription] = actor
+        return mock.Mock(subscription_id=subscription)
 
     async def detach(self, actor, subscription_id):
-        return None
+        assert self.viewers.pop(subscription_id) == actor
+
+    def answerable(self, capability: str) -> bool:
+        """Whether Hermes would ask now: a prompt with no viewer to answer it is declined unasked."""
+        return any(capability in actor.capabilities for actor in self.viewers.values())
 
     async def respond(self, actor, ref, generation, prompt_id, response, *, kind="approval"):
         self.answered.append({"prompt_id": prompt_id, "response": response, "kind": kind,
@@ -190,6 +199,7 @@ class ProjectionTest(unittest.TestCase):
         with bc._lock:
             bc._live.clear()
             bc._failed.clear()
+            bc._leaving.clear()
 
     def test_a_delivered_approval_rides_the_run_and_is_answered_through_it(self) -> None:
         self.live.controls.add(approval())
@@ -339,7 +349,7 @@ class ProjectionTest(unittest.TestCase):
                          ["this turn's"])
 
     def test_a_turn_that_opens_after_the_projection_is_the_one_it_follows(self) -> None:
-        self.live.execution_state = "idle"
+        self.authority.executing.clear()
         bc.sweep(self.adapter)
         self.live.event_stream.publish("message.start", {"row": 1}, generation=7)
         self.live.event_stream.publish("message.delta", {"text": "fresh"}, generation=7)
@@ -391,6 +401,119 @@ class ProjectionTest(unittest.TestCase):
         self.assertIsNone(bc.projection_of("run_2"))
 
 
+    def test_a_run_has_a_viewer_who_can_answer_while_it_lasts(self) -> None:
+        # Hermes declines a delivered turn's question, and its job card, where nobody could answer.
+        async def body():
+            bc.sweep(self.adapter)
+            await bc._attend()
+            during = (self.authority.answerable("session:respond"),
+                      self.authority.answerable("session:approve"))
+            bc.sweep(self.adapter)
+            await bc._attend()
+            attached = len(self.authority.viewers)
+            self.adapter._run_statuses["run_1"]["status"] = "completed"
+            bc.sweep(self.adapter)
+            await bc._attend()
+            return during, attached
+
+        during, attached = asyncio.run(body())
+        self.assertEqual(during, (True, True))
+        self.assertEqual(attached, 1, "one viewer for the run, however often it is swept")
+        self.assertEqual(self.authority.viewers, {}, "a run that ended leaves nobody attached")
+        self.assertEqual(self.authority.actor.subject, "uid:1000", "it attaches as the chat's owner")
+
+    def test_a_viewer_a_host_refuses_is_tried_again(self) -> None:
+        attach = self.authority.attach
+
+        async def refuses(*_args, **_kwargs):
+            raise RuntimeError("storage_unavailable")
+
+        async def body():
+            bc.sweep(self.adapter)
+            self.authority.attach = refuses
+            await bc._attend()
+            self.authority.attach = attach
+            await bc._attend()
+
+        asyncio.run(body())
+        self.assertEqual(len(self.authority.viewers), 1)
+
+    def test_a_turns_start_is_swept_at_once(self) -> None:
+        async def body():
+            with mock.patch.object(bc, "TICK_SECONDS", 60):
+                self.adapter._run_statuses["run_1"]["status"] = "completed"
+                task = asyncio.ensure_future(bc.run(self.adapter))
+                await asyncio.sleep(0)
+                self.adapter._run_statuses["run_1"]["status"] = "running"
+                self.assertIsNone(bc.on_turn(session_id="s_1"))
+                for _ in range(20):
+                    await asyncio.sleep(0)
+                task.cancel()
+
+        with mock.patch.object(bc, "_loop", None), mock.patch.object(bc, "_wake", None):
+            asyncio.run(body())
+        self.assertTrue(self.authority.answerable("session:respond"))
+
+    def test_a_question_just_answered_no_longer_reads_as_open(self) -> None:
+        # A held form answers the call's questions in turn, and looks again before the next sweep.
+        self.live.controls.add(question())
+        bc.sweep(self.adapter)
+        self.live.controls.drop("cl-1")
+        self.live.controls.add(question("cl-2", "Delete them now?"))
+        found = bc.projection_of("run_1")
+        assert found is not None
+        self.assertEqual([prompt["prompt_id"] for prompt in found["pending_controls"]], ["cl-2"])
+
+
+class SteerTest(unittest.TestCase):
+    """A steer of a delivered turn, handed to the session its run is only a receipt for."""
+
+    def setUp(self) -> None:
+        self.live = Live()
+        self.authority = Authority(self.live)
+        self.adapter = Adapter()
+        self.taken: list = []
+        self.answer: dict = {"status": "queued"}
+
+        async def correct(connection, ref, params, *, verb):
+            self.taken.append((connection, ref, params, verb))
+            return self.answer
+
+        controls = mock.MagicMock(correct=correct)
+        for patcher in (
+            mock.patch.dict("sys.modules", {"gateway.session_busy_controls": controls}),
+            mock.patch.object(bc, "serving", lambda adapter, session: (self.authority, self.live)),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def steer(self):
+        return asyncio.run(bc.steer(self.adapter, self.adapter.status, "check the logs too"))
+
+    def test_the_running_turn_takes_the_words(self) -> None:
+        self.assertIsNone(self.steer())
+        [(connection, ref, params, verb)] = self.taken
+        self.assertEqual(verb, "steer")
+        self.assertEqual(params, {"text": "check the logs too", "execution_generation": 3})
+        self.assertEqual(ref.session_id, "s_1")
+        self.assertEqual(connection.actor.subject, "uid:1000")
+        self.assertIn("session:control", connection.actor.capabilities)
+
+    def test_a_turn_that_does_not_take_them_says_so(self) -> None:
+        self.answer = {"status": "rejected"}
+        self.assertIsInstance(self.steer(), str)
+
+    def test_a_chat_running_nothing_is_not_steered(self) -> None:
+        self.authority.executing.clear()
+        self.assertIsInstance(self.steer(), str)
+        self.assertEqual(self.taken, [])
+
+    def test_a_chat_no_authority_here_serves_is_not_steered(self) -> None:
+        with mock.patch.object(bc, "serving", lambda adapter, session: None):
+            self.assertIsInstance(self.steer(), str)
+        self.assertEqual(self.taken, [])
+
+
 class ApprovalAnswerTest(unittest.TestCase):
     def setUp(self) -> None:
         self.live = Live()
@@ -408,6 +531,7 @@ class ApprovalAnswerTest(unittest.TestCase):
             bc._release(projection)
         with bc._lock:
             bc._live.clear()
+            bc._leaving.clear()
 
     def test_an_approval_is_answered_as_the_sessions_owner(self) -> None:
         # A Bot Chat is a local session: the authority refuses a write from anyone but its owner.
@@ -425,7 +549,7 @@ class ApprovalAnswerTest(unittest.TestCase):
         async def body():
             return await bc.answer_approval("run_1", "deny")
 
-        with mock.patch.object(bc, "_owner", lambda projection: None):
+        with mock.patch.object(bc, "_owner", lambda *_: None):
             self.assertTrue(asyncio.run(body()))
         self.assertEqual(self.authority.actor.subject, "api")
         self.assertIn("session:operator", self.authority.actor.capabilities)
@@ -436,6 +560,17 @@ class ApprovalAnswerTest(unittest.TestCase):
 
     def test_a_run_this_module_does_not_hold_answers_nothing(self) -> None:
         self.assertFalse(asyncio.run(bc.answer_approval("run_9", "once")))
+
+    def test_a_card_of_several_jobs_is_allowed_with_the_jobs_it_lists(self) -> None:
+        # Hermes refuses an allow that doesn't name them, and the card would wait out its limit.
+        self.live.controls.drop("req-1")
+        self.live.controls.add(approval("req-2", jobs=[{"index": 1, "name": "a"},
+                                                       {"index": 2, "name": "b"}]))
+        bc.projection_of("run_1")
+        self.assertTrue(asyncio.run(bc.answer_approval("run_1", "once")))
+        self.assertTrue(asyncio.run(bc.answer_approval("run_1", "deny")))
+        self.assertEqual([given["response"] for given in self.authority.answered],
+                         [{"choice": "once", "include": [1, 2]}, {"choice": "deny"}])
 
     def test_an_answered_approval_settles_as_its_choice(self) -> None:
         self.assertTrue(asyncio.run(bc.answer_approval("run_1", "once")))
@@ -475,6 +610,7 @@ class RestrictedApprovalAnswerTest(unittest.TestCase):
             bc._release(projection)
         with bc._lock:
             bc._live.clear()
+            bc._leaving.clear()
 
     def test_a_choice_the_prompt_did_not_offer_answers_nothing(self) -> None:
         self.assertFalse(asyncio.run(bc.answer_approval("run_1", "always")))
@@ -500,6 +636,7 @@ class AnswerTest(unittest.TestCase):
             bc._release(projection)
         with bc._lock:
             bc._live.clear()
+            bc._leaving.clear()
 
     def test_an_answer_reaches_the_prompt_through_the_authority(self) -> None:
         async def body():
