@@ -14,6 +14,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -26,6 +27,7 @@ import {
   added,
   byBot,
   counted,
+  keyParts,
   pickKey,
   refusedWords,
   selectionWords,
@@ -46,6 +48,8 @@ export interface Selection {
   clear: () => void
   /** Rows a batch is taking away: drawn as gone from the press until their list no longer holds them. */
   gone: ReadonlySet<string>
+  /** Drops these keys from the pick and from `gone`: rows their list no longer holds. */
+  forget: (keys: readonly string[]) => void
   /**
    * Puts the selection away and runs `task` behind it. `task` answers the keys its host refused; with
    * `hide`, the picked rows leave the list at the press and only those come back. `failed` words the
@@ -61,7 +65,7 @@ export interface Selection {
 /**
  * The selection over a list whose rows are `keys`. A row another device removed leaves the pick, and a
  * row a batch took away is forgotten once the list no longer holds it. Without `keys` (a list drawn
- * by parts of its own) nothing is pruned. A list that is not `shown` holds no pick, so back on another
+ * by parts of its own) each part prunes its own rows through `useListed`. A list that is not `shown` holds no pick, so back on another
  * screen is that screen's.
  */
 // oxlint-disable-next-line react/only-export-components
@@ -77,10 +81,17 @@ export function useSelection(
   // Leaving the screen puts the pick away, as a render-time reset of this hook's own state.
   if (!shown && held.length) setHeld([])
   const picked = !shown ? [] : present ? held.filter((k) => present.has(k)) : held
-  const gone = useMemo(
-    () => (present ? new Set([...hidden].filter((k) => present.has(k))) : hidden),
-    [hidden, present],
-  )
+  // A row a batch hid is forgotten once its list no longer holds it, so a row brought back draws.
+  if (present && [...hidden].some((k) => !present.has(k)))
+    setHidden(new Set([...hidden].filter((k) => present.has(k))))
+  const gone = hidden
+  const forget = useCallback((keys: readonly string[]) => {
+    const drop = new Set(keys)
+    setHeld((was) => (was.some((k) => drop.has(k)) ? was.filter((k) => !drop.has(k)) : was))
+    setHidden((was) =>
+      [...was].some((k) => drop.has(k)) ? new Set([...was].filter((k) => !drop.has(k))) : was,
+    )
+  }, [])
   const selecting = picked.length > 0
   const clear = useCallback(() => setHeld([]), [])
   useOverlayLayer(selecting, clear)
@@ -104,8 +115,27 @@ export function useSelection(
     hold: (key) => setHeld((p) => added(p, key)),
     clear,
     gone,
+    forget,
     run,
   }
+}
+
+/**
+ * For one bot's part of a list drawn by parts of its own: forgets the picks and hidden rows of that
+ * bot which its `keys` no longer hold. `keys` is undefined until the bot's list has been read.
+ */
+// oxlint-disable-next-line react/only-export-components
+export function useListed(sel: Selection, botId: string, keys: readonly string[] | undefined) {
+  const listed = keys?.join("\0")
+  const { picked, gone, forget } = sel
+  useEffect(() => {
+    if (listed === undefined) return
+    const have = new Set(listed ? listed.split("\0") : [])
+    const stale = [...picked, ...gone].filter(
+      (key) => keyParts(key).botId === botId && !have.has(key),
+    )
+    if (stale.length) forget(stale)
+  }, [listed, picked, gone, botId, forget])
 }
 
 const SelectionContext = createContext<Selection | undefined>(undefined)
@@ -164,7 +194,7 @@ export function usePick(key: string, open?: () => void) {
 }
 
 /**
- * What a picked row wears: its bot's soft tint and an outline in the bot's colour, so a pick reads by
+ * What a picked row wears: its page's soft tint and an outline in the page's colour, so a pick reads by
  * shape as well as colour. A row not picked wears nothing, even while the list is selecting.
  */
 // oxlint-disable-next-line react/only-export-components

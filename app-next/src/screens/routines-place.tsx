@@ -37,7 +37,12 @@ import { FailCard, NextHero, RoutineRow } from "@/components/routine-parts"
 import { FormSheet, RoutinePage, type FormValues, type Landing } from "@/components/routine-pages"
 import { RunReadOnlyNote, RunThreadBody } from "@/components/run-thread"
 import { OptionsMenu } from "@/components/options-menu"
-import { SelectionScope, useSelection, useSelectionScope } from "@/components/selection"
+import {
+  SelectionScope,
+  useListed,
+  useSelection,
+  useSelectionScope,
+} from "@/components/selection"
 import { SheetRow } from "@/components/sheets"
 import { ThreadBar } from "@/components/thread-bar"
 import { EmptyState, FilterChips, GREEN_FILL, LeadParts, type Tone } from "@/components/work-marks"
@@ -241,6 +246,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
   const own = useSelection(undefined, onScreen && !open && !openRun && !lineup)
   const sel = outer ?? own
   const keyOf = (r: HostRoutine) => pickKey(bot.id, r.id)
+  useListed(sel, bot.id, routines?.map(keyOf))
   // A pause or a resume the reader pressed, drawn at once until the host's list says the same.
   const [held, setHeld] = useState<Record<string, "pause" | "resume">>({})
   const landed = Object.keys(held).filter((id) => {

@@ -15,8 +15,9 @@ refused come back, with one sentence for the whole press.**
   is a row's hold and tap, and `SelectionBar` is the bar in the box's place. The pure rules — a pick's
   toggles, a key that names its bot so a pick across bots splits by host, the side-by-side runner and
   the refusal sentence — are `lib/selection.ts`.
-- **A picked row is tinted and outlined, and nothing else marks it.** It wears its bot's soft tint
-  and a 2px ring in the bot's colour, so it reads by shape as well as colour; a row not picked looks
+- **A picked row is tinted and outlined, and nothing else marks it.** It wears its page's soft tint
+  and a 2px ring in the page's colour (one bot's place is that bot's, and Lineup keeps its one colour
+  whoever's row it is), so it reads by shape as well as colour; a row not picked looks
   as it always does, with no empty circle beside it, and a screen reader hears each row as pressed or
   not. A check circle on every row was tried first and dropped as noise.
 - **Each verb is the row's own write.** Code offers Resolve and Archive, and Archive closes each

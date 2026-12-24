@@ -126,29 +126,44 @@ export async function archiveThreads(
       (await hasFeature(host, "batch")) &&
       (own.length > 1 || !single || sessions.length > 0)
     ) {
-      const taken = await triedBatch(() => startBatch(host, "archive", own))
+      const taken = await answerOf(() => startBatch(host, "archive", own))
+      const settled = taken && (await settledBatch(host, taken))
       if (!taken) landed = false
-      else if (!(await settledBatch(host, taken))) {
+      else if (!settled) {
         // The host is still working or lost the batch before its flag was written: do not merge the
         // mark back over an old flag, which would undo it. The next list pass takes up its answer.
         merge = false
+      } else if (settled.refused?.length) {
+        // The host finishes a batch as done with the rows it refused listed; the merge below hands
+        // those rows their host flag back.
+        landed = false
       }
     } else {
+      // A session whose close the host didn't take keeps its flag, as the session's own Archive does.
+      const unclosed = new Set<string>()
       if (archived && sessions.length) {
         const closes = await hasFeature(host, "closes")
-        for (const chat of sessions)
-          landed =
-            (await tried(() =>
-              closes
-                ? startClose(host, chat.hermesSessionId)
-                : closeNow(host, chat.hermesSessionId),
-            )) && landed
+        for (const chat of sessions) {
+          const close = await answerOf(() =>
+            closes ? startClose(host, chat.hermesSessionId) : closeNow(host, chat.hermesSessionId),
+          )
+          if (close?.state !== "closing" && close?.state !== "done") unclosed.add(chat.id)
+        }
+        if (unclosed.size) landed = false
+        // Its marks go back as they were, so the merge carries no archive to a host without the flag.
+        for (const { id, archived, archivedAt, pinned, pinnedAt } of sessions)
+          if (unclosed.has(id)) await markChat(id, { archived, archivedAt, pinned, pinnedAt })
       }
       if (single)
-        for (const chat of own) landed = (await archiveOne(host, chat, archived)) && landed
+        for (const chat of own)
+          if (!unclosed.has(chat.id)) landed = (await archiveOne(host, chat, archived)) && landed
     }
   }
   if (merge) await syncChats(bots)
+  if (!landed && own.length > 1)
+    return archived
+      ? "Couldn’t archive all of them on the host. Try again."
+      : "Couldn’t bring all of them back on the host. Try again."
   if (!landed)
     return archived
       ? "Couldn’t archive it on the host. Try again."
@@ -236,7 +251,7 @@ const BATCH_POLL_MS = 1_000
 const BATCH_FOLLOW_MS = 2 * 60_000
 const BATCH_MISSES = 3
 
-async function triedBatch(task: () => Promise<BatchRecord>): Promise<BatchRecord | undefined> {
+async function answerOf<T>(task: () => Promise<T>): Promise<T | undefined> {
   try {
     return await task()
   } catch {
@@ -244,11 +259,17 @@ async function triedBatch(task: () => Promise<BatchRecord>): Promise<BatchRecord
   }
 }
 
-/** Reads a batch the host took back until it is done; false says it is still running, lost or away. */
-async function settledBatch(host: HostConnection, started: BatchRecord): Promise<boolean> {
+/**
+ * Reads a batch the host took back until it is done and answers its last record, whose `refused`
+ * names the rows the host turned back; undefined says it is still running, lost or away.
+ */
+async function settledBatch(
+  host: HostConnection,
+  started: BatchRecord,
+): Promise<BatchRecord | undefined> {
   let batch = started
-  if (batch.state === "done") return true
-  if (batch.state !== "running" || !batch.id) return false
+  if (batch.state === "done") return batch
+  if (batch.state !== "running" || !batch.id) return undefined
   const id = batch.id
   const until = Date.now() + BATCH_FOLLOW_MS
   let wait = BATCH_FIRST_MS
@@ -262,10 +283,10 @@ async function settledBatch(host: HostConnection, started: BatchRecord): Promise
       })
       misses = 0
     } catch {
-      if (++misses >= BATCH_MISSES) return false
+      if (++misses >= BATCH_MISSES) return undefined
     }
   }
-  return batch.state === "done"
+  return batch.state === "done" ? batch : undefined
 }
 
 function startBatch(host: HostConnection, verb: "archive" | "delete", chats: Conversation[]) {

@@ -4,15 +4,9 @@
  */
 import assert from "node:assert/strict"
 import test from "node:test"
-import { act } from "react"
+import { act, useState } from "react"
 
-import {
-  SelectionBar,
-  SelectionScope,
-  usePick,
-  useSelection,
-  type Selection,
-} from "@/components/selection"
+import { SelectionBar, SelectionScope, usePick, useSelection } from "@/components/selection"
 import { closeTopOverlay } from "@/lib/overlay-back"
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -25,9 +19,11 @@ function Row({ id, onOpen }: { id: string; onOpen: (id: string) => void }) {
   )
 }
 
-let current: Selection | undefined
+/** What the list's selection holds, read off the page. */
+const picked = () => find("[data-picked]")?.getAttribute("data-picked")?.split(",").filter(Boolean)
+
 function List({
-  ids,
+  ids: start,
   onOpen,
   task,
 }: {
@@ -35,11 +31,14 @@ function List({
   onOpen: (id: string) => void
   task: (keys: string[]) => Promise<string[]>
 }) {
+  const [ids, setIds] = useState(start)
   const sel = useSelection(ids)
-  current = sel
   const rows = ids.filter((id) => !sel.gone.has(id))
   return (
     <SelectionScope value={sel}>
+      <output data-picked={sel.picked.join(",")} />
+      <button type="button" data-host-drop onClick={() => setIds((was) => was.slice(1))} />
+      <button type="button" data-host-back onClick={() => setIds(start)} />
       {rows.map((id) => (
         <Row key={id} id={id} onOpen={onOpen} />
       ))}
@@ -72,17 +71,17 @@ test("a hold picks a row, a tap then toggles rows instead of opening them, and b
     <List ids={["a", "b", "c"]} onOpen={(id) => opened.push(id)} task={async () => []} />,
     async () => {
       await hold(find('[data-row="a"]'))
-      assert.deepEqual(current?.picked, ["a"])
+      assert.deepEqual(picked(), ["a"])
       assert.equal(find('[data-row="a"]')?.getAttribute("aria-pressed"), "true")
       await click(find('[data-row="b"]'))
-      assert.deepEqual(current?.picked, ["a", "b"])
+      assert.deepEqual(picked(), ["a", "b"])
       await click(find('[data-row="a"]'))
-      assert.deepEqual(current?.picked, ["b"])
+      assert.deepEqual(picked(), ["b"])
       assert.ok(find('[role="toolbar"][aria-label="1 selected"]'))
       assert.deepEqual(opened, [])
       await act(async () => void closeTopOverlay())
       await settle()
-      assert.equal(current?.selecting, false)
+      assert.deepEqual(picked(), [])
       await click(find('[data-row="c"]'))
       assert.deepEqual(opened, ["c"])
     },
@@ -96,12 +95,23 @@ test("a batch hides its rows at the press and brings back only the ones refused"
     await hold(find('[data-row="a"]'))
     await click(find('[data-row="b"]'))
     await click(find("[data-delete]"))
-    assert.equal(current?.selecting, false, "the selection goes at the press")
+    assert.deepEqual(picked(), [], "the selection goes at the press")
     assert.equal(find('[data-row="a"]'), null)
     assert.equal(find('[data-row="b"]'), null)
     assert.ok(find('[data-row="c"]'))
     await act(async () => finish(["b"]))
     await until(() => find('[data-row="b"]') !== null, "the refused row comes back")
     assert.equal(find('[data-row="a"]'), null)
+  })
+})
+
+test("a row a batch hid is forgotten once its list drops it, so it draws when it comes back", async () => {
+  await mount(<List ids={["a", "b"]} onOpen={() => {}} task={async () => []} />, async () => {
+    await hold(find('[data-row="a"]'))
+    await click(find("[data-delete]"))
+    assert.equal(find('[data-row="a"]'), null, "hidden at the press")
+    await click(find("[data-host-drop]"))
+    await click(find("[data-host-back]"))
+    assert.ok(find('[data-row="a"]'), "the row the host listed again draws")
   })
 })

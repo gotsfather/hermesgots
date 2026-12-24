@@ -49,6 +49,7 @@ import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
 import {
   SelectionScope,
   useDeleteBar,
+  useListed,
   useSelection,
   useSelectionScope,
   type Remover,
@@ -506,6 +507,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const ownPick = useSelection(undefined, onScreen && !open && !lineup)
   const sel = outer ?? ownPick
   const keyOf = (id: string) => pickKey(bot.id, id)
+  useListed(sel, bot.id, live ? listed?.map((m) => keyOf(m.id)) : undefined)
   const done = cards.filter(({ m }) => m.stage === "done" && !sel.gone.has(keyOf(m.id)))
   const shown = done.filter(({ m }) => chip === "all" || m.kind === chip)
   const groups = (

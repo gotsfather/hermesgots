@@ -80,6 +80,7 @@ import { OptionsMenu } from "@/components/options-menu"
 import {
   SelectionScope,
   useDeleteBar,
+  useListed,
   useSelection,
   useSelectionScope,
   type Remover,
@@ -292,6 +293,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const own = useSelection(undefined, onScreen && !open && !lineup)
   const sel = outer ?? own
   const keyOf = (m: HostMeeting) => pickKey(bot.id, m.id)
+  useListed(sel, bot.id, listed?.map(keyOf))
   const done = shown
     .filter(isReady)
     .filter((m) => !sel.gone.has(keyOf(m)))
