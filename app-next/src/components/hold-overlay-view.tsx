@@ -85,7 +85,7 @@ export function HoldOverlayView({
       data-slot="hold-overlay"
       data-phase={phase}
       className={cn(
-        "pointer-events-none absolute inset-0 flex items-end justify-center p-3 transition-opacity duration-150 motion-reduce:transition-none",
+        "pointer-events-none absolute inset-0 flex items-end justify-center p-4 transition-opacity duration-150 motion-reduce:transition-none",
         shown ? "opacity-100" : "opacity-0",
       )}
       style={

@@ -99,11 +99,15 @@ pub struct Permissions {
     pub input_monitoring: bool,
 }
 
+/// Accessibility is read live; Input Monitoring is answered once a launch, so a grant made while
+/// Gots runs only counts after a restart (System Settings offers Quit & Reopen for it). Accessibility
+/// lets the tap hear every app on its own, so with it Input Monitoring is never asked for.
 pub fn permissions() -> Permissions {
     unsafe {
+        let accessibility = AXIsProcessTrusted();
         Permissions {
-            accessibility: AXIsProcessTrusted(),
-            input_monitoring: CGPreflightListenEventAccess(),
+            accessibility,
+            input_monitoring: accessibility || CGPreflightListenEventAccess(),
         }
     }
 }
@@ -233,8 +237,9 @@ fn make_tap() -> (CFMachPortRef, bool) {
 
 /// Listens for the dictation key in every app, on a thread of its own, from now until the app quits;
 /// `set_key` says which key (or none). The tap is made again every few seconds until macOS allows it,
-/// so granting Input Monitoring later starts the key without a restart, and a listen-only tap is
-/// swapped for an active one once Accessibility is granted.
+/// and a listen-only tap is swapped for an active one once Accessibility is granted. A listen-only
+/// tap made before Input Monitoring is granted hears only Gots's own windows, and keeps doing so
+/// until a restart: that grant is read once a launch.
 pub fn listen(on_action: impl Fn(Action) + Send + 'static) {
     *ON_ACTION.lock().unwrap() = Some(Box::new(on_action));
     std::thread::Builder::new()
