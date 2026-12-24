@@ -6,6 +6,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { MemoryRouter, Route, Routes } from "react-router"
 
+import { saveSettings } from "@/lib/device-settings"
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { reasonText, type WaitingReason } from "@/lib/wait-text"
 import { BotHubScreen } from "@/screens/bot-hub"
@@ -81,6 +82,7 @@ async function onCode(body: () => Promise<void>) {
 
 
 test("the Code board and the sidebar name resting and closed sessions alike", async () => {
+  await saveSettings({ todayUnfolded: true })
   const realFetch = globalThis.fetch
   globalThis.fetch = host({})
   await db.conversations.clear()
@@ -100,8 +102,8 @@ test("the Code board and the sidebar name resting and closed sessions alike", as
       )
       await settle()
       assert.ok(
-        Boolean(find('aside[aria-label="Sidebar"] section[aria-label="Idle"]')?.textContent?.includes("Dark mode")),
-        "the sidebar lists a resting session under Idle",
+        Boolean(find('aside[aria-label="Sidebar"] section[aria-label="Idle and done"]')?.textContent?.includes("Dark mode")),
+        "the sidebar lists a resting session among idle and done",
       )
       assert.ok(
         Boolean(find('main section[aria-label="Idle"]')?.textContent?.includes("Dark mode")),
@@ -115,8 +117,8 @@ test("the Code board and the sidebar name resting and closed sessions alike", as
         await settle()
       }
       assert.ok(
-        Boolean(find('aside[aria-label="Sidebar"] section[aria-label="Done"]')?.textContent?.includes("Fix the sync test")),
-        "the sidebar lists a closed session under Done",
+        Boolean(find('aside[aria-label="Sidebar"] section[aria-label="Idle and done"]')?.textContent?.includes("Fix the sync test")),
+        "the sidebar lists a closed session there too",
       )
       assert.ok(
         Boolean(find('main section[aria-label="Done"]')?.textContent?.includes("Fix the sync test")),

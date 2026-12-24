@@ -141,10 +141,8 @@ export function usePlacesChrome({
         current={current}
         lines={lines}
         open={mode !== undefined}
-        editButtonRef={editButtonRef}
         editor={editor}
         onToggle={toggle}
-        onClose={() => close()}
         onGo={go}
       />
     ) : device === "tablet" ? (

@@ -121,6 +121,7 @@ from . import (
     todos,
     usage,
     vault,
+    waits,
     webbridge,
     webbridge_tools,
     webbridge_view,
@@ -3707,6 +3708,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 # When each chat's run last really finished: the dot the app's unread marker wears
                 # for a run's end, answered here so a gap in this route's answers can't fake one.
                 "ended": alerts.ended_runs(),
+                # The prompts nobody answered in time, and this host's clock, which a wait's
+                # `ends_at` is read against.
+                "ran_out": waits.ran_out(),
+                "now": int(time.time() * 1000),
             }
         )
 
@@ -7113,6 +7118,13 @@ def register(ctx) -> None:
             register_hook("on_session_prompt_settled", bot_chat.on_prompt)
         except Exception:
             logger.debug("gots: this Hermes has no session-prompt hooks", exc_info=True)
+        # How long a prompt has left and whether it ran out unanswered, for the lists; see waits.py.
+        try:
+            register_hook("on_session_prompt", waits.opened)
+            register_hook("on_session_prompt_settled", waits.closed)
+            register_hook("on_human_input_resolved", waits.resolved)
+        except Exception:
+            logger.debug("gots: this Hermes doesn't say how a prompt ended", exc_info=True)
         register_hook("on_session_end", events.on_turn_end)
         # The run is over, so a queued message can go now rather than at the next tick.
         register_hook("on_session_end", lambda **_kwargs: outbox.wake())

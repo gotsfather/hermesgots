@@ -45,7 +45,8 @@ import { PhoneMenuDrawer } from "@/components/phone-drawer"
 import { Responsive, useDevice } from "@/components/responsive"
 import { PhoneTop } from "@/components/page-frame"
 import { Roster, RosterHint } from "@/components/roster"
-import { BotCard, SidebarFoot, SidebarThreads } from "@/components/sidebar"
+import { BotCard, SidebarFoot } from "@/components/sidebar"
+import { SidebarThreads } from "@/components/sidebar-threads"
 import { todayCounts, type LaterRow, type Thread } from "@/components/threads-data"
 import { ResolvedCard } from "@/components/threads-screen"
 import type { Mention } from "@/lib/mention-marker"
@@ -63,6 +64,7 @@ import { tell } from "@/lib/tell"
 import { LiveActivityPill, PillAway } from "@/components/activity-rail"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { markRead, reopenThread } from "@/lib/thread-marks"
+import { todayActions } from "@/lib/today-actions"
 import { useChatPlace } from "./chat-place"
 import { NewBotSheet } from "./new-bot-sheet"
 import { useProfilePlace } from "./profile-place"
@@ -936,6 +938,15 @@ function BotHubFor({
     : page === ALL_THREADS && opens === undefined
       ? { rows: threads.rows.filter((t) => t.kind === "chat"), later: [] as LaterRow[] }
       : { rows: threads.rows, later: threads.later }
+  const side = {
+    ...sideThreads,
+    current: opens ?? undefined,
+    onOpen: sidebarRow,
+    onLater: sidebarLater,
+    ...todayActions((id) =>
+      lineup ? work.ownerOf(id) : profiles.find((p) => p.id === bot.id),
+    ),
+  }
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
   /** One of Settings' own pages, pushed over the page it was opened from. */
   const openSettings = (id: SettingsSectionId) => {
@@ -1066,7 +1077,9 @@ function BotHubFor({
       onWideMoreOpen={saveWideMoreOpen}
       placesScope={device === "desktop" ? bot.id : `${bot.id}:${location.key}`}
       lines={{
-        ...(lineup ? lineupLines(work.rows, work.mains, work.jobs) : placeLines),
+        ...(lineup
+          ? lineupLines(work.rows, work.mains, work.jobs, device === "desktop")
+          : placeLines),
         ...canvasLines(order, placeCanvases),
       }}
       lineup={lineup}
@@ -1075,13 +1088,7 @@ function BotHubFor({
       waiting={threads.waiting}
       unread={unreadShare}
       activity={livePill}
-      threads={{
-        rows: sideThreads.rows,
-        later: sideThreads.later,
-        current: opens ?? undefined,
-        onOpen: sidebarRow,
-        onLater: sidebarLater,
-      }}
+      threads={side}
       // Destination homes use the hub; nested screens keep their own Back.
       bare={
         device === "phone" &&
@@ -1186,13 +1193,7 @@ function BotHubFor({
                 bot={bot}
                 others={others}
                 threads={
-                  <SidebarThreads
-                    rows={sideThreads.rows}
-                    later={sideThreads.later}
-                    current={opens ?? undefined}
-                    onOpen={sidebarRow}
-                    onLater={sidebarLater}
-                  />
+                  <SidebarThreads {...side} />
                 }
                 onNewThread={() => {
                   setDrawer(false)

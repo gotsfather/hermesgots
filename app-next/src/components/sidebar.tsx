@@ -12,15 +12,13 @@ import {
   ChevronsUpDownIcon,
   CheckIcon,
   CodeXmlIcon,
-  HistoryIcon,
   MessageSquarePlusIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
   SlidersHorizontalIcon,
-  type LucideIcon,
 } from "lucide-react"
-import { Fragment, useRef, useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import {
   DropdownMenu,
@@ -44,17 +42,12 @@ import {
   type PlaceLine,
   type SideGroup,
 } from "./menu-data"
+import { FacedKind } from "./faced-kind"
 import { DEFAULT_PLACE_ORDER, hubPlace, isHubPlace, type PlaceId } from "./places"
 import { splitPlaces } from "@/lib/places-navigation"
 import { usePlacesChrome } from "./use-places-chrome"
 import { CountBadge } from "./status-marks"
-import {
-  DONE_SHOWN,
-  KIND_ICON,
-  todayGroups,
-  type LaterRow,
-  type Thread,
-} from "./threads-data"
+import { DONE_SHOWN } from "./threads-data"
 const DEFAULT_SHORTCUTS = splitPlaces(DEFAULT_PLACE_ORDER).quick
 
 interface BotCardProps {
@@ -239,37 +232,6 @@ export function PlaceList({
   )
 }
 
-/** Lineup's mark for a row: the bot's face says whose it is, the badge on its corner what kind. */
-function FacedKind({
-  bot,
-  icon: Icon,
-  waiting,
-}: {
-  bot: Bot
-  icon: LucideIcon
-  waiting?: boolean
-}) {
-  return (
-    <span className="relative inline-flex size-7 shrink-0">
-      <CoinFace
-        coin={bot}
-        size={28}
-        cue={false}
-        state={bot.presence === "offline" ? "offline" : undefined}
-      />
-      <span
-        aria-hidden
-        className={cn(
-          "absolute -right-1.5 -bottom-1.5 inline-flex size-4 items-center justify-center rounded-full text-background ring-2 ring-sidebar",
-          waiting ? "bg-info" : "bg-foreground",
-        )}
-      >
-        <Icon className="size-2.5" />
-      </span>
-    </span>
-  )
-}
-
 export function ThreadGroups({
   groups,
   superAgent,
@@ -345,218 +307,6 @@ export function ThreadGroups({
           </section>
         )
       })}
-    </div>
-  )
-}
-
-/**
- * A bot's real threads under the places, as the sidebar draws them: Pinned first, then Today's
- * waits, runs and finished rows, with Done's five most recent behind Show more. Each opens its
- * thread; the one open now is marked.
- */
-export function ThreadSideList({
-  rows,
-  current,
-  later = [],
-  onOpen,
-  onLater,
-}: {
-  rows: Thread[]
-  current?: string
-  /** Today's routines still to run, listed under what is moving. */
-  later?: LaterRow[]
-  onOpen: (t: Thread) => void
-  /** A routine still to run: opens that routine's own page. */
-  onLater?: (r: LaterRow) => void
-}) {
-  // A pinned thread stands in its own group: the day's groups leave it out, so no thread is drawn twice.
-  const unpinned = rows.filter((r) => !r.pinned)
-  const { need, working, idle, done } = todayGroups(unpinned)
-  const pinnedRows = rows.filter((r) => r.pinned)
-  const [allDone, setAllDone] = useState(false)
-  // Each group's place in the list: Pinned first, then Later between Idle and Done.
-  const groups: { id: string; name: string; urgent?: boolean; note?: string; rows: Thread[] }[] = [
-    { id: "pinned", name: "Pinned", rows: pinnedRows },
-    { id: "need", name: "Needs you", urgent: true, rows: need },
-    {
-      id: "working",
-      name: "Working",
-      note: `${working.length}`,
-      rows: working,
-    },
-    { id: "idle", name: "Idle", note: `${idle.length}`, rows: idle },
-    {
-      id: "done",
-      name: "Done",
-      note: `${done.length}`,
-      rows: allDone ? done : done.slice(0, DONE_SHOWN),
-    },
-  ]
-  const shown = groups.filter((g) => g.rows.length)
-  const laterShown = later
-  if (!shown.length && !laterShown.length)
-    return (
-      <div className="flex flex-col gap-2">
-        <h3 className="px-3 pt-3 pb-1 text-[13px] font-semibold text-foreground">Today</h3>
-        <p className="px-3 py-2 text-sm text-muted-foreground">Nothing here yet</p>
-      </div>
-    )
-  const pinned = shown.filter((g) => g.id === "pinned")
-  return (
-    <div className="flex flex-col gap-2">
-      {shown.map((g, at) => (
-        <Fragment key={g.id}>
-          {at === pinned.length && (
-            <h3 className="px-3 pt-3 pb-1 text-[13px] font-semibold text-foreground">Today</h3>
-          )}
-        <section
-          key={g.id}
-          aria-label={g.name}
-          className="flex flex-col gap-1"
-          style={{ order: g.id === "done" ? 2 : 0 }}
-        >
-          <h3
-            className={cn(
-              "flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold",
-              g.urgent ? "text-info-ink" : "text-muted-foreground",
-            )}
-          >
-            {g.name}
-            {g.note && <span className="font-normal">{g.note}</span>}
-          </h3>
-          {g.rows.map((r) => {
-            const waiting = r.state === "waiting"
-            const working = r.state === "working"
-            const Icon = KIND_ICON[r.kind]
-            return (
-              <button
-                key={r.id}
-                type="button"
-                aria-current={r.id === current ? "page" : undefined}
-                onClick={() => onOpen(r)}
-                className={cn(
-                  "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent",
-                  r.id === current && "bg-accent",
-                )}
-              >
-                {r.bot ? (
-                  <FacedKind bot={r.bot} icon={Icon} waiting={waiting} />
-                ) : (
-                  <span
-                    className={cn(
-                      "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
-                      waiting
-                        ? "bg-info/12 text-info-ink"
-                        : working
-                          ? "bg-(--hub-soft) text-(--hub-fg)"
-                          : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    <Icon className="size-3.5" aria-hidden />
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span
-                    className={cn(
-                      "block truncate text-sm",
-                      r.unread ? "font-semibold" : "font-medium",
-                    )}
-                  >
-                    {r.title}
-                  </span>
-                  <span
-                    className={cn(
-                      "block truncate text-xs",
-                      waiting ? "text-info-ink" : "text-muted-foreground",
-                    )}
-                  >
-                    {(waiting && r.reason) || r.line || r.when}
-                  </span>
-                </span>
-                {working && <Spinner aria-label="Working" className="shrink-0 text-(--hub)" />}
-                {!working && r.unread && (
-                  <span aria-label="Unread" className="size-2 shrink-0 rounded-full bg-info" />
-                )}
-              </button>
-            )
-          })}
-          {g.id === "done" && done.length > DONE_SHOWN && (
-            <button
-              type="button"
-              aria-expanded={allDone}
-              onClick={() => setAllDone(!allDone)}
-              className="mx-3 flex min-h-11 items-center justify-center rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
-            >
-              {allDone ? "Show less" : "Show more"}
-            </button>
-          )}
-        </section>
-        </Fragment>
-      ))}
-      {shown.every((g) => g.id === "pinned") && (
-        <h3 className="px-3 pt-3 pb-1 text-[13px] font-semibold text-foreground">Today</h3>
-      )}
-      {laterShown.length > 0 && (
-        <section aria-label="Later" className="flex flex-col gap-1" style={{ order: 1 }}>
-          <h3 className="flex justify-between px-3 pt-2 pb-1 text-[13px] font-semibold text-muted-foreground">
-            Later
-            <span className="font-normal">{laterShown[0].time}</span>
-          </h3>
-          {laterShown.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => onLater?.(r)}
-              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-accent"
-            >
-              {r.bot ? (
-                <FacedKind bot={r.bot} icon={HistoryIcon} />
-              ) : (
-                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                  <HistoryIcon className="size-3.5" aria-hidden />
-                </span>
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{r.title}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {r.time} · {r.line}
-                </span>
-              </span>
-            </button>
-          ))}
-        </section>
-      )}
-    </div>
-  )
-}
-
-/**
- * The sidebar's threads: Pinned, then Today's groups. One part for the docked sidebar and the phone
- * drawer, so the list stays in step.
- */
-export function SidebarThreads({
-  rows,
-  later,
-  current,
-  onOpen,
-  onLater,
-}: {
-  rows: Thread[]
-  /** Today's routines still to run, listed under what is moving. */
-  later?: LaterRow[]
-  current?: string
-  onOpen: (t: Thread) => void
-  onLater?: (r: LaterRow) => void
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <ThreadSideList
-        rows={rows}
-        later={later}
-        current={current}
-        onOpen={onOpen}
-        onLater={onLater}
-      />
     </div>
   )
 }
