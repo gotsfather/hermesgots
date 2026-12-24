@@ -1,18 +1,15 @@
 /**
  * The Android app's home screen widgets for canvases (`CanvasWidgetPlugin.kt`): pin one, and keep
- * the launcher's picker and pinned widgets in step with each bot's canvases. The widget draws itself
- * from the host on its own clock, so all the app hands over is where the host is, its key, and the
- * canvas's sizes and refresh.
- *
- * The host draws the picture at the launcher's own cell and density, in the app's palette
- * (`syncCanvasWidgetTheme`); with Developer › Draw on this device on, the phone does (ADR 0315).
+ * the launcher's picker and pinned widgets in step with each bot's canvases. The phone reads and
+ * draws a widget on its own clock, at the launcher's own cell and in the app's palette, with the app
+ * closed (ADR 0317), so all the app hands over is where the host is, its key, the canvas's sizes and
+ * refresh, and the theme (`syncCanvasWidgetTheme`).
  *
  * On the web, or an older Android build without the bridge, `canPinCanvasWidget()` is false and
  * nothing here does anything.
  */
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
-import type { CanvasMode } from "@/lib/canvas-document"
 import { WIDGET_SIZES, type WidgetSize } from "@/lib/widget-sizes"
 import type { HostCanvas } from "@/lib/canvas-host"
 import {
@@ -26,7 +23,6 @@ import { pluginRoot } from "@/lib/host-url"
 import { isNative } from "@/lib/platform"
 import { subscribeTheme } from "@/lib/theme"
 import { widgetPalette } from "@/lib/widget-palette"
-import type { WidgetRefresh } from "@/lib/widget-refresh-log"
 
 const PLUGIN = "CanvasWidget"
 
@@ -53,8 +49,6 @@ interface CanvasWidgetBridge {
     size: WidgetSize
     sizes: WidgetSize[]
     refreshMinutes: number
-    previewPng?: string
-    previewMode?: CanvasMode
   }): Promise<void>
   syncCanvasWidget(options: {
     canvasId: string
@@ -72,8 +66,6 @@ interface CanvasWidgetBridge {
     light: Record<string, string>
     dark: Record<string, string>
   }): Promise<{ changed: boolean }>
-  setDrawHere(options: { on: boolean }): Promise<{ changed: boolean }>
-  refreshLog(): Promise<{ entries: WidgetRefresh[] }>
   syncCatalog(options: {
     botId: string
     botName: string
@@ -121,7 +113,7 @@ export function catalogItem(canvas: WidgetCanvas): CatalogItem {
 export async function pinCanvasWidget(
   bot: WidgetBot,
   canvas: WidgetCanvas,
-  options: { size: WidgetSize; previewPng?: string; previewMode?: CanvasMode },
+  options: { size: WidgetSize },
 ) {
   if (!canPinCanvasWidget()) throw new Error("Home screen widgets are in the Android app.")
   const item = catalogItem(canvas)
@@ -134,8 +126,6 @@ export async function pinCanvasWidget(
     size: options.size,
     sizes: item.sizes,
     refreshMinutes: item.refreshMinutes,
-    ...(options.previewPng ? { previewPng: options.previewPng } : {}),
-    ...(options.previewMode ? { previewMode: options.previewMode } : {}),
   })
 }
 
@@ -197,21 +187,6 @@ export async function syncCanvasWidgetTheme() {
     light: widgetPalette("light"),
     dark: widgetPalette("dark"),
   }).catch(() => undefined)
-}
-
-/** Whether the phone draws every pinned widget itself; each is drawn again when that changes (ADR 0315). */
-export async function setCanvasWidgetDrawHere(on: boolean) {
-  if (!canPinCanvasWidget()) return
-  await CanvasWidget.setDrawHere({ on }).catch(() => undefined)
-}
-
-/** What became of the refreshes the phone drew, oldest first; undefined off Android. */
-export async function canvasWidgetRefreshes(): Promise<WidgetRefresh[] | undefined> {
-  if (!canPinCanvasWidget()) return undefined
-  return CanvasWidget.refreshLog().then(
-    (log) => log.entries,
-    () => undefined,
-  )
 }
 
 /** Mirrors the theme now and on every change; the launcher redraws only when the palette moved. */

@@ -27,7 +27,7 @@ with no row fails the gates.
 | Item | Contract | What it means |
 | --- | --- | --- |
 | `chat` | cached | A visited chat's newest page and its sidecars are kept on the device; an unvisited one says it is not here rather than greeting you. |
-| `canvas` | cached | The device board opens from saved widget source, data and legacy images even when the canvas list is unavailable. The full canvas page and writes still need its host. |
+| `canvas` | cached | The device board opens from saved widget source and data even when the canvas list is unavailable. The full canvas page and writes still need its host. |
 | `research` | cached | A mission's last answer from its host is kept, so the list and a visited mission open with the host away (step 5). |
 | `meetings` | cached | The meeting list and a visited meeting's notes are kept; its recording is online-only, since audio is no part of the device copy (step 5). |
 | `shelf` | cached | The shelf's rows and a visited text or markdown document are kept; a saved video or audio clip is online-only (step 5). |
@@ -59,7 +59,7 @@ with no row fails the gates.
 | `src/lib/bubble.ts` | local | The phone keeps the last block the page wrote it, so a Bubble take starts without the page; the takes it hears are logged to the host when one answers. |
 | `src/lib/canvas-copy.ts` | cached | A canvas's collections are swept into a copy the page reads from; the copy moves onto the device so a visited canvas opens without its host (ADR 0293, step 7). |
 | `src/lib/canvas-host.ts` | cached | The list, a version and a build keep their last answer; a change is a write and is refused with the host away (step 7). |
-| `src/lib/widget-source.ts` | cached | Widget source and relevant documents are kept per credential; local rendering uses the saved snapshot when the host is away and marks unavailable or partial data honestly. |
+| `src/lib/widget-source.ts` | cached | Widget source and relevant documents are kept per credential; a widget is drawn from the saved snapshot when the host is away and marks unavailable or partial data honestly. |
 | `src/lib/chat-sync.ts` | local | The chat list is this device's rows, merged with each host's list when one answers; the merged copy stands when none does. |
 | `src/components/continuous-talk-provider.tsx` | online-only | The launcher appears only with a ready voice capability from the selected host; offline readiness is not assumed. |
 | `src/lib/continuous-talk-api.ts` | online-only | A voice call requires its selected host. Unknown background status is not a completion, and already admitted work remains on the host. |

@@ -46,7 +46,7 @@ export function sizeFor(cols: number, rows: number, sizes: WidgetSize[]): Widget
 /** A widget's size as the board says it: 2×2. */
 export const sizeWords = (size: WidgetSize) => size.replace("x", "×")
 
-/** A tile's pixels, as the host draws it (`WIDGET_VIEWPORTS`). */
+/** A tile's pixels, as the host's check draws it (`WIDGET_VIEWPORTS`). */
 export const TILE_PX: Record<WidgetSize, [number, number]> = {
   "2x2": [170, 170],
   "4x2": [356, 170],

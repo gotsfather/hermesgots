@@ -44,7 +44,6 @@ from . import (
     canvases,
     canvas_checks,
     canvas_transfer,
-    canvas_widgets,
     gallery,
     canvas_vault,
     captions,
@@ -848,7 +847,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             None if browser_features else await asyncio.to_thread(browser_gots.gate)
         )
         canvas_ready = await asyncio.to_thread(canvas_checks.available)
-        widget_reason = canvas_ready or await asyncio.to_thread(canvas_checks.carried)
         # The shelf's caption gate reads this Hermes's own install policy — a config read this
         # request did not make before (captions.py, ADR 0290) — so it goes off the loop, and its
         # answer is used once for the feature list below.
@@ -871,7 +869,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "profile": info_profile,
                 "display_name": info_display_name,
                 "browser_reason": browser_reason,
-                "widget_reason": widget_reason,
                 "features": [
                     "cron_runs",
                     *([sync.FEATURE] if _serves_sync(info_home) else []),
@@ -1125,7 +1122,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                         else []
                     ),
                     *(["canvas_checks"] if canvas_ready is None else []),
-                    *([canvas_widgets.FEATURE] if widget_reason is None else []),
                     # A canvas's requests are builds on their own sessions (builds.py, ADR 0170), so
                     # a canvas's chat queues them on the plugin rather than posting them to the
                     # canvas's session. Advertised beside the canvas rows: an app that predates it
@@ -5744,7 +5740,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     canvas_locks: Dict[str, threading.Lock] = {}
 
     def canvas_readers(path: Path) -> Dict[str, page_calls.Read]:
-        """The four host reads shared by a canvas's live bridge and its widget renderer."""
+        """The four host reads a canvas's page and its widget may ask for."""
 
         async def read_usage_shape(args: Dict[str, Any]) -> Dict[str, Any]:
             provider = str(args.get("provider") or "").strip().lower()
@@ -5770,23 +5766,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             "sessions": read_sessions_shape,
         }
         return {shape: readers[shape] for shape in page_calls.HOST_SHAPES}
-
-    def widget_caller(path: Path, canvas_id: str, profile: Any) -> canvas_widgets.CallFn:
-        """Read-only bridge dispatcher for background widget renders: allows ``data.query``, host
-        reads, and already-granted MCP tools without writing or prompting."""
-
-        async def call_fn(body: Dict[str, Any]) -> Any:
-            return await page_calls.answer(
-                body,
-                reads=canvas_readers(path),
-                own={"data.query": lambda args: canvases.data_query(path, canvas_id, args)},
-                may_call=partial(canvases.may_call, path, canvas_id),
-                may_read=partial(canvases.may_read, path, canvas_id),
-                profile=profile,
-                locks=canvas_locks,
-            )
-
-        return call_fn
 
     async def call_canvas(request: "web.Request") -> "web.Response":
         """A call a canvas's page makes: its own data, the four host reads, or a declared tool.
@@ -5874,96 +5853,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         )
 
     async def canvas_widget_source(request: "web.Request") -> "web.Response":
-        """Source and own-data snapshot for on-device rendering (no browser dependency).
-
-        ``?data=whole`` keeps every document field for an app that draws the HTML itself (ADR 0315).
-        """
-        whole = request.query.get("data") == "whole"
+        """A widget's page and its canvas's documents, which a device draws it from (ADR 0317)."""
         return await canvas_answer(
-            request, canvases.widget_payload, whole, kind="gots.canvas.widget.source", key="widget"
-        )
-
-    async def render_canvas_widget(request: "web.Request") -> "web.Response":
-        """Renders or returns the cached PNG of a canvas's widget view, honoring If-None-Match."""
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        canvas_id = request.match_info["canvas_id"]
-        path = store_path()
-        home = home_of(path)
-        profile = _request_profile()
-        try:
-            fit = canvas_widgets.validate_fit(
-                request.query.get("width"),
-                request.query.get("height"),
-                request.query.get("scale"),
-                request.query.get("tokens"),
-            )
-            result = await canvas_widgets.render(
-                path,
-                home,
-                canvas_id,
-                size=request.query.get("size"),
-                mode=request.query.get("mode"),
-                fit=fit,
-                call_fn=widget_caller(path, canvas_id, profile),
-            )
-        except canvas_widgets.WidgetError as error:
-            return _error(web, str(error), error.status, error.code)
-        headers = {
-            "ETag": f'"{result.etag}"',
-            "X-Widget-Rendered-At": str(result.rendered_at),
-            "X-Widget-Version": str(result.version),
-            "Cache-Control": "no-cache",
-        }
-        if canvas_widgets.etag_matches(request.headers.get("If-None-Match"), result.etag):
-            return web.Response(status=304, headers=headers)
-        return web.Response(body=result.png, content_type="image/png", headers=headers)
-
-    async def refresh_canvas_widget(request: "web.Request") -> "web.Response":
-        """Marks cached widget renders stale and forces an immediate host render."""
-        denied = unauthorized(request)
-        if denied is not None:
-            return denied
-        canvas_id = request.match_info["canvas_id"]
-        raw = await request.read()
-        if raw and raw.strip():
-            try:
-                body = json.loads(raw.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError):
-                return _error(web, "Body must be a JSON object", 400)
-            if not isinstance(body, dict):
-                return _error(web, "Body must be a JSON object", 400)
-        else:
-            body = {}
-        path = store_path()
-        home = home_of(path)
-        profile = _request_profile()
-        try:
-            fit = canvas_widgets.validate_fit(
-                body.get("width"), body.get("height"), body.get("scale"), body.get("tokens")
-            )
-            result = await canvas_widgets.refresh(
-                path,
-                home,
-                canvas_id,
-                size=body.get("size"),
-                mode=body.get("mode"),
-                fit=fit,
-                call_fn=widget_caller(path, canvas_id, profile),
-            )
-        except canvas_widgets.WidgetError as error:
-            return _error(web, str(error), error.status, error.code)
-        return web.json_response(
-            {
-                "object": "gots.canvas.widget.render",
-                "canvas_id": canvas_id,
-                "size": result.size,
-                "mode": result.mode,
-                "version": result.version,
-                "etag": result.etag,
-                "rendered_at": result.rendered_at,
-            }
+            request, canvases.widget_payload, kind="gots.canvas.widget.source", key="widget"
         )
 
     async def list_research(request: "web.Request") -> "web.Response":
@@ -6725,8 +6617,6 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/call", call_canvas)
     app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/grants", grant_canvas)
     app.router.add_get(f"{PREFIX}/canvases/{{canvas_id}}/widget/source", canvas_widget_source)
-    app.router.add_get(f"{PREFIX}/canvases/{{canvas_id}}/widget/render", render_canvas_widget)
-    app.router.add_post(f"{PREFIX}/canvases/{{canvas_id}}/widget/refresh", refresh_canvas_widget)
     app.router.add_get(f"{PREFIX}/research/{{mission_id}}", get_research)
     app.router.add_post(f"{PREFIX}/research/{{mission_id}}/brief", research_brief)
     app.router.add_post(f"{PREFIX}/research/{{mission_id}}/edit", research_edit)
