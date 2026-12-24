@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect } from "react"
 import { Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { ContinuousTalkProvider } from "@/components/continuous-talk-provider"
+import { HubShell } from "@/components/hub"
 import { Mark } from "@/components/mark"
 import { CanvasShortcutLinks } from "@/components/canvas-shortcut-links"
 import { db } from "@/lib/db"
@@ -60,17 +61,19 @@ function Hubs() {
   return (
     <HubMovesContext value={moves}>
       <ContinuousTalkProvider>
-        <Suspense fallback={<Mark />}>
-          <Routes>
-            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-            <Route path="/all/*" element={<LineupScreen />} />
-            <Route path="/share" element={<ShareScreen />} />
-            {LEGACY.map((path) => (
-              <Route key={path} path={path} element={<LegacyLink />} />
-            ))}
-            <Route path="*" element={<OpenLastBot />} />
-          </Routes>
-        </Suspense>
+        <HubShell>
+          <Suspense fallback={<Mark />}>
+            <Routes>
+              <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+              <Route path="/all/*" element={<LineupScreen />} />
+              <Route path="/share" element={<ShareScreen />} />
+              {LEGACY.map((path) => (
+                <Route key={path} path={path} element={<LegacyLink />} />
+              ))}
+              <Route path="*" element={<OpenLastBot />} />
+            </Routes>
+          </Suspense>
+        </HubShell>
       </ContinuousTalkProvider>
     </HubMovesContext>
   )
