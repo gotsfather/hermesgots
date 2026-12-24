@@ -67,6 +67,11 @@ impl Engine {
         self.loaded.is_some()
     }
 
+    /// Whether this very model is the one in memory.
+    pub fn holds(&self, id: &str) -> bool {
+        self.loaded.as_ref().is_some_and(|one| one.id == id)
+    }
+
     /// Releases the model; the runtime stays loaded, since a library can't be unloaded safely.
     pub fn close(&mut self) {
         self.loaded = None;

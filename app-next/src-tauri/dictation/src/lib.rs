@@ -17,7 +17,8 @@ pub mod tdt;
 pub mod tokenizer;
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use apple::Apple;
 
@@ -35,6 +36,12 @@ pub struct Dictation {
     pub store: Store,
     engines: Mutex<Engines>,
     apple: Option<Arc<Apple>>,
+    /// Whether LiteRT runs on this Mac, asked once, so Settings never waits for a model loading.
+    runs: OnceLock<bool>,
+    /// Whether the chosen model waits in memory between takes.
+    standby: AtomicBool,
+    /// `settle` runs one at a time, so the last one asked sees the latest switch and choice.
+    settling: Mutex<()>,
 }
 
 struct Engines {
@@ -53,6 +60,9 @@ impl Dictation {
                 smart: smart::Smart::new(),
             }),
             apple: None,
+            runs: OnceLock::new(),
+            standby: AtomicBool::new(false),
+            settling: Mutex::new(()),
         }
     }
 
@@ -67,8 +77,13 @@ impl Dictation {
 
     /// Whether this computer can run any transcription model at all: Fluid Speech Pro, or Apple's.
     pub fn available(&self) -> bool {
-        self.engines.lock().unwrap().stt.available()
-            || self.apple.as_ref().is_some_and(|apple| apple.available())
+        self.runs() || self.apple.as_ref().is_some_and(|apple| apple.available())
+    }
+
+    fn runs(&self) -> bool {
+        *self
+            .runs
+            .get_or_init(|| self.engines.lock().unwrap().stt.available())
     }
 
     /// Why a take can't be heard here, or `None` when it can.
@@ -113,6 +128,7 @@ impl Dictation {
         if model.id == catalogue::APPLE_ID {
             return Err("Apple Speech hears a take through `transcribe_wav`.".into());
         }
+        self.runs();
         let mut engines = self.engines.lock().unwrap();
         // One model in memory at a time: Coot Scribe and Apple's helper go before this one loads.
         if engines.smart.is_loaded() {
@@ -154,6 +170,42 @@ impl Dictation {
                 heard
             }
         }
+    }
+
+    /// Says whether the chosen model should wait in memory between takes; `settle` makes it so.
+    pub fn set_standby(&self, on: bool) {
+        self.standby.store(on, Ordering::SeqCst);
+    }
+
+    pub fn on_standby(&self) -> bool {
+        self.standby.load(Ordering::SeqCst)
+    }
+
+    /// Makes memory match what was asked: on standby, the chosen model loaded and run once, so a
+    /// take's first words wait for neither; otherwise nothing held. Loading takes seconds, so this is
+    /// for a thread of its own. A take that starts meanwhile records as ever and its first piece waits
+    /// for what is left of the load; one that failed here is tried again by the take, which says why.
+    pub fn settle(&self) -> Result<(), String> {
+        let _turn = self.settling.lock().unwrap();
+        if !self.on_standby() || !self.available() {
+            self.release();
+            return Ok(());
+        }
+        let Some(model) = self.store.selected() else {
+            self.release();
+            return Ok(());
+        };
+        if self.holds(model.id) {
+            return Ok(());
+        }
+        self.transcribe_wav(&audio::silence()).map(|_| ())
+    }
+
+    fn holds(&self, id: &str) -> bool {
+        if id == catalogue::APPLE_ID {
+            return self.apple.as_ref().is_some_and(|apple| apple.is_serving());
+        }
+        self.engines.lock().unwrap().stt.holds(id)
     }
 
     /// Releases both models, as the app does when dictation is turned off.
@@ -289,6 +341,86 @@ esac
         assert!(dir.join("installed").is_file());
         dictation.store.select("apple").unwrap();
         assert_eq!(dictation.problem(), None);
+    }
+
+    /// Answers every piece, and writes a line to `starts` each time it is started.
+    const COUNTED: &str = r#"case "$1" in
+status) echo '{"available":true,"installed":true}' ;;
+serve) echo x >> "$(dirname "$0")/starts"; sleep 0.3
+  while read -r line; do echo '{"text":"Hi."}'; done ;;
+esac
+"#;
+
+    fn starts(dir: &std::path::Path) -> usize {
+        std::fs::read_to_string(dir.join("starts")).map_or(0, |text| text.lines().count())
+    }
+
+    #[test]
+    fn on_standby_the_model_is_loaded_before_the_first_take_and_again_after_a_release() {
+        let _turn = apple::FORKING
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        let (dictation, dir) = dictation("standby", COUNTED);
+        dictation.set_standby(true);
+        dictation.settle().unwrap();
+        assert_eq!(starts(&dir), 0, "no model is chosen, so none is loaded");
+        dictation.store.select("apple").unwrap();
+        dictation.settle().unwrap();
+        assert_eq!(starts(&dir), 1);
+        dictation.settle().unwrap();
+        assert_eq!(dictation.transcribe_wav(&wav(16_000)).unwrap(), "Hi.");
+        assert_eq!(starts(&dir), 1, "the take uses the model already loaded");
+        // As Smart cleanup does at the end of a take.
+        dictation.release();
+        dictation.settle().unwrap();
+        assert_eq!(starts(&dir), 2);
+        dictation.set_standby(false);
+        dictation.settle().unwrap();
+        assert!(!dictation.holds("apple"), "off, nothing is held");
+    }
+
+    #[test]
+    fn a_take_started_while_the_model_loads_waits_for_that_load() {
+        let _turn = apple::FORKING
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        let (dictation, dir) = dictation("overlap", COUNTED);
+        dictation.store.select("apple").unwrap();
+        dictation.set_standby(true);
+        std::thread::scope(|scope| {
+            let loading = scope.spawn(|| dictation.settle());
+            assert_eq!(dictation.transcribe_wav(&wav(16_000)).unwrap(), "Hi.");
+            loading.join().unwrap().unwrap();
+        });
+        assert_eq!(starts(&dir), 1, "one load serves both");
+        // Turned off while a load runs: whichever of the two goes last, nothing is left behind.
+        dictation.release();
+        std::thread::scope(|scope| {
+            scope.spawn(|| dictation.settle());
+            dictation.set_standby(false);
+            dictation.settle().unwrap();
+        });
+        dictation.settle().unwrap();
+        assert!(!dictation.holds("apple"));
+    }
+
+    #[test]
+    fn a_model_that_cannot_load_is_said_and_holds_nothing() {
+        let _turn = apple::FORKING
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        let (dictation, _) = dictation(
+            "broken",
+            r#"case "$1" in
+status) echo '{"available":true,"installed":true}' ;;
+serve) exit 1 ;;
+esac
+"#,
+        );
+        dictation.store.select("apple").unwrap();
+        dictation.set_standby(true);
+        assert!(dictation.settle().is_err());
+        assert!(!dictation.holds("apple"));
     }
 
     #[test]

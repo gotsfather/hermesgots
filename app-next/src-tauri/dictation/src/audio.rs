@@ -46,6 +46,27 @@ pub fn float_from_wav(wav: &[u8]) -> Result<Vec<f32>, String> {
     Err("The WAV file has no data chunk.".into())
 }
 
+/// A second of silence as a WAV: what a model just loaded hears first, so the slow first run every
+/// model has is not a take's.
+pub fn silence() -> Vec<u8> {
+    let data = RATE * 2;
+    let mut wav = Vec::with_capacity(44 + data);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&((36 + data) as u32).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&(RATE as u32).to_le_bytes());
+    wav.extend_from_slice(&(RATE as u32 * 2).to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&(data as u32).to_le_bytes());
+    wav.resize(44 + data, 0);
+    wav
+}
+
 /// One window's samples in a bucket-sized buffer padded with zeros.
 pub fn pad_window(samples: &[f32], start: usize, count: usize, bucket: usize) -> Vec<f32> {
     let mut out = vec![0.0; bucket];
@@ -93,6 +114,13 @@ mod tests {
     fn reads_the_app_s_own_wav() {
         let read = float_from_wav(&wav(&[0, 16384, -32768])).unwrap();
         assert_eq!(read, vec![0.0, 0.5, -1.0]);
+    }
+
+    #[test]
+    fn a_second_of_silence_is_a_wav_long_enough_to_be_heard() {
+        let samples = float_from_wav(&silence()).unwrap();
+        assert_eq!(samples, vec![0.0; RATE]);
+        assert_eq!(windows(samples.len()), vec![(0, RATE)]);
     }
 
     #[test]

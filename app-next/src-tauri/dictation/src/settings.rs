@@ -33,6 +33,15 @@ pub struct HoldSettings {
     pub local_transcription: Option<bool>,
 }
 
+impl HoldSettings {
+    /// Whether the Mac's own model waits in memory between takes: dictation is on, and takes are heard
+    /// here rather than by a bot's host. Where no model is chosen there is none to load, whatever the
+    /// unset switch reads as.
+    pub fn keeps_model(&self) -> bool {
+        self.enabled && self.local_transcription != Some(false)
+    }
+}
+
 pub struct SettingsFile(PathBuf);
 
 impl SettingsFile {
@@ -81,6 +90,19 @@ mod tests {
                 local_transcription: None,
             }
         );
+    }
+
+    #[test]
+    fn the_model_waits_in_memory_only_while_this_mac_hears_takes() {
+        let settings = |enabled, local_transcription| HoldSettings {
+            enabled,
+            local_transcription,
+            ..HoldSettings::default()
+        };
+        assert!(settings(true, Some(true)).keeps_model());
+        assert!(settings(true, None).keeps_model());
+        assert!(!settings(true, Some(false)).keeps_model());
+        assert!(!settings(false, Some(true)).keeps_model());
     }
 
     #[test]

@@ -244,6 +244,11 @@ impl Apple {
         })
     }
 
+    /// Whether a helper is serving, and so holds the model.
+    pub fn is_serving(&self) -> bool {
+        self.serving.lock().unwrap().is_some()
+    }
+
     /// Stops the serving helper, releasing the model it holds.
     pub fn release(&self) {
         *self.serving.lock().unwrap() = None;

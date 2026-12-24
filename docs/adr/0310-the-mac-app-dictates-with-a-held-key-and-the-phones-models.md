@@ -90,3 +90,16 @@ at 0.375 of its page and can be dragged anywhere, or resized from a corner, and 
 window still never takes a click, so the press is heard by the same event tap as the key and kept
 from the app below: a click on a window of Gots would make Gots the active app and move focus away
 from the text being dictated into.
+
+## Amendment (2026-12-24): the model waits in memory while dictation is on
+
+The transcription model was loaded by the first take after launch, and again by every take that
+followed a Smart cleanup, since only one model is in memory at a time. Now it is loaded when
+dictation is turned on, when Gots opens with it on, when another model is chosen, and after each
+cleanup (`Dictation::settle`), and run once over a second of silence so the slow first run isn't a
+take's either. It is let go when dictation or Local Transcription is turned off.
+
+The cost is memory held while nobody is talking, about the size of the model's files or more: 1.2 GB
+for Fluid Speech Pro, 0.7 GB for Lite, and what Apple Speech's helper holds. None of it has been
+measured on a Mac. The one-model rule stays, so Smart is still loaded at the end of each take;
+keeping both, as the phone does where it has room (ADR 0318), would hold roughly another 1.2 GB.

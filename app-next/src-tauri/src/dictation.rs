@@ -217,6 +217,10 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .build()?
         .set_zoom(overlay.placement.zoom)?;
     let settings = app.state::<State>().settings.read();
+    // On from the last launch: the model is loaded now, not at the first take.
+    let dictation = app.state::<State>().dictation.clone();
+    dictation.set_standby(settings.keeps_model());
+    refill(&dictation);
     #[cfg(target_os = "macos")]
     {
         let handle = app.clone();
@@ -443,6 +447,24 @@ async fn blocking<T: Send + 'static>(
         .map_err(|error| error.to_string())?
 }
 
+/// Loads the chosen model, or lets it go, on a thread of its own, as `Dictation::settle` decides.
+fn settle(dictation: &Arc<Dictation>) {
+    let dictation = dictation.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = dictation.settle() {
+            log::warn!("couldn't load the transcription model ahead of a take: {error}");
+        }
+    });
+}
+
+/// After a change of model or a cleanup: on standby the chosen model is loaded again, and with
+/// dictation off the composer's takes keep whatever they loaded.
+fn refill(dictation: &Arc<Dictation>) {
+    if dictation.on_standby() {
+        settle(dictation);
+    }
+}
+
 #[tauri::command]
 pub fn dictation_available(state: tauri::State<'_, State>) -> Availability {
     let problem = state.dictation.problem();
@@ -468,23 +490,31 @@ pub async fn dictation_download(
     blocking(move || dictation.store.download(&model, |_| {})).await
 }
 
+/// Off the main thread, since releasing a model waits for one still loading.
 #[tauri::command]
-pub fn dictation_remove(state: tauri::State<'_, State>, model: String) -> Result<(), String> {
-    if model == gots_dictation::catalogue::SMART_ID
-        || state
-            .dictation
-            .store
-            .selected()
-            .is_some_and(|one| one.id == model)
-    {
-        state.dictation.release();
-    }
-    state.dictation.store.remove(&model)
+pub async fn dictation_remove(state: tauri::State<'_, State>, model: String) -> Result<(), String> {
+    let dictation = state.dictation.clone();
+    blocking(move || {
+        if model == gots_dictation::catalogue::SMART_ID
+            || dictation
+                .store
+                .selected()
+                .is_some_and(|one| one.id == model)
+        {
+            dictation.release();
+        }
+        let removed = dictation.store.remove(&model);
+        refill(&dictation);
+        removed
+    })
+    .await
 }
 
 #[tauri::command]
 pub fn dictation_select(state: tauri::State<'_, State>, model: String) -> Result<(), String> {
-    state.dictation.store.select(&model)
+    state.dictation.store.select(&model)?;
+    refill(&state.dictation);
+    Ok(())
 }
 
 #[tauri::command]
@@ -520,7 +550,13 @@ pub async fn dictation_clean(
     text: String,
 ) -> Result<Cleaned, String> {
     let dictation = state.dictation.clone();
-    blocking(move || Ok(dictation.clean(&text))).await
+    blocking(move || {
+        let cleaned = dictation.clean(&text);
+        // Smart took the transcription model's place; the next take finds it back.
+        refill(&dictation);
+        Ok(cleaned)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -537,9 +573,8 @@ pub fn hold_set_settings(
     state.settings.write(&settings)?;
     #[cfg(target_os = "macos")]
     crate::mac::set_key(listened(&settings));
-    if !settings.enabled {
-        state.dictation.release();
-    }
+    state.dictation.set_standby(settings.keeps_model());
+    settle(&state.dictation);
     Ok(())
 }
 

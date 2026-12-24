@@ -32,11 +32,13 @@ fn hears_the_stand_in_graphs() {
     samples[1280] = 3.0;
     let mut engine = stt::Engine::new(PathBuf::from(runtime));
     assert!(engine.available());
+    assert!(!engine.holds("lite"));
     let heard = engine
         .transcribe("lite", &folder, &samples)
         .expect("the pipeline runs");
     assert_eq!(heard.text, "hello world");
     assert_eq!(heard.backend, "CPU");
+    assert!(engine.holds("lite") && !engine.holds("full"));
     // A second take reuses the loaded graphs and their buffers.
     let again = engine.transcribe("lite", &folder, &samples).unwrap();
     assert_eq!(again.text, "hello world");

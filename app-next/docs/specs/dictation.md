@@ -214,8 +214,14 @@ over the same History (ADR 0310).
   stays down after it.
 - The models run on the Mac through LiteRT 2.4.1, the version the phone pins, with the Metal
   accelerator tried first for Fluid Speech Pro, and Smart cleanup through llama.cpp on Metal. Only an
-  Apple Silicon Mac on macOS 14 or later can load them. One model is in memory at a time, as on the
-  phone.
+  Apple Silicon Mac on macOS 14 or later can load them. One model is in memory at a time.
+- While Hold to dictate and Local Transcription are on, the chosen transcription model waits in
+  memory, so a take's first words wait for no load: it is loaded, and run once over a second of
+  silence, when dictation is turned on, when Gots opens with it on, when another model is chosen, and
+  again after Smart has tidied a take, since Smart takes its place. That is in the background: a take
+  started meanwhile records as ever and its first words wait only for the rest of the load. Turning
+  either switch off lets the model go. With Hold to dictate off, the composer's mic still loads the
+  model at its first take. Smart itself is loaded at the end of each take.
 - On macOS 26, where the Speech framework says the Mac can run it and knows the Mac's language, the
   Model sheet also lists Apple Speech (SpeechTranscriber, ADR 0313) after the two Fluid Speech Pro
   sets, as “On this Mac · Built into macOS”. Its download arrow asks macOS for the language's model,
