@@ -66,7 +66,7 @@ function host(ends: Record<string, Raw>, features = ["market", "market_skills", 
     const mine = hosts.get(whose) ?? { added: [], jobs: [] }
     hosts.set(whose, mine)
     const json = (body: unknown, status = 200) => Response.json(body as object, { status })
-    if (route === "/info") return json({ version: "0.167.0", features })
+    if (route === "/info") return json({ version: "0.170.0", features })
     const body = init?.body ? (JSON.parse(String(init.body)) as Raw) : undefined
     if (body) writes.push({ at: url.host, route, body })
     const has = () => json({ items: mine.added, missing: [], jobs: mine.jobs })
@@ -356,6 +356,46 @@ test("a sign-in is offered only where the host can start it", async () => {
     assert.ok(button("Sign in: open"))
     assert.equal(button("Sign in: pinned"), null)
     assert.ok(says("Needs a sign-in on its host"))
+  })
+})
+
+test("what is installed is narrowed by kind and by bot, and a server of your own is among the servers", async () => {
+  const at = host({})
+  at.give({ ...SKILL, local: "pixel", on: true })
+  at.give({ ...SERVER, local: "notion", on: true, state: "failed", reason: "502 from its host" })
+  await place(
+    "added",
+    async () => {
+      await until(() => says("Pixel art") && says("Notion"), "both are listed")
+      const tab = (name: string) =>
+        [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+          (one) => one.textContent === name,
+        ) ?? null
+      await click(tab("Skills"))
+      assert.ok(says("Pixel art") && !says("Notion") && !says("Add your own server"))
+      await click(tab("MCP servers"))
+      assert.ok(!says("Pixel art") && says("Notion") && says("Add your own server"))
+      await click(tab("All"))
+      await click(button("Installed on all bots. Change"))
+      const pick = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      await click(pick.find((one) => one.textContent === "Scout") ?? null)
+      assert.ok(says("Nothing installed on Scout yet."))
+      assert.ok(!says("Pixel art"))
+    },
+    [BOT, SCOUT],
+  )
+})
+
+test("what went wrong on a bot is read in full from its row", async () => {
+  const at = host({})
+  at.give({ ...SERVER, local: "notion", on: true, state: "failed", reason: "502 from its host" })
+  await place(`item?id=${encodeURIComponent(SERVER.id)}`, async () => {
+    await until(() => Boolean(button("What went wrong on Hermes")), "the row has the mark")
+    await click(button("What went wrong on Hermes"))
+    await until(
+      () => document.querySelector('[role="dialog"]')?.textContent === "502 from its host",
+      "the whole of it opens",
+    )
   })
 })
 

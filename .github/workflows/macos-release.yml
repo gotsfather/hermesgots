@@ -124,6 +124,9 @@ jobs:
 
       - name: Package the app
         working-directory: app-next
+        env:
+          # The site a server's sign-in comes back to (ADR 0324), production's as in android-release.yml.
+          VITE_SITE_URL: ${{ vars.MEMENTO_SITE_URL }}
         run: |
           node scripts/mac-updates.mjs config "$RUNNER_TEMP/updater.json" --artifacts
           pnpm exec tauri build --target universal-apple-darwin --config "$RUNNER_TEMP/updater.json"

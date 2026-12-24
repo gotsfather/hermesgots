@@ -1,5 +1,8 @@
 # A Server access grant comes back through a page on the Gots site
 
+**Amended by [ADR 0324](0324-a-sign-in-comes-back-to-the-app-that-is-no-web-page.md)**: the Android and
+Mac apps name the site they were built for.
+
 An MCP server's OAuth flow needs a redirect the provider will return the browser to. Hermes's card
 start binds a one-shot `127.0.0.1` receiver on the bot's host, and only a browser running on that host
 can reach it, while the screen's whole point is a phone: the paste that carried the answer back
