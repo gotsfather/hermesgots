@@ -497,10 +497,7 @@ export function AddedList({
       )}
       {waiting.length > 0 && (
         <section>
-          <h2 className="flex min-h-11 items-center gap-2 text-lg font-semibold">
-            <span aria-hidden className="size-2 rounded-full bg-info" />
-            Needs you
-          </h2>
+          <h2 className="flex min-h-11 items-center text-lg font-semibold">Needs you</h2>
           {waiting.map((row) => (
             <div key={row.key} className="-ml-2 flex items-center gap-3">
               {open(row.item, row.line)}

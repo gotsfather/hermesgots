@@ -118,6 +118,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 - Rows stand on the page with no card, border or rule. A row is two lines and 60 px: a 44 px picture, the name, one line of what it does, and a 44 px Add target round a 36 px circle. Where kinds mix, the kind follows the name in small muted words. Under its cover a listing has no other picture, there or on its page, and what it does may take two lines, so three in all. Publisher and installs are on the listing's page, never on a row.
 - Rows take columns by the width they have, not the device: one, two from 640 px, three from 1000 px. A shelf shows four rows in one column and six in more.
 - A phone's header is the menu and the title at 32 px, and scrolls with the page.
+- Every heading on Installed is 18 px semibold on one left edge, Needs you included, with no mark before it.
 - An installed tile is 80 px wide: a 52 px picture, one line of its name, and the faces of the bots that have it. Faces stand side by side with no ring round them.
 - Add, switch, sign in and remove are icons, with their words in the button's label. They are plain icons on grey: only a listing's own plus is filled with the bot's colour. Words stay where a choice has to be read: allowing what a plugin asks for, adding past a scan's warning, opening a site, removing for good.
 - The page is up to 1080 px wide. A listing's page is up to 960 px: words up to 672 px beside a 280 px rail. What's added is a 672 px column.
