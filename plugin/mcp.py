@@ -975,7 +975,9 @@ def start_access(
     ``site`` is the address the app is served from, as the app that offered the tap knows it, and
     ``origin`` the origin the request itself came from. The page has to be readable by the browser
     that started the flow, and that browser is the app: a site that is the request's own origin is
-    the one used, so a caller can't register a redirect for a site it isn't. A site the request's
+    the one used, so a caller can't register a redirect for a site it isn't. The Android and Mac apps
+    send an origin no browser can open (``link.SHELL_ORIGINS``), so from those the site named is used
+    as long as it is https (ADR 0324). A site the request's
     origin doesn't bear out — or no site at all, which a host the app reached another way sends —
     falls back to a linked bot's own record, since that is where the user really reaches this bot.
     A bot with neither is refused, because a flow with nowhere to return to could only strand the
@@ -1201,7 +1203,8 @@ def _site(record: Dict[str, Any], sent: Optional[str], own: Optional[str] = None
     """The site a flow's page sits on: the app's own, else the bot's live link record.
 
     The page has to be one the browser that started the flow can read, and that browser is the app
-    which asked — its own origin is the site, so what it names is used. What it names is checked
+    which asked — its own origin is the site, so what it names is used, and an app that is no web page
+    names the site it was built for. What it names is checked
     against that origin first: a caller can only register a redirect for the site it was called from,
     since a value from anywhere else is not a page this flow's browser holds.
 
@@ -1219,7 +1222,11 @@ def _site(record: Dict[str, Any], sent: Optional[str], own: Optional[str] = None
 
 
 def _own_site(sent: Optional[str], own: Optional[str]) -> Optional[str]:
-    """The site a request can claim: its own origin, named back to it, and nothing else.
+    """The site a request can claim: its own origin, named back to it, or the one an app was built for.
+
+    The Android and Mac apps sit on an origin no browser can open, so theirs can never be the page a
+    provider returns to; they name the site they were built for instead, over https. A web page can't
+    send that origin, and a caller that can still needs this bot's key (ADR 0324).
 
     Both values are read as places rather than compared as strings, so the query, the fragment and
     the path a build appends are no part of what makes them the same site. Anything that isn't an
@@ -1230,6 +1237,8 @@ def _own_site(sent: Optional[str], own: Optional[str]) -> Optional[str]:
     except ValueError:
         # An address urlsplit itself refuses is no claim either.
         return None
+    if site and own in link.SHELL_ORIGINS:
+        return site if site.startswith("https://") else None
     if not site or not origin:
         return None
     return site if _origin(site) == _origin(origin) else None
@@ -1740,6 +1749,9 @@ def _reason(state: str, status: Dict[str, Any]) -> Optional[str]:
     failure = status.get("error")
     if state == "needs_access" or not isinstance(failure, str):
         return None
+    # What Hermes has when the server's process ended mid-connect: an exception's name, and no words.
+    if failure.strip() == "CancelledError":
+        return "It stopped before it connected."
     return failure or None
 
 

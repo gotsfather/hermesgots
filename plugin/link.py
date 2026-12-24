@@ -41,7 +41,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_PROFILE_ONLY = (
     "Only the default profile links to Gots. Run `hermes gots link` from the default profile."
 )
-APP_ORIGINS = ("https://app.hermesgots.dev", "https://localhost", "tauri://localhost")
+# The pages of the Android and Mac apps, which no browser can open: what they send says so.
+SHELL_ORIGINS = ("https://localhost", "tauri://localhost")
+APP_ORIGINS = ("https://app.hermesgots.dev", *SHELL_ORIGINS)
 DEEP_LINK = "gots://link"
 TIMEOUT_SECONDS = 15
 RESTART_HINT = "Restart the gateway to apply the changes: hermes gateway restart"

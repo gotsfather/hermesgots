@@ -42,6 +42,11 @@ hand on any branch, and keeps the dmg as `gots-macos-dmg`, which is what anyone 
 - A press with no target — a `Link`, a route the page pushes — stays the page's. Do not send one
   through the shell.
 
+`gots://` links come the other way. `tauri.conf.json` registers the scheme, and `onDesktopLink` hands
+each address to `onAppLink` (`app-next/src/lib/native.ts`), the one listener the Android app uses too. A
+server's sign-in comes back through one (ADR 0324). macOS reads the scheme from the installed bundle,
+so `desktop:dev` never receives one.
+
 `isNative()` stays false in the shell, so every Capacitor path keeps its browser fallback; a change
 that needs a *Mac* native call is a new line in `desktop.ts` and a command in `app-next/src-tauri/src/lib.rs`.
 
@@ -181,8 +186,6 @@ Each is a Capacitor path with no desktop equivalent, and each falls back rather 
   to a host inherits that host's account instead.
 - **Push notifications.** macOS pushes need APNs and a signed app; without one the app polls while
   it is open, as a browser tab does.
-- **`gots://` deep links.** The sign-in return, a Server access handoff and the push reply links open
-  nothing, since the bundle declares no URL scheme. The manual link form covers a new install.
 - **Bluetooth (the Charm screen)**, the Android back button, a tray or menu-bar item.
 - **The Bubble.** Hold to dictate is the Mac's way into other apps; it needs the app open, with its
   window closed or not.

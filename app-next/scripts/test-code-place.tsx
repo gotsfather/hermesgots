@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import test, { beforeEach } from "node:test"
 import { act } from "react"
 import { Toaster, toast } from "sonner"
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router"
+import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { db, type Conversation, type Profile } from "@/lib/db"
 import { saveSettings } from "@/lib/device-settings"
@@ -2616,5 +2616,58 @@ test("nested chats hide the phone dock and keep the correct desktop place select
     await db.conversations.clear()
     await db.profiles.clear()
     globalThis.localStorage.clear()
+  }
+})
+
+test("after a picked batch is archived, the places still open", async () => {
+  const realFetch = globalThis.fetch
+  const base = host([...FEATURES, "closes", "session_archive", "batch"], PROJECTS, [])
+  globalThis.fetch = (async (input, init) => {
+    if (init?.method === "POST") return new Response(JSON.stringify({ id: "b1" }), { status: 202 })
+    return base(input, init)
+  }) as typeof fetch
+  window.history.replaceState(null, "", "/bot/p1/chat")
+  try {
+    await db.profiles.put(profile("batch"))
+    await db.conversations.bulkPut([
+      session("one", "First idle", { updatedAt: T - 86_400_000 * 2 }),
+      session("two", "Second idle", { updatedAt: T - 86_400_000 * 2 }),
+    ])
+    await mount(
+      <BrowserRouter useTransitions={false}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </BrowserRouter>,
+      async () => {
+        await until(() => Boolean(find('nav[aria-label="Places"] button[aria-label^="More"]')), "places draw")
+        await click(find('nav[aria-label="Places"] button[aria-label^="More"]'))
+        await click(find('[data-more-place="code"]'))
+        await until(() => window.location.pathname === "/bot/p1/code", "Code opens")
+        const row = (words: string) =>
+          [...document.querySelectorAll("[data-pick]")].find((b) => b.textContent?.includes(words)) ?? null
+        await until(() => Boolean(row("First idle")), "the sessions draw")
+        await act(async () => {
+          row("First idle")?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+        })
+        await settle()
+        await click(row("Second idle"))
+        await click(find('[role="toolbar"] button[aria-label="Archive"]'))
+        await until(() => Boolean(find('[role="alertdialog"]')), "archive asks first")
+        await click(button("Archive"))
+        await until(() => !find('[role="alertdialog"]'), "the question closes")
+        await settle()
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        await settle()
+        assert.equal((window.history.state as { gotsOverlay?: string } | null)?.gotsOverlay, undefined, "no overlay entry is left behind")
+        await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
+        await until(() => window.location.pathname === "/bot/p1/chat", "Chat opens from the places")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.profiles.clear()
+    window.history.replaceState(null, "", "/")
   }
 })

@@ -7,7 +7,16 @@ mod dictation;
 mod mac;
 mod update;
 
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri_plugin_deep_link::DeepLinkExt;
+
+/// Brings the main window back, which closing only hides while hold to dictate is on.
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -15,6 +24,9 @@ pub fn run() {
         // A link in a chat or on a code row opens outside the app: a Tauri webview draws no new
         // window of its own, so `window.open` in the page reaches this plugin instead.
         .plugin(tauri_plugin_opener::init())
+        // `gots://` addresses, which the page reads for itself (`lib/desktop.ts`): a server's sign-in
+        // ends in the browser and comes back through one (ADR 0324).
+        .plugin(tauri_plugin_deep_link::init())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -27,6 +39,8 @@ pub fn run() {
             app.manage(state);
             dictation::setup(app.handle())?;
             update::start(app.handle())?;
+            let handle = app.handle().clone();
+            app.deep_link().on_open_url(move |_| show_main(&handle));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -67,11 +81,8 @@ pub fn run() {
         .expect("error while building Gots");
     app.run(|app, event| {
         #[cfg(target_os = "macos")]
-        if let RunEvent::Reopen { .. } = event
-            && let Some(window) = app.get_webview_window("main")
-        {
-            let _ = window.show();
-            let _ = window.set_focus();
+        if let RunEvent::Reopen { .. } = event {
+            show_main(app);
         }
         #[cfg(not(target_os = "macos"))]
         let _ = (app, event);
