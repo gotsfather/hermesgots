@@ -56,8 +56,8 @@ export interface HoldCardProps {
   onToggle: (on: boolean) => void
   onAllow: (which: HoldPermission) => void
   /**
-   * The permissions Allow was pressed for this visit. One still missing after that offers Restart:
-   * macOS hands an Input Monitoring grant only to a new launch.
+   * The permissions Allow was pressed for this visit. Input Monitoring still missing after that
+   * offers Restart, since macOS hands that grant only to a new launch; Accessibility is read live.
    */
   asked?: readonly HoldPermission[]
   onRestart?: () => void
@@ -226,7 +226,8 @@ export function HoldCard({
           {on &&
             missing.map((one) => {
               const Icon = one.icon
-              const restart = Boolean(onRestart) && asked.includes(one.id)
+              const restart =
+                Boolean(onRestart) && one.id === "inputMonitoring" && asked.includes(one.id)
               return (
                 <div
                   key={one.id}

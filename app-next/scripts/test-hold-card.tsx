@@ -8,7 +8,10 @@ import test from "node:test"
 import { act } from "react"
 
 import { HoldCard, HoldKeyRecorder } from "@/components/hold-card"
-import { click, find, mount, settle } from "./component-kit"
+import { HoldSettingsCard } from "@/components/hold-settings"
+import type { HoldBridge, HoldPermissions } from "@/lib/desktop-dictation"
+import type { LocalModelBridge } from "@/lib/local-model-bridge"
+import { click, find, mount, settle, until } from "./component-kit"
 
 async function key(kind: "keydown" | "keyup", code: string) {
   await act(async () => {
@@ -138,41 +141,54 @@ test("Local Transcription off: the Bot row stands where Model and Cleanup were",
   })
 })
 
-test("an Allow pressed for a permission that is still missing becomes Restart", async () => {
-  const allowed: string[] = []
+test("Settings: Allow on Input Monitoring turns to Restart, and a grant clears the rows", async () => {
+  let granted: HoldPermissions = { accessibility: false, inputMonitoring: false }
+  const asked: string[] = []
   let restarts = 0
-  const card = (asked: ("accessibility" | "inputMonitoring")[]) => (
-    <HoldCard
-      settings={{ enabled: true, key: ["AltRight"], look: "dune" }}
-      permissions={{ accessibility: false, inputMonitoring: false }}
-      asked={asked}
-      onToggle={() => {}}
-      onAllow={(which) => allowed.push(which)}
-      onRestart={() => (restarts += 1)}
-      onPickKey={() => {}}
-      onLook={() => {}}
-      onPickModel={() => {}}
-      onPickCleanup={() => {}}
-    />
-  )
-  const buttons = () =>
-    [...document.querySelectorAll("button")].filter((one) =>
-      ["Allow", "Restart"].includes(one.textContent ?? ""),
-    )
-  await mount(card([]), async () => {
-    assert.deepEqual(
-      buttons().map((one) => one.textContent),
-      ["Allow", "Allow"],
-    )
-    await click(buttons()[0])
-    assert.deepEqual(allowed, ["accessibility"])
-  })
-  await mount(card(["inputMonitoring"]), async () => {
-    assert.deepEqual(
-      buttons().map((one) => one.textContent),
-      ["Allow", "Restart"],
-    )
-    await click(buttons()[1])
+  const bridge: HoldBridge = {
+    available: () => true,
+    availability: async () => ({ available: true }),
+    settings: async () => ({
+      enabled: true,
+      key: ["AltRight"],
+      look: "dune",
+      localTranscription: false,
+    }),
+    setSettings: async () => {},
+    permissions: async () => granted,
+    request: async (which) => void asked.push(which),
+    recording: async () => {},
+    restart: async () => void (restarts += 1),
+  }
+  const models: LocalModelBridge = {
+    available: () => true,
+    state: async () => undefined,
+    download: async () => {},
+    remove: async () => {},
+    select: async () => {},
+    setCleanup: async () => {},
+    transcribe: async () => ({ text: "" }),
+    clean: async (text) => ({ text }),
+  }
+  const button = (row: string) =>
+    [...document.querySelectorAll("div")]
+      .find((one) => one.firstElementChild?.nextElementSibling?.textContent === row)
+      ?.querySelector("button") ?? null
+  await mount(<HoldSettingsCard bridge={bridge} modelBridge={models} />, async () => {
+    await until(() => Boolean(button("Hear the key in other apps")), "the rows show")
+    await click(button("Paste where you type"))
+    await click(button("Hear the key in other apps"))
+    assert.deepEqual(asked, ["accessibility", "inputMonitoring"])
+    // Accessibility is read live, so its row keeps Allow; only Input Monitoring waits for a launch.
+    assert.equal(button("Paste where you type")?.textContent, "Allow")
+    assert.equal(button("Hear the key in other apps")?.textContent, "Restart")
+    await click(button("Hear the key in other apps"))
     assert.equal(restarts, 1)
+    // Accessibility switched on in System Settings: the poll sees it with no focus or click.
+    granted = { accessibility: true, inputMonitoring: true }
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 2300)))
+    await settle()
+    assert.equal(button("Paste where you type"), null)
+    assert.equal(button("Hear the key in other apps"), null)
   })
 })

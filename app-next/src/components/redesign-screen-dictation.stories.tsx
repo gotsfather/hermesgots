@@ -156,6 +156,16 @@ export const HoldAllow: Story = {
   ),
 }
 
+export const HoldRestart: Story = {
+  name: "Hold to dictate, restart to hear the key",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-restart" />
+    </Screen>
+  ),
+}
+
 export const HoldKey: Story = {
   name: "Hold key",
   tags: ["new-in-the-app"],

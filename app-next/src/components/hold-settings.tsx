@@ -94,7 +94,7 @@ export function HoldSettingsCard({
   }, [refresh])
 
   // System Settings is a window of its own, and coming back from it may not focus this one: while
-  // a permission is missing, ask again every few seconds so a grant shows without a click.
+  // a permission is missing, read the grants (only they change) again every few seconds.
   const missing = Boolean(
     settings?.enabled &&
     permissions &&
@@ -103,10 +103,14 @@ export function HoldSettingsCard({
   useEffect(() => {
     if (!missing) return
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void refresh()
+      if (document.visibilityState !== "visible") return
+      bridge
+        .permissions()
+        .then(setPermissions)
+        .catch((error: unknown) => console.debug("[gots] reading macOS's grants", error))
     }, PERMISSIONS_POLL_MS)
     return () => clearInterval(timer)
-  }, [missing, refresh])
+  }, [missing, bridge])
 
   const save = async (next: HoldSettings) => {
     setBusy(true)

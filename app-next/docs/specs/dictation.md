@@ -54,6 +54,8 @@ unlike its line here fails the tests.
   The Model sheet on a Mac with macOS 26: Fluid Speech Pro and Fluid Speech Pro Lite, then Apple Speech (“On this Mac · Built into macOS”) wearing the tick and no delete icon; the card's Model row reads Apple Speech.
 - **Hold to dictate, not allowed yet** · `hold-allow` · New in the app · desktop
   The card on before macOS allows it: “Paste where you type” and “Hear the key in other apps”, each with Allow, a gap under the Overlay pictures.
+- **Hold to dictate, restart to hear the key** · `hold-restart` · New in the app · desktop
+  Allow pressed on “Hear the key in other apps” and macOS hasn't handed the grant to this launch: that row's button reads Restart; “Paste where you type” still reads Allow.
 - **Hold key** · `hold-key` · New in the app · desktop
   The Key sheet recording: a dashed box holding the keys pressed so far as keycaps (⌃ Space) over “Press the keys you want to hold”.
 - **Holding, Dune** · `hold-dune` · New in the app · desktop
@@ -194,10 +196,12 @@ over the same History (ADR 0310).
 - macOS has to allow two things, each a row with Allow while it is missing: Accessibility (“Paste
   where you type”) and Input Monitoring (“Hear the key in other apps”). Accessibility also hears the
   key in every app, so once it is allowed both rows go. macOS hands an Input Monitoring grant only to
-  a new launch, so a row whose Allow was pressed and that is still missing offers Restart instead.
-  The card reads the grants again every 2 seconds while one is missing. The microphone is asked the
+  a new launch, so once its Allow was pressed and it is still missing, that row offers Restart
+  instead; Accessibility is read live, so its row keeps Allow. The card reads the grants again every
+  2 seconds while one is missing. The microphone is asked the
   first time a key is held.
-- The overlay window is 480 × 180 points: the page is laid out at 640 × 240 and drawn at 0.75.
+- The overlay window is 480 × 180 points: the page is laid out at 640 × 240 and drawn at 0.75, its
+  16 px inset making the 12 pt above the Dock.
 - The models run on the Mac through LiteRT 2.4.1, the version the phone pins, with the Metal
   accelerator tried first for Fluid Speech Pro, and Smart cleanup through llama.cpp on Metal. Only an
   Apple Silicon Mac on macOS 14 or later can load them. One model is in memory at a time, as on the

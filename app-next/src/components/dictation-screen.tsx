@@ -15,7 +15,7 @@ import { HoldOverlayView } from "./hold-overlay-view"
 import { LocalModelSheet } from "./local-model-sheet"
 import { Presence } from "./presence"
 import type { BubbleGrant, BubbleState } from "@/lib/bubble-setup"
-import type { HoldPermissions, HoldSettings } from "@/lib/desktop-dictation"
+import type { HoldPermission, HoldPermissions, HoldSettings } from "@/lib/desktop-dictation"
 import {
   chosenModelId,
   cleanupName,
@@ -44,7 +44,14 @@ type BubbleStart =
 
 /** The Mac app's moments: its Hold to dictate card, and the overlay a held key shows. */
 type HoldStart =
-  "hold" | "hold-allow" | "hold-key" | "hold-dune" | "hold-compact" | "hold-bot" | "hold-apple"
+  | "hold"
+  | "hold-allow"
+  | "hold-restart"
+  | "hold-key"
+  | "hold-dune"
+  | "hold-compact"
+  | "hold-bot"
+  | "hold-apple"
 
 export type DictationStart = BubbleStart | HoldStart
 
@@ -472,9 +479,12 @@ function HoldBoard({ start }: { start: HoldStart }) {
     localTranscription: start !== "hold-bot",
   })
   const [permissions, setPermissions] = useState<HoldPermissions>({
-    accessibility: start !== "hold-allow",
-    inputMonitoring: start !== "hold-allow",
+    accessibility: start !== "hold-allow" && start !== "hold-restart",
+    inputMonitoring: start !== "hold-allow" && start !== "hold-restart",
   })
+  const [asked, setAsked] = useState<HoldPermission[]>(
+    start === "hold-restart" ? ["inputMonitoring"] : [],
+  )
   const [recordingKey, setRecordingKey] = useState(start === "hold-key")
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
   const [modelPick, setModelPick] = useState(start === "hold-apple")
@@ -500,14 +510,15 @@ function HoldBoard({ start }: { start: HoldStart }) {
             }
             onPickBot={() => setBotPick(true)}
             onToggle={(enabled) => setSettings((now) => ({ ...now, enabled }))}
+            asked={asked}
             onAllow={(which) =>
-              setPermissions((now) =>
-                // Accessibility hears the key too, so the shell reports both once it is allowed.
-                which === "accessibility"
-                  ? { accessibility: true, inputMonitoring: true }
-                  : { ...now, [which]: true },
-              )
+              // Accessibility is read live and hears the key too, so the shell reports both at
+              // once; Input Monitoring waits for a restart.
+              which === "accessibility"
+                ? setPermissions({ accessibility: true, inputMonitoring: true })
+                : setAsked((now) => (now.includes(which) ? now : [...now, which]))
             }
+            onRestart={() => setPermissions({ accessibility: true, inputMonitoring: true })}
             onPickKey={() => setRecordingKey(true)}
             onLook={(look) => setSettings((now) => ({ ...now, look }))}
             onPickModel={() => setModelPick(true)}
