@@ -27,7 +27,7 @@ import { useHubNavigation } from "@/lib/hub-navigation"
 
 import { needYou, type Bot } from "@/components/bots"
 import type { ProfileTab } from "@/components/profile-parts"
-import { Hub } from "@/components/hub"
+import { Hub, HubScreen } from "@/components/hub"
 import { InSlot, type Slots } from "@/components/lineup-gather"
 import { FaceButton } from "@/components/face-button"
 import { FaceBar, StartBack, ThreadBar } from "@/components/thread-bar"
@@ -42,7 +42,7 @@ import {
 } from "@/components/places"
 import { Presence } from "@/components/presence"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
-import { Responsive, useDevice } from "@/components/responsive"
+import { useDevice } from "@/components/responsive"
 import { PhoneTop } from "@/components/page-frame"
 import { Roster, RosterHint } from "@/components/roster"
 import { BotCard, SidebarFoot } from "@/components/sidebar"
@@ -161,9 +161,9 @@ export function OpenLastBot() {
 
 export function BotHubScreen() {
   return (
-    <Responsive className="h-dvh">
+    <HubScreen>
       <BotHub />
-    </Responsive>
+    </HubScreen>
   )
 }
 
