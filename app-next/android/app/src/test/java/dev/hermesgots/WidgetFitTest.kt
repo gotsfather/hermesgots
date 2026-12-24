@@ -42,13 +42,6 @@ class WidgetFitTest {
     }
 
     @Test
-    fun queryCarriesTheCellAndAnEncodedPalette() {
-        val q = WidgetFit.query(WidgetFit.Cell(340, 240, 2.5f), "{\"background\":\"oklch(0 0 0)\"}")
-        assertEquals("&width=340&height=240&scale=2.50&tokens=%7B%22background%22%3A%22oklch%280%200%200%29%22%7D", q)
-        assertEquals("", WidgetFit.query(null, "{}"))
-    }
-
-    @Test
     fun nearlyEqualCellsShareOnePictureAndAtMostTwoAreKept() {
         val portrait = WidgetFit.Cell(340, 412, 2.75f)
         val same = WidgetFit.Cell(341, 411, 2.75f)

@@ -162,7 +162,7 @@
             android:name=".NoticeAnswerReceiver"
             android:exported="false" />
 
-        <!-- Dynamic home-screen widgets rendered by the Hermes host for widget-enabled Canvases. -->
+        <!-- Home-screen widgets for the canvases that have one, drawn by the phone itself. -->
         <receiver
             android:name=".CanvasWidgetProvider"
             android:exported="true"

@@ -99,7 +99,7 @@ unlike its line here fails the tests.
   “Not selected” until one is. Normal is the default cleanup, and deleting Smart returns the choice
   to Normal. The Smart model is Coot Scribe 0.8B's Q4_K_M GGUF (0.5 GB,
   `Coot-AI/coot-scribe-0.8b`) unless Developer › Dictation › Smart model picks Muesli Cleanup 0.8B
-  (0.5 GB) or Emberon-2 350M (0.2 GB) on a phone (ADR 0317); Smart keeps its name and its row either
+  (0.5 GB) or Emberon-2 350M (0.2 GB) on a phone (ADR 0318); Smart keeps its name and its row either
   way, and its size follows the model behind it. It runs on the phone through llama.cpp as a separate
   cleanup step from the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
   off by default (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it
@@ -124,7 +124,7 @@ unlike its line here fails the tests.
   arm64-v8a, so another ABI takes that fallback.
   The other on-device model stays loaded across a load only while the phone has room for both, by
   its own free-memory reading with a margin; otherwise it is released first, and both are released
-  when the system asks for memory (ADR 0317, superseding ADR 0284's one-at-a-time rule).
+  when the system asks for memory (ADR 0318, superseding ADR 0284's one-at-a-time rule).
   Before release, `python3 -m bench.smart_cleanup --engine <coot|muesli|emberon>` runs the same
   prompt, turn, pass and model over the fixtures and `--eval` suite in `bench/smart_cleanup/`, through
   the phone's own turn built for the host, and `--no-pass` runs the model alone.

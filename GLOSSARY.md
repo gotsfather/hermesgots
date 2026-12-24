@@ -739,7 +739,7 @@ How much Cleanup may change in one bot's takes: **None**, **Light**, **Medium** 
 _Avoid_: cleanup tier, style, strength, aggressiveness, mode, preset
 
 **Developer settings**:
-This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default, and, on a phone while it is on, the **Smart model** row. The unlock, each switch and the Smart model stay on the device and never sync (ADR 0279, ADR 0317).
+This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default, and, on a phone while it is on, the **Smart model** row. The unlock, each switch and the Smart model stay on the device and never sync (ADR 0279, ADR 0318).
 _Avoid_: labs, experiments, feature toggles
 
 **Smart Cleanup**:
@@ -747,7 +747,7 @@ The local model that tidies a local take's words on the phone. It is shown and r
 _Avoid_: Smart mode, AI cleanup, local cleaning
 
 **Smart model**:
-Which model stands behind **Smart Cleanup** on this phone, picked in Developer settings: Coot Scribe (the default), Muesli Cleanup or Emberon-2. Each is a download of its own, and everywhere else the model is named *Smart*, with the size of the one picked (ADR 0317).
+Which model stands behind **Smart Cleanup** on this phone, picked in Developer settings: Coot Scribe (the default), Muesli Cleanup or Emberon-2. Each is a download of its own, and everywhere else the model is named *Smart*, with the size of the one picked (ADR 0318).
 _Avoid_: cleanup engine, Smart version
 
 **Vocabulary**:
@@ -985,7 +985,7 @@ A page of plain HTML a bot writes for you, keeps on its host and draws in a sand
 _Avoid_: app, space, studio, gadget, mini-app, artifact (a **Widget** is a canvas's optional home-screen view, never the canvas itself)
 
 **Widget**:
-An optional, glanceable home-screen view (`2x2`, `4x2` or `4x4`) that belongs to a canvas and is versioned beside its main page. A declarative layout is drawn on the device from the canvas's saved data, including an Android bitmap for background refresh. HTML-only widgets run in a read-only sandbox in the app where possible, retaining the gateway PNG renderer for compatibility and Android background refresh; Developer's **Draw on this device** draws every widget on the device instead, from its own HTML where the host's plugin sends the whole source, and never asks for a picture (ADR 0315); never an Interface in a reply and never a Canvas on its own. In the app, a canvas can wear its widget in Canvas's list in place of its card, where the reader chooses (ADR 0316).
+An optional, glanceable home-screen view (`2x2`, `4x2` or `4x4`) that belongs to a canvas and is versioned beside its main page. The device that shows it draws it, from its own HTML and the canvas's data, in a read-only sandbox: the app in a list or a preview, and the phone for its home screen with the app closed (ADR 0317); never an Interface in a reply and never a Canvas on its own. In the app, a canvas can wear its widget in Canvas's list in place of its card, where the reader chooses (ADR 0316).
 _Avoid_: mini-canvas, tile, card, gadget
 
 **Canvas session**:

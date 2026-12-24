@@ -129,8 +129,8 @@ logger = logging.getLogger(__name__)
 # holds. 93 counts what a mission's researcher did that no claim shows (`research_missions.searched`,
 # `refused`, `unreadable`): its searches, the passages `claim_add` refused and the pages it couldn't
 # read again, all 0 for a mission an older store holds. 94 keeps each canvas version's optional
-# widget document and metadata (`canvas_versions.widget_html`, `canvas_versions.widget_meta`) and the
-# host's cached widget renders (`canvas_widget_renders`, `canvas_widgets.py`). 95 keeps the read
+# widget document and metadata (`canvas_versions.widget_html`, `canvas_versions.widget_meta`), and
+# until 102 the host's cached pictures of it (`canvas_widget_renders`). 95 keeps the read
 # status of every item on the host that owns it (`reads.py`, ADR 0254): one row per item and the
 # moment it was last read on any of the account's devices, which is the map the `reads` document
 # holds, moved beside the items it is about. 96 keeps which of a meeting's action items are done and
@@ -141,8 +141,10 @@ logger = logging.getLogger(__name__)
 # provider failure's classified shape beside a chat's last failed turn (`failures.py`, Hermes's
 # `on_session_end` failure fields): the closed reason, whether it can be retried, the limit reset's
 # epoch and how many attempts were made, as four nullable columns on `session_failures` — empty for
-# every row an older store holds and every failure a host before 1.0.5 kept.
-SCHEMA_VERSION = 101
+# every row an older store holds and every failure a host before 1.0.5 kept. 102 drops the host's
+# cached widget pictures (`canvas_widget_renders`, and the `widgets` folder in each canvas's own): a
+# widget is drawn by the device that shows it (ADR 0317).
+SCHEMA_VERSION = 102
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1397,22 +1399,10 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
             conn.execute("ALTER TABLE canvas_versions ADD COLUMN widget_html TEXT")
         if "widget_meta" not in version_columns:
             conn.execute("ALTER TABLE canvas_versions ADD COLUMN widget_meta TEXT")
-        # v94: cached PNG renders of each canvas's widget per (canvas_id, size, mode). Marked stale
-        # whenever a version, document or grant changes (`canvas_widgets.py`).
-        conn.execute(
-            """CREATE TABLE IF NOT EXISTS canvas_widget_renders (
-                   canvas_id TEXT NOT NULL,
-                   size TEXT NOT NULL,
-                   mode TEXT NOT NULL,
-                   version INTEGER NOT NULL,
-                   etag TEXT NOT NULL,
-                   rendered_at INTEGER NOT NULL,
-                   stale INTEGER NOT NULL DEFAULT 0,
-                   file_path TEXT NOT NULL,
-                   last_error TEXT,
-                   PRIMARY KEY (canvas_id, size, mode)
-               )"""
-        )
+        # v102: the host draws no widget pictures any more (ADR 0317).
+        if version < 102:
+            conn.execute("DROP TABLE IF EXISTS canvas_widget_renders")
+            _drop_widget_pictures(path)
         build_columns = {row[1] for row in conn.execute("PRAGMA table_info(canvas_builds)")}
         if "updated_to" not in build_columns:
             conn.execute("ALTER TABLE canvas_builds ADD COLUMN updated_to TEXT")
@@ -1742,6 +1732,13 @@ def _adopt_take_audio(path: Path) -> None:
         old.rmdir()
     except (OSError, shutil.Error):
         logger.warning("gots: couldn't move the takes %s holds into %s", old, new, exc_info=True)
+
+
+def _drop_widget_pictures(path: Path) -> None:
+    """v102's pass over the bytes: the pictures ``canvas_widget_renders`` named, kept in a
+    ``widgets`` folder in each canvas's own. One that can't be removed is only a stray file."""
+    for folder in (path.parent / "canvas").glob("*/widgets"):
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def _drop_uncallable_tools(conn: sqlite3.Connection) -> None:

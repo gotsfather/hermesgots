@@ -11,7 +11,7 @@ reads the same prompt format, the same kept prefix and the same prompt lookup de
 does, CPU-only and greedy, with the same token budget, through the same deterministic pass:
 `pipeline.py` is the mirror of `SmartPass.kt` (ADR 0287). `--no-pass` runs the model alone, which is
 how a fixture shows what the pass is for. The engines are the ones Developer › Smart model offers
-(ADR 0317).
+(ADR 0318).
 
 | Engine | GGUF | From |
 | --- | --- | --- |

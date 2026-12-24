@@ -589,7 +589,7 @@ export function CanvasHead({
   hue: number
   backLabel?: string
   onBack?: () => void
-  /** Left out where the host draws no widgets; a phone keeps Widget in the menu. */
+  /** Left out where the host has no widgets; a phone keeps Widget in the menu. */
   onWidget?: () => void
   historyOpen?: boolean
   onHistory?: () => void

@@ -1,22 +1,21 @@
-"""The plugin's own headless Chromium for drawing canvas pages: checks and widgets (ADR 0267).
+"""The plugin's own headless Chromium for drawing the pages a canvas's checks look at (ADR 0267).
 
-A canvas's checks and its widget renders used to run through Hermes's agent browser
+A canvas's checks used to run through Hermes's agent browser
 (``tools.browser_use_cli.browser_exec``). That browser follows the agent: on a host whose terminal
 runs in a Docker or SSH sandbox, Hermes launches it inside the sandbox, on the desktop that only the
-``hermes-sandbox:desktop`` image carries, and refuses it on Modal, Daytona or Vercel. A widget is a
-picture of the plugin's own harness page, so none of that applies to it: this draws the page in a
+``hermes-sandbox:desktop`` image carries, and refuses it on Modal, Daytona or Vercel. A check is
+pictures of the plugin's own harness page, so none of that applies to it: this draws the page in a
 short-lived headless Chromium on the gateway host itself, the same binary ``browser.py`` finds for
 the Gots browser, launched and connected the way that browser is, with a throwaway profile.
 
 One drawing is one launch: ``page`` starts a Chromium, opens one tab, and stops the browser and
-removes its profile when the caller is done. A widget is drawn at most once a minute per size and
-mode, and a check four times in one launch, so the second it costs to start is the price of never
-holding a browser open between renders and never sharing one with the agent's.
+removes its profile when the caller is done. A check draws every size and mode in one launch, so the
+second it costs to start is the price of never holding a browser open between checks and never
+sharing one with the agent's.
 
 A canvas's own script runs in this browser, on the gateway host, and the policy the harness gives
 its frame is parsed only once the page's ``<head>`` is: a script placed before it runs first. So the
-browser itself reaches no network: every request goes to a proxy that is not there, but for the one
-origin a drawing names (the widget's loopback bridge, which answers only its render's token).
+browser itself reaches no network: every request goes to a proxy that is not there.
 
 Run: python3 -m unittest plugin.tests.test_headless -v
 """
@@ -34,7 +33,7 @@ import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from . import browser as browsers
 
@@ -125,15 +124,14 @@ def available() -> Optional[str]:
     return NO_CHROMIUM if found is None else None
 
 
-def network_flags(allow: Iterable[str] = ()) -> Tuple[str, ...]:
-    """The flags that keep a drawing's browser off the network but for the ``host:port`` origins in
-    ``allow``. Loopback is proxied too (``<-loopback>``), so the gateway's own services are out of a
-    canvas's reach as much as the internet is."""
-    bypass = ";".join(("<-loopback>", *allow))
-    return (f"--proxy-server=http://{NOWHERE}", f"--proxy-bypass-list={bypass}")
+def network_flags() -> Tuple[str, ...]:
+    """The flags that keep a drawing's browser off the network. Loopback is proxied too
+    (``<-loopback>``), so the gateway's own services are out of a canvas's reach as much as the
+    internet is."""
+    return (f"--proxy-server=http://{NOWHERE}", "--proxy-bypass-list=<-loopback>")
 
 
-def _launch(profile: Path, deadline: float, allow: Iterable[str]) -> Tuple[subprocess.Popen, str]:
+def _launch(profile: Path, deadline: float) -> Tuple[subprocess.Popen, str]:
     found = executable()
     if not found:
         raise HeadlessError(NO_CHROMIUM)
@@ -141,7 +139,7 @@ def _launch(profile: Path, deadline: float, allow: Iterable[str]) -> Tuple[subpr
         return browsers.launch(
             found,
             profile,
-            flags=(*FLAGS, *network_flags(allow)),
+            flags=(*FLAGS, *network_flags()),
             window=WINDOW,
             deadline=deadline,
             grace_s=STOP_GRACE_S,
@@ -304,12 +302,11 @@ def _connect(cdp_url: str, deadline: float) -> Any:
 
 
 @contextmanager
-def page(timeout_s: float, allow: Iterable[str] = ()) -> Iterator[Page]:
+def page(timeout_s: float) -> Iterator[Page]:
     """A fresh tab in a Chromium of its own, gone with its profile once the caller is done.
 
     Everything inside the block, the launch included, shares ``timeout_s``; stopping the browser
-    afterwards waits on it no more than ``STOP_GRACE_S``. ``allow`` names the ``host:port`` origins
-    the page may reach, and nothing else is.
+    afterwards waits on it no more than ``STOP_GRACE_S``.
     """
     deadline = time.monotonic() + float(timeout_s)
     profile = Path(tempfile.mkdtemp(prefix="gots-render-"))
@@ -320,7 +317,7 @@ def page(timeout_s: float, allow: Iterable[str] = ()) -> Iterator[Page]:
             browsers.terminate(proc, max(0.0, min(STOP_GRACE_S, deadline - time.monotonic())))
 
     try:
-        proc, cdp_url = _launch(profile, deadline, allow)
+        proc, cdp_url = _launch(profile, deadline)
         # The connection as a context, which is how websockets 17 asks to be held; the browser is
         # stopped before it closes, so the close never waits on a browser that hung.
         with _connect(cdp_url, deadline) as ws:

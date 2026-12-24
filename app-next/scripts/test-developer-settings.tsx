@@ -180,21 +180,6 @@ test("the Developer page's Kimi WebBridge switch starts off and writes its key",
   assert.equal((await getSettings()).kimiWebBridge, true)
 })
 
-test("the Developer page's Draw on this device switch starts off, writes its key and keeps no log off Android", async () => {
-  await saveSettings({ developer: true })
-  const phone = () => document.querySelector('[role="switch"][aria-label="Draw on this device"]')
-  await mount(
-    <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,
-    async () => {
-      await until(() => phone()?.getAttribute("aria-checked") === "false", "it starts off")
-      await click(phone())
-      await until(() => phone()?.getAttribute("aria-checked") === "true", "it turns on")
-      assert.doesNotMatch(document.body.textContent ?? "", /Copy refresh log/)
-    },
-  )
-  assert.equal((await getSettings()).phoneWidgets, true)
-})
-
 test("a typed Developer address stays on Settings until Developer is unlocked", async () => {
   await mount(
     <SettingsPage section="developer" onOpen={() => undefined} onBack={() => undefined} />,

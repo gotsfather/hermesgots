@@ -5,7 +5,7 @@ This directory and the `dev/ffmpegkit/llama` package next to it are copied from
 (`llama_jni.cpp`), the CMake project that builds it, and the Kotlin wrapper that gives the app
 `Llama.loadModel`, `Llama.complete` and `LlamaResult`.
 
-Gots adds one call to that API (ADR 0317), and the rest of the bridge and the Kotlin is upstream's:
+Gots adds one call to that API (ADR 0318), and the rest of the bridge and the Kotlin is upstream's:
 
 - `smart_complete.h`: a whole cleanup turn, which keeps the fixed prompt's state between takes and
   decodes with prompt lookup.

@@ -5,6 +5,10 @@
 on the gateway host, not through Hermes's agent browser. The harness, the tests, the screenshots and
 everything a check answers stand as that record has them.
 
+**Narrowed by [ADR 0317](0317-widgets-are-drawn-on-the-phone-alone.md)**: the headless Chromium draws
+a canvas's checks and nothing else. A widget is drawn on the phone, and `info` no longer answers
+`canvas_widgets` or `widget_reason`; what is said of drawing widgets below is how it was.
+
 ADR 0171 drew a build's draft through Hermes's own browser backend (`browser_exec`), and widget
 renders followed it. That backend is the agent's browser, and Hermes places it where the agent's
 terminal runs (`bots/desktop/placement.py`): on the gateway for a local terminal, inside the sandbox

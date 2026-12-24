@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-**Superseded on the one-model rule by [ADR 0317](0317-smart-cleanup-keeps-both-models-where-the-phone-has-room.md)**:
+**Superseded on the one-model rule by [ADR 0318](0318-smart-cleanup-keeps-both-models-where-the-phone-has-room.md)**:
 the other model now stays loaded where the phone has room for both. The failure it describes, the
 load logs and the CPU-only retry stand.
 
