@@ -31,13 +31,15 @@ export interface DuneFit {
 
 /**
  * The Dune box's width and type scale for a root `cw` wide. The standalone atom keeps a side
- * gutter and a 560 px cap; `fill` (the composer panel) uses the whole width instead.
+ * gutter and a 560 px cap; `fill` (the composer panel) uses the whole width instead. A `size` fixes
+ * the type scale whatever the width, so a narrower box keeps its type and height.
  */
 export function duneFit(
   cw: number,
   { size, gutter, fill = false }: { size?: number; gutter: number; fill?: boolean },
 ): DuneFit {
   if (size !== undefined) {
+    if (fill) return { s: size, w: Math.max(MIN_ROOM * size, cw) }
     return { s: size, w: Math.max(MIN_ROOM * size, Math.min(BASE_W * size, cw - 2 * gutter)) }
   }
   const room = Math.max(MIN_ROOM, fill ? cw : cw - 2 * gutter)

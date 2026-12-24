@@ -15,6 +15,12 @@ import { DICTATION_FOOTER_INSET } from "@/lib/dune-layout"
 import { useDuneTokens } from "@/lib/dune-tokens"
 import { cn } from "@/lib/utils"
 
+/** The Dune card's type scale, held at its size at the largest so the card's width leaves it alone. */
+const DUNE_SIZE = 1.1
+/** The compact pill's contents against the composer's voice bar, and the bars it has room for. */
+const PILL_SCALE = 1.5
+const PILL_BARS = 8
+
 export type HoldPhase = "hidden" | "listening" | LocalTakeStage | "outcome"
 
 /** Where a take's words go: the app in front, by its icon (or its initial), or the clipboard. */
@@ -24,13 +30,13 @@ export interface HoldTarget {
   icon?: string | null
 }
 
-function Destination({ target }: { target?: HoldTarget | null }) {
+function Destination({ target, large }: { target?: HoldTarget | null; large?: boolean }) {
   if (!target)
     return (
       <ClipboardIcon
         data-slot="hold-destination"
         aria-label="Clipboard"
-        className="size-6 shrink-0 text-muted-foreground"
+        className={cn("shrink-0 text-muted-foreground", large ? "size-9" : "size-6")}
       />
     )
   if (target.icon)
@@ -39,16 +45,19 @@ function Destination({ target }: { target?: HoldTarget | null }) {
         data-slot="hold-destination"
         src={target.icon}
         alt={target.name}
-        width={28}
-        height={28}
-        className="size-7 shrink-0"
+        width={large ? 42 : 28}
+        height={large ? 42 : 28}
+        className={cn("shrink-0", large ? "size-10.5" : "size-7")}
       />
     )
   return (
     <span
       data-slot="hold-destination"
       aria-label={target.name}
-      className="inline-flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-muted text-sm font-semibold text-muted-foreground"
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center bg-muted font-semibold text-muted-foreground",
+        large ? "size-10.5 rounded-[10.5px] text-[21px]" : "size-7 rounded-[7px] text-sm",
+      )}
     >
       {target.name.slice(0, 1).toUpperCase()}
     </span>
@@ -98,14 +107,19 @@ export function HoldOverlayView({
         <div
           role="status"
           data-hold-card
-          className="rounded-full bg-card px-4 py-2.5 text-sm font-medium shadow-lg ring-1 ring-border"
+          className={cn(
+            "rounded-full bg-card font-medium shadow-lg ring-1 ring-border",
+            look === "compact"
+              ? "px-6 py-[15px] text-[21px] leading-[30px]"
+              : "px-4 py-2.5 text-sm",
+          )}
         >
           {note}
         </div>
       ) : look === "dune" && shown ? (
         <div
           data-hold-card
-          className="w-full max-w-[560px] overflow-hidden rounded-[26px] bg-card shadow-xl ring-1 ring-border"
+          className="w-full max-w-[420px] overflow-hidden rounded-[26px] bg-card shadow-xl ring-1 ring-border"
         >
           <DictationDune
             look="glyphs"
@@ -118,6 +132,7 @@ export function HoldOverlayView({
             processingLabel={status}
             ariaLabel="Dictation"
             showButton={false}
+            size={DUNE_SIZE}
             color={tokens.color}
             moundColor="var(--hub)"
             glyphColor="color-mix(in oklch, var(--foreground) 76%, var(--hub))"
@@ -141,27 +156,29 @@ export function HoldOverlayView({
       ) : shown ? (
         <div
           data-hold-card
-          className="relative flex h-12 w-[320px] items-center gap-3 rounded-full bg-card pr-4 pl-3 shadow-lg ring-1 ring-border"
+          className="relative flex h-[72px] w-[240px] items-center gap-3 rounded-full bg-card pr-6 pl-[18px] shadow-lg ring-1 ring-border"
         >
-          <Destination target={target} />
+          <Destination target={target} large />
           <div
             aria-live="polite"
-            className="flex h-6 min-w-0 flex-1 items-center justify-center gap-[3px] overflow-hidden"
+            className="flex h-9 min-w-0 flex-1 items-center justify-center gap-[4.5px] overflow-hidden"
           >
             {hearing ? (
               // Centred on the pill, not between the icon and the clock it no longer shows.
               <span
                 data-slot="hold-status"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground"
+                className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-[21px] text-muted-foreground"
               >
-                <Spinner className="size-3.5" />
+                <Spinner className="size-[21px]" />
                 {status}
               </span>
             ) : (
-              <Meter levels={levels} />
+              <Meter levels={levels} bars={PILL_BARS} scale={PILL_SCALE} />
             )}
           </div>
-          {startedAt !== undefined && !hearing && <Elapsed since={startedAt} />}
+          {startedAt !== undefined && !hearing && (
+            <Elapsed since={startedAt} className="w-[60px] text-[21px]" />
+          )}
         </div>
       ) : null}
     </div>

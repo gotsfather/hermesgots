@@ -59,9 +59,9 @@ unlike its line here fails the tests.
 - **Hold key** · `hold-key` · New in the app · desktop
   The Key sheet recording: a dashed box holding the keys pressed so far as keycaps (⌃ Space) over “Press the keys you want to hold”.
 - **Holding, Dune** · `hold-dune` · New in the app · desktop
-  The key held over another app: a 560 px card at the bottom centre of the screen with the Dune mound, the words as they are heard, and at its bottom left, where the composer keeps its +, the app the words will be pasted into (its icon, here its initial).
+  The key held over another app: a 420 px card at the bottom centre of the screen with the Dune mound, the words as they are heard, and at its bottom left, where the composer keeps its +, the app the words will be pasted into (its icon, here its initial).
 - **Holding, compact** · `hold-compact` · New in the app · desktop
-  The compact look with nothing focused: a 320 px pill with the clipboard icon, the live level bars and the clock, like a hosted take's.
+  The compact look with nothing focused: a 240 × 72 px pill with the clipboard icon, eight live level bars and the clock, like a hosted take's.
 
 ## Rules
 
@@ -204,6 +204,10 @@ over the same History (ADR 0310).
   instead; Accessibility is read live, so its row keeps Allow. The card reads the grants again every
   2 seconds while one is missing. The microphone is asked the
   first time a key is held.
+- The Dune card is 420 × 168 px and its type stays at 1.1 (17.6 px) whatever its width. The compact
+  pill is 240 × 72 px, drawn at one and a half times the composer's voice bar: a 42 px app icon, 21 px
+  type and the newest 8 of the take's 32 level readings, which is what fits beside the clock. Its
+  “Copied” chip is drawn at the same one and a half.
 - The overlay page is laid out at 640 × 240 and drawn at a zoom, 0.375 until a corner changes it, in
   a window that size times the zoom; the window is lifted so its card stands 12 pt above the Dock.
   The ⌘V that pastes comes from a source of its own with ⌘ pressed and let go around V, so no ⌘

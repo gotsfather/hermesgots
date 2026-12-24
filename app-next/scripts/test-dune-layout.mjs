@@ -17,6 +17,14 @@ test("the dune box fits standalone with a gutter and cap, and fills a composer's
   assert.deepEqual(duneFit(640, { gutter: 24, fill: true }), { s: 1.1, w: 640 })
 })
 
+test("the Mac overlay's card keeps its type and height at any width", () => {
+  assert.deepEqual(duneFit(420, { size: 1.1, gutter: 8, fill: true }), { s: 1.1, w: 420 })
+  assert.equal(
+    duneLayout(1.1, 420, DICTATION_FOOTER_INSET).h,
+    duneLayout(1.1, 560, DICTATION_FOOTER_INSET).h,
+  )
+})
+
 test("the transcript viewport is a whole number of text lines, so scrolling never cuts the top line", () => {
   for (const size of SIZES) {
     for (const footer of [0, DICTATION_FOOTER_INSET]) {

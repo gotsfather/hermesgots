@@ -143,10 +143,10 @@ mod tests {
     fn a_resize_keeps_the_cards_bottom_centre_where_it_was() {
         // The Dune card, inset 16 px in the 640 x 240 page, as the overlay draws it.
         let card = Card {
-            x: 40.0,
-            y: 100.0,
-            width: 560.0,
-            height: 124.0,
+            x: 110.0,
+            y: 56.0,
+            width: 420.0,
+            height: 168.0,
         };
         let bottom_centre =
             |origin: (f64, f64), zoom: f64| (origin.0 + 320.0 * zoom, origin.1 + 224.0 * zoom);
