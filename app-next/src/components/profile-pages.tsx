@@ -56,7 +56,7 @@ export function ProfileFrame({
   const wide = useDevice() !== "phone"
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-5 pb-8">
-      <div className="flex min-h-14 items-center gap-2">
+      <div data-setup-anchor="profile-back" className="flex min-h-14 items-center gap-2">
         {wide ? (
           <BackButton to={back} onClick={onBack} />
         ) : (
@@ -65,9 +65,7 @@ export function ProfileFrame({
           </FloatButton>
         )}
         {title ? (
-          <h1
-            className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight"
-          >
+          <h1 className="min-w-0 flex-1 truncate px-1 text-[26px] leading-tight font-semibold tracking-tight">
             {title}
           </h1>
         ) : (
@@ -189,8 +187,7 @@ export function Upcoming({
     () => routineGroups(cronJobsOf({ jobs: jobs ?? [] }).filter((j) => j.enabled)),
     [jobs],
   )
-  if (jobs === undefined)
-    return <UpcomingSkeleton label={`Reading ${name}’s routines…`} />
+  if (jobs === undefined) return <UpcomingSkeleton label={`Reading ${name}’s routines…`} />
   if (!groups.length) return <Quiet>{name} has no routines yet.</Quiet>
   return (
     <div className="m-loaded flex flex-col gap-4">
@@ -224,11 +221,7 @@ function BrowserSkeleton({ label }: { label: string }) {
       <span className="sr-only">{label}</span>
       <SettingsSection title="Visits">
         {[0, 1, 2].map((row) => (
-          <div
-            key={row}
-            aria-hidden
-            className="flex min-h-[60px] items-center gap-3 px-5 py-3"
-          >
+          <div key={row} aria-hidden className="flex min-h-[60px] items-center gap-3 px-5 py-3">
             <span className="m-skeleton-block size-5 shrink-0 rounded-md" />
             <span className="flex flex-1 flex-col gap-1.5">
               <span className="m-skeleton-block h-4 w-2/5 rounded-full" />
@@ -290,8 +283,7 @@ export function BrowserTab({
 
   const rows = sessions?.key === key ? sessions.rows : undefined
   if (bare && !rows?.length) return null
-  if (info === undefined)
-    return <BrowserSkeleton label={`Asking ${name}’s host…`} />
+  if (info === undefined) return <BrowserSkeleton label={`Asking ${name}’s host…`} />
   if (info === null)
     return <Quiet>{name}’s host didn’t answer whether it can show a browser.</Quiet>
   if (!browses)

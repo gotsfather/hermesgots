@@ -6,9 +6,10 @@
 import type { Thread } from "@/components/threads-data"
 import type { Conversation } from "@/lib/db"
 import { NEW_CHAT_TITLE } from "@/lib/chats"
-import { unreadOf } from "@/lib/attention"
+import { ranOutOf, unreadOf } from "@/lib/attention"
 import { daysBefore } from "@/lib/days"
 import { reasonText, type LiveRuns } from "@/lib/live-runs"
+import { RAN_OUT_TEXT } from "@/lib/wait-text"
 import { isArchived, isThread, kindOf } from "@/lib/thread-facts"
 import { dateWords, timeWords } from "./format.ts"
 
@@ -62,12 +63,25 @@ function membersOf(chat: Conversation) {
     .filter((name): name is string => Boolean(name))
 }
 
+/** What a chat's row says of the prompt it waits on, or the one that ran out before it was opened. */
+export function waitOf(
+  chat: Conversation,
+  runs: LiveRuns,
+): Pick<Thread, "reason" | "project" | "endsAt" | "ranOut"> | undefined {
+  const session = chat.hermesSessionId
+  const wait =
+    runs.waiting[session] ??
+    (runs.approval.has(session) ? { kind: "approval" as const } : undefined)
+  if (wait) return { reason: reasonText(wait), project: wait.project, endsAt: wait.endsAt }
+  const out = ranOutOf(chat, runs)
+  return out && { reason: RAN_OUT_TEXT[out.kind], ranOut: out.kind }
+}
+
 /** One chat as its row draws it. */
 export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Thread {
   const session = chat.hermesSessionId
   const kind = kindOf(chat)
-  const held = runs.approval.has(session)
-  const wait = runs.waiting[session] ?? (held ? { kind: "approval" as const } : undefined)
+  const wait = waitOf(chat, runs)
   const helpers = runs.subagents[session] ?? 0
   const waking = runs.waking[session] ?? 0
   const resolved = kind === "session" && Boolean(chat.resolvedAt)
@@ -101,8 +115,7 @@ export function threadOf(chat: Conversation, runs: LiveRuns, now: number): Threa
     closedAt,
     group: groupOf(chat.updatedAt, now),
     state,
-    reason: wait ? reasonText(wait) : undefined,
-    project: wait?.project,
+    ...wait,
     members: kind === "room" ? membersOf(chat) : undefined,
     unread: unreadOf(chat, runs),
     pinned: Boolean(chat.pinned),

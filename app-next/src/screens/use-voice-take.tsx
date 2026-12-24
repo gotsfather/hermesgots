@@ -55,8 +55,10 @@ export interface VoiceTakeOptions {
   onCancelFirst?: () => boolean
   /** The mic was pressed with no bot to hear it, and the phone's own model is off. */
   onNoHost?: () => void
-  /** A wizard practice take never writes dictation history. */
+  /** A practice take never writes dictation history and never sends directly. */
   practice?: VoicePractice
+  onPracticeResult?: (words: string) => void
+  stopGuideAnchor?: string
 }
 
 export interface VoiceTake {
@@ -66,6 +68,9 @@ export interface VoiceTake {
   onTalkPress: (event: PointerEvent<HTMLButtonElement>) => void
   /** Whether a take is being heard now, before Stop or Send. */
   listening: boolean
+  /** Current recorder state for an optional coachmark. */
+  phase?: VoiceState
+  cancel: () => void
   /** Ends the take and sends it, for a caller that draws Send itself. */
   onSendTake: () => void
   /** Ends the take and leaves its words in the draft. */
@@ -89,6 +94,8 @@ export function useVoiceTake({
   onCancelFirst,
   onNoHost,
   practice,
+  onPracticeResult,
+  stopGuideAnchor,
 }: VoiceTakeOptions): VoiceTake {
   const server = connection?.server
   const key = connection?.key
@@ -351,6 +358,7 @@ export function useVoiceTake({
     const current = take.current
     if (!current || finishing.current === current) return
     finishing.current = current
+    if (practice) sendIt = false
     sendsTake.current = sendIt
     setLocalStage("writing")
     setMic("hearing")
@@ -363,12 +371,12 @@ export function useVoiceTake({
       setLive(false)
       setLocalWords([])
       setLocalStage("writing")
-      if (!result.text) {
+      const heard = result.text.trim()
+      if (!heard) {
         if (practice) setMicNote("Nothing was heard. Try again.")
         else tell("Nothing was heard. Try again.")
         return
       }
-      const heard = result.text.trim()
       if (!practice) keepTake(result, current instanceof LocalTake)
       const typed = draft.get()
       if (sendIt) {
@@ -386,6 +394,7 @@ export function useVoiceTake({
       while (landed[caret] === " ") caret += 1
       caretAfter.current = caret
       draft.set(landed)
+      if (practice) onPracticeResult?.(heard)
     } catch (error) {
       if (take.current !== current) return
       const said =
@@ -458,7 +467,8 @@ export function useVoiceTake({
           onCancel={cancelBar}
           onStop={() => void endTake(false)}
           onSend={() => void endTake(true)}
-          end={end}
+          end={end ?? (practice ? <span aria-hidden /> : undefined)}
+          stopGuideAnchor={stopGuideAnchor}
         />
       ) : (
         <VoiceBar
@@ -470,13 +480,16 @@ export function useVoiceTake({
           onStop={() => void endTake(false)}
           onSend={() => void endTake(true)}
           onRetry={() => void endTake(sendsTake.current)}
-          end={end}
+          end={end ?? (practice ? <span aria-hidden /> : undefined)}
+          stopGuideAnchor={stopGuideAnchor}
         />
       )
     ) : undefined,
     onTalk: () => void startTake(),
     onTalkPress: pressMic,
     listening: mic === "listening",
+    phase: mic,
+    cancel: cancelTake,
     onSendTake: () => void endTake(true),
     onStopTake: () => void endTake(false),
     micOff: hears !== undefined && !hears.ready,

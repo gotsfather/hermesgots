@@ -5,47 +5,20 @@ import { MemoryRouter, Routes, Route } from "react-router"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { db, speechSetupKey, deleteProfile } from "@/lib/db"
 import { setLayout } from "@/lib/layout-choice"
-import { applySpeechSetup, speechSetupOf } from "@/lib/speech-setup"
-import { SpeechSetupFlow } from "@/components/speech-setup"
 import { click, find, mount, settle, until } from "./component-kit"
 
 setLayout("spotlight")
 const host = { baseUrl: "https://speech-setup.invalid/v1", apiKey: "test-host-key" }
 const botId = "speech-setup-test"
-const answer = {
-  speech: {
-    model: "base",
-    models: [{ name: "base", in_use: true }],
-    provider: { name: "none", cloud: false },
-    stt: {
-      choices: [
-        { name: "local" },
-        { name: "openai", key_set: true },
-        { name: "groq", key_set: false },
-      ],
-      values: { "stt.provider": "openai" },
-      defaults: { "stt.openai.model": "gpt-4o-transcribe", "stt.groq.model": "whisper-large-v3" },
-      models: { openai: ["gpt-4o-transcribe"], groq: ["whisper-large-v3"] },
-      providers: [
-        {
-          name: "openai",
-          env: "OPENAI_API_KEY",
-          masked: "sk-t***demo",
-          key_set: true,
-          base_url: "",
-        },
-        { name: "groq", env: "GROQ_API_KEY", key_set: false },
-      ],
-    },
-  },
-}
-const catalog = speechSetupOf(answer)
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text) ?? null
-const matching = (text: string) =>
-  [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text)) ?? null
+const matching = (text: string, context: ParentNode = document) =>
+  [...context.querySelectorAll("button")].find((b) => b.textContent?.includes(text)) ?? null
+const anchored = (anchor: string) => find(`[data-setup-anchor="${anchor}"]`)
+const toggle = () => find('[role="switch"][aria-label="Host STT"]')
+const tip = () => find("[data-setup-tip]")?.textContent ?? ""
 const stt = (on: boolean) => ({
   config: {
     fields: [{ key: "stt.enabled", kind: "boolean", section: "" }],
@@ -57,21 +30,58 @@ const stt = (on: boolean) => ({
 function fakeHost() {
   let enabled = false
   let provider = "none"
+  let groq = false
+  let localModel = "base"
+  const values: Record<string, string> = {}
   const writes: { url: string; body: Record<string, unknown> }[] = []
   const before = globalThis.fetch
+  const answer = () => ({
+    speech: {
+      model: localModel,
+      models: [{ name: "base" }, { name: "small" }],
+      provider: { name: enabled ? provider : "none", cloud: enabled && provider !== "local" },
+      stt: {
+        choices: [
+          { name: "local" },
+          { name: "openai", key_set: true },
+          { name: "groq", key_set: groq },
+        ],
+        values: { "stt.provider": provider, ...values },
+        defaults: { "stt.openai.model": "gpt-4o-transcribe", "stt.groq.model": "whisper-large-v3" },
+        models: { openai: ["gpt-4o-transcribe"], groq: ["whisper-large-v3"] },
+        providers: [
+          {
+            name: "openai",
+            env: "OPENAI_API_KEY",
+            masked: "sk-t***demo",
+            key_set: true,
+            base_url: "",
+          },
+          { name: "groq", env: "GROQ_API_KEY", key_set: groq, masked: groq ? "***demo" : null },
+        ],
+      },
+    },
+  })
   globalThis.fetch = (async (input, init) => {
     const url = String(input)
     if (!url.startsWith("https://speech-setup.invalid/")) return new Promise(() => undefined)
     if (init?.method === "POST" && /\/(speech|stt(?:\/key|\/base-url)?|config\/stt)$/.test(url)) {
       const body = JSON.parse(String(init.body))
       writes.push({ url, body })
-      if (url.endsWith("/stt") && body.key === "stt.provider") provider = body.value
+      if (url.endsWith("/stt")) {
+        if (body.key === "stt.provider") provider = body.value
+        else values[body.key] = body.value
+      }
+      if (url.endsWith("/stt/key") && body.provider === "groq") groq = true
       if (url.endsWith("/config/stt")) {
         enabled = body.value === true
         return json(stt(enabled))
       }
-      if (url.endsWith("/speech")) return json(answer)
-      return json({ stt: answer.speech.stt })
+      if (url.endsWith("/speech")) {
+        localModel = body.model
+        return json(answer())
+      }
+      return json({ stt: answer().speech.stt })
     }
     if (url.endsWith("/info"))
       return json({
@@ -79,7 +89,7 @@ function fakeHost() {
         dictation: { ready: enabled, provider: { name: provider } },
       })
     if (url.endsWith("/config/stt")) return json(stt(enabled))
-    if (url.endsWith("/speech")) return json(answer)
+    if (url.endsWith("/speech")) return json(answer())
     return new Promise(() => undefined)
   }) as typeof fetch
   return {
@@ -89,67 +99,7 @@ function fakeHost() {
     },
   }
 }
-test("setup reads the host catalogue and masked preconfigured keys; local explicitly selects its route", async () => {
-  const mock = fakeHost()
-  try {
-    assert.equal(catalog.preferred, "openai")
-    assert.equal(catalog.credentials.find((p) => p.name === "openai")?.masked, "sk-t***demo")
-    let enabled = false
-    await applySpeechSetup(host, { provider: "local", model: "base", key: "" }, catalog, () => {
-      enabled = true
-    })
-    assert.equal(enabled, true)
-    assert.deepEqual(
-      mock.writes.map((w) => w.body),
-      [
-        { model: "base" },
-        { key: "stt.provider", value: "local" },
-        { key: "stt.enabled", value: true },
-      ],
-    )
-  } finally {
-    mock.restore()
-  }
-})
-
-test("existing key is retained; new key is only written for the selected provider", async () => {
-  const mock = fakeHost()
-  try {
-    await applySpeechSetup(
-      host,
-      { provider: "openai", model: "gpt-4o-transcribe", key: "", address: "" },
-      catalog,
-      () => {},
-    )
-    assert.deepEqual(
-      mock.writes.map((w) => w.body),
-      [
-        { key: "stt.openai.model", value: "gpt-4o-transcribe" },
-        { key: "stt.provider", value: "openai" },
-        { key: "stt.enabled", value: true },
-      ],
-    )
-    mock.writes.length = 0
-    await applySpeechSetup(
-      host,
-      { provider: "groq", model: "whisper-large-v3", key: "fixture-key" },
-      catalog,
-      () => {},
-    )
-    assert.deepEqual(
-      mock.writes.map((w) => w.body),
-      [
-        { provider: "groq", key: "fixture-key" },
-        { key: "stt.groq.model", value: "whisper-large-v3" },
-        { key: "stt.provider", value: "groq" },
-        { key: "stt.enabled", value: true },
-      ],
-    )
-  } finally {
-    mock.restore()
-  }
-})
-test("first-run profile opens wizard, enables only after explicit choice, and returns to a normal switch", async () => {
+async function profile(run: (mock: ReturnType<typeof fakeHost>) => Promise<void>) {
   await db.profiles.put({
     id: botId,
     botId,
@@ -168,47 +118,8 @@ test("first-run profile opens wizard, enables only after explicit choice, and re
         </Routes>
       </MemoryRouter>,
       async () => {
-        await until(() => !!matching("Set up Host STT"), "first-run entry appears")
-        await click(matching("Set up Host STT"))
-        await until(() => !!button("Get started"), "lazy setup opens")
-        assert.equal(mock.writes.length, 0)
-        await click(button("Get started"))
-        await until(() => !!matching("On Hermes host"), "host catalogue appears")
-        assert.equal(
-          matching("On this device"),
-          null,
-          "native choice belongs to the separate AI Dictation wizard",
-        )
-        await click(button("Continue"))
-        assert.match(document.body.textContent ?? "", /Configured · sk-t\*\*\*demo/)
-        assert.equal(mock.writes.length, 0)
-        await click(button("Enable & test"))
-        await until(
-          () => !!find('[aria-label="Record practice take"]'),
-          "actual recorder is offered",
-        )
-        assert.equal(mock.writes.filter((w) => w.url.endsWith("/config/stt")).length, 1)
-        assert.ok(!mock.writes.some((w) => w.url.endsWith("/stt/key")))
-        await click(button("Skip test"))
-        await click(button("Skip test"))
-        assert.match(document.body.textContent ?? "", /0 of 2 practice takes completed/)
-        await click(button("Done"))
-        await until(
-          () => !!find('[role="switch"][aria-label="Host STT"]'),
-          "returning user gets normal switch",
-        )
-        assert.equal(
-          find('[role="switch"][aria-label="Host STT"]')?.getAttribute("aria-checked"),
-          "true",
-        )
-        assert.equal((await db.settings.get(speechSetupKey(botId)))?.value, true)
-        await click(find('[role="switch"][aria-label="Host STT"]'))
-        await click(find('[role="switch"][aria-label="Host STT"]'))
-        assert.equal(
-          find('[role="switch"][aria-label="Host STT"]')?.getAttribute("aria-checked"),
-          "true",
-        )
-        assert.ok(!button("Get started"))
+        await until(() => !!toggle(), "actual Host STT switch")
+        await run(mock)
       },
     )
   } finally {
@@ -216,51 +127,112 @@ test("first-run profile opens wizard, enables only after explicit choice, and re
     await deleteProfile(botId)
   }
   assert.equal(await db.settings.get(speechSetupKey(botId)), undefined)
-})
-test("missing key requires entry; two practice results are counted without submitting a message", async () => {
-  let choice: unknown
-  await mount(
-    <SpeechSetupFlow
-      name="Hermes"
-      read={{ state: "read", value: catalog }}
-      keyWrites
-      start="configure"
-      initialProvider="groq"
-      onRetry={() => {}}
-      onClose={() => {}}
-      onApply={async (v) => {
-        choice = v
-      }}
-
-      renderPractice={(index, result) => (
-        <button onClick={() => result(index ? "Two" : "One")}>Simulate heard words</button>
-      )}
-    />,
-    async () => {
-      const enable = () => button("Enable & test") as HTMLButtonElement
-      assert.ok(enable().disabled)
-      const input = find('input[type="password"]') as HTMLInputElement
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-          input,
-          "fake-key",
-        )
-        input.dispatchEvent(new Event("input", { bubbles: true }))
-      })
-      await settle()
-      assert.equal(enable().disabled, false)
-      await click(enable())
-      assert.deepEqual(choice, {
-        provider: "groq",
-        model: "whisper-large-v3",
-        key: "fake-key",
-        address: undefined,
-      })
-      await click(button("Simulate heard words"))
-      await click(button("Next test"))
-      await click(button("Simulate heard words"))
-      await click(button("Finish"))
-      assert.match(document.body.textContent ?? "", /2 of 2 practice takes completed/)
-    },
+}
+async function start(
+  mock: ReturnType<typeof fakeHost>,
+  route: "On Hermes host" | "Cloud provider",
+) {
+  await click(toggle())
+  await until(() => !!button("Guide me"), "offer of help")
+  assert.equal(mock.writes.length, 0)
+  assert.equal(toggle()?.getAttribute("aria-checked"), "false")
+  await click(button("Guide me"))
+  await until(() => !!button(route), "branch choice")
+  assert.equal(button("OpenAI"), null, "there is no duplicate individual-provider picker")
+  await click(button(route))
+}
+async function pick(provider: string, model: string) {
+  await until(() => tip().includes("Select a speech model"), "model coach")
+  await click(anchored("host-stt-model"))
+  await until(() => !!find('[role="dialog"][aria-label="Speech to text"]'), "actual model sheet")
+  const dialog = () => find('[role="dialog"][aria-label="Speech to text"]')!
+  await click(matching(provider, dialog()))
+  await until(() => !!matching(model, dialog()), "actual model row")
+  await click(matching(model, dialog()))
+  await until(() => tip().includes("Enable Host STT"), "real enable switch is next")
+}
+async function enable(mock: ReturnType<typeof fakeHost>, provider: string) {
+  assert.equal(toggle()?.getAttribute("aria-checked"), "false")
+  assert.equal(
+    mock.writes.some((w) => w.url.endsWith("/config/stt")),
+    false,
   )
-})
+  await click(toggle())
+  await until(() => !!button("Try in new thread"), "optional practice offer")
+  assert.equal(toggle()?.getAttribute("aria-checked"), "true")
+  assert.ok(mock.writes.some((w) => w.body.key === "stt.provider" && w.body.value === provider))
+  assert.equal((await db.settings.get(speechSetupKey(botId)))?.value, true)
+}
+test("Host STT local guide uses real model picker and explicit host switch", async () =>
+  profile(async (mock) => {
+    await start(mock, "On Hermes host")
+    assert.match(tip(), /faster-whisper/)
+    await pick("Local", "small")
+    await enable(mock, "local")
+    await click(button("Not now"))
+    await until(() => !tip(), "exit guide")
+    assert.equal(mock.writes.filter((w) => w.url.endsWith("/stt/key")).length, 0)
+    await click(toggle())
+    await until(() => toggle()?.getAttribute("aria-checked") === "false", "normal toggle off")
+    await click(toggle())
+    await until(() => toggle()?.getAttribute("aria-checked") === "true", "normal toggle on")
+    assert.equal(button("Guide me"), null)
+  }))
+test("Cloud guide opens actual Add new provider and keeps a configured key", async () =>
+  profile(async (mock) => {
+    await start(mock, "Cloud provider")
+    await click(anchored("host-stt-add-provider"))
+    await until(() => !!anchored("host-stt-provider-list"), "real provider page")
+    await click(matching("OpenAI", anchored("host-stt-provider-list")!))
+    await until(() => !!button("Use saved key"), "saved key guide inside real editor")
+    await click(button("Use saved key"))
+    await until(() => tip().includes("Provider ready"), "return coach")
+    assert.equal(mock.writes.length, 0, "saved key is not rewritten")
+    await click(anchored("profile-back")?.querySelector("button") ?? null)
+    await pick("OpenAI", "gpt-4o-transcribe")
+    await enable(mock, "openai")
+    await click(button("Try in new thread"))
+    await until(
+      () =>
+        !!find('[data-setup-anchor="host-stt-practice-mic"]') ||
+        document.body.textContent?.includes("Try dictation") === true,
+      "new unsent thread",
+    )
+  }))
+test("Cloud guide uses real provider key save for a new service", async () =>
+  profile(async (mock) => {
+    await start(mock, "Cloud provider")
+    await click(anchored("host-stt-add-provider"))
+    await until(() => !!anchored("host-stt-provider-list"), "real provider page")
+    await click(matching("Groq", anchored("host-stt-provider-list")!))
+    await until(() => !!find('input[type="password"]'), "key input")
+    const field = find('input[type="password"]') as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        field,
+        "fixture-key",
+      )
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await settle()
+    await click(button("Save"))
+    await until(() => tip().includes("Provider ready"), "confirmed key save")
+    assert.deepEqual(
+      mock.writes.map((w) => w.body),
+      [{ provider: "groq", key: "fixture-key" }],
+    )
+    await click(anchored("profile-back")?.querySelector("button") ?? null)
+    await pick("Groq", "whisper-large-v3")
+    await enable(mock, "groq")
+  }))
+test("User can decline help and ordinary settings remain usable", async () =>
+  profile(async (mock) => {
+    await click(toggle())
+    await until(() => !!button("Set up myself"), "offer")
+    await click(button("Set up myself"))
+    await until(() => !tip(), "decline")
+    assert.equal(mock.writes.length, 0)
+    await click(toggle())
+    await until(() => toggle()?.getAttribute("aria-checked") === "true", "normal switch")
+    assert.equal(button("Guide me"), null)
+  }))

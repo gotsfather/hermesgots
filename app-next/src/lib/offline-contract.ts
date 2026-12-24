@@ -356,12 +356,6 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "The speech and provider blocks keep their last answer; a pick is a write and is refused (step 5).",
   },
   {
-    item: "src/lib/speech-setup.ts",
-    kind: "host-read",
-    contract: "online-only",
-    note: "The wizard reads the current host catalogue and verifies readiness before practice; failed reads are retryable, and AI Dictation setup remains separate and local.",
-  },
-  {
     item: "src/lib/stt-host.ts",
     kind: "host-read",
     contract: "cached",

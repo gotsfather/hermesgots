@@ -27,8 +27,10 @@ import {
   SparklesIcon,
   WrenchIcon,
 } from "lucide-react"
-import { lazy, Suspense, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
+import { readDictation } from "@/chat-next/api"
+import { Button } from "@/components/ui/button"
 
 import { Banner } from "@/components/banner"
 import { BotCoin } from "@/components/bot-coin"
@@ -38,6 +40,8 @@ import { HostSettings } from "@/components/host-settings"
 import { McpPage } from "@/components/mcp-page"
 import { NtfyPage } from "@/components/ntfy-page"
 import { WebBrowserPage } from "@/components/web-browser-page"
+import { HostSttGuide, type HostGuideStep, type HostGuideRoute } from "@/components/host-stt-guide"
+import { GuideTip } from "@/components/setup-guide-tip"
 import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
@@ -101,8 +105,6 @@ import {
   type SpeechRead,
 } from "@/lib/speech-host"
 import { rowOn } from "@/lib/settings-values"
-import { SPEECH_ENABLED } from "@/lib/speech-setup"
-import type { GeneralSettings } from "@/lib/general-settings"
 import { useRead, type Read } from "@/lib/use-read"
 import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
 import { MCP_FEATURES } from "@/lib/mcp-host"
@@ -131,9 +133,7 @@ import { useModelMenu } from "@/lib/use-model-menu"
 import { useHostRead } from "@/screens/host-reads"
 
 /** The host key Dictation's switch writes. */
-const DICTATION_KEY = SPEECH_ENABLED
-// oxlint-disable-next-line react/only-export-components -- this profile hook owns its lazy overlay
-const SpeechSetupLive = lazy(() => import("@/components/speech-setup-live"))
+const DICTATION_KEY = "stt.enabled"
 /** The model chooser's heading for each row that opens it. */
 const CHOOSER_TITLES = {
   model: "Model",
@@ -157,7 +157,6 @@ type Sheet =
   | { kind: "fallback" }
   | { kind: "subagent" }
   | { kind: "speech" }
-  | { kind: "speechSetup" }
   | { kind: "delete" }
 
 export interface ProfilePlaceOptions {
@@ -184,7 +183,7 @@ export interface ProfilePlaceOptions {
   /** Opens one of the bot's routines, from the Upcoming tab. */
   onRoutine: (id: string) => void
   /** Opens a new chat with these words in its box, unsent. */
-  onNewChat: (words: string) => void
+  onNewChat: (words: string, practice?: "host-stt") => void
   /** Moves to another bot before this one is deleted. */
   onLeave: (next: Bot) => Promise<void> | void
 }
@@ -204,6 +203,20 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const info = usePluginInfo(host)
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const [sheet, setSheet] = useState<Sheet>()
+  const [guide, setGuide] = useState<{
+    step: HostGuideStep
+    route?: HostGuideRoute
+    provider?: string
+    entry?: string
+  }>()
+  // Coaching state belongs to this bot’s visible profile, not to the app-wide hub.
+  const guideScope = onScreen && tab === "profile" ? bot.id : undefined
+  const [previousGuideScope, setPreviousGuideScope] = useState(guideScope)
+  if (previousGuideScope !== guideScope) {
+    setPreviousGuideScope(guideScope)
+    setGuide(undefined)
+  }
+  const exitGuide = () => setGuide(undefined)
   const tabBody = useRef<HTMLDivElement>(null)
   const menuFrom = useRef<HTMLElement | null>(null)
   const [renaming, setRenaming] = useState(false)
@@ -345,22 +358,10 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     speechModelOn ? `${speechModelOn.baseUrl}\n${speechModelOn.apiKey}` : "",
   )
   const shownSpeech = speechModel.read.state === "read" ? speechModel.read.value : undefined
-  const pickSpeech = async (pick: ModelChoice | undefined) => {
-    setSheet(undefined)
-    if (!host || !shownSpeech || !pick) return
-    const held = shownSpeech.providers.find((one) => one.name === pick.provider)
-    if (held?.chosen && held.inUse === pick.model) return
-    try {
-      speechModel.keep(
-        await changeSpeech(host, pick.provider, pick.model, shownSpeech.provider.name),
-      )
-    } catch (error) {
-      tell.error(words(error, "Couldn’t change its speech model."))
-    }
-  }
   const setupOffered = has(CONFIG_TABS.stt.feature) && has(SPEECH_MODEL) && has("stt_settings")
   const setupSeen = useLiveQuery(
-    async () => onScreen ? Boolean((await db.settings.get(speechSetupKey(bot.id)))?.value) : false,
+    async () =>
+      onScreen ? Boolean((await db.settings.get(speechSetupKey(bot.id)))?.value) : false,
     [bot.id, onScreen],
   )
   const firstSetup =
@@ -369,40 +370,122 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     setupSeen === false &&
     (!rowOn(hears, DICTATION_KEY) || shownSpeech?.provider.name === "none")
   const [hearSaving, setHearSaving] = useState(false)
-  const [sttRevision, setSttRevision] = useState(0)
   const rememberSetup = () =>
     db.transaction("rw", db.profiles, db.settings, async () => {
       if (await db.profiles.get(bot.id)) await writeSetting(speechSetupKey(bot.id), true)
     })
+  const advanceAfterModel = (provider: string) =>
+    setGuide((old) =>
+      old?.step === "model"
+        ? { ...old, provider, step: hears && rowOn(hears, DICTATION_KEY) ? "practice" : "enable" }
+        : old,
+    )
+  const pickSpeech = async (pick: ModelChoice | undefined) => {
+    setSheet(undefined)
+    if (!host || !shownSpeech || !pick) return
+    const held = shownSpeech.providers.find((one) => one.name === pick.provider)
+    try {
+      if (guide?.step === "model" || !(held?.chosen && held.inUse === pick.model)) {
+        const updated = await changeSpeech(
+          host,
+          pick.provider,
+          pick.model,
+          shownSpeech.provider.name,
+          guide?.step === "model",
+        )
+        speechModel.keep(updated)
+        const actual = updated.providers.find((one) => one.name === pick.provider)
+        if (guide && actual?.inUse !== pick.model) {
+          if (guide) tell.error("The host hasn’t confirmed that model yet. Choose it again.")
+          return
+        }
+      }
+      advanceAfterModel(pick.provider)
+    } catch (error) {
+      tell.error(words(error, "Couldn’t change its speech model."))
+    }
+  }
   const interceptSetup = async (key: string, value: unknown) => {
     if (key !== DICTATION_KEY || !setupOffered) return false
     if (value === false) {
-      // Turning an existing enabled setting off proves this bot was already configured.
       await rememberSetup()
       return false
     }
-    if (value === true && !(await db.settings.get(speechSetupKey(bot.id)))?.value) {
-      setSheet({ kind: "speechSetup" })
+    if (value === true && !guide && !(await db.settings.get(speechSetupKey(bot.id)))?.value) {
+      setGuide({
+        step: "offer",
+        entry: settings === "stt" ? "host-stt-advanced" : "host-stt-enable",
+      })
       return true
     }
     return false
   }
-  const setHearing = async (on: boolean) => {
+  const setHearing = async (on: boolean, direct = false) => {
     if (!host) return
     setHearSaving(true)
     try {
-      if (await interceptSetup(DICTATION_KEY, on)) return
-      stt.keep(await writeConfig(host, "stt", DICTATION_KEY, on))
+      if (!direct && (await interceptSetup(DICTATION_KEY, on))) return
+      const block = await writeConfig(host, "stt", DICTATION_KEY, on)
+      stt.keep(block)
+      if (on && block && rowOn(block, DICTATION_KEY)) {
+        await rememberSetup()
+        speechModel.again()
+        setGuide((old) => (old?.step === "enable" ? { ...old, step: "practice" } : old))
+      }
     } catch (error) {
       tell.error(words(error, "Couldn’t change dictation."))
     } finally {
       setHearSaving(false)
     }
   }
-  const hostEnabled = (block: GeneralSettings) => {
-    stt.keep(block)
-    speechModel.again()
-    setSttRevision((n) => n + 1)
+  const guideLocal = Boolean(
+    shownSpeech?.providers.some((p) => p.name === "local" && p.models.length),
+  )
+  const guideCloud = Boolean(
+    shownSpeech?.providers.some(
+      (p) => p.name !== "local" && p.models.length && (has(STT_KEYS) || !p.keyless),
+    ),
+  )
+  const readyCloud = Boolean(
+    shownSpeech?.providers.some((p) => p.name !== "local" && p.models.length && !p.keyless),
+  )
+  const chooseRoute = (route: HostGuideRoute) => {
+    setGuide({ route, step: route === "local" || !has(STT_KEYS) ? "model" : "add-provider" })
+  }
+  const startGuide = () => {
+    if (settings) onSettings(undefined)
+    if (shownSpeech && guideLocal !== guideCloud) chooseRoute(guideLocal ? "local" : "cloud")
+    else setGuide({ step: "route" })
+  }
+  const openProviders = () => {
+    if (guide?.step === "add-provider") setGuide({ ...guide, step: "providers" })
+    onSettings("providers")
+  }
+  const returnFromSettings = () => {
+    if (guide?.step === "return") {
+      setGuide({ ...guide, step: "model" })
+      speechModel.again()
+    } else if (guide?.step === "providers") {
+      setGuide({ ...guide, step: "add-provider" })
+    }
+    onSettings(undefined)
+  }
+  const practice = async () => {
+    if (!host || !guide?.provider) return
+    try {
+      const readiness = await readDictation({ server: host.baseUrl, key: host.apiKey })
+      if (!readiness.ready || readiness.provider !== guide.provider) {
+        tell.error(
+          "Hermes hasn’t confirmed this speech provider is ready. Check its model and try again.",
+        )
+        return
+      }
+      exitGuide()
+      void rememberSetup().catch(() => undefined)
+      options.onNewChat("", "host-stt")
+    } catch {
+      tell.error("Couldn’t check speech-to-text readiness. Try again.")
+    }
   }
   const keyed =
     providers.read.state === "read" ? providerRows(providers.read.value).filter((r) => r.value) : []
@@ -444,289 +527,312 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const page = settings && host && subpageOffered(settings, has) ? settings : undefined
   const parent = page ? subpageBack(page) : undefined
   // A tab of your Chrome covers the whole app, so it is drawn over the hub rather than in its page.
-  const body = page === "browserTab" ? null : page ? (
-    <ProfileFrame
-      name={name}
-      back={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
-      title={subpageTitle(page)}
-      onBack={() => onSettings(undefined)}
-    >
-      {page === "skills" ? (
-        <SkillsPage
-          key={bot.id}
-          name={name}
-          host={host!}
-          has={has}
-          onMarket={() => options.onMarket("skills")}
-        />
-      ) : page === "tools" ? (
-        <McpPage
-          key={bot.id}
-          botId={bot.id}
-          name={name}
-          host={host!}
-          has={has}
-          onMarket={() => options.onMarket("mcp")}
-        />
-      ) : page === "webBrowser" ? (
-        <WebBrowserPage
-          key={bot.id}
-          id={bot.id}
-          name={name}
-          host={host!}
-          browses={has(BROWSE_FEATURE)}
-          onSetUp={setUpBrowse}
-        />
-      ) : page === "providers" ? (
-        <ProvidersPage
-          key={bot.id}
-          name={name}
-          host={host!}
-          llmOn={has(LLM_PROVIDERS)}
-          sttOn={has(STT_KEYS)}
-        />
-      ) : page === "ntfy" ? (
-        profile && <NtfyPage key={bot.id} name={name} profile={profile} />
-      ) : page === "advanced" ? (
-        <AdvancedSettingsList ntfy={ntfy} pages={pages} onOpen={onSettings} />
-      ) : (
-        <HostSettings
-          key={`${bot.id}:${page}:${page === "stt" ? sttRevision : 0}`}
-          beforeWrite={page === "stt" ? interceptSetup : undefined}
-          name={name}
-          host={host!}
-          tab={page}
-          lead={
-            page === "delegation" &&
-            subagentOffered && (
-              <SettingsSection title="Subagents">
-                <SettingsRow
-                  icon={NetworkIcon}
-                  title="Subagent model"
-                  value={subagentWords(shownSubagent, delegation.failed)}
-                  disabled={!shownSubagent || models.menu === null}
-                  onClick={() => setSheet({ kind: "subagent" })}
-                />
-              </SettingsSection>
-            )
-          }
-        />
-      )}
-    </ProfileFrame>
-  ) : (
-    <ProfileFrame
-      name={name}
-      back={options.backTo ?? "Main chat"}
-      onBack={onBack}
-      onMore={(button) => {
-        menuFrom.current = button
-        setSheet((s) => (s?.kind === "more" ? undefined : { kind: "more" }))
-      }}
-    >
-      {outdated && <Banner>{name}’s plugin is out of date. Update it on its host.</Banner>}
-      <ProfileTop
-        bot={bot}
-        renaming={renaming}
-        draft={draft}
-        onDraft={setDraft}
-        onPicture={() => setSheet({ kind: "picture" })}
-        onRename={has("profiles_rename") ? startRename : undefined}
-        onSave={() => void saveName()}
-        onCancel={() => setRenaming(false)}
-      />
-      <ProfileTabs tab={tab} upcoming={routines.length || undefined} onTab={onTab} body={tabBody} />
-      <div ref={tabBody} className="flex flex-col gap-5">
-      {tab === "profile" && (
-        info === undefined ? (
-          <ProfileSkeleton label={`Reading ${name}’s profile…`} />
-        ) : (
-        <>
-          <RightNow {...counts} onOpen={onThreads} />
-          {has("profile_files") &&
-            (files.failed && !shownFiles ? (
-              <p className="text-sm text-muted-foreground">{name}’s host didn’t send its files.</p>
-            ) : (
-              <FileTiles
-                disabled={!shownFiles}
-                files={FILES.map(({ id, title, icon }) => {
-                  const file = shownFiles?.find((f) => f.id === id)
-                  return {
-                    title,
-                    // The file's own name on the host, for the tile's spoken name.
-                    sub: file?.path || title,
-                    icon,
-                    when: shownFiles ? editedWhen(file) : "…",
-                  }
-                })}
-                onOpen={(title) => {
-                  const file = FILES.find((f) => f.title === title)
-                  if (file && shownFiles) setSheet({ kind: "file", id: file.id })
-                }}
-              />
-            ))}
-          {(has("host_model") || has("fallbacks") || Boolean(speechModelOn)) && (
-            <SettingsSection title="Models">
-              {has("host_model") && (
-                <SettingsRow
-                  icon={CpuIcon}
-                  title="Model"
-                  value={models.menu === null ? "Couldn’t read it" : (models.menu?.model ?? " ")}
-                  onClick={() => setSheet({ kind: "model" })}
-                />
-              )}
-              {has("fallbacks") && (
-                <SettingsRow
-                  icon={LifeBuoyIcon}
-                  title="Fallback model"
-                  value={chainWords(shownChain, fallbacks.failed)}
-                  disabled={!shownChain}
-                  onClick={() => setSheet({ kind: "fallback" })}
-                />
-              )}
-              {speechModelOn && (
-                <SettingsRow
-                  icon={AudioLinesIcon}
-                  title="Speech to text"
-                  value={speechWords(speechModel.read)}
-                  disabled={!shownSpeech}
-                  onClick={() => setSheet({ kind: firstSetup ? "speechSetup" : "speech" })}
-                />
-              )}
-            </SettingsSection>
-          )}
-          {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list) || has(WEBBRIDGE_FEATURE)) && (
-            <SettingsSection title="What it can use">
-              {has(SKILL_FEATURES.list) && (
-                <SettingsRow
-                  icon={SparklesIcon}
-                  title="Skills"
-                  onClick={() => onSettings("skills")}
-                />
-              )}
-              {has(MCP_FEATURES.list) && (
-                <SettingsRow icon={WrenchIcon} title="Tools" onClick={() => onSettings("tools")} />
-              )}
-              {has(WEBBRIDGE_FEATURE) && (
-                <SettingsRow
-                  icon={GlobeIcon}
-                  title="Browser"
-                  onClick={() => onSettings("webBrowser")}
-                />
-              )}
-            </SettingsSection>
-          )}
-          {hears && (
-            <SettingsSection title="Dictation">
-              {firstSetup ? (
-                <SettingsRow
-                  icon={AudioLinesIcon}
-                  title="Set up Host STT"
-                  sub="Choose how this bot’s host hears you"
-                  onClick={() => setSheet({ kind: "speechSetup" })}
-                />
-              ) : (
-                <SettingsRow
-                  icon={AudioLinesIcon}
-                  title="Host STT"
-                  sub="Speech turns into text through Hermes"
-                  checked={rowOn(hears, DICTATION_KEY)}
-                  disabled={hearSaving || (setupOffered && setupSeen === undefined)}
-                  onCheckedChange={(on) => void setHearing(on)}
-                />
-              )}
-            </SettingsSection>
-          )}
-          {(has(LLM_PROVIDERS) || speechOn) && (
-            <SettingsSection title="Providers">
-              {keyed.map((one) => (
-                <SettingsRow
-                  key={one.target}
-                  icon={KeyRoundIcon}
-                  title={one.title}
-                  value={`Key ${one.value}`}
-                  onClick={() => onSettings("providers")}
-                />
-              ))}
-              {speechRows.map((one) => (
-                <SettingsRow
-                  key={one.target}
-                  icon={KeyRoundIcon}
-                  title={one.title}
-                  value={one.line}
-                  onClick={() => onSettings("providers")}
-                />
-              ))}
-              <SettingsRow
-                icon={PlusIcon}
-                title="Add new provider"
-                sub={providers.read.state === "failed" ? "Couldn’t read its keys" : undefined}
-                onClick={() => onSettings("providers")}
-              />
-            </SettingsSection>
-          )}
-          <SettingsSection title="Notifications">
-            <SettingsRow
-              icon={BellOffIcon}
-              title={`Mute ${name}`}
-              sub="No alerts until you turn this off"
-              checked={Boolean(profile?.muted)}
-              onCheckedChange={(on) => void setBotMuted(bot.id, on)}
-            />
-          </SettingsSection>
-          {(deleting || advanced) && (
-            <SettingsSection title="Everything else">
-              {advanced && (
-                <SettingsRow
-                  icon={SlidersHorizontalIcon}
-                  title="Advanced settings"
-                  onClick={() => onSettings("advanced")}
-                />
-              )}
-              {deleting && (
-                <SettingsRow
-                  icon={Trash2Icon}
-                  title={`Delete ${name}`}
-                  sub={
-                    stays.length
-                      ? undefined
-                      : others.length
-                        ? "All your bots are on this host"
-                        : "It’s your only bot"
-                  }
-                  danger
-                  disabled={!stays.length}
-                  onClick={() => setSheet({ kind: "delete" })}
-                />
-              )}
-            </SettingsSection>
-          )}
-        </>
-            ))}
-      {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
-      {tab === "browser" &&
-        (host && has(BROWSE_FEATURE) ? (
-          <OpenTabsHere
+  const body =
+    page === "browserTab" ? null : page ? (
+      <ProfileFrame
+        name={name}
+        back={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
+        title={subpageTitle(page)}
+        onBack={returnFromSettings}
+      >
+        {page === "skills" ? (
+          <SkillsPage
             key={bot.id}
             name={name}
-            host={host}
-            onOpen={options.onBrowserTab}
+            host={host!}
+            has={has}
+            onMarket={() => options.onMarket("skills")}
+          />
+        ) : page === "tools" ? (
+          <McpPage
+            key={bot.id}
+            botId={bot.id}
+            name={name}
+            host={host!}
+            has={has}
+            onMarket={() => options.onMarket("mcp")}
+          />
+        ) : page === "webBrowser" ? (
+          <WebBrowserPage
+            key={bot.id}
+            id={bot.id}
+            name={name}
+            host={host!}
+            browses={has(BROWSE_FEATURE)}
             onSetUp={setUpBrowse}
-            visits={(state) => (
-              <BrowserTab
+          />
+        ) : page === "providers" ? (
+          <ProvidersPage
+            key={bot.id}
+            name={name}
+            host={host!}
+            llmOn={has(LLM_PROVIDERS)}
+            sttOn={has(STT_KEYS)}
+            guide={
+              guide?.step === "providers"
+                ? {
+                    onReady: () =>
+                      setGuide((old) =>
+                        old?.step === "providers" ? { ...old, step: "return" } : old,
+                      ),
+                    onClose: exitGuide,
+                  }
+                : undefined
+            }
+          />
+        ) : page === "ntfy" ? (
+          profile && <NtfyPage key={bot.id} name={name} profile={profile} />
+        ) : page === "advanced" ? (
+          <AdvancedSettingsList ntfy={ntfy} pages={pages} onOpen={onSettings} />
+        ) : (
+          <HostSettings
+            key={`${bot.id}:${page}`}
+            beforeWrite={page === "stt" ? interceptSetup : undefined}
+            name={name}
+            host={host!}
+            tab={page}
+            lead={
+              page === "delegation" &&
+              subagentOffered && (
+                <SettingsSection title="Subagents">
+                  <SettingsRow
+                    icon={NetworkIcon}
+                    title="Subagent model"
+                    value={subagentWords(shownSubagent, delegation.failed)}
+                    disabled={!shownSubagent || models.menu === null}
+                    onClick={() => setSheet({ kind: "subagent" })}
+                  />
+                </SettingsSection>
+              )
+            }
+          />
+        )}
+      </ProfileFrame>
+    ) : (
+      <ProfileFrame
+        name={name}
+        back={options.backTo ?? "Main chat"}
+        onBack={onBack}
+        onMore={(button) => {
+          menuFrom.current = button
+          setSheet((s) => (s?.kind === "more" ? undefined : { kind: "more" }))
+        }}
+      >
+        {outdated && <Banner>{name}’s plugin is out of date. Update it on its host.</Banner>}
+        <ProfileTop
+          bot={bot}
+          renaming={renaming}
+          draft={draft}
+          onDraft={setDraft}
+          onPicture={() => setSheet({ kind: "picture" })}
+          onRename={has("profiles_rename") ? startRename : undefined}
+          onSave={() => void saveName()}
+          onCancel={() => setRenaming(false)}
+        />
+        <ProfileTabs
+          tab={tab}
+          upcoming={routines.length || undefined}
+          onTab={onTab}
+          body={tabBody}
+        />
+        <div ref={tabBody} className="flex flex-col gap-5">
+          {tab === "profile" &&
+            (info === undefined ? (
+              <ProfileSkeleton label={`Reading ${name}’s profile…`} />
+            ) : (
+              <>
+                <RightNow {...counts} onOpen={onThreads} />
+                {has("profile_files") &&
+                  (files.failed && !shownFiles ? (
+                    <p className="text-sm text-muted-foreground">
+                      {name}’s host didn’t send its files.
+                    </p>
+                  ) : (
+                    <FileTiles
+                      disabled={!shownFiles}
+                      files={FILES.map(({ id, title, icon }) => {
+                        const file = shownFiles?.find((f) => f.id === id)
+                        return {
+                          title,
+                          // The file's own name on the host, for the tile's spoken name.
+                          sub: file?.path || title,
+                          icon,
+                          when: shownFiles ? editedWhen(file) : "…",
+                        }
+                      })}
+                      onOpen={(title) => {
+                        const file = FILES.find((f) => f.title === title)
+                        if (file && shownFiles) setSheet({ kind: "file", id: file.id })
+                      }}
+                    />
+                  ))}
+                {(has("host_model") || has("fallbacks") || Boolean(speechModelOn)) && (
+                  <SettingsSection title="Models">
+                    {has("host_model") && (
+                      <SettingsRow
+                        icon={CpuIcon}
+                        title="Model"
+                        value={
+                          models.menu === null ? "Couldn’t read it" : (models.menu?.model ?? " ")
+                        }
+                        onClick={() => setSheet({ kind: "model" })}
+                      />
+                    )}
+                    {has("fallbacks") && (
+                      <SettingsRow
+                        icon={LifeBuoyIcon}
+                        title="Fallback model"
+                        value={chainWords(shownChain, fallbacks.failed)}
+                        disabled={!shownChain}
+                        onClick={() => setSheet({ kind: "fallback" })}
+                      />
+                    )}
+                    {speechModelOn && (
+                      <SettingsRow
+                        icon={AudioLinesIcon}
+                        title="Speech to text"
+                        setupAnchor="host-stt-model"
+                        value={speechWords(speechModel.read)}
+                        disabled={!shownSpeech}
+                        onClick={() =>
+                          firstSetup && !guide
+                            ? setGuide({ step: "offer", entry: "host-stt-model" })
+                            : setSheet({ kind: "speech" })
+                        }
+                      />
+                    )}
+                  </SettingsSection>
+                )}
+                {(has(SKILL_FEATURES.list) || has(MCP_FEATURES.list) || has(WEBBRIDGE_FEATURE)) && (
+                  <SettingsSection title="What it can use">
+                    {has(SKILL_FEATURES.list) && (
+                      <SettingsRow
+                        icon={SparklesIcon}
+                        title="Skills"
+                        onClick={() => onSettings("skills")}
+                      />
+                    )}
+                    {has(MCP_FEATURES.list) && (
+                      <SettingsRow
+                        icon={WrenchIcon}
+                        title="Tools"
+                        onClick={() => onSettings("tools")}
+                      />
+                    )}
+                    {has(WEBBRIDGE_FEATURE) && (
+                      <SettingsRow
+                        icon={GlobeIcon}
+                        title="Browser"
+                        onClick={() => onSettings("webBrowser")}
+                      />
+                    )}
+                  </SettingsSection>
+                )}
+                {hears && (
+                  <SettingsSection title="Dictation">
+                    <SettingsRow
+                      icon={AudioLinesIcon}
+                      title="Host STT"
+                      sub="Speech turns into text through Hermes"
+                      setupAnchor="host-stt-enable"
+                      checked={rowOn(hears, DICTATION_KEY)}
+                      disabled={hearSaving || (setupOffered && setupSeen === undefined)}
+                      onCheckedChange={(on) => void setHearing(on)}
+                    />
+                  </SettingsSection>
+                )}
+                {(has(LLM_PROVIDERS) || speechOn) && (
+                  <SettingsSection title="Providers">
+                    {keyed.map((one) => (
+                      <SettingsRow
+                        key={one.target}
+                        icon={KeyRoundIcon}
+                        title={one.title}
+                        value={`Key ${one.value}`}
+                        onClick={() => onSettings("providers")}
+                      />
+                    ))}
+                    {speechRows.map((one) => (
+                      <SettingsRow
+                        key={one.target}
+                        icon={KeyRoundIcon}
+                        title={one.title}
+                        value={one.line}
+                        onClick={() => onSettings("providers")}
+                      />
+                    ))}
+                    <SettingsRow
+                      icon={PlusIcon}
+                      title="Add new provider"
+                      setupAnchor="host-stt-add-provider"
+                      sub={providers.read.state === "failed" ? "Couldn’t read its keys" : undefined}
+                      onClick={openProviders}
+                    />
+                  </SettingsSection>
+                )}
+                <SettingsSection title="Notifications">
+                  <SettingsRow
+                    icon={BellOffIcon}
+                    title={`Mute ${name}`}
+                    sub="No alerts until you turn this off"
+                    checked={Boolean(profile?.muted)}
+                    onCheckedChange={(on) => void setBotMuted(bot.id, on)}
+                  />
+                </SettingsSection>
+                {(deleting || advanced) && (
+                  <SettingsSection title="Everything else">
+                    {advanced && (
+                      <SettingsRow
+                        icon={SlidersHorizontalIcon}
+                        title="Advanced settings"
+                        onClick={() => onSettings("advanced")}
+                      />
+                    )}
+                    {deleting && (
+                      <SettingsRow
+                        icon={Trash2Icon}
+                        title={`Delete ${name}`}
+                        sub={
+                          stays.length
+                            ? undefined
+                            : others.length
+                              ? "All your bots are on this host"
+                              : "It’s your only bot"
+                        }
+                        danger
+                        disabled={!stays.length}
+                        onClick={() => setSheet({ kind: "delete" })}
+                      />
+                    )}
+                  </SettingsSection>
+                )}
+              </>
+            ))}
+          {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
+          {tab === "browser" &&
+            (host && has(BROWSE_FEATURE) ? (
+              <OpenTabsHere
+                key={bot.id}
                 name={name}
                 host={host}
-                info={state === "reading" ? undefined : info}
-                has={has}
-                bare={state === "setup"}
+                onOpen={options.onBrowserTab}
+                onSetUp={setUpBrowse}
+                visits={(state) => (
+                  <BrowserTab
+                    name={name}
+                    host={host}
+                    info={state === "reading" ? undefined : info}
+                    has={has}
+                    bare={state === "setup"}
+                  />
+                )}
               />
-            )}
-          />
-        ) : (
-          <BrowserTab name={name} host={host} info={info} has={has} />
-        ))}
-      </div>
-    </ProfileFrame>
-  )
+            ) : (
+              <BrowserTab name={name} host={host} info={info} has={has} />
+            ))}
+        </div>
+      </ProfileFrame>
+    )
 
   const close = () => setSheet(undefined)
   const over = (
@@ -818,6 +924,11 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
             className="max-h-[min(640px,85dvh)]"
           >
             <ModelChooser
+              setupAnchor={
+                sheet.kind === "speech" && guide?.step === "model"
+                  ? "host-stt-model-picker"
+                  : undefined
+              }
               botName={name}
               face={<BotCoin face={bot.face} label={name} size={32} still />}
               title={CHOOSER_TITLES[sheet.kind]}
@@ -879,34 +990,68 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               refreshing={sheet.kind !== "speech" && models.refreshing}
               onClose={close}
             />
+            {sheet.kind === "speech" && guide?.step === "model" && (
+              <GuideTip
+                anchor="host-stt-model-picker"
+                title="Pick a model"
+                body={
+                  guide.route === "local"
+                    ? "Open Local, then select the model you want Hermes to run."
+                    : "Open your configured speech provider and choose a model."
+                }
+                onClose={exitGuide}
+              />
+            )}
           </BottomSheet>
         )}
       </Presence>
-      {sheet?.kind === "speechSetup" && host && setupOffered && (
-        <Suspense
-          fallback={
-            <BottomSheet label="Set up Host STT" onClose={close}>
-              <p data-lazy-fallback className="p-4 text-sm text-muted-foreground">
-                Opening setup…
-              </p>
-            </BottomSheet>
-          }
-        >
-          <SpeechSetupLive
-            key={bot.id}
-            host={host}
-            botId={bot.id}
-            name={name}
-            canWriteKeys={has(STT_KEYS)}
-            onHostEnabled={hostEnabled}
-            onHostReady={() => {
-              void rememberSetup().catch(() => undefined)
-              speech.again()
-            }}
-            onClose={close}
+      {onScreen &&
+        guide &&
+        !sheet &&
+        (!page || page === "providers" || (page === "stt" && guide.step === "offer")) &&
+        (guide.step === "route" && (!shownSpeech || (!guideLocal && !guideCloud)) ? (
+          <GuideTip
+            anchor="host-stt-enable"
+            title={
+              speechModel.read.state === "failed"
+                ? "Couldn’t read speech options"
+                : shownSpeech
+                  ? "No speech models available"
+                  : "Checking speech options"
+            }
+            body={
+              shownSpeech
+                ? "Hermes hasn’t offered a speech model. Check its configuration and retry."
+                : "When Hermes returns its speech options, you can choose where to process audio."
+            }
+            onClose={exitGuide}
+            actions={
+              (speechModel.read.state === "failed" || Boolean(shownSpeech)) && (
+                <Button size="sm" onClick={speechModel.again}>
+                  Retry
+                </Button>
+              )
+            }
           />
-        </Suspense>
-      )}
+        ) : (
+          <HostSttGuide
+            step={guide.step}
+            route={guide.route}
+            entry={guide.entry}
+            name={name}
+            local={guideLocal}
+            cloud={guideCloud}
+            readyCloud={readyCloud}
+            onAccept={startGuide}
+            onDecline={() => {
+              exitGuide()
+              void rememberSetup().catch(() => undefined)
+            }}
+            onRoute={chooseRoute}
+            onPractice={() => void practice()}
+            onClose={exitGuide}
+          />
+        ))}
       <Presence>
         {sheet?.kind === "delete" && deleting && (
           <AskOnce

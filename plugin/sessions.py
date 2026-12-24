@@ -1542,19 +1542,30 @@ def prompts(adapter: Any, run_ids: Dict[str, str]) -> Dict[str, Dict[str, Any]]:
             from . import bot_chat
 
             projection = bot_chat.projection_of(run_id)
+        from . import waits
+
         controls = (projection or {}).get("pending_controls")
         for prompt in controls if isinstance(controls, list) else []:
             kind = prompt.get("kind") if isinstance(prompt, dict) else None
             if kind == "clarify":
                 reason = found.setdefault(session_id, {"kind": "question", "count": 0})
                 reason["count"] += 1
+                _limit(reason, waits.ends_at(prompt))
             elif kind == "approval":
                 command = prompt.get("command")
                 reason: Dict[str, Any] = {"kind": "approval"}
                 if isinstance(command, str) and command.strip():
                     reason["command"] = command.strip()
+                _limit(reason, waits.ends_at(prompt))
                 found.setdefault(session_id, reason)
     return found
+
+
+def _limit(reason: Dict[str, Any], ends_at: Optional[int]) -> None:
+    """Puts a prompt's end on its reason, the soonest where it holds several. None leaves it out:
+    a prompt that waits without limit says nothing of time."""
+    if ends_at is not None:
+        reason["ends_at"] = min(ends_at, reason.get("ends_at", ends_at))
 
 
 def held_runs(live: Dict[str, str], asked: Dict[str, int]) -> Dict[str, str]:
@@ -1611,7 +1622,10 @@ def waiting(
             reason["command"] = command.strip()
         found.setdefault(session_id, reason)
     for session_id, reason in (asked or {}).items():
-        found.setdefault(session_id, dict(reason))
+        kept = found.setdefault(session_id, dict(reason))
+        if kept["kind"] == reason["kind"]:
+            # The run's status names the wait and never its limit.
+            _limit(kept, reason.get("ends_at"))
     if not path.exists():
         return found
     conn = connect(path)

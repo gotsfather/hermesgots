@@ -411,6 +411,7 @@ const chat = (id: string, fields: Record<string, unknown>) => ({
 })
 
 test("a nav destination fades through and a drill-down keeps its slide", async () => {
+  await saveSettings({ todayUnfolded: true })
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
   const root = document.documentElement
@@ -713,6 +714,7 @@ test("a canvas card opens with forward motion", async () => {
 
 
 test("a sidebar thread steps straight back to Main chat, with no unvisited list", async () => {
+  await saveSettings({ todayUnfolded: true })
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
   await mount(
@@ -1183,6 +1185,7 @@ test("the Threads page lists side chats only: no Code or Rooms pills, sessions o
 })
 
 test("the Threads page's sidebar lists side chats only until a thread opens", async () => {
+  await saveSettings({ todayUnfolded: true })
   const realFetch = globalThis.fetch
   const wasRect = HTMLElement.prototype.getBoundingClientRect
   HTMLElement.prototype.getBoundingClientRect = () =>

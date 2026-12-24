@@ -1,0 +1,31 @@
+# Host STT practice
+
+After you accept the Host STT setup guide’s invitation to practice, a real new thread opens
+with an empty draft. A coachmark points to the actual composer’s mic, not another setup
+screen. The host can only hear a take once you deliberately start it.
+
+- **Screen:** HostSttPracticePreview (the real thread chrome, composer and HostSttPracticeTip, with simulated recording results).
+- **Stories:** Redesign/Screens/Host STT practice.
+
+## Moments
+
+- **Try the real composer** · `mic` · New in the app
+  The new thread, actual mic control and invitation to record, with Skip.
+- **Stop your recording** · `listening` · New in the app
+  The real recording bar and a prompt to finish with Stop.
+- **Words in your draft** · `heard` · New in the app
+  The editable unsent transcript and Done.
+- **Try recording again** · `failed` · New in the app
+  The real failed recorder’s Retry control, a matching coachmark and an exit.
+
+## Rules
+
+- The invitation is voluntary. Opening the new thread does not create a chat on the host,
+  open the mic, or send a message. The normal chat starts only with an explicit Send.
+- Practice uses the selected bot’s host, not any enabled on-device AI Dictation override.
+  It uses the real recording bar, including Dune for the live cloud providers the host advertises.
+- Practice Stop leaves words in the editable draft, without sending to chat or writing
+  a dictation history entry. The recording bar cannot send directly during the guide.
+- Closing, skipping, navigating away or pressing Back all leave the user free; an active recording
+  is cancelled. Finishing the guide keeps the draft editable and restores the normal mic route.
+- The interactive Storybook simulates the recorder so no microphone or provider is accessed.

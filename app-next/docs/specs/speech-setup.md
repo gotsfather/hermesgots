@@ -1,48 +1,47 @@
 # Host STT setup
 
-The first-run sheet on a bot's profile, with a five-step journey from what dictation does to testing the chosen route. Returning bots keep the ordinary model picker and host switch.
+A nonmodal, opt-in walkthrough of a bot’s actual Profile, Providers, Speech to text model picker and Host STT switch. No parallel wizard edits settings. The existing per-bot controls remain usable.
 
-- **Screen:** SpeechSetupFlow, mounted by SpeechSetupLive from the bot profile.
+- **Screen:** ProfilePlace, ProvidersPage, ModelChooser, HostSttGuide and GuideTip.
 - **Stories:** Redesign/Screens/Host STT setup.
 
 ## Moments
 
-- **Welcome** · `intro` · New in the app
-  What dictation does, a Get started action and Not now.
-- **Options and existing setup** · `choose` · New in the app
-  Host-local and cloud options, with their actual credential status.
-- **Configured provider** · `configure` · New in the app
-  The host's existing model, masked key and optional endpoint; leave the key field empty to retain it.
-- **Provider needs a key** · `new-key` · New in the app
-  Inline key entry for the selected provider, and an unavailable Enable & test until it is supplied.
-- **Practice with your bot** · `practice` · New in the app
-  The first optional sample phrase and the same recorder the composer uses.
-- **Practice transcript** · `heard` · New in the app
-  The heard words and Next test; no message was sent.
-- **Ready** · `done` · New in the app
-  Enabled and the honest number of completed practice takes.
-- **Checking options** · `loading` · New in the app
-  A bounded catalogue read in progress.
-- **Options unavailable** · `failed` · New in the app
-  A retryable failed catalogue read, never a fabricated provider.
+- **Offer help** · `intro` · New in the app
+  First enable offers optional help.
+- **Host or cloud** · `route` · New in the app
+  Branch between faster-whisper on Hermes or a cloud provider.
+- **Find Add new provider** · `add-provider` · New in the app
+  Highlight the profile’s actual provider row.
+- **Select a speech provider** · `providers` · New in the app
+  Select any listed speech provider in the actual Providers screen.
+- **Keep a saved key** · `existing-key` · New in the app
+  Reuse the key already held, without writing it again.
+- **Configure a new provider** · `new-key` · New in the app
+  Enter and save a key in the actual key editor.
+- **Go back to profile** · `return` · New in the app
+  A tip points to Back after successful configuration.
+- **Find Speech to text** · `model` · New in the app
+  Point to the real model picker row.
+- **Choose a model** · `picker` · New in the app
+  Pick a model in the host’s existing chooser.
+- **Enable Host STT** · `enable` · New in the app
+  Point to the actual switch after a model is chosen.
+- **Try in a new thread** · `practice` · New in the app
+  Optional continuation into the actual new thread’s composer, only after acceptance.
 
 ## Rules
 
-- First enable on a bot with the host's speech catalogue and settings capabilities opens the wizard
-  instead of immediately toggling it. A host whose enabled setting resolves to no provider also offers setup.
-  Already enabled bots with a resolved provider retain normal settings; disabling an existing setting
-  records a device-local setup marker, as does a successful guided host setup.
-  The marker belongs to that bot; deleting the bot deletes the marker. Older hosts retain their switch.
-  The Advanced › Speech-to-text enable write uses the same first-enable interception.
-- Provider choices come from the host's existing speech read; no model, credential or endpoint is invented.
-  A configured credential is masked; an empty key field does not replace it. Credential writes only
-  happen on Enable & test and only when supported. A host model choice explicitly selects its provider.
-  Host STT never reads or changes a device’s AI Dictation preference; its setup and models are separate.
-- Enable & test writes only the selected setup, checks the host's actual enabled and resolved readiness
-  and then allows two user-triggered microphone practice takes.
-  The real composer recorder chooses Dune for live cloud speech, compact recording for
-  batch providers. Host practice is explicitly scoped to the selected host, independent of the existing
-  device override. No chat is sent, and practice is not written to dictation history. Stop brings
-  the resulting transcript into a disposable draft; retry records again. Skip test and closing are allowed.
-- The sheet's standard phone/wide form follows the app breakpoint; header, progress and action bar
-  stay outside the scrolling options. Failure is stated inline and retry stays possible.
+- First activation on capable hosts offers a guide. Declining help keeps the existing settings;
+  future changes use the ordinary switch. The device-local setup marker belongs to that bot and
+  is removed with it. Existing older hosts cannot be offered controls they do not have.
+- Only the local-versus-cloud branch is asked in a tip; individual services and models are selected
+  on real app pages. Existing credentials can be kept and no masked value is sent back as a key.
+  The selected model is explicitly set on its host, even while STT is off.
+- Enable is a separate, explicit action on the real switch. Before entering practice, the host’s
+  readiness and provider are confirmed. If it is not ready, the app does not open practice.
+- Tips are nonmodal; close or navigate freely. Highlighted app controls remain interactive, and
+  tips in existing modal sheets remain inside those sheets.
+- Host STT and device-wide AI Dictation are separate. No device model or setting is changed here.
+  See [Host STT practice](host-stt-practice.md) for the actual composer test, and
+  [AI Dictation setup](ai-dictation-setup.md) for native device settings.

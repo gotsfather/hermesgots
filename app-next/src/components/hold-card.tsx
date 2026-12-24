@@ -51,6 +51,7 @@ export interface HoldCardProps {
   cleanupName?: string
   /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup row. */
   smartCleanup?: boolean
+  preparingAI?: boolean
   busy?: boolean
   onToggle: (on: boolean) => void
   onAllow: (which: HoldPermission) => void
@@ -68,6 +69,7 @@ function Row({
   value,
   label,
   first,
+  anchor,
   onClick,
 }: {
   title: string
@@ -75,12 +77,14 @@ function Row({
   value: string
   label: string
   first?: boolean
+  anchor?: string
   onClick: () => void
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      data-setup-anchor={anchor}
       onClick={onClick}
       className={cn(
         "flex min-h-[60px] items-center gap-3 bg-transparent p-0 text-left",
@@ -106,6 +110,7 @@ export function HoldCard({
   modelName = "Not selected",
   cleanupName = "Normal",
   smartCleanup = false,
+  preparingAI = false,
   busy = false,
   onToggle,
   onAllow,
@@ -142,7 +147,10 @@ export function HoldCard({
 
         <div className="flex flex-col border-t border-border">
           {!problem && (
-            <div className="flex min-h-[60px] items-center gap-3">
+            <div
+              data-setup-anchor="ai-dictation-toggle"
+              className="flex min-h-[60px] items-center gap-3"
+            >
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-[15px]">AI Dictation</span>
                 <span className="text-[13px] leading-[1.4] text-muted-foreground">
@@ -157,8 +165,9 @@ export function HoldCard({
               />
             </div>
           )}
-          {local ? (
+          {(local || preparingAI) && !problem ? (
             <Row
+              anchor="ai-dictation-model"
               title="Model"
               sub="Local model for transcription"
               value={modelName}
@@ -175,7 +184,7 @@ export function HoldCard({
               onClick={() => onPickBot?.()}
             />
           )}
-          {local && smartCleanup && (
+          {(local || preparingAI) && !problem && smartCleanup && (
             <Row
               title="Cleanup"
               sub="How your recordings are cleaned up"

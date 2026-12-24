@@ -13,6 +13,8 @@ import { useState } from "react"
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
 import { NOT_SET, SettingsRow, SettingsSection } from "@/components/profile-parts"
+import { GuideTip } from "@/components/setup-guide-tip"
+import { Button } from "@/components/ui/button"
 import { SearchField } from "@/components/search-field"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
 import { Input } from "@/components/ui/input"
@@ -71,6 +73,7 @@ export function ProvidersPage({
   host,
   llmOn,
   sttOn,
+  guide,
 }: {
   name: string
   host: HostConnection
@@ -78,6 +81,7 @@ export function ProvidersPage({
   llmOn: boolean
   /** Whether the host can write a speech provider's key at all. */
   sttOn: boolean
+  guide?: { onReady: (provider: string) => void; onClose: () => void }
 }) {
   const providers = useProviders(host, name, llmOn)
   const speech = useSttProviders(host, name, sttOn)
@@ -89,10 +93,7 @@ export function ProvidersPage({
       : { providers: [], endpoints: [] }
   const speechRead = speech.read
   const sttProviders = speechRead.state === "read" ? speechRead.value : []
-  const sttRows =
-    speechRead.state === "read"
-      ? sttProviderRows(sttProviders, block)
-      : []
+  const sttRows = speechRead.state === "read" ? sttProviderRows(sttProviders, block) : []
   const rows = (() => {
     const q = query.trim().toLowerCase()
     const matches = (row: { title: string; purpose: string }) =>
@@ -126,58 +127,26 @@ export function ProvidersPage({
         <SearchField value={query} onChange={setQuery} label="Search providers" />
       )}
       {sttOn && speechRead.state === "failed" && (
-        <Banner
-          tone="warning"
-          action={<Retry onRetry={async () => speech.again()} />}
-        >
+        <Banner tone="warning" action={<Retry onRetry={async () => speech.again()} />}>
           {speechRead.said}
         </Banner>
       )}
-      {(rows.providers.length > 0 || rows.stt.length > 0) && (
-        <SettingsSection title="Providers">
-          {rows.providers.map((one) => (
-            <SettingsRow
-              key={one.target}
-              icon={KeyRoundIcon}
-              title={one.title}
-              value={one.value ? `Key ${one.value}` : NOT_SET}
-              onClick={() => setOpen(one.target)}
-            />
-          ))}
-          {rows.stt.map((one) => (
-            <SettingsRow
-              key={one.target}
-              icon={KeyRoundIcon}
-              title={one.title}
-              value={one.configured ? one.line : NOT_SET}
-              onClick={() => setOpen(one.target)}
-            />
-          ))}
-        </SettingsSection>
-      )}
-      {rows.endpoints.length > 0 && (
-        <SettingsSection title="Its own endpoints">
-          {rows.endpoints.map((one) => (
-            <SettingsRow
-              key={one.target}
-              icon={ServerIcon}
-              title={one.title}
-              sub={one.purpose}
-              value={one.value ? `Key ${one.value}` : NOT_SET}
-              onClick={() => setOpen(one.target)}
-            />
-          ))}
-        </SettingsSection>
-      )}
+      <ProviderRows rows={rows} onOpen={setOpen} />
       {total > 0 && !rows.providers.length && !rows.stt.length && !rows.endpoints.length && (
         <p className="py-8 text-center text-muted-foreground">
           {query ? "Nothing matches that." : `${name}’s host lists no providers.`}
         </p>
       )}
       {total === 0 && (
-        <p className="py-8 text-center text-muted-foreground">
-          {name}’s host lists no providers.
-        </p>
+        <p className="py-8 text-center text-muted-foreground">{name}’s host lists no providers.</p>
+      )}
+      {guide && !row && (
+        <GuideTip
+          anchor="host-stt-provider-list"
+          title="Choose any speech provider"
+          body="These are the speech-to-text services. Open the one you want, then add its key or reuse a saved key."
+          onClose={guide.onClose}
+        />
       )}
       <Presence>
         {row && (
@@ -188,17 +157,39 @@ export function ProvidersPage({
             env={stt?.env ?? provider?.env ?? endpoint?.key_env ?? ""}
             addressEnv={sttRow?.addressEnv ?? provider?.base_url_env ?? ""}
             address={sttRow?.address ?? provider?.base_url ?? ""}
+            guide={
+              guide && stt
+                ? {
+                    onClose: guide.onClose,
+                    onUseExisting: () => {
+                      setOpen(undefined)
+                      guide.onReady(stt.name)
+                    },
+                  }
+                : undefined
+            }
             onClose={() => setOpen(undefined)}
             onSave={async (key, address) => {
+              let updated = sttProviders
               if (key) {
-                if (stt) speech.keep(await setSttProviderKey(host, stt.name, key))
-                else providers.keep(await setProviderKey(host, row.target, key))
+                if (stt) {
+                  updated = await setSttProviderKey(host, stt.name, key)
+                  speech.keep(updated)
+                } else providers.keep(await setProviderKey(host, row.target, key))
               }
               if (address !== undefined) {
-                if (stt) speech.keep(await setSttProviderAddress(host, stt.name, address))
-                else providers.keep(await setProviderAddress(host, row.target, address))
+                if (stt) {
+                  updated = await setSttProviderAddress(host, stt.name, address)
+                  speech.keep(updated)
+                } else providers.keep(await setProviderAddress(host, row.target, address))
               }
               setOpen(undefined)
+              if (
+                guide &&
+                stt &&
+                updated.some((p) => p.name === stt.name && (p.keySet || p.masked))
+              )
+                guide.onReady(stt.name)
             }}
             onRemove={
               stt
@@ -222,7 +213,60 @@ export function ProvidersPage({
   )
 }
 
-function KeySheet({
+/** Shared rows so the guided story and the live Providers page use the same controls. */
+export function ProviderRows({
+  rows,
+  onOpen,
+}: {
+  rows: { providers: LlmProviderRow[]; stt: SttProviderRow[]; endpoints: LlmProviderRow[] }
+  onOpen: (target: string) => void
+}) {
+  return (
+    <>
+      {rows.providers.length > 0 && (
+        <SettingsSection title="Providers">
+          {rows.providers.map((one) => (
+            <SettingsRow
+              key={one.target}
+              icon={KeyRoundIcon}
+              title={one.title}
+              value={one.value ? `Key ${one.value}` : NOT_SET}
+              onClick={() => onOpen(one.target)}
+            />
+          ))}
+        </SettingsSection>
+      )}
+      {rows.stt.length > 0 && (
+        <SettingsSection title="Speech-to-text providers" setupAnchor="host-stt-provider-list">
+          {rows.stt.map((one) => (
+            <SettingsRow
+              key={one.target}
+              icon={KeyRoundIcon}
+              title={one.title}
+              value={one.configured ? one.line : NOT_SET}
+              onClick={() => onOpen(one.target)}
+            />
+          ))}
+        </SettingsSection>
+      )}
+      {rows.endpoints.length > 0 && (
+        <SettingsSection title="Its own endpoints">
+          {rows.endpoints.map((one) => (
+            <SettingsRow
+              key={one.target}
+              icon={ServerIcon}
+              title={one.title}
+              sub={one.purpose}
+              value={one.value ? `Key ${one.value}` : NOT_SET}
+              onClick={() => onOpen(one.target)}
+            />
+          ))}
+        </SettingsSection>
+      )}
+    </>
+  )
+}
+export function KeySheet({
   row,
   keySet,
   env,
@@ -231,6 +275,7 @@ function KeySheet({
   onClose,
   onSave,
   onRemove,
+  guide,
 }: {
   row: { title: string; value: string }
   /** Whether the host holds a key for this provider, so the sheet says so and offers removal. */
@@ -243,6 +288,7 @@ function KeySheet({
   /** A typed key (or empty), and a changed address (or undefined). */
   onSave: (key: string, address: string | undefined) => Promise<void>
   onRemove?: () => Promise<void>
+  guide?: { onClose: () => void; onUseExisting: () => void }
 }) {
   const [key, setKey] = useState("")
   const [url, setUrl] = useState(address)
@@ -275,7 +321,7 @@ function KeySheet({
             if (can) void save()
           }}
         >
-          <label className="flex flex-col gap-1.5 px-1">
+          <label data-setup-anchor="host-stt-provider-key" className="flex flex-col gap-1.5 px-1">
             <span className="text-sm font-medium">{keySet ? "New key" : "Key"}</span>
             <Input
               type="password"
@@ -330,6 +376,25 @@ function KeySheet({
             </button>
           </div>
         </form>
+        {guide && (
+          <GuideTip
+            anchor="host-stt-provider-key"
+            title={keySet ? "A key is already set" : "Add the provider’s key"}
+            body={
+              keySet
+                ? "Keep the saved key, or update it here if needed."
+                : "Enter your key and tap Save. The key stays with the bot’s Hermes host."
+            }
+            onClose={guide.onClose}
+            actions={
+              keySet && (
+                <Button size="sm" onClick={guide.onUseExisting}>
+                  Use saved key
+                </Button>
+              )
+            }
+          />
+        )}
       </BottomSheet>
       <Presence>
         {asking && onRemove && (

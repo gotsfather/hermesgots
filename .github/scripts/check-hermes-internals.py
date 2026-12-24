@@ -80,6 +80,12 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], Union[str, Tuple[str, ...]]], ...] = (
     (("gateway/session_pending_controls.py",), "def snapshot"),
     (("gateway/session_authority.py",), "async def respond"),
     (("gateway/session_authority.py",), "execution_generation"),
+    # How a prompt's wait ends and until when it runs, as `plugin/waits.py` reads them: the hook that
+    # says a wait is over, the two words for nobody answering, and the stamp a pending prompt carries.
+    (("approval/human_input_hooks.py",), "on_human_input_resolved"),
+    (("gateway/run_turn_runner.py",), "timed_out"),
+    (("approval/gateway_wait.py",), '"timeout"'),
+    (("gateway/session_pending_controls.py",), "'deadline_at': deadline_at"),
     # Core's completion notice, moved out of `tools/` into the completion-notice package: first line,
     # intro, truncation note, its Status-line mark, the batch header, and the line a failed child gets.
     (NOTICE_PATHS, "[ASYNC DELEGATION COMPLETE — "),

@@ -25,6 +25,7 @@ export function VoiceBar({
   onStop,
   onSend,
   end,
+  stopGuideAnchor,
   onRetry,
 }: {
   state: VoiceState
@@ -37,6 +38,7 @@ export function VoiceBar({
   onSend: () => void
   /** Takes Send's place, as Lineup's box does to say who it sends to. */
   end?: ReactNode
+  stopGuideAnchor?: string
   onRetry: () => void
 }) {
   // Escape cancels the take, read before anything else that listens for it.
@@ -118,6 +120,7 @@ export function VoiceBar({
               <button
                 type="button"
                 aria-label="Stop"
+                data-setup-anchor={stopGuideAnchor}
                 disabled={hearing}
                 onClick={here(onStop)}
                 className={cn(ROUND, "text-foreground hover:bg-accent disabled:opacity-50")}

@@ -30,13 +30,15 @@ type LocalModelSheetProps = Parameters<typeof LocalModelChoices>[0] & { onClose:
 export function LocalModelSheet({ onClose, ...props }: LocalModelSheetProps) {
   return (
     <BottomSheet label="Model" onClose={onClose}>
-      <p className="px-1 pb-2 text-lg font-semibold">Model</p>
+      <p data-setup-anchor="ai-dictation-picker" className="px-1 pb-2 text-lg font-semibold">
+        Model
+      </p>
       <LocalModelChoices {...props} />
     </BottomSheet>
   )
 }
 
-export function LocalModelChoices({
+function LocalModelChoices({
   state,
   pending,
   smartCleanup = false,

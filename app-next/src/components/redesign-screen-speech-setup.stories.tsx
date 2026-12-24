@@ -10,7 +10,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Intro: Story = {
-  name: "Welcome",
+  name: "Offer help",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -18,26 +18,49 @@ export const Intro: Story = {
     </Screen>
   ),
 }
-export const Options: Story = {
-  name: "Options and existing setup",
+
+export const Route: Story = {
+  name: "Host or cloud",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <SpeechSetupPreview start="choose" />
+      <SpeechSetupPreview start="route" />
     </Screen>
   ),
 }
-export const Configured: Story = {
-  name: "Configured provider",
+
+export const AddProvider: Story = {
+  name: "Find Add new provider",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
-      <SpeechSetupPreview start="configure" />
+      <SpeechSetupPreview start="add-provider" />
     </Screen>
   ),
 }
+
+export const Providers: Story = {
+  name: "Select a speech provider",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="providers" />
+    </Screen>
+  ),
+}
+
+export const ExistingKey: Story = {
+  name: "Keep a saved key",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="existing-key" />
+    </Screen>
+  ),
+}
+
 export const NewKey: Story = {
-  name: "Provider needs a key",
+  name: "Configure a new provider",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -45,48 +68,53 @@ export const NewKey: Story = {
     </Screen>
   ),
 }
+
+export const Return: Story = {
+  name: "Go back to profile",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="return" />
+    </Screen>
+  ),
+}
+
+export const Model: Story = {
+  name: "Find Speech to text",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="model" />
+    </Screen>
+  ),
+}
+
+export const Picker: Story = {
+  name: "Choose a model",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="picker" />
+    </Screen>
+  ),
+}
+
+export const Enable: Story = {
+  name: "Enable Host STT",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="enable" />
+    </Screen>
+  ),
+}
+
 export const Practice: Story = {
-  name: "Practice with your bot",
+  name: "Try in a new thread",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <SpeechSetupPreview start="practice" />
-    </Screen>
-  ),
-}
-export const Heard: Story = {
-  name: "Practice transcript",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <SpeechSetupPreview start="heard" />
-    </Screen>
-  ),
-}
-export const Done: Story = {
-  name: "Ready",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <SpeechSetupPreview start="done" />
-    </Screen>
-  ),
-}
-export const Loading: Story = {
-  name: "Checking options",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <SpeechSetupPreview start="loading" />
-    </Screen>
-  ),
-}
-export const Failed: Story = {
-  name: "Options unavailable",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <SpeechSetupPreview start="failed" />
     </Screen>
   ),
 }

@@ -8,7 +8,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const Intro: Story = {
-  name: "Welcome",
+  name: "Offer help at the switch",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -17,11 +17,20 @@ export const Intro: Story = {
   ),
 }
 export const Model: Story = {
-  name: "Choose an on-device model",
+  name: "Find the Model row",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <AIDictationSetupPreview start="model" />
+    </Screen>
+  ),
+}
+export const Picker: Story = {
+  name: "Real model picker",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <AIDictationSetupPreview start="picker" />
     </Screen>
   ),
 }
@@ -35,11 +44,20 @@ export const Downloading: Story = {
   ),
 }
 export const Downloaded: Story = {
-  name: "Model ready",
+  name: "Turn on AI Dictation",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <AIDictationSetupPreview start="downloaded" />
+    </Screen>
+  ),
+}
+export const Try: Story = {
+  name: "Offer local practice",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <AIDictationSetupPreview start="try" />
     </Screen>
   ),
 }
@@ -62,7 +80,7 @@ export const Heard: Story = {
   ),
 }
 export const Done: Story = {
-  name: "Ready",
+  name: "Practice complete",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>

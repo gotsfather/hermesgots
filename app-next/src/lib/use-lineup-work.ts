@@ -9,12 +9,12 @@ import { useEffect, useEffectEvent, useMemo } from "react"
 import type { Bot } from "@/components/bots"
 import type { LaterRow, Thread } from "@/components/threads-data"
 import { db, type Conversation, type Profile } from "@/lib/db"
-import { NO_RUNS, reasonText, useLiveRuns, type LiveRuns } from "@/lib/live-runs"
+import { NO_RUNS, useLiveRuns, type LiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { seatingBots } from "@/lib/rooms"
 import { laterRuns, useBotsJobs } from "@/lib/routines-today"
 import { fillLines, legacyTitle, lineClock } from "@/lib/thread-lines"
-import { isArchived, isThread, threadOf, whenOf } from "@/lib/threads"
+import { isArchived, isThread, threadOf, waitOf, whenOf } from "@/lib/threads"
 import { daysBefore } from "@/lib/days"
 import { useMinute } from "@/lib/use-minute"
 
@@ -156,9 +156,7 @@ function mainRow(bot: Bot, chat: Conversation | undefined, runs: LiveRuns, now: 
       bot,
     }
   const session = chat.hermesSessionId
-  const wait =
-    runs.waiting[session] ??
-    (runs.approval.has(session) ? { kind: "approval" as const } : undefined)
+  const wait = waitOf(chat, runs)
   const working = runs.running.has(session) || (runs.subagents[session] ?? 0) > 0
   const readAt = typeof chat.readAt === "number" ? chat.readAt : 0
   return asLeft(
@@ -170,7 +168,7 @@ function mainRow(bot: Bot, chat: Conversation | undefined, runs: LiveRuns, now: 
       when: whenOf(chat.updatedAt, now),
       day: daysBefore(chat.updatedAt, now),
       state: wait ? "waiting" : working ? "working" : undefined,
-      reason: wait ? reasonText(wait) : undefined,
+      ...wait,
       unread: (runs.ended[session] ?? 0) > Math.max(readAt, chat.createdAt),
       bot,
     },

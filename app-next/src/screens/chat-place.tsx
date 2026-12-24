@@ -38,6 +38,7 @@ import { ThinkingPicker } from "@/components/thinking-chip"
 import { useThinking } from "@/lib/use-thinking"
 import { speak } from "@/chat-next/api"
 import { useVoiceTake } from "@/screens/use-voice-take"
+import { HostSttPracticeTip } from "@/components/host-stt-practice-tip"
 import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
@@ -130,6 +131,9 @@ export interface ChatPlaceOptions {
   sendMentions?: Mention[]
   /** A new thread opens with the mic on: the Threads box's mic. */
   opensWith?: "talk"
+  /** A guide opened this blank thread after the user opted into Host STT practice. */
+  hostSttPractice?: boolean
+  onExitHostSttPractice?: () => void
   /** Whether this chat is the page shown: the hook stays mounted while another page shows. */
   onScreen?: boolean
   /** Make it a thread: a reply's thread symbol, with the message's words. */
@@ -162,6 +166,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     sendMentions,
     sessionName,
     opensWith,
+    hostSttPractice,
+    onExitHostSttPractice,
     onScreen = true,
     onThread,
     onStarted,
@@ -304,7 +310,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // The Threads box's message starts its thread here, once per thread, with its files and mentions.
   const sentNow = useRef<ChatDriver>(undefined)
   useEffect(() => {
-    if (!driver || opens !== null || sendNow === undefined || sentNow.current === driver) return
+    if (
+      !driver ||
+      opens !== null ||
+      hostSttPractice ||
+      sendNow === undefined ||
+      sentNow.current === driver
+    )
+      return
     const files = stagedFrom(startFiles)
     if (!sendNow.trim() && !files.length) return
     sentNow.current = driver
@@ -314,7 +327,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       setMentions([])
     })
     void markSend(() => driver.send(sendNow, { files, mentions: named }))
-  }, [driver, opens, sendNow, startFiles, sendMentions, markSend])
+  }, [driver, opens, hostSttPractice, sendNow, startFiles, sendMentions, markSend])
   // A reading belongs to the bot it was for: leaving it drops it, and the side drivers close.
   useEffect(
     () => () => {
@@ -443,7 +456,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // a phone clock that runs behind the host cannot leave the dot standing.
   const openChat = chatRow?.id ?? driver?.chat_
   const openSession = chatRow?.hermesSessionId ?? driver?.session_
-  const openEnd = openSession ? ends[openSession] : undefined
+  // A prompt that ran out in front of the reader was seen here too.
+  const openEnd = openSession
+    ? Math.max(ends[openSession] ?? 0, live.ranOut[openSession]?.at ?? 0) || undefined
+    : undefined
   useEffect(() => {
     if (!onScreen || !openChat || openEnd === undefined) return
     const mark = () => {
@@ -666,26 +682,44 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     [server, key],
   )
 
+  const practising = Boolean(hostSttPractice && opens === null && onScreen)
+  const [lastPractice, setLastPractice] = useState(false)
+  const [heardPractice, setHeardPractice] = useState(false)
+  if (lastPractice !== practising) {
+    setLastPractice(practising)
+    setHeardPractice(false)
+  }
   const voiceTake = useVoiceTake({
     botId: bot.id,
     botName: bot.name,
     connection,
     fieldRef,
     onScreen,
-    scope: `${bot.id}:${driverFor}`,
+    scope: `${bot.id}:${driverFor}${practising ? ":host-stt-practice" : ""}`,
     draft,
     onSend: send,
+    practice: practising ? { route: "host" } : undefined,
+    onPracticeResult: () => setHeardPractice(true),
+    stopGuideAnchor: practising ? "host-stt-stop" : undefined,
   })
+  const exitPractice = () => {
+    voiceTake.cancel()
+    onExitHostSttPractice?.()
+  }
+  const practiceTip = practising ? (
+    <HostSttPracticeTip phase={voiceTake.phase} heard={heardPractice} onExit={exitPractice} />
+  ) : null
   // The Threads box's mic carries on here, once per new thread: it starts once the host can be
   // asked whether it hears.
   const openedWith = useRef<ChatDriver>(undefined)
   const talkNow = useEffectEvent(() => voiceTake.onTalk())
   useEffect(() => {
-    if (!driver || opens !== null || !opensWith || openedWith.current === driver) return
+    if (!driver || opens !== null || hostSttPractice || !opensWith || openedWith.current === driver)
+      return
     if (!connection) return
     openedWith.current = driver
     void Promise.resolve().then(() => talkNow())
-  }, [driver, opens, opensWith, connection])
+  }, [driver, opens, hostSttPractice, opensWith, connection])
   // Another page drops the reading too: it never stays on behind a page.
   useEffect(() => {
     if (!onScreen) stopSpeaking()
@@ -772,11 +806,18 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         onContinuousTalk={voiceTake.voice ? undefined : launchTalk}
         onTalkPress={voiceTake.onTalkPress}
         micOff={voiceTake.micOff}
+        micGuideAnchor={practising ? "host-stt-mic" : undefined}
+        draftGuideAnchor={practising ? "host-stt-draft" : undefined}
         voice={voiceTake.voice}
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
-        autoFocus={opens === null && onScreen}
+        autoFocus={opens === null && onScreen && !practising}
         files={files}
-        edge={edgeWith(steps)}
+        edge={
+          <>
+            {edgeWith(steps)}
+            {practiceTip}
+          </>
+        }
         tools={
           modelPill ? (
             <>

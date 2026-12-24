@@ -1,108 +1,213 @@
-/** Interactive host-only fixture; no native model is offered in this board. */
+/** Interactive fixture of the actual profile, providers and model-picking controls. No host calls. */
 import { useState } from "react"
 import { ProfileScreen } from "./profile-screen"
-import { SpeechSetupFlow, type SpeechSetupStage } from "./speech-setup"
-import { Button } from "./ui/button"
-import { PracticeSample } from "./dictation-practice-preview"
-import { speechSetupOf } from "@/lib/speech-setup"
+import { ProfileFrame } from "./profile-pages"
+import { ProviderRows, KeySheet } from "./providers-page"
+import { HostSttGuide, type HostGuideStep, type HostGuideRoute } from "./host-stt-guide"
+import { GuideTip } from "./setup-guide-tip"
+import { BottomSheet } from "./sheets"
+import { ModelChooser } from "./model-picker"
+import { HostSttPracticePreview } from "./host-stt-practice-preview"
+import { sttProviderRows, type SttProvider } from "@/lib/stt-providers"
+import type { ModelChoice } from "@/lib/db"
 
-const SPEECH_SETUP_FIXTURE = {
-  speech: {
-    model: "base",
-    models: [
-      { name: "tiny", size_mb: 75, recommended: true },
-      { name: "base", size_mb: 142, in_use: true, downloading: false },
-      { name: "small", size_mb: 466, measured: { realtime: 8.2 } },
-    ],
-    provider: { name: "none", cloud: false },
-    stt: {
-      choices: [
-        { name: "local" },
-        { name: "openai", key_set: true },
-        { name: "groq", key_set: false },
-        { name: "elevenlabs", key_set: true },
-        { name: "mistral", key_set: false },
-      ],
-      values: { "stt.provider": "openai" },
-      defaults: {
-        "stt.openai.model": "gpt-4o-transcribe",
-        "stt.groq.model": "whisper-large-v3-turbo",
-        "stt.elevenlabs.model_id": "scribe_v2",
-        "stt.mistral.model": "voxtral-mini-latest",
-      },
-      models: {
-        openai: ["gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1"],
-        groq: ["whisper-large-v3-turbo", "whisper-large-v3"],
-        elevenlabs: ["scribe_v2", "scribe_v2_realtime"],
-        mistral: ["voxtral-mini-latest"],
-      },
-      providers: [
-        {
-          name: "openai",
-          key_set: true,
-          masked: "sk-t***demo",
-          env: "OPENAI_API_KEY",
-          base_url: "",
-        },
-        { name: "groq", key_set: false, env: "GROQ_API_KEY" },
-        {
-          name: "elevenlabs",
-          key_set: true,
-          masked: "***",
-          env: "ELEVENLABS_API_KEY",
-          base_url: "",
-        },
-        { name: "mistral", key_set: false, env: "MISTRAL_API_KEY" },
-      ],
-    },
+const FIXTURE: SttProvider[] = [
+  { name: "openai", masked: "sk-t***demo", keySet: true, env: "OPENAI_API_KEY", baseUrl: "" },
+  { name: "groq", masked: null, keySet: false, env: "GROQ_API_KEY" },
+  { name: "elevenlabs", masked: "***", keySet: true, env: "ELEVENLABS_API_KEY", baseUrl: "" },
+  { name: "xai", masked: null, keySet: false, env: "XAI_API_KEY" },
+  { name: "mistral", masked: null, keySet: false, env: "MISTRAL_API_KEY" },
+]
+const LLM_ROWS = [
+  { target: "anthropic", title: "Anthropic", purpose: "Models", value: "***4f2a" },
+  { target: "openai", title: "OpenAI", purpose: "Models", value: "Not set" },
+]
+const MODEL_MENU = [
+  { slug: "local", name: "Local", models: ["base", "small", "medium", "large-v3-turbo"] },
+  {
+    slug: "openai",
+    name: "OpenAI",
+    models: ["gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1"],
   },
-}
+  { slug: "elevenlabs", name: "ElevenLabs", models: ["scribe_v2"] },
+  { slug: "groq", name: "Groq", models: ["whisper-large-v3"] },
+]
 
-type Start = SpeechSetupStage | "new-key" | "heard" | "loading" | "failed"
+type Start =
+  | "intro"
+  | "route"
+  | "add-provider"
+  | "providers"
+  | "existing-key"
+  | "new-key"
+  | "return"
+  | "model"
+  | "picker"
+  | "enable"
+  | "practice"
 export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
-  const [open, setOpen] = useState(true)
-  const [recovered, recover] = useState(false)
-  const stage =
-    start === "new-key"
-      ? "configure"
-      : start === "heard"
-        ? "practice"
-        : start === "loading" || start === "failed"
-          ? "choose"
-          : start
+  const [step, setStep] = useState<HostGuideStep | undefined>(
+    start === "intro"
+      ? "offer"
+      : start === "existing-key" || start === "new-key"
+        ? "providers"
+        : start === "picker"
+          ? "model"
+          : start,
+  )
+  const [route, setRoute] = useState<HostGuideRoute>(
+    start === "model" || start === "picker" ? "local" : "cloud",
+  )
+  const [page, setPage] = useState(
+    start === "providers" || start === "existing-key" || start === "new-key" || start === "return",
+  )
+  const [keyOpen, setKeyOpen] = useState(
+    start === "existing-key" ? "stt:openai" : start === "new-key" ? "stt:groq" : "",
+  )
+  const [picker, setPicker] = useState(start === "picker")
+  const [enabled, setEnabled] = useState(start === "practice")
+  const [chosen, setChosen] = useState<ModelChoice>({ provider: "local", model: "base" })
+  const [catalogue, setCatalogue] = useState(FIXTURE)
+  const [inChat, setInChat] = useState(false)
+  const [declined, setDeclined] = useState(false)
+  const close = () => setStep(undefined)
+  const rows = sttProviderRows(catalogue)
+  const selected = rows.find((row) => row.target === keyOpen)
+  const ready = () => {
+    setKeyOpen("")
+    setStep("return")
+  }
+  const back = () => {
+    setPage(false)
+    setStep(step === "return" ? "model" : step === "providers" ? "add-provider" : step)
+  }
+  if (inChat) return <HostSttPracticePreview start="mic" />
   return (
     <div className="relative size-full overflow-hidden">
-      <ProfileScreen start="middle" />
-      {open ? (
-        <SpeechSetupFlow
+      {page ? (
+        <main className="size-full overflow-y-auto px-4">
+          <ProfileFrame name="Hermes" back="Profile" title="Providers" onBack={back}>
+            <ProviderRows
+              rows={{ providers: LLM_ROWS, stt: rows, endpoints: [] }}
+              onOpen={setKeyOpen}
+            />
+          </ProfileFrame>
+        </main>
+      ) : (
+        <ProfileScreen
+          start="top"
+          guideDemo={{
+            enabled,
+            model: `${chosen.provider}/${chosen.model}`,
+            onToggle: (on) => {
+              if (step === "enable" || declined || enabled) {
+                setEnabled(on)
+                if (step === "enable" && on) setStep("practice")
+              } else setStep("offer")
+            },
+            onModel: () => setPicker(true),
+            onProviders: () => {
+              setPage(true)
+              if (step === "add-provider") setStep("providers")
+            },
+          }}
+        />
+      )}
+      {step && !picker && !keyOpen && step !== "providers" && (
+        <HostSttGuide
+          step={step}
+          route={route}
           name="Hermes"
-          read={
-            !recovered && start === "loading"
-              ? { state: "reading" }
-              : !recovered && start === "failed"
-                ? { state: "failed", said: "Couldn’t read this bot’s speech options." }
-                : { state: "read", value: speechSetupOf(SPEECH_SETUP_FIXTURE) }
-          }
-          keyWrites
-          start={stage}
-          initialProvider={start === "new-key" ? "groq" : "openai"}
-          initialWords={start === "heard" || start === "done" ? "Help me plan my day." : ""}
-          onRetry={() => recover(true)}
-          onApply={async () => {}}
-          onClose={() => setOpen(false)}
-          renderPractice={(index, result) => (
-            <PracticeSample
-              key={index}
-              index={index}
-              onResult={result}
-              initial={start === "heard" && index === 0}
+          local
+          cloud
+          readyCloud
+          onAccept={() => setStep("route")}
+          onDecline={() => {
+            setDeclined(true)
+            close()
+          }}
+          onRoute={(next) => {
+            setRoute(next)
+            setStep(next === "local" ? "model" : "add-provider")
+          }}
+          onPractice={() => setInChat(true)}
+          onClose={close}
+        />
+      )}
+      {step === "providers" && page && !keyOpen && (
+        <GuideTip
+          anchor="host-stt-provider-list"
+          title="Choose any speech provider"
+          body="These are the speech-to-text services. Open the one you want, then add its key or reuse a saved key."
+          onClose={close}
+        />
+      )}
+      {selected && (
+        <KeySheet
+          key={selected.target}
+          row={selected}
+          keySet={selected.keySet}
+          env={selected.env}
+          addressEnv={selected.addressEnv}
+          address={selected.address}
+          onClose={() => setKeyOpen("")}
+          guide={step === "providers" ? { onClose: close, onUseExisting: ready } : undefined}
+          onSave={async (key) => {
+            if (key)
+              setCatalogue((old) =>
+                old.map((p) =>
+                  `stt:${p.name}` === selected.target
+                    ? { ...p, keySet: true, masked: "***demo" }
+                    : p,
+                ),
+              )
+            ready()
+          }}
+        />
+      )}
+      {picker && (
+        <BottomSheet
+          label="Speech to text"
+          onClose={() => setPicker(false)}
+          className="max-h-[min(640px,85dvh)]"
+        >
+          <ModelChooser
+            setupAnchor="host-stt-model-picker"
+            botName="Hermes"
+            title="Speech to text"
+            none={null}
+            ranked={false}
+            menu={{
+              providers: MODEL_MENU.filter(
+                (p) => p.slug === "local" || catalogue.some((c) => c.name === p.slug && c.keySet),
+              ),
+              model: chosen.model,
+            }}
+            recent={[]}
+            chosen={chosen}
+            onRefresh={() => {}}
+            onClose={() => setPicker(false)}
+            onPick={(pick) => {
+              if (pick) {
+                setChosen(pick)
+                if (step === "model") setStep(enabled ? "practice" : "enable")
+              }
+              setPicker(false)
+            }}
+          />
+          {step === "model" && (
+            <GuideTip
+              anchor="host-stt-model-picker"
+              title="Pick a model"
+              body={
+                route === "local"
+                  ? "Open Local, then select the model you want Hermes to run."
+                  : "Open your configured speech provider and choose a model."
+              }
+              onClose={close}
             />
           )}
-        />
-      ) : (
-        <Button className="absolute right-4 bottom-10 h-12" onClick={() => setOpen(true)}>
-          Set up Host STT
-        </Button>
+        </BottomSheet>
       )}
     </div>
   )

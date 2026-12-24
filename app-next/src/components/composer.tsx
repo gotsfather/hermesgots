@@ -65,6 +65,9 @@ interface ComposerProps {
   listening?: boolean
   /** The host can't hear you yet: the mic is greyed, and pressing it says why. */
   micOff?: boolean
+  /** Optional coachmark anchors on the real composer and mic. */
+  micGuideAnchor?: string
+  draftGuideAnchor?: string
   /** Takes the form's place inside the box while you talk: the voice bar or local Dune panel. */
   voice?: ReactNode
   placeholder?: string
@@ -513,6 +516,8 @@ export function Composer({
   onTalkPress,
   listening,
   micOff,
+  micGuideAnchor,
+  draftGuideAnchor,
   voice,
   placeholder,
   edge,
@@ -536,6 +541,7 @@ export function Composer({
       type="button"
       aria-label={micOff ? "Talk, not available yet" : listening ? "Stop listening" : "Talk"}
       aria-pressed={listening ?? undefined}
+      data-setup-anchor={micGuideAnchor}
       onPointerDown={onTalkPress}
       onClick={(event) => {
         // A pointer's press already started the take; a key's click has no pointer.
@@ -556,7 +562,10 @@ export function Composer({
     </button>
   )
   return (
-    <div className={cn("relative flex flex-col gap-2 px-4", className)}>
+    <div
+      data-setup-anchor={draftGuideAnchor}
+      className={cn("relative flex flex-col gap-2 px-4", className)}
+    >
       {edge}
       <ComposerBox files={files} className="relative">
         <Presence>

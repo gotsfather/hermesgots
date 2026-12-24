@@ -149,6 +149,7 @@ export function ModelPill({
 }
 
 export interface ModelChooserProps {
+  setupAnchor?: string
   botName: string
   /** The bot's face, drawn beside its own model. */
   face?: ReactNode
@@ -260,6 +261,7 @@ function ModelListSkeleton({
 
 /** The picker itself, the same inside the sheet and the popover. */
 export function ModelChooser({
+  setupAnchor,
   botName,
   face,
   menu,
@@ -331,7 +333,7 @@ export function ModelChooser({
           onClose()
         }}
       >
-        <div className="flex min-h-12 items-center gap-1">
+        <div data-setup-anchor={setupAnchor} className="flex min-h-12 items-center gap-1">
           <IconButton label="All models" onClick={() => setThinkingOpen(false)}>
             <ChevronLeftIcon className="size-5" />
           </IconButton>
@@ -365,7 +367,7 @@ export function ModelChooser({
         else onClose()
       }}
     >
-      <div className="flex min-h-12 items-center gap-1">
+      <div data-setup-anchor={setupAnchor} className="flex min-h-12 items-center gap-1">
         {provider && (
           <IconButton
             label="All providers"

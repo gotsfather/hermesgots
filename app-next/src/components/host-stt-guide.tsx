@@ -1,0 +1,141 @@
+/** Host STT coaching: existing app destinations are the steps, never a parallel setup form. */
+import { Button } from "@/components/ui/button"
+import { GuideTip } from "@/components/setup-guide-tip"
+
+export type HostGuideStep =
+  "offer" | "route" | "add-provider" | "providers" | "return" | "model" | "enable" | "practice"
+export type HostGuideRoute = "local" | "cloud"
+
+export function HostSttGuide({
+  step,
+  route,
+  name,
+  local,
+  cloud,
+  readyCloud,
+  entry,
+  onAccept,
+  onDecline,
+  onRoute,
+  onPractice,
+  onClose,
+}: {
+  step: HostGuideStep
+  entry?: string
+  route?: HostGuideRoute
+  name: string
+  local: boolean
+  cloud: boolean
+  readyCloud: boolean
+  onAccept: () => void
+  onDecline: () => void
+  onRoute: (route: HostGuideRoute) => void
+  onPractice: () => void
+  onClose: () => void
+}) {
+  if (step === "providers") return null // rendered by the actual Providers page (including its key sheet)
+  if (step === "offer")
+    return (
+      <GuideTip
+        anchor={entry ?? "host-stt-enable"}
+        title="Set up Host STT?"
+        body="Want a little help setting up speech to text for this bot? We’ll show you where to go."
+        onClose={onClose}
+        actions={
+          <>
+            <Button variant="ghost" size="sm" onClick={onDecline}>
+              Set up myself
+            </Button>
+            <Button size="sm" onClick={onAccept}>
+              Guide me
+            </Button>
+          </>
+        }
+      />
+    )
+  if (step === "route")
+    return (
+      <GuideTip
+        anchor="host-stt-enable"
+        title="Where should speech be processed?"
+        body="Use faster-whisper on your Hermes host, or a cloud provider through Hermes. Cloud transcription may incur charges."
+        onClose={onClose}
+        actions={
+          <>
+            {local && (
+              <Button size="sm" variant="outline" onClick={() => onRoute("local")}>
+                On Hermes host
+              </Button>
+            )}
+            {cloud && (
+              <Button size="sm" variant="outline" onClick={() => onRoute("cloud")}>
+                Cloud provider
+              </Button>
+            )}
+          </>
+        }
+      />
+    )
+  if (step === "add-provider")
+    return (
+      <GuideTip
+        anchor="host-stt-add-provider"
+        title="Choose a speech provider"
+        body={
+          readyCloud
+            ? "Open Add new provider to use a saved speech provider or configure another."
+            : "Open Add new provider. The app lists the speech-to-text services your host offers."
+        }
+        onClose={onClose}
+      />
+    )
+  if (step === "return")
+    return (
+      <GuideTip
+        anchor="profile-back"
+        title="Provider ready"
+        body="Go back to the bot’s profile. Next, choose which speech model to use."
+        onClose={onClose}
+      />
+    )
+  if (step === "model")
+    return (
+      <GuideTip
+        anchor="host-stt-model"
+        title="Select a speech model"
+        body={
+          route === "local"
+            ? "Open Speech to text, pick Local, and choose a faster-whisper model. Your host may need to download it."
+            : "Open Speech to text, choose your configured provider, and pick a model."
+        }
+        onClose={onClose}
+      />
+    )
+  if (step === "enable")
+    return (
+      <GuideTip
+        anchor="host-stt-enable"
+        title="Enable Host STT"
+        body="Turn this switch on to let your selected model transcribe your voice."
+        onClose={onClose}
+      />
+    )
+  return (
+    <GuideTip
+      anchor="host-stt-enable"
+      title="Ready to try dictation?"
+      body={`Open a new thread with ${name} and use its microphone to see your words appear. Nothing will be sent automatically.`}
+      onClose={onClose}
+      actions={
+        <>
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            Not now
+          </Button>
+          <Button size="sm" onClick={onPractice}>
+            Try in new thread
+          </Button>
+        </>
+      }
+    />
+  )
+}

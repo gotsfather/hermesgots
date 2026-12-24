@@ -4,7 +4,7 @@
  * allowed, and asks one missing grant at a time before it starts the service.
  */
 import { useLiveQuery } from "dexie-react-hooks"
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { DictationHistory } from "@/components/dictation-history"
 import { BotBubbleSheet, BubbleCard, type BubblePickBot } from "@/components/bubble-card"
@@ -14,7 +14,7 @@ import { isDesktop } from "@/lib/desktop"
 import { pickHosts, useSpeechLines } from "@/components/bubble-pick"
 import { LocalModelSheet } from "@/components/local-model-sheet"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
-import { cleanupRowValue, modelRowValue } from "@/lib/local-model"
+import { chosenModelId, cleanupRowValue, modelRowValue } from "@/lib/local-model"
 import { useLocalModels } from "@/lib/use-local-models"
 import { useSmartCleanupShown } from "@/lib/use-developer-settings"
 import { liveBubbleBridge, type BubbleBridge } from "@/lib/bubble-bridge"
@@ -22,12 +22,12 @@ import { hasBubbleHost } from "@/lib/bubble-config"
 import { firstMissing, type BubbleGrant, type BubbleState } from "@/lib/bubble-setup"
 import { db } from "@/lib/db"
 import { readAIDictationSetup, rememberAIDictationSetup } from "@/lib/ai-dictation-setup"
-import { chosenModelId } from "@/lib/local-model"
 import { getBubbleProfile } from "@/lib/device-settings"
 import { faceOf } from "@/lib/face"
 import { tell } from "@/lib/tell"
 
-const AIDictationSetup = lazy(() => import("@/components/ai-dictation-setup"))
+import { NativeAIDictationGuide } from "@/components/ai-dictation-setup"
+import { enableReadyAI, useAIDictationGuide } from "@/lib/use-ai-dictation-guide"
 
 /** What the phone said when it would not start, in the words the setup showed why for. */
 const REFUSED: Record<BubbleGrant, string> = {
@@ -75,7 +75,7 @@ export function BubbleSettings({
   const checking = useRef(false)
   const [picking, setPicking] = useState(false)
   const models = useLocalModels(modelBridge)
-  const [aiSetup, setAiSetup] = useState(false)
+  const ai = useAIDictationGuide()
   const smartOn = useSmartCleanupShown() === true
   const profiles = useLiveQuery(() => db.profiles.toArray(), [])
   const bubbleBot = useLiveQuery(getBubbleProfile, [])
@@ -211,12 +211,39 @@ export function BubbleSettings({
     if (!next?.localTranscription) throw new Error("Couldn’t enable AI Dictation. Try again.")
   }
   const local = async (on: boolean) => {
-    if (on && models.available && !(await readAIDictationSetup())) {
-      setAiSetup(true)
+    if (busy) return
+    if (on && models.available) {
+      if (!ai.stage && !ai.dismissed && !(await readAIDictationSetup())) {
+        ai.setStage("intro")
+        return
+      }
+      if (ai.stage === "intro") return
+      if (
+        !chosenModelId(await modelBridge.state()) ||
+        models.pending.speech ||
+        models.pending.smart ||
+        models.busy
+      ) {
+        ai.setManual(true)
+        models.setPicking(true)
+        return
+      }
+      setBusy(true)
+      try {
+        await enableReadyAI(modelBridge, enableAI, deviceEnabled)
+        ai.setManual(false)
+        if (ai.stage === "model") ai.setStage("try")
+      } catch (error) {
+        tell.error(error instanceof Error ? error.message : "Couldn’t enable AI Dictation.")
+      } finally {
+        setBusy(false)
+      }
       return
     }
-    if (!on && state?.localTranscription && chosenModelId(models.state))
+    if (!on && state?.localTranscription && chosenModelId(models.state)) {
       await rememberAIDictationSetup()
+      if (ai.stage) ai.close()
+    }
     await bridge.setLocalTranscription(on)
     await refresh()
   }
@@ -235,6 +262,7 @@ export function BubbleSettings({
         modelName={modelName}
         cleanupName={chosenCleanupName}
         smartCleanup={smartOn}
+        preparingAI={ai.preparing}
         asking={asking}
         busy={busy}
         onToggle={(on) => void toggle(on)}
@@ -257,17 +285,16 @@ export function BubbleSettings({
           />
         )}
       </Presence>
-      {aiSetup && (
-        <Suspense fallback={null}>
-          <AIDictationSetup
-            models={models}
-            modelBridge={modelBridge}
-            smartCleanup={smartOn}
-            enable={enableAI}
-            enabled={deviceEnabled}
-            onClose={() => setAiSetup(false)}
-          />
-        </Suspense>
+      {ai.stage && (
+        <NativeAIDictationGuide
+          stage={ai.stage}
+          setStage={ai.setStage}
+          models={models}
+          modelBridge={modelBridge}
+          smartCleanup={smartOn}
+          enabled={deviceEnabled}
+          onClose={ai.close}
+        />
       )}
       <Presence>
         {models.picking && (

@@ -34,7 +34,7 @@ const button = (text: string) =>
     (b) => b.textContent?.trim() === text || b.getAttribute("aria-label") === text,
   ) ?? null
 const toggle = () => find('[role="switch"][aria-label="AI Dictation"]')
-function nativeModel(ready = false) {
+function nativeModel(ready = false, failFirst = false) {
   let state: LocalModelsState = {
     recommended: "lite",
     selected: ready ? "lite" : null,
@@ -51,6 +51,14 @@ function nativeModel(ready = false) {
     state: async () => structuredClone(state),
     download: async (id) => {
       calls.push(`download:${id}`)
+      if (failFirst) {
+        failFirst = false
+        state = {
+          ...state,
+          models: state.models.map((m) => (m.id === id ? { id, phase: "error" } : m)),
+        }
+        throw new Error("Couldn’t download the model.")
+      }
       state = {
         ...state,
         models: state.models.map((m) => (m.id === id ? { id, phase: "ready" } : m)),
@@ -164,7 +172,7 @@ function fakeAudio() {
   }
 }
 
-test("Android AI Dictation switch opens a native-only wizard, downloads before enabling, records two device takes without a host", async () => {
+test("Android AI Dictation coach uses the real Model row and switch, then records two native takes without a host", async () => {
   const models = nativeModel(),
     phone = nativeBubble(),
     audio = fakeAudio()
@@ -176,20 +184,27 @@ test("Android AI Dictation switch opens a native-only wizard, downloads before e
   await mount(<BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} />, async () => {
     await until(() => !!toggle(), "AI Dictation toggle visible")
     await click(toggle())
-    await until(() => !!button("Get started"), "native wizard opens")
+    await until(() => !!button("Show me"), "native coach opens")
     assert.equal(phone.calls.length, 0)
-    await click(button("Get started"))
-    assert.equal((button("Enable & test") as HTMLButtonElement).disabled, true)
+    assert.equal(find('[role="dialog"]'), null, "coaching does not block the settings")
+    await click(button("Show me"))
+    await until(() => !!button("Model, Not selected. Change model"), "real model row")
+    assert.equal(toggle()?.getAttribute("aria-checked"), "false")
+    await click(button("Model, Not selected. Change model"))
+    await until(() => !!button("Download Fluid Speech Pro Lite"), "real model picker")
     assert.equal(find('input[type="password"]'), null)
     await click(button("Download Fluid Speech Pro Lite"))
     await until(
-      () => !(button("Enable & test") as HTMLButtonElement).disabled,
+      () => document.body.textContent?.includes("Turn on AI Dictation") === true,
       "downloaded model selected",
     )
     assert.deepEqual(models.calls.slice(0, 2), ["download:lite", "select:lite"])
     assert.equal(phone.calls.length, 0, "downloading does not enable")
-    await click(button("Enable & test"))
-    await until(() => !!button("Record practice take"), "practice offered")
+    await click(toggle())
+    await until(() => !!button("Try it"), "practice offered, not started")
+    assert.equal(button("Record practice take"), null)
+    await click(button("Try it"))
+    await until(() => !!button("Record practice take"), "practice shown")
     assert.deepEqual(phone.calls, [true])
     assert.equal(await readAIDictationSetup(), true)
     for (let i = 0; i < 2; i++) {
@@ -216,11 +231,11 @@ test("Android AI Dictation switch opens a native-only wizard, downloads before e
     await click(toggle())
     await click(toggle())
     assert.deepEqual(phone.calls, [true, false, true], "returning device keeps ordinary switch")
-    assert.equal(button("Get started"), null)
+    assert.equal(button("Show me"), null)
   })
 })
 
-test("Mac AI Dictation setup uses shell preference; choosing a model does not turn it on before Enable & test", async () => {
+test("Mac coach uses the actual model picker and keeps the device off until the real toggle", async () => {
   const models = nativeModel()
   let state: HoldSettings = { enabled: false, key: ["AltRight"], look: "dune" }
   const writes: (boolean | undefined)[] = []
@@ -239,19 +254,76 @@ test("Mac AI Dictation setup uses shell preference; choosing a model does not tu
   await mount(<HoldSettingsCard bridge={bridge} modelBridge={models.bridge} />, async () => {
     await until(() => !!toggle(), "AI Dictation toggle visible")
     await click(toggle())
-    await until(() => !!button("Get started"), "native setup opens")
+    await until(() => !!button("Show me"), "native coaching offered")
+    assert.deepEqual(writes, [], "merely offering help makes no settings write")
+    await click(button("Show me"))
+    await click(button("Model, Not selected. Change model"))
+    await until(() => !!button("Download Fluid Speech Pro Lite"), "real model picker is visible")
     assert.deepEqual(writes, [false], "effective off is pinned while choosing a first model")
-    await click(button("Get started"))
     await click(button("Download Fluid Speech Pro Lite"))
-    await until(() => !(button("Enable & test") as HTMLButtonElement).disabled, "ready model")
+    await until(
+      () => document.body.textContent?.includes("Turn on AI Dictation") === true,
+      "ready model",
+    )
     assert.deepEqual(writes, [false])
-    await click(button("Enable & test"))
-    await until(() => !!button("Record practice take"), "native practice offered")
+    await click(toggle())
+    await until(() => !!button("Skip practice"), "native practice offered")
     assert.deepEqual(writes, [false, true])
-    await click(button("Skip test"))
-    await click(button("Skip test"))
-    await click(button("Done"))
+    await click(button("Skip practice"))
     assert.equal(toggle()?.getAttribute("aria-checked"), "true")
+  })
+})
+
+test("Declining native coaching leaves ordinary settings available and never enables a missing model", async () => {
+  const models = nativeModel()
+  const phone = nativeBubble()
+  await mount(<BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} />, async () => {
+    await until(() => !!toggle(), "AI switch")
+    await click(toggle())
+    await until(() => !!button("Not now"), "offer help")
+    await click(button("Not now"))
+    await until(() => button("Not now") === null, "guide closes")
+    assert.equal(await readAIDictationSetup(), true)
+    assert.deepEqual(phone.calls, [])
+    await click(toggle())
+    await until(() => !!button("Download Fluid Speech Pro Lite"), "ordinary model picker")
+    assert.equal(button("Show me"), null)
+    await click(button("Download Fluid Speech Pro Lite"))
+    await until(() => !!button("Model, Fluid Speech Pro Lite. Change model"), "model selected")
+    assert.deepEqual(phone.calls, [])
+    await click(toggle())
+    await until(() => toggle()?.getAttribute("aria-checked") === "true", "ordinary enable")
+    assert.deepEqual(phone.calls, [true])
+    assert.equal(button("Try it"), null)
+  })
+})
+
+test("A failed download never enables AI Dictation and coaching follows the real retry", async () => {
+  const models = nativeModel(false, true)
+  const phone = nativeBubble()
+  await mount(<BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} />, async () => {
+    await until(() => !!toggle(), "AI switch")
+    await click(toggle())
+    await click(button("Show me"))
+    await click(button("Model, Not selected. Change model"))
+    await until(() => !!button("Download Fluid Speech Pro Lite"), "actual picker")
+    await click(button("Download Fluid Speech Pro Lite"))
+    await until(
+      () => document.body.textContent?.includes("Try the download again") === true,
+      "failed guide",
+    )
+    assert.deepEqual(phone.calls, [])
+    await click(button("Model, Not selected. Change model"))
+    await until(() => !!button("Download Fluid Speech Pro Lite"), "retry in actual picker")
+    await click(button("Download Fluid Speech Pro Lite"))
+    await until(
+      () => document.body.textContent?.includes("Turn on AI Dictation") === true,
+      "retry ready",
+    )
+    assert.deepEqual(phone.calls, [])
+    await click(toggle())
+    await until(() => !!button("Try it"), "enable and opt-in practice offer")
+    assert.deepEqual(phone.calls, [true])
   })
 })
 

@@ -1840,6 +1840,134 @@ test("the mic opens the voice bar, and Stop puts the host's words in the box", a
   await db.profiles.clear()
 })
 
+const hostPracticeScreen = (lineup = false) => (
+  <MemoryRouter
+    initialEntries={[
+      {
+        pathname: "/bot/p1/threads/new",
+        state: {
+          practice: "host-stt",
+          hubTrail: { root: lineup ? "/all/chat" : "/bot/p1/chat", depth: 2, backTo: "Profile" },
+        },
+      },
+    ]}
+  >
+    <Routes>
+      <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+test("Host STT guide opens the real unsent new-thread composer and records only when asked", async () => {
+  await db.profiles.bulkPut([
+    profile,
+    { ...profile, id: "p2", botId: "p2", name: "Scout", baseUrl: "https://scout.invalid/v1" },
+  ])
+  const fake = host()
+  mic()
+  // The user's existing device setting can be on. The host walkthrough must still test the host.
+  const globalShell = globalThis as { __TAURI_INTERNALS__?: unknown }
+  const realShell = globalShell.__TAURI_INTERNALS__
+  const native: string[] = []
+  globalShell.__TAURI_INTERNALS__ = {
+    invoke: async (command: string) => {
+      native.push(command)
+      if (command === "dictation_state")
+        return {
+          recommended: "lite",
+          selected: "lite",
+          models: [{ id: "lite", phase: "ready" }],
+          cleanup: "normal",
+        }
+      if (command === "hold_settings")
+        return { enabled: false, key: ["AltRight"], look: "dune", localTranscription: true }
+      if (command === "dictation_set_smart_switch") return undefined
+      throw new Error(command)
+    },
+  }
+  try {
+    await mount(hostPracticeScreen(true), async () => {
+      await until(() => Boolean(find("[data-setup-tip]")), "Host STT practice appears")
+      assert.ok(find('[data-setup-anchor="host-stt-mic"]'))
+      assert.match(find("[data-setup-tip]")?.textContent ?? "", /Try dictation/)
+      assert.equal((find("form textarea") as HTMLTextAreaElement).value, "")
+      assert.ok(
+        find('textarea[aria-label="Message Hermes"]'),
+        "the selected bot’s new-thread composer is open, including in Lineup",
+      )
+      assert.equal(voiceBar(), null, "the guide does not turn the mic on")
+      assert.ok(
+        !fake.seen.some((line) => /POST .*dictation.*(?:piece|confirm|live)/.test(line)),
+        fake.seen.join("; "),
+      )
+      await click(find('[data-setup-anchor="host-stt-mic"]'))
+      await settle()
+      assert.ok(voiceBar(), "host mic starts, even with local model enabled")
+      assert.ok(find('[data-setup-anchor="host-stt-stop"]'))
+      assert.equal(inBar("Send"), null, "a practice recording can only become draft text")
+      await click(inBar("Stop"))
+      await until(
+        () =>
+          (find("form textarea") as HTMLTextAreaElement | null)?.value === "turn the heating down",
+        "the host’s final transcript appears in the actual composer",
+      )
+      assert.match(find("[data-setup-tip]")?.textContent ?? "", /You’ve dictated a draft/)
+      assert.ok(
+        fake.seen.some((line) => /dictation\/[^/]+\/piece\?index=0/.test(line)),
+        fake.seen.join("; "),
+      )
+      assert.deepEqual(fake.bodies.confirm, { pieces: 1 })
+      assert.ok(
+        !fake.seen.some((line) => /POST https:\/\/scout.invalid.*dictation/.test(line)),
+        "no recording reaches the other bot",
+      )
+      assert.ok(
+        !fake.seen.some(
+          (line) =>
+            line === "POST /v1/runs" || (line.startsWith("POST") && line.endsWith("/dictations")),
+        ),
+        fake.seen.join("; "),
+      )
+      assert.equal(await db.conversations.count(), 0, "no chat exists until it is sent")
+      // Other mounted settings hooks may read the model; the take itself must never use it.
+      assert.ok(!native.includes("dictation_transcribe"), native.join("; "))
+      const done = Array.from(document.querySelectorAll("[data-setup-tip] button")).find(
+        (b) => b.textContent === "Done",
+      )
+      await click(done ?? null)
+      await until(() => !find("[data-setup-tip]"), "the guide closes")
+      assert.equal((find("form textarea") as HTMLTextAreaElement).value, "turn the heating down")
+    })
+  } finally {
+    globalShell.__TAURI_INTERNALS__ = realShell
+    await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("leaving the Host STT guide cancels a recording and restores the ordinary new-thread controls", async () => {
+  await db.profiles.put(profile)
+  const fake = host()
+  mic()
+  await mount(hostPracticeScreen(), async () => {
+    await until(() => Boolean(find("[data-setup-tip]")), "Host STT practice appears")
+    await click(find('[data-setup-anchor="host-stt-mic"]'))
+    await settle()
+    assert.ok(voiceBar())
+    await click(find('[aria-label="Exit setup guide"]'))
+    await until(() => !find("[data-setup-tip]") && !voiceBar(), "both guide and recorder close")
+    assert.equal(find('[data-setup-anchor="host-stt-mic"]'), null)
+    assert.equal((find("form textarea") as HTMLTextAreaElement).value, "")
+    assert.ok(!fake.seen.some((line) => line.endsWith("/confirm") || line === "POST /v1/runs"))
+    await click(find('[aria-label="Talk"]'))
+    await settle()
+    assert.ok(inBar("Send"), "normal dictation is back")
+    await click(inBar("Cancel"))
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
 test("selected live cloud provider uses the real Dune and immediately permits another take", async () => {
   await db.profiles.put(profile)
   let allowLive!: () => void
@@ -1858,7 +1986,9 @@ test("selected live cloud provider uses the real Dune and immediately permits an
   const realAudio = globalThis.AudioContext
   const realGetContext = window.HTMLCanvasElement.prototype.getContext
   Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
-    configurable: true, writable: true, value: () => null,
+    configurable: true,
+    writable: true,
+    value: () => null,
   })
   let capture: ((event: unknown) => void) | undefined
   class FakeAudio {
@@ -1915,7 +2045,10 @@ test("selected live cloud provider uses the real Dune and immediately permits an
       assert.equal(fake.seen.filter((line) => /\/live\/finish$/.test(line)).length, 1)
       assert.equal(fake.seen.filter((line) => /^POST .*\/dictations$/.test(line)).length, 1)
       assert.equal((fake.bodies.dictationHistory as { provider?: string }).provider, "openai")
-      assert.equal((fake.bodies.dictationHistory as { model?: string }).model, "gpt-live-transcribe")
+      assert.equal(
+        (fake.bodies.dictationHistory as { model?: string }).model,
+        "gpt-live-transcribe",
+      )
       assert.ok(
         !fake.seen.some((line) => /\/piece\?/.test(line)),
         "successful stream does not send its backup",
@@ -2935,6 +3068,7 @@ test("a new thread opened with a send on its way draws its header at once, even 
  * Working before the host's live-runs answer names the run, and returns to Idle when the run ends.
  */
 test("sending a message moves its sidebar row to Working at once", async () => {
+  await saveSettings({ todayUnfolded: true })
   const T = Date.now()
   const chat: Conversation = {
     id: "c1",
@@ -2976,7 +3110,11 @@ test("sending a message moves its sidebar row to Working at once", async () => {
         await settle()
         const section = (name: string) =>
           find(`aside[aria-label="Sidebar"] section[aria-label="${name}"]`)?.textContent ?? ""
-        assert.match(section("Idle"), /Nightly build/, "the seeded thread starts under Idle")
+        assert.match(
+          section("Idle and done"),
+          /Nightly build/,
+          "the seeded thread starts under Idle",
+        )
         assert.doesNotMatch(section("Working"), /Nightly build/)
 
         await type("Run the build")
@@ -2987,12 +3125,12 @@ test("sending a message moves its sidebar row to Working at once", async () => {
           /Nightly build/,
           "the row moves to Working at once, before a live-runs poll names the run",
         )
-        assert.doesNotMatch(section("Idle"), /Nightly build/)
+        assert.doesNotMatch(section("Idle and done"), /Nightly build/)
 
         await fake.event({ event: "run.completed", seq: 0 })
         await fake.end()
         assert.match(
-          section("Idle"),
+          section("Idle and done"),
           /Nightly build/,
           "the row goes back to Idle when the run ends",
         )
@@ -3012,6 +3150,7 @@ test("sending a message moves its sidebar row to Working at once", async () => {
  * next answer covers the session.
  */
 test("a started thread keeps its Working mark after the reader goes back", async () => {
+  await saveSettings({ todayUnfolded: true })
   await db.profiles.put(profile)
   await db.conversations.put({
     id: "c-main",
@@ -3057,14 +3196,16 @@ test("a started thread keeps its Working mark after the reader goes back", async
         await act(async () => fake.releaseRun())
         await settle()
         await until(
-          () => section("Working").includes("New chat") || section("Idle").includes("New chat"),
+          () =>
+            section("Working").includes("New chat") ||
+            section("Idle and done").includes("New chat"),
         )
         assert.match(
           section("Working"),
           /New chat/,
-          `the started thread is Working in the list at once — idle: ${section("Idle")}`,
+          `the started thread is Working in the list at once — idle: ${section("Idle and done")}`,
         )
-        assert.doesNotMatch(section("Idle"), /New chat/)
+        assert.doesNotMatch(section("Idle and done"), /New chat/)
         // Opening the started thread while its run is still going keeps its Working mark.
         await click(find('aside[aria-label="Sidebar"] section[aria-label="Working"] button'))
         await settle()
@@ -3074,12 +3215,16 @@ test("a started thread keeps its Working mark after the reader goes back", async
           /New chat/,
           "opening the started thread keeps its Working mark in the list",
         )
-        assert.doesNotMatch(section("Idle"), /New chat/)
+        assert.doesNotMatch(section("Idle and done"), /New chat/)
         await until(() => find("[data-thread-head]") !== null)
         await act(async () => refreshRuns(profile))
         await settle()
-        await until(() => section("Idle").includes("New chat"))
-        assert.match(section("Idle"), /New chat/, "the host's answer takes the row back to Idle")
+        await until(() => section("Idle and done").includes("New chat"))
+        assert.match(
+          section("Idle and done"),
+          /New chat/,
+          "the host's answer takes the row back to Idle",
+        )
         assert.doesNotMatch(section("Working"), /New chat/)
       },
     )

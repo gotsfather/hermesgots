@@ -252,4 +252,4 @@ over the same History (ADR 0310).
 - Toast words get shorter.
 
 - The first enable of AI Dictation, where the native model bridge is available, opens the separate
-  [AI Dictation setup](ai-dictation-setup.md). The host speech-to-text wizard belongs to a bot’s profile.
+  [AI Dictation setup](ai-dictation-setup.md). The host speech-to-text walkthrough belongs to a bot’s profile.

@@ -268,6 +268,7 @@ function FieldRow({
       <SettingsRow
         icon={ICONS.switch}
         title={title}
+        setupAnchor={field.key === "stt.enabled" ? "host-stt-advanced" : undefined}
         sub={field.note}
         checked={rowOn(block, field.key)}
         disabled={saving}

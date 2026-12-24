@@ -28,3 +28,20 @@ export function reasonText(reason: WaitingReason) {
   if (reason.kind === "plan") return "Plan ready for review"
   return "Needs you"
 }
+
+/** What a row says of a prompt nobody answered in time: its command was blocked, or the bot chose. */
+export const RAN_OUT_TEXT = { approval: "Timed out", question: "Went ahead without you" } as const
+
+const MINUTE = 60_000
+const UNITS = [
+  { ms: 24 * 60 * MINUTE, word: "d" },
+  { ms: 60 * MINUTE, word: "h" },
+  { ms: MINUTE, word: "m" },
+]
+
+/** A prompt's time left as a row prints it (`4m left`), and how long that stays true, in ms. */
+export function timeLeft(ms: number): { words: string; next?: number } {
+  const unit = UNITS.find((one) => ms >= one.ms)
+  if (!unit) return { words: "<1m left" }
+  return { words: `${Math.floor(ms / unit.ms)}${unit.word} left`, next: (ms % unit.ms) + 1 }
+}

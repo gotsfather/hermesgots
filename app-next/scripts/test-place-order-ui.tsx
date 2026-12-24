@@ -9,11 +9,12 @@ import { db, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { DEFAULT_PLACE_ORDER, canvasPlaceId, type HubPlaceId } from "@/lib/place-order"
 import { notePlaceCanvases } from "@/lib/place-canvases"
-import { moveNavigationPlace } from "@/lib/places-navigation"
+import { moveNavigationPlace, QUICK_PLACES } from "@/lib/places-navigation"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { usePlacesChrome } from "@/components/use-places-chrome"
 import { DesktopPlaceRow } from "@/components/places-navigation"
 import { usePlacesEditor } from "@/components/use-places-editor"
+import { GONE_MS, REST_MS } from "@/lib/use-mouse-rest"
 import { usePlaceOrder } from "@/lib/use-place-order"
 import { click, find, mount, until } from "./component-kit"
 
@@ -403,29 +404,18 @@ test("live Places expands above Less on rail and desktop without moving the page
           await act(async () => {
             settings.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
           })
-          assert.equal(
-            more.getAttribute("aria-expanded"),
-            "false",
-            "Escape works even outside More",
-          )
-          assert.equal(document.activeElement, more, "Escape restores focus")
-          await click(more)
           await act(async () => {
             settings.dispatchEvent(
               new MouseEvent("pointerdown", { bubbles: true, cancelable: true }),
             )
           })
-          assert.equal(more.getAttribute("aria-expanded"), "false", "outside pointerdown closes")
+          assert.equal(more.getAttribute("aria-expanded"), "true", "only Less closes it")
           await click(settings)
           await until(
             () => find("h1")?.textContent === "Settings",
             "the outside sidebar control still navigates",
           )
-          assert.equal(
-            find('[aria-label="More destinations"]'),
-            null,
-            "outside navigation closes More",
-          )
+          assert.ok(find('[aria-label="More destinations"]'), "going elsewhere leaves More open")
           await click(
             find('nav[aria-label="Places"] button[aria-current="page"]') ??
               [...document.querySelectorAll('nav[aria-label="Places"] button')].find(
@@ -437,7 +427,6 @@ test("live Places expands above Less on rail and desktop without moving the page
             () => Boolean(find('nav[aria-label="Places"] button[data-more-toggle]')),
             "back in chat",
           )
-          await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
         } else {
           await act(async () => {
             const outside = find("main")!
@@ -808,6 +797,70 @@ test("wide More remembers the device's open and closed choices across reloads, b
     globalThis.fetch = realFetch
     await db.settings.clear()
     await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a mouse resting on the desktop's More shows the other places, and a press keeps them", async () => {
+  const rect = HTMLElement.prototype.getBoundingClientRect
+  globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
+  await db.profiles.put(profile("p1", "Hermes", 1))
+  await saveSettings({ widePlacesMoreOpen: false })
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ width: 1280, height: 900, x: 0, y: 0, top: 0, left: 0, right: 1280, bottom: 900 }) as DOMRect
+  const more = () => find('nav[aria-label="Places"] button[data-more-toggle]')!
+  const floating = () => find('[aria-label="Other places"]')
+  const stands = () => Boolean(floating()) && !floating()!.closest("[data-closing]")
+  const mouse = (type: string, to: Element, from: Element | null = null, pointerType = "mouse") =>
+    act(async () => {
+      to.dispatchEvent(
+        Object.assign(new MouseEvent(type, { bubbles: true, relatedTarget: from }), {
+          pointerType,
+        }),
+      )
+    })
+  const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)))
+  try {
+    await withHub(async () => {
+      await until(() => Boolean(find("[data-more-toggle]")), "desktop Places draws")
+      await mouse("pointermove", more(), null, "touch")
+      await wait(REST_MS + 50)
+      assert.equal(floating(), null, "a finger is no hover")
+      await mouse("pointermove", more())
+      await mouse("pointerout", more(), document.body)
+      await wait(REST_MS + 50)
+      assert.equal(floating(), null, "a mouse passing by opens nothing")
+
+      await mouse("pointermove", more())
+      await until(stands, "a mouse at rest opens it")
+      assert.equal(
+        floating()!.querySelectorAll("[data-more-place]").length,
+        DEFAULT_PLACE_ORDER.length - QUICK_PLACES,
+      )
+      assert.equal(more().getAttribute("aria-expanded"), "false", "More itself stays closed")
+      await mouse("pointerout", more(), document.body)
+      await wait(GONE_MS / 2)
+      await mouse("pointermove", floating()!)
+      await wait(GONE_MS + 50)
+      assert.ok(stands(), "straying off for a moment closes nothing")
+      await mouse("pointerout", floating()!, document.body)
+      await until(() => !floating(), "leaving closes it")
+
+      await mouse("pointermove", more())
+      await until(stands, "it opens again")
+      await click(more())
+      await until(() => !floating(), "the press puts the floating one away")
+      assert.equal(more().getAttribute("aria-expanded"), "true", "and opens More to stay")
+      assert.equal((await getSettings()).widePlacesMoreOpen, true)
+      await click(more())
+      await mouse("pointermove", more())
+      await wait(REST_MS + 50)
+      assert.equal(floating(), null, "Less stays shut under the mouse that pressed it")
+    })
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = rect
+    globalThis.fetch = realFetch
+    await db.settings.clear()
     await db.profiles.clear()
   }
 })
