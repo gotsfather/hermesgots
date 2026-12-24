@@ -699,8 +699,9 @@ def _ended(kwargs: Dict[str, Any]) -> None:
     if build.get("wait"):
         _note_waiting(path, build)
         return
-    # A draft that changed since its last check is checked before it publishes: the report is the
-    # build's next turn, and the turn that ends on the same draft publishes (ADR 0171).
+    # A draft that changed since its last check is checked before it publishes. A clean check
+    # publishes it (ADR 0327); any other's report is the build's next turn, and the turn that ends on
+    # the same draft publishes (ADR 0171).
     draft = _draft_bundle(path, build["canvas_id"])
     if draft.page_for_check and draft.fingerprint and build["rounds"] < ROUNDS and _changed(build, draft.fingerprint):
         _checked(path, home, build, draft, session_id)
@@ -916,6 +917,22 @@ def _report_turn(
     outbox.watch(session, profile, path)
 
 
+def _clean(
+    path: Path, build: Dict[str, Any], draft: Draft, report: canvas_checks.CheckReport
+) -> bool:
+    """Whether a check leaves the bot nothing to do, so the build publishes without a report turn.
+
+    The turn costs a whole model run, and after a pass its only work is looking at the screenshots
+    (ADR 0327). It is kept where that look is the check: a canvas's first page, a widget, and a page
+    whose plan filed no tests. Anything the page said on its console is the bot's to read too.
+    """
+    if not report.tests or not report.passing or report.console:
+        return False
+    if draft.widget.state != "none":
+        return False
+    return bool((canvases.record(path, build["canvas_id"]) or {}).get("version"))
+
+
 def _checked(
     path: Path,
     home: Path,
@@ -925,7 +942,8 @@ def _checked(
 ) -> None:
     """One check round: the draft drawn the way the app draws it, and what to do with the answer.
 
-    A check that ran posts its report as the build's next turn and leaves the build open; a check
+    A check that found nothing to fix on a page already published publishes the draft (``_clean``).
+    Any other that ran posts its report as the build's next turn and leaves the build open; a check
     that couldn't run — no Chromium, no harness, a browser that failed or ran out of time, a data
     snapshot past its read's bound — stamps ``unchecked`` and publishes, because a build never stalls on its checks.
     """
@@ -963,6 +981,11 @@ def _checked(
         return
     # The check takes a while, and a build stopped meanwhile takes no further turn.
     if stopped_session(path, build["session_id"]):
+        return
+    if _clean(path, build, draft, report):
+        # A request sent while the check ran is the build's next turn, as one sent mid-run is.
+        if not _owed(path, build):
+            publish(path, home, build["id"], _summary(session_id), draft=draft)
         return
     try:
         _report_turn(path, home, build, report)

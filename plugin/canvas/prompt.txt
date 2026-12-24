@@ -25,10 +25,11 @@ change works in that order:
 2. Write slices into the draft with `canvas_write`/`canvas_edit` (and `canvas_widget_*` for a
    home-screen widget; see `gots:canvas-craft`), reading with `canvas_read`. Nothing reaches the
    reader before publish.
-3. Check: the host renders the draft and returns test results, console errors and light/dark shots
-   at 390px, 768px (plus widget). Fix what they show.
-4. `canvas_memory` what this canvas decided, so every later build is told it.
-5. End on a short summary: it is the version's summary and the lane's row.
+3. `canvas_memory` what this canvas decided, so every later build is told it.
+4. End on a short summary: it is the version's summary and the lane's row.
+5. The host then checks the draft: the plan's tests, the console and light/dark shots at 390px and
+   768px (plus widget). A clean check of a change publishes it at once, so finish 3 and 4 first. Any
+   other check comes back as your next turn: fix what it shows and end on the summary again.
 
 ## Craft
 
