@@ -199,7 +199,7 @@ test("a switch replaces the address, so back leaves the app rather than stepping
   await db.profiles.clear()
 })
 
-test("each sidebar place opens a fresh branch over Chat, and Chat is back where it was", async () => {
+test("each sidebar place goes on top of the page it was tapped on, Chat too", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/chat"]}>
@@ -221,7 +221,7 @@ test("each sidebar place opens a fresh branch over Chat, and Chat is back where 
       await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
       await settle()
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "back on Hermes's chat")
-      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "by going back")
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "as a visit, so Back is Research")
     },
   )
   await db.profiles.clear()

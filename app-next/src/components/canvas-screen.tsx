@@ -621,7 +621,7 @@ export function CanvasScreen({
           canvas={current}
           anchor={menuFrom}
           settings
-          onWidget={() => setSheet("widget")}
+          onWidget={phone ? () => setSheet("widget") : undefined}
           face={Boolean(faceOf(current.id))}
           onFace={(on) => {
             setSheet("")
@@ -647,7 +647,7 @@ export function CanvasScreen({
             )
             if (next.full) return say(`The sidebar holds ${MAX_PLACE_CANVASES} canvases at most.`)
             setPlaces(next)
-            say(on ? "Pinned to sidebar" : "Unpinned from sidebar")
+            say(on ? "Added to sidebar" : "Removed from sidebar")
           }}
           onSettings={() => setSheet("settings")}
           onArchive={() => {
