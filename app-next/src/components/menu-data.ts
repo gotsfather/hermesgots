@@ -25,6 +25,7 @@ export const PLACE_LINES: Record<HubPlaceId, PlaceLine> = {
   code: { line: "3 need you", tone: "info" },
   routines: { line: "1 failing", tone: "danger" },
   rooms: { line: "1" },
+  market: { line: "" },
 }
 
 /** No live lines yet: every place is quiet. */
@@ -39,6 +40,7 @@ export const NO_LINES: Record<HubPlaceId, PlaceLine> = {
   code: { line: "" },
   routines: { line: "" },
   rooms: { line: "" },
+  market: { line: "" },
 }
 
 export const AWAY_LINES: Record<HubPlaceId, PlaceLine> = {
@@ -52,6 +54,7 @@ export const AWAY_LINES: Record<HubPlaceId, PlaceLine> = {
   code: { line: "" },
   routines: { line: "" },
   rooms: { line: "" },
+  market: { line: "" },
 }
 
 export interface SideRow {

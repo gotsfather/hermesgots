@@ -2,13 +2,20 @@
  * The marketplace's short steps, each a sheet: the values a listing asks for, a server's sign-in,
  * what Hermes's scan found, and a server of your own. Reading is never a sheet; it has a page.
  */
-import { ExternalLinkIcon, PlusIcon, TriangleAlertIcon, ShieldXIcon } from "lucide-react"
+import {
+  ExternalLinkIcon,
+  PlusIcon,
+  ShieldQuestionIcon,
+  ShieldXIcon,
+  TriangleAlertIcon,
+} from "lucide-react"
 import { useState, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import type { MarketItem } from "./market-data"
+import { commandWords, type Finding, type MarketItem } from "./market-item"
 import { ItemIcon } from "./market-parts"
 import { SheetHead } from "./sheets"
+import { Spinner } from "./ui/spinner"
 
 function Action({
   children,
@@ -96,10 +103,12 @@ export function NeedsSheet({
 }: {
   item: MarketItem
   onClose: () => void
-  onAdd: () => void
+  onAdd: (values: Record<string, string>) => void
 }) {
-  const [typed, setTyped] = useState<Record<string, string>>({})
   const needs = item.needs ?? []
+  const [typed, setTyped] = useState<Record<string, string>>(() =>
+    Object.fromEntries(needs.flatMap((need) => (need.preset ? [[need.name, need.preset]] : []))),
+  )
   const missing = needs.some((need) => !need.optional && !typed[need.name]?.trim())
   return (
     <>
@@ -120,7 +129,7 @@ export function NeedsSheet({
         <Action quiet onClick={onClose}>
           Cancel
         </Action>
-        <Action disabled={missing} onClick={onAdd}>
+        <Action disabled={missing} onClick={() => onAdd(typed)}>
           Add
         </Action>
       </div>
@@ -131,24 +140,70 @@ export function NeedsSheet({
 /** A server that signs you in on its own site. */
 export function SignInSheet({
   item,
+  site,
+  state,
   onClose,
   onGo,
 }: {
   item: MarketItem
+  /** The site the button opens. */
+  site: string
+  /** Its address is still being asked for, or can't be opened, which says why. */
+  state?: "reading" | { said: string }
   onClose: () => void
   onGo: () => void
 }) {
+  const said = typeof state === "object" ? state.said : undefined
   return (
     <>
-      <Lead item={item} title={`Sign in to ${item.name}`} />
+      <Lead item={item} title={`Sign in to ${item.name}`}>
+        {said && <p className="text-[15px] text-muted-foreground">{said}</p>}
+      </Lead>
       <div className="flex gap-2">
         <Action quiet onClick={onClose}>
-          Not now
+          {said ? "Close" : "Not now"}
         </Action>
-        <Action onClick={onGo}>
-          <span className="truncate">Open {item.signIn}</span>
-          <ExternalLinkIcon className="size-4.5 shrink-0" aria-hidden />
+        {!said && (
+          <Action disabled={state === "reading"} onClick={onGo}>
+            <span className="truncate">Open {site}</span>
+            {state === "reading" ? (
+              <Spinner className="size-4.5 shrink-0" />
+            ) : (
+              <ExternalLinkIcon className="size-4.5 shrink-0" aria-hidden />
+            )}
+          </Action>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** What a plugin that is on would also like to do, which it does without until allowed. */
+export function AsksSheet({
+  item,
+  asks,
+  onAnswer,
+}: {
+  item: MarketItem
+  asks: string[]
+  onAnswer: (allow: boolean) => void
+}) {
+  return (
+    <>
+      <Lead item={item} title={`${item.name} also wants to`} />
+      <ul className="flex flex-col gap-4 px-2 pb-4">
+        {asks.map((ask) => (
+          <li key={ask} className="flex items-start gap-3">
+            <ShieldQuestionIcon className="mt-0.5 size-5 shrink-0 text-info-ink" aria-hidden />
+            <span className="min-w-0">{ask}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <Action quiet onClick={() => onAnswer(false)}>
+          Don’t allow
         </Action>
+        <Action onClick={() => onAnswer(true)}>Allow</Action>
       </div>
     </>
   )
@@ -163,7 +218,7 @@ export function ScanSheet({
   onAnyway,
 }: {
   item: MarketItem
-  findings: { what: string; where: string }[]
+  findings: Finding[]
   refused?: boolean
   onClose: () => void
   onAnyway: () => void
@@ -177,7 +232,7 @@ export function ScanSheet({
       />
       <ul className="flex flex-col gap-4 px-2 pb-4">
         {findings.map((finding) => (
-          <li key={finding.what} className="flex items-start gap-3">
+          <li key={`${finding.what} ${finding.where}`} className="flex items-start gap-3">
             <Icon
               className={cn(
                 "mt-0.5 size-5 shrink-0",
@@ -228,18 +283,26 @@ function nameFrom(where: string) {
   }
 }
 
+/** What the reader typed for a server of their own. */
+export type TypedServer = { name: string } & (
+  | { url: string; auth: "oauth" | "header" | "none"; token?: string }
+  | { command: string; args: string[]; values: Record<string, string> }
+)
+
 /**
  * A server of your own. One field takes an address or a command and the rest of the form follows
  * from which it is: how an address signs in, or the values a command runs with.
  */
 export function OwnServerSheet({
   first,
+  busy,
   onClose,
   onAdd,
 }: {
   first: string
+  busy?: boolean
   onClose: () => void
-  onAdd: () => void
+  onAdd: (server: TypedServer) => void
 }) {
   const [where, setWhere] = useState(first)
   const [name, setName] = useState<string>()
@@ -248,6 +311,21 @@ export function OwnServerSheet({
   const [values, setValues] = useState([{ name: "API_KEY", value: "" }])
   const typed = where.trim()
   const address = /^https?:\/\//.test(typed)
+  const called = (name ?? nameFrom(typed)).trim()
+  const missing = !typed || !called || (address && signIn === "key" && !key.trim())
+  const add = () => {
+    if (address)
+      return onAdd({
+        name: called,
+        url: typed,
+        ...(signIn === "key" ? { auth: "header", token: key.trim() } : { auth: signIn }),
+      })
+    const [command = "", ...args] = commandWords(typed)
+    const given = values.flatMap((one) =>
+      one.name.trim() && one.value.trim() ? [[one.name.trim(), one.value.trim()]] : [],
+    )
+    onAdd({ name: called, command, args, values: Object.fromEntries(given) })
+  }
   return (
     <>
       <SheetHead title="Your own server" onClose={onClose} />
@@ -289,24 +367,31 @@ export function OwnServerSheet({
         )}
         {typed && !address && (
           <>
-            {values.map((one, at) => (
-              <Field
+            {values.map((one, at) => {
+              const change = (next: Partial<typeof one>) =>
+                setValues((now) => now.map((v, i) => (i === at ? { ...v, ...next } : v)))
+              return (
                 // The rows only grow, so a row's place is its identity.
                 // oxlint-disable-next-line react/no-array-index-key
-                key={at}
-                label={one.name}
-                value={one.value}
-                onChange={(value) =>
-                  setValues((now) => now.map((v, i) => (i === at ? { ...v, value } : v)))
-                }
-                secret
-              />
-            ))}
+                <div key={at} className="grid grid-cols-2 gap-2">
+                  <Field
+                    label="Value’s name"
+                    value={one.name}
+                    onChange={(next) => change({ name: next })}
+                    mono
+                  />
+                  <Field
+                    label="Value"
+                    value={one.value}
+                    onChange={(value) => change({ value })}
+                    secret
+                  />
+                </div>
+              )
+            })}
             <button
               type="button"
-              onClick={() =>
-                setValues((now) => [...now, { name: `VALUE_${now.length + 1}`, value: "" }])
-              }
+              onClick={() => setValues((now) => [...now, { name: "", value: "" }])}
               className="inline-flex h-11 items-center gap-2 self-start rounded-full px-4 text-sm font-medium whitespace-nowrap hover:bg-accent"
             >
               <PlusIcon className="size-4.5" aria-hidden />
@@ -316,8 +401,8 @@ export function OwnServerSheet({
         )}
       </div>
       <div className="flex">
-        <Action disabled={!typed} onClick={onAdd}>
-          Add server
+        <Action disabled={missing || busy} onClick={add}>
+          {busy ? "Adding…" : "Add server"}
         </Action>
       </div>
     </>

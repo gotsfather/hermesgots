@@ -5,7 +5,7 @@
  * `/bot/<id>/…`, which wears that bot's colours, and Back returns here.
  */
 import { PlusIcon } from "lucide-react"
-import { useMemo, useState, type ComponentType, type ReactNode } from "react"
+import { lazy, Suspense, useMemo, useState, type ComponentType, type ReactNode } from "react"
 import { useLocation, useParams } from "react-router"
 
 import type { Bot } from "@/components/bots"
@@ -62,6 +62,10 @@ import { NewBotSheet } from "./new-bot-sheet"
 import { SettingsPage } from "./settings-place"
 import { UnbuiltPage } from "./unbuilt-page"
 
+const LineupMarket = lazy(() =>
+  import("./lineup-market").then((m) => ({ default: m.LineupMarket })),
+)
+
 type Page = HubPlaceId | "search" | "settings"
 
 /** The places that gather every bot's own board (`components/lineup-gather.tsx`). */
@@ -73,6 +77,7 @@ const GATHERED: Partial<Record<Page, ComponentType<LineupPlaceProps>>> = {
   projects: LineupProjects,
   shelf: LineupShelf,
   rooms: LineupRooms,
+  market: LineupMarket,
 }
 
 const botPath = (id: string, page = "chat") => `/bot/${encodeURIComponent(id)}/${page}`
@@ -298,7 +303,11 @@ function LineupFor({
               }
             : Gathered
               ? {
-                  body: <Gathered key={page} bots={bots} top={top} slots={slots} openIn={openIn} />,
+                  body: (
+                    <Suspense fallback={null}>
+                      <Gathered key={page} bots={bots} top={top} slots={slots} openIn={openIn} />
+                    </Suspense>
+                  ),
                   dock: <div ref={setDockSlot} />,
                   wide: "scroll" as const,
                 }

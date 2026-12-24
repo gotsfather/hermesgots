@@ -1,9 +1,10 @@
 /**
  * The Marketplace, as its spec draws it (`docs/specs/marketplace.md`): the place skills, MCP servers
  * and Hermes plugins are found, read and added to the bot at the top of the page. Browsing and
- * reading are pages; only a short step (a key, a sign-in, a server of your own) is a sheet.
+ * reading are pages; only a short step (a key, a sign-in, a server of your own) is a sheet. The pages
+ * are the real screen's own (`market-view.tsx`), over mock listings.
  */
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 
 import { botById } from "./bots"
 import { Hub, Toast } from "./hub"
@@ -16,19 +17,13 @@ import {
   SCAN_FINDINGS,
   SHELVES,
   searchMarket,
-  type MarketItem,
-  type MarketTab,
-  type Shelf,
 } from "./market-data"
-import { AddAction, AddedList, ItemPage, MarketBar, OwnServer } from "./market-pages"
-import { AddedPill, CoverPicks, MarketRow, MarketTabs, RowGrid, ShelfBlock } from "./market-parts"
-import { NeedsSheet, OwnServerSheet, ScanSheet, SignInSheet } from "./market-sheets"
-import { BackButton, HomeTitle } from "./page-frame"
+import type { MarketItem, MarketTab } from "./market-item"
+import { AsksSheet, NeedsSheet, OwnServerSheet, ScanSheet, SignInSheet } from "./market-sheets"
+import { MarketNote, useMarketView, type MarketPage } from "./market-view"
+import { HomeTitle } from "./page-frame"
 import { Presence } from "./presence"
-import { useDevice } from "./responsive"
-import { SearchField } from "./search-field"
 import { BottomSheet } from "./sheets"
-import { Skeleton } from "./skeleton"
 
 export type MarketStart =
   | "discover"
@@ -49,22 +44,19 @@ export type MarketStart =
   | "signin"
   | "scan"
   | "refused"
+  | "asks"
   | "custom"
   | "command"
   | "yours"
   | "empty"
 
-type Page =
-  | { on: "home" }
-  | { on: "shelf"; shelf: Shelf }
-  | { on: "item"; item: MarketItem }
-  | { on: "yours" }
-
 type Sheet =
-  { on: "needs" | "signin" | "scan" | "refused"; item: MarketItem } | { on: "own"; first: string }
+  | { on: "needs" | "signin" | "scan" | "refused" | "asks"; item: MarketItem }
+  | { on: "own"; first: string }
 
 const hermes = botById("hermes")
-const HOME: Page = { on: "home" }
+const HOME: MarketPage = { on: "home" }
+const TABS: MarketTab[] = ["discover", "skills", "mcp", "plugins"]
 
 const FIRST_TAB: Partial<Record<MarketStart, MarketTab>> = {
   skills: "skills",
@@ -75,17 +67,19 @@ const FIRST_TAB: Partial<Record<MarketStart, MarketTab>> = {
   command: "mcp",
 }
 
-const FIRST_PAGE: Partial<Record<MarketStart, Page>> = {
-  shelf: { on: "shelf", shelf: CREATIVE },
-  skill: { on: "item", item: M.brainstorming },
-  server: { on: "item", item: M.linear },
-  plugin: { on: "item", item: M.homeassistant },
-  adding: { on: "item", item: M.flashcards },
-  added: { on: "item", item: M.flashcards },
-  key: { on: "item", item: M.homeassistant },
-  signin: { on: "item", item: M.linear },
-  scan: { on: "item", item: M.scanned },
-  refused: { on: "item", item: M.scanned },
+const listing = (item: MarketItem): MarketPage => ({ on: "item", item, whole: true })
+const FIRST_PAGE: Partial<Record<MarketStart, MarketPage>> = {
+  shelf: { on: "shelf", title: CREATIVE.title, items: CREATIVE.items },
+  skill: listing(M.brainstorming),
+  server: listing(M.linear),
+  plugin: listing(M.homeassistant),
+  adding: listing(M.flashcards),
+  added: listing(M.flashcards),
+  key: listing(M.homeassistant),
+  signin: listing(M.linear),
+  scan: listing(M.scanned),
+  refused: listing(M.scanned),
+  asks: listing(M.security),
   yours: { on: "yours" },
   empty: { on: "yours" },
 }
@@ -95,15 +89,9 @@ const FIRST_SHEET: Partial<Record<MarketStart, Sheet>> = {
   signin: { on: "signin", item: M.linear },
   scan: { on: "scan", item: M.scanned },
   refused: { on: "refused", item: M.scanned },
+  asks: { on: "asks", item: M.security },
   custom: { on: "own", first: "https://mcp.granola.ai/mcp" },
   command: { on: "own", first: "npx -y @modelcontextprotocol/server-memory" },
-}
-
-const SEARCH_WORDS: Record<MarketTab, string> = {
-  discover: "Search the marketplace",
-  skills: "Search skills",
-  mcp: "Search MCP servers",
-  plugins: "Search plugins",
 }
 
 /** How long the mock's host takes to add something. */
@@ -111,13 +99,12 @@ const ADDING_MS = 1200
 
 export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
   const bot = hermes
-  const phone = useDevice() === "phone"
   const [tab, setTab] = useState<MarketTab>(FIRST_TAB[start] ?? "discover")
   const [query, setQuery] = useState(
     start === "search" ? "github" : start === "nomatch" ? "mainframe" : "",
   )
   // The pages opened over the marketplace's home, so Back returns to the one before.
-  const [pages, setPages] = useState<Page[]>(FIRST_PAGE[start] ? [FIRST_PAGE[start]] : [])
+  const [pages, setPages] = useState<MarketPage[]>(FIRST_PAGE[start] ? [FIRST_PAGE[start]] : [])
   const [sheet, setSheet] = useState<Sheet | undefined>(FIRST_SHEET[start])
   const [has, setHas] = useState<MarketItem[]>(
     start === "empty" ? [] : start === "added" ? [M.flashcards, ...ADDED] : ADDED,
@@ -128,12 +115,9 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
   const [toast, setToast] = useState(start === "added" ? `Added to ${bot.name}` : "")
 
   const page = pages.at(-1) ?? HOME
-  const open = (next: Page) => setPages((now) => [...now, next])
-  const back = () => setPages((now) => now.slice(0, -1))
+  const open = (next: MarketPage) => setPages((now) => [...now, next])
   const close = () => setSheet(undefined)
 
-  const stateOf = (item: MarketItem) =>
-    has.some((one) => one.id === item.id) ? "added" : adding === item.id ? "adding" : "open"
   const finish = (item: MarketItem) => {
     close()
     setAdding(item.id)
@@ -150,165 +134,52 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
     if (item.signIn) return setSheet({ on: "signin", item })
     finish(item)
   }
-  const own = (first = "") => setSheet({ on: "own", first })
 
-  const rows = (mixed: boolean, covered?: boolean) => (item: MarketItem) => (
-    <MarketRow
-      key={item.id}
-      item={item}
-      mixed={mixed}
-      covered={covered}
-      state={stateOf(item)}
-      onOpen={() => open({ on: "item", item })}
-      onAdd={() => add(item)}
-    />
-  )
-
-  const search = (
-    <SearchField
-      value={query}
-      onChange={setQuery}
-      label={SEARCH_WORDS[tab]}
-      className={
-        phone
-          ? "h-12 border-transparent bg-popover shadow-lg ring-1 ring-border dark:bg-popover"
-          : "w-[min(340px,40%)] border-transparent bg-muted dark:bg-muted"
-      }
-    />
-  )
-
-  const browse = () => {
-    if (start === "loading") return <Skeleton count={6} label="Reading the marketplace" />
-    const words = query.trim()
-    if (words) {
-      const found = searchMarket(words, tab)
-      if (found.length) return <RowGrid>{found.map(rows(tab === "discover"))}</RowGrid>
-      return (
-        <div className="flex flex-col gap-4">
-          <p className="py-6 text-muted-foreground">Nothing matches “{words}”.</p>
-          {(tab === "mcp" || tab === "discover") && <OwnServer onClick={() => own()} />}
-        </div>
-      )
-    }
-    return (
-      <>
-        {tab === "discover" && (
-          <CoverPicks
-            items={COVER_PICKS}
-            onOpen={(item) => open({ on: "item", item })}
-            row={rows(true, true)}
-          />
-        )}
-        {SHELVES[tab].map((shelf) => (
-          <ShelfBlock
-            key={shelf.title}
-            shelf={shelf}
-            onOpen={() => open({ on: "shelf", shelf })}
-            row={rows(tab === "discover")}
-          />
-        ))}
-        {tab === "mcp" && <OwnServer onClick={() => own()} />}
-      </>
-    )
-  }
-
-  const home = () => {
-    if (start === "nohost")
-      return (
-        <>
-          <HomeTitle title="Marketplace" />
-          <p className="text-muted-foreground">
-            {bot.name}’s host can’t add from the marketplace yet.
-          </p>
-        </>
-      )
-    const added = has.length > 0 && <AddedPill items={has} onClick={() => open({ on: "yours" })} />
-    return (
-      <>
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <HomeTitle title="Marketplace" />
-            {phone ? (
-              added
-            ) : (
-              <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
-                {search}
-                {added}
-              </div>
-            )}
-          </div>
-          <MarketTabs
-            tab={tab}
-            onTab={(next) => {
-              setTab(next)
-              setQuery("")
-            }}
-          />
-        </div>
-        <div key={tab} className="m-loaded flex flex-col gap-6">
-          {browse()}
-        </div>
-      </>
-    )
-  }
-
-  /** A page past the home: its Back beside its title on a wide screen, over it on a phone. */
-  const titled = (title: string, children: ReactNode) => (
-    <>
-      <div className={phone ? "pt-3" : "-ml-3 flex items-center gap-1"}>
-        {!phone && <BackButton to="Marketplace" onClick={back} />}
-        <HomeTitle title={title} />
-      </div>
-      {children}
-    </>
-  )
-
-  const body = () => {
-    if (page.on === "item")
-      return (
-        <ItemPage
-          item={page.item}
-          bot={bot}
-          state={stateOf(page.item)}
-          onBack={back}
-          onAdd={() => add(page.item)}
-        />
-      )
-    if (page.on === "shelf")
-      return titled(page.shelf.title, <RowGrid>{page.shelf.items.map(rows(false))}</RowGrid>)
-    if (page.on === "yours")
-      return titled(
-        "Added",
-        <>
-          {has.length > 0 || waiting ? (
-            <AddedList
-              items={has}
-              waiting={waiting}
-              off={off}
-              onOpen={(item) => open({ on: "item", item })}
-              onSwitch={(item, on) =>
-                setOff((now) => (on ? now.filter((id) => id !== item.id) : [...now, item.id]))
-              }
-              onSignIn={(item) => setSheet({ on: "signin", item })}
-            />
-          ) : (
-            <p className="text-muted-foreground">What you add for {bot.name} shows here.</p>
-          )}
-          <OwnServer onClick={() => own()} />
-        </>,
-      )
-    return home()
-  }
-
-  const dock =
-    page.on === "item" ? (
-      <AddAction wide bot={bot} state={stateOf(page.item)} onAdd={() => add(page.item)} />
-    ) : page.on === "home" && start !== "nohost" ? (
-      search
-    ) : undefined
-  // A page read as a column stays one; a page of rows takes the width there is.
-  const width =
-    page.on === "yours" ? "max-w-[672px]" : page.on === "item" ? "max-w-[960px]" : "max-w-[1080px]"
+  const view = useMarketView({
+    bot,
+    page,
+    tabs: TABS,
+    tab,
+    onTab: (next) => {
+      setTab(next)
+      setQuery("")
+    },
+    query,
+    onQuery: setQuery,
+    home:
+      start === "loading"
+        ? undefined
+        : { covers: tab === "discover" ? COVER_PICKS : [], shelves: SHELVES[tab] },
+    found: searchMarket(query, tab),
+    added: has.map((item) => ({ key: item.id, item, on: !off.includes(item.id) })),
+    waiting: waiting
+      ? [
+          {
+            key: waiting.id,
+            item: waiting,
+            line: "Waiting for you to sign in",
+            action: "Sign in",
+            onAct: () => setSheet({ on: "signin", item: waiting }),
+          },
+        ]
+      : [],
+    own: true,
+    stateOf: (item) =>
+      has.some((one) => one.id === item.id) ? "added" : adding === item.id ? "adding" : "open",
+    onOpen: (item) => open(listing(item)),
+    onAdd: add,
+    onShelf: (shelf) => open({ on: "shelf", title: shelf.title, items: shelf.items }),
+    onYours: () => open({ on: "yours" }),
+    onSwitch: ({ key }, on) =>
+      setOff((now) => (on ? now.filter((id) => id !== key) : [...now, key])),
+    onOwn: () => setSheet({ on: "own", first: "" }),
+    onRemove:
+      page.on === "item"
+        ? () => setHas((now) => now.filter((one) => one.id !== page.item?.id))
+        : undefined,
+    onBack: () => setPages((now) => now.slice(0, -1)),
+  })
+  const nohost = start === "nohost"
 
   return (
     <Hub
@@ -319,10 +190,8 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
       wide="scroll"
       onMenu={() => undefined}
       onFaceTap={() => undefined}
-      head={phone && page.on !== "home" ? <MarketBar onBack={back} /> : undefined}
-      dock={
-        phone && dock ? <div className="mx-auto max-w-[672px] px-4 pb-3">{dock}</div> : undefined
-      }
+      head={view.head}
+      dock={nohost ? undefined : view.dock}
       over={
         <>
           <Presence>
@@ -343,7 +212,18 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
                 ) : sheet.on === "needs" ? (
                   <NeedsSheet item={sheet.item} onClose={close} onAdd={() => finish(sheet.item)} />
                 ) : sheet.on === "signin" ? (
-                  <SignInSheet item={sheet.item} onClose={close} onGo={() => finish(sheet.item)} />
+                  <SignInSheet
+                    item={sheet.item}
+                    site={sheet.item.signIn ?? ""}
+                    onClose={close}
+                    onGo={() => finish(sheet.item)}
+                  />
+                ) : sheet.on === "asks" ? (
+                  <AsksSheet
+                    item={sheet.item}
+                    asks={["Take the place of a tool Hermes has"]}
+                    onAnswer={() => finish(sheet.item)}
+                  />
                 ) : (
                   <ScanSheet
                     item={sheet.item}
@@ -360,14 +240,13 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
         </>
       }
     >
-      <div className={phone ? "" : "px-8 pt-6 pb-12"}>
-        <div
-          key={pages.length}
-          className={`@container mx-auto w-full ${page.on === "item" && phone ? "max-w-[672px]" : width}`}
-        >
-          <div className="flex flex-col gap-5">{body()}</div>
-        </div>
-      </div>
+      {nohost ? (
+        <MarketNote title={<HomeTitle title="Marketplace" />}>
+          {bot.name}’s host can’t add from the marketplace yet.
+        </MarketNote>
+      ) : (
+        view.body
+      )}
     </Hub>
   )
 }

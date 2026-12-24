@@ -9,11 +9,12 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FloatButton } from "./float-button"
-import { KIND_NAME, type Audit, type MarketItem, type MarketKind } from "./market-data"
+import { KIND_NAME, type Audit, type MarketItem, type MarketKind } from "./market-item"
 import { Cover, ItemIcon, Vouched, type AddState } from "./market-parts"
 import { Markdown } from "./markdown"
 import { BackButton } from "./page-frame"
 import { useDevice } from "./responsive"
+import { Skeleton } from "./skeleton"
 import { Spinner } from "./ui/spinner"
 import { Switch } from "./ui/switch"
 
@@ -117,6 +118,7 @@ const SAID = { pass: "Pass", warn: "Warning", fail: "Fail" } as const
 function Details({ item }: { item: MarketItem }) {
   const lines: [string, string][] = []
   if (item.address) lines.push(["Address", item.address])
+  if (item.runs) lines.push(["Runs", item.runs])
   if (item.signIn) lines.push(["Signs in with", item.signIn])
   if (item.brings) lines.push(["Brings", item.brings])
   if (item.needs) lines.push(["Asks for", item.needs.map((need) => need.label).join(", ")])
@@ -124,6 +126,15 @@ function Details({ item }: { item: MarketItem }) {
   if (item.requires) lines.push(["Needs", `Hermes ${item.requires} or newer`])
   return (
     <div className="flex flex-col gap-6">
+      {item.issues && (
+        <Part title="Known problems">
+          <ul className="flex flex-col gap-1.5 text-[15px]">
+            {item.issues.map((issue) => (
+              <li key={issue}>{issue}</li>
+            ))}
+          </ul>
+        </Part>
+      )}
       {lines.length > 0 && (
         <dl className="flex flex-col gap-3">
           {lines.map(([label, value]) => (
@@ -177,22 +188,33 @@ function Details({ item }: { item: MarketItem }) {
   )
 }
 
+/** What it does as a sentence of its own; one cut short ends in its own dots. */
+const sentence = (does: string) => (/[.!?…]$/.test(does) ? does : `${does}.`)
+
 /** One listing in full. */
 export function ItemPage({
   item,
+  reading,
+  failure,
   bot,
   state,
   onBack,
   onAdd,
+  onRemove,
 }: {
   item: MarketItem
+  /** Its words are still on the way; the rest is what its row had. */
+  reading?: boolean
+  /** Why its words couldn't be read. */
+  failure?: ReactNode
   bot: Bot
   state: AddState
   onBack: () => void
   onAdd: () => void
+  onRemove?: () => void
 }) {
   const wide = useDevice() !== "phone"
-  const by = `${KIND_NAME[item.kind]} by ${item.by}`
+  const by = item.by ? `${KIND_NAME[item.kind]} by ${item.by}` : KIND_NAME[item.kind]
   const name = (
     <div className="min-w-0 flex-1">
       <h1 className="flex min-w-0 items-center gap-2 text-[26px] leading-tight font-semibold tracking-tight">
@@ -202,9 +224,22 @@ export function ItemPage({
       <p className="truncate text-sm text-muted-foreground">{by}</p>
     </div>
   )
-  const words = item.text ? (
-    <Markdown text={item.text} className="text-base leading-[1.65]" />
+  // A listing with no file of its own to read has its publisher's description instead.
+  const said = item.text ?? item.about
+  const words = said ? (
+    <Markdown text={said} className="text-base leading-[1.65]" />
+  ) : reading ? (
+    <Skeleton count={3} label="Reading it" />
   ) : null
+  const remove = onRemove && state === "added" && (
+    <button
+      type="button"
+      onClick={onRemove}
+      className="-mx-4 h-11 self-start rounded-full px-4 text-[15px] font-medium whitespace-nowrap text-destructive-ink hover:bg-destructive/10"
+    >
+      Remove from {bot.name}
+    </button>
+  )
   if (!wide)
     return (
       <article className="flex flex-col gap-6 pt-3">
@@ -213,10 +248,12 @@ export function ItemPage({
           {!item.cover && <ItemIcon item={item} size={64} />}
           {name}
         </header>
-        <p className="text-[17px] leading-snug">{item.does}.</p>
+        {item.does && <p className="text-[17px] leading-snug">{sentence(item.does)}</p>}
         {leadFacts(item).length > 0 && <FactStrip item={item} />}
+        {failure}
         {words}
         <Details item={item} />
+        {remove}
       </article>
     )
   return (
@@ -232,7 +269,8 @@ export function ItemPage({
       <div className="grid grid-cols-[minmax(0,1fr)_240px] items-start gap-12">
         <div className="flex max-w-[672px] flex-col gap-6">
           {item.cover && <Cover item={item} />}
-          <p className="text-xl leading-snug">{item.does}.</p>
+          {item.does && <p className="text-xl leading-snug">{sentence(item.does)}</p>}
+          {failure}
           {words}
         </div>
         <aside className="sticky top-8 flex flex-col gap-6">
@@ -243,6 +281,7 @@ export function ItemPage({
             </p>
           )}
           <Details item={item} />
+          {remove}
         </aside>
       </div>
     </article>
@@ -255,23 +294,40 @@ const KINDS: { kind: MarketKind; title: string }[] = [
   { kind: "plugin", title: "Plugins" },
 ]
 
-/** What the bot has from here, what waits on a sign-in first, each with its switch. */
+/** Something the bot has, with its switch. */
+export interface AddedRow {
+  /** Two of one listing can stand side by side, so a row is known by what the bot calls it. */
+  key: string
+  item: MarketItem
+  on: boolean
+  /** What is wrong with it, in place of what it does. */
+  trouble?: string
+  saving?: boolean
+}
+
+/** Something that stopped on a step only the reader can take. */
+export interface WaitingRow {
+  key: string
+  item: MarketItem
+  /** What it waits for. */
+  line: string
+  action: string
+  onAct: () => void
+}
+
+/** What the bot has from here, what waits on the reader first, each with its switch. */
 export function AddedList({
-  items,
+  rows,
   waiting,
-  off,
   onOpen,
   onSwitch,
-  onSignIn,
 }: {
-  items: MarketItem[]
-  waiting?: MarketItem
-  off: string[]
+  rows: AddedRow[]
+  waiting: WaitingRow[]
   onOpen: (item: MarketItem) => void
-  onSwitch: (item: MarketItem, on: boolean) => void
-  onSignIn: (item: MarketItem) => void
+  onSwitch: (row: AddedRow, on: boolean) => void
 }) {
-  const open = (item: MarketItem, sub: string) => (
+  const open = (item: MarketItem, sub: string, trouble?: boolean) => (
     <button
       type="button"
       onClick={() => onOpen(item)}
@@ -280,43 +336,53 @@ export function AddedList({
       <ItemIcon item={item} size={44} />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{item.name}</span>
-        <span className="block truncate text-sm text-muted-foreground">{sub}</span>
+        <span
+          className={cn(
+            "block truncate text-sm",
+            trouble ? "text-destructive-ink" : "text-muted-foreground",
+          )}
+        >
+          {sub}
+        </span>
       </span>
     </button>
   )
   return (
     <div className="flex flex-col gap-7">
-      {waiting && (
+      {waiting.length > 0 && (
         <section>
           <h2 className="flex min-h-11 items-center gap-2 text-lg font-semibold">
             <span aria-hidden className="size-2 rounded-full bg-info" />
             Needs you
           </h2>
-          <div className="-mx-2 flex items-center gap-3">
-            {open(waiting, "Waiting for you to sign in")}
-            <button
-              type="button"
-              onClick={() => onSignIn(waiting)}
-              className="mr-2 h-11 shrink-0 rounded-full bg-(--hub) px-5 text-[15px] font-semibold whitespace-nowrap text-primary-foreground"
-            >
-              Sign in
-            </button>
-          </div>
+          {waiting.map((row) => (
+            <div key={row.key} className="-mx-2 flex items-center gap-3">
+              {open(row.item, row.line)}
+              <button
+                type="button"
+                onClick={row.onAct}
+                className="mr-2 h-11 shrink-0 rounded-full bg-(--hub) px-5 text-[15px] font-semibold whitespace-nowrap text-primary-foreground"
+              >
+                {row.action}
+              </button>
+            </div>
+          ))}
         </section>
       )}
       {KINDS.map(({ kind, title }) => {
-        const some = items.filter((item) => item.kind === kind)
+        const some = rows.filter((row) => row.item.kind === kind)
         if (!some.length) return null
         return (
           <section key={kind}>
             <h2 className="flex min-h-11 items-center text-lg font-semibold">{title}</h2>
-            {some.map((item) => (
-              <div key={item.id} className="-mx-2 flex items-center gap-3">
-                {open(item, item.does)}
+            {some.map((row) => (
+              <div key={row.key} className="-mx-2 flex items-center gap-3">
+                {open(row.item, row.trouble ?? row.item.does, Boolean(row.trouble))}
                 <Switch
-                  checked={!off.includes(item.id)}
-                  onCheckedChange={(on) => onSwitch(item, on)}
-                  aria-label={`Use ${item.name}`}
+                  checked={row.on}
+                  disabled={row.saving}
+                  onCheckedChange={(on) => onSwitch(row, on)}
+                  aria-label={`Use ${row.item.name}`}
                   className="mr-2 data-checked:bg-(--hub)"
                 />
               </div>

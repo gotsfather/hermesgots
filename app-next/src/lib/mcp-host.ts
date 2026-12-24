@@ -8,7 +8,8 @@ import { pluginCall, type HostConnection } from "@/lib/plugin-info"
 
 /**
  * `list` gates the page, `write` each switch, `remove` a server's Remove, and `catalogue` with `add`
- * the Add button and the form behind it, since a host may carry one without the other.
+ * the Add button and the form behind it, since a host may carry one without the other. `access` is a
+ * server's own sign-in.
  */
 export const MCP_FEATURES = {
   list: "mcps",
@@ -16,6 +17,7 @@ export const MCP_FEATURES = {
   remove: "mcps_remove",
   catalogue: "mcps_catalogue",
   add: "mcps_add",
+  access: "mcps_access",
 } as const
 
 export type McpState = "on" | "off" | "connecting" | "failed" | "needs_access" | "plugin"
@@ -29,6 +31,8 @@ export interface McpServer {
   source: "config" | "plugin"
   /** The host's own failure text. */
   reason?: string
+  /** The host can start its sign-in. */
+  access?: boolean
   /** How many tools it offers, where Hermes knows. */
   tools?: number
 }
@@ -76,6 +80,7 @@ function serverRow(raw: unknown): McpServer | undefined {
     enabled: typeof row.enabled === "boolean" ? row.enabled : state !== "off",
     source: row.source === "plugin" ? "plugin" : "config",
     ...(typeof row.reason === "string" && row.reason ? { reason: row.reason } : {}),
+    ...(row.access === true ? { access: true } : {}),
     ...(typeof row.tools === "number" && Number.isFinite(row.tools) ? { tools: row.tools } : {}),
   }
 }

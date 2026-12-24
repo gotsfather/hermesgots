@@ -7,8 +7,9 @@ import { BadgeCheckIcon, CheckIcon, ChevronRightIcon, PlusIcon } from "lucide-re
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { KIND_NAME, type MarketItem, type MarketTab, type Shelf, type Tint } from "./market-data"
+import { KIND_NAME, type MarketItem, type MarketTab, type Shelf, type Tint } from "./market-item"
 import { MARKET_MARKS, type MarketMark } from "./market-marks"
+import { usePicture } from "./market-picture"
 import { Spinner } from "./ui/spinner"
 
 const TINTS: Record<Tint, string> = {
@@ -25,7 +26,7 @@ function isLight(hex: string) {
   return (r * 299 + g * 587 + b * 114) / 1000 > 165
 }
 
-/** A listing's picture: its brand's mark on the brand's colour, else a glyph on a tint. */
+/** A listing's picture: its brand's mark, else the one the host found, else a glyph on a tint. */
 export function ItemIcon({
   item,
   size = 48,
@@ -37,13 +38,14 @@ export function ItemIcon({
 }) {
   const mark: MarketMark | undefined = item.mark && MARKET_MARKS[item.mark]
   const Glyph = item.glyph ?? PlusIcon
+  const picture = usePicture(item)
   return (
     <span
       aria-hidden
       className={cn(
         "relative inline-flex shrink-0 items-center justify-center overflow-hidden",
         "after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-foreground/10 after:ring-inset",
-        !mark && TINTS[item.tint ?? "blue"],
+        !mark && (picture ? "bg-white" : TINTS[item.tint ?? "blue"]),
         className,
       )}
       style={{
@@ -57,6 +59,8 @@ export function ItemIcon({
         <svg viewBox="0 0 24 24" fill="currentColor" style={{ width: size * 0.54 }}>
           <path d={mark.path} />
         </svg>
+      ) : picture ? (
+        <img src={picture} alt="" className="size-full object-cover" />
       ) : (
         <Glyph style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={1.75} />
       )}
@@ -205,6 +209,7 @@ export function ShelfBlock({
 
 /** The catalogue's own picture of a plugin, 2:1. It keeps its room while it loads or if it can't. */
 export function Cover({ item, className }: { item: MarketItem; className?: string }) {
+  const src = usePicture(item, true)
   return (
     <span
       className={cn(
@@ -212,7 +217,7 @@ export function Cover({ item, className }: { item: MarketItem; className?: strin
         className,
       )}
     >
-      <img src={item.cover} alt="" className="absolute inset-0 size-full object-cover" />
+      {src && <img src={src} alt="" className="absolute inset-0 size-full object-cover" />}
     </span>
   )
 }
@@ -255,10 +260,19 @@ const TABS: { id: MarketTab; name: string }[] = [
 ]
 
 /** Discover, then one tab a kind: plain words, with a plate under the one that is open. */
-export function MarketTabs({ tab, onTab }: { tab: MarketTab; onTab: (tab: MarketTab) => void }) {
+export function MarketTabs({
+  tabs,
+  tab,
+  onTab,
+}: {
+  /** The ones the host can fill. */
+  tabs: readonly MarketTab[]
+  tab: MarketTab
+  onTab: (tab: MarketTab) => void
+}) {
   return (
     <div role="tablist" aria-label="Marketplace" className="-mx-1 flex gap-0.5">
-      {TABS.map((one) => (
+      {TABS.filter((one) => tabs.includes(one.id)).map((one) => (
         <button
           key={one.id}
           type="button"
@@ -279,8 +293,16 @@ export function MarketTabs({ tab, onTab }: { tab: MarketTab; onTab: (tab: Market
   )
 }
 
-/** What the bot already has, as a few pictures and a count. */
-export function AddedPill({ items, onClick }: { items: MarketItem[]; onClick: () => void }) {
+/** What the bot already has, as a few pictures and a count, with a dot while one waits on you. */
+export function AddedPill({
+  items,
+  waits,
+  onClick,
+}: {
+  items: MarketItem[]
+  waits: boolean
+  onClick: () => void
+}) {
   return (
     <button
       type="button"
@@ -293,6 +315,7 @@ export function AddedPill({ items, onClick }: { items: MarketItem[]; onClick: ()
         ))}
       </span>
       {items.length} added
+      {waits && <span role="img" aria-label="Needs you" className="size-2 rounded-full bg-info" />}
     </button>
   )
 }

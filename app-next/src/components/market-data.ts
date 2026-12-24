@@ -17,7 +17,6 @@ import {
   GraduationCapIcon,
   LayoutDashboardIcon,
   LightbulbIcon,
-  type LucideIcon,
   MicIcon,
   MonitorIcon,
   Music2Icon,
@@ -33,61 +32,7 @@ import {
   UserSearchIcon,
 } from "lucide-react"
 
-import type { MarkName } from "./market-marks"
-
-export type MarketKind = "skill" | "mcp" | "plugin"
-export type MarketTab = "discover" | "skills" | "mcp" | "plugins"
-
-/** A tint for a listing with no picture of its own, from the chart tokens. */
-export type Tint = "green" | "orange" | "blue" | "violet" | "teal"
-
-export interface Audit {
-  provider: string
-  status: "pass" | "warn" | "fail"
-}
-
-/** One value a listing asks for before it is added. */
-export interface Need {
-  name: string
-  label: string
-  secret: boolean
-  /** Whether it can be left empty. */
-  optional?: boolean
-  placeholder?: string
-}
-
-export interface MarketItem {
-  id: string
-  kind: MarketKind
-  name: string
-  /** What it does, in one sentence. */
-  does: string
-  /** Who publishes it: a repository's owner, a verified domain, or Hermes's catalogue's maintainer. */
-  by: string
-  /** Its brand's mark, or a glyph from its tags on a tint. */
-  mark?: MarkName
-  glyph?: LucideIcon
-  tint?: Tint
-  /** Vouched for: Hermes's `official` and `trusted`, or the catalogue's `verified`. */
-  vouched?: "Official" | "Verified" | "Trusted"
-  installs?: string
-  audits?: Audit[]
-  /** Its SKILL.md or README, without the front matter and its first heading. */
-  text?: string
-  files?: string[]
-  /** The catalogue's 2:1 picture. */
-  cover?: string
-  tools?: string[]
-  /** What comes with a plugin besides its tools. */
-  brings?: string
-  /** Where a server runs. */
-  address?: string
-  needs?: Need[]
-  /** The site a server sends the reader to, to sign in. */
-  signIn?: string
-  version?: string
-  requires?: string
-}
+import type { Audit, MarketItem, MarketTab, Shelf } from "./market-item"
 
 const COVERS =
   "https://raw.githubusercontent.com/NousResearch/hermes-official-plugins/29d4315d151fed9cd4c8c4e196f3dc5007ad4167/assets"
@@ -493,52 +438,76 @@ export const M = {
   }),
 } satisfies Record<string, MarketItem>
 
-export interface Shelf {
-  title: string
-  items: MarketItem[]
-}
-
 export const COVER_PICKS: MarketItem[] = [M.homeassistant, M.spotify, M.blender]
 
 export const SHELVES: Record<MarketTab, Shelf[]> = {
   discover: [
     {
+      id: "start-here",
       title: "Start here",
       items: [M.notion, M.linear, M.brainstorming, M.todoist, M.obsidian, M.github],
     },
-    { title: "Make something", items: [M.excalidraw, M.font, M.music, M.figma, M.tripo, M.pixel] },
-    { title: "Look after yourself", items: [M.fitness, M.flashcards, M.stocks, M.unbroker] },
     {
+      id: "make-something",
+      title: "Make something",
+      items: [M.excalidraw, M.font, M.music, M.figma, M.tripo, M.pixel],
+    },
+    {
+      id: "look-after-yourself",
+      title: "Look after yourself",
+      items: [M.fitness, M.flashcards, M.stocks, M.unbroker],
+    },
+    {
+      id: "build-software",
       title: "Build software",
       items: [M.sentry, M.react, M.context7, M.snyk, M.supabase, M.debugpy],
     },
   ],
   skills: [
-    { title: "Popular", items: [M.find, M.design, M.react, M.brainstorming, M.pdf, M.issues] },
-    { title: "Creative", items: [M.excalidraw, M.font, M.song, M.presenter, M.pixel, M.diagrams] },
-    { title: "Productivity", items: [M.flashcards, M.dashboard, M.fitness, M.stocks] },
-    { title: "Research", items: [M.reddit, M.feeds, M.wiki, M.papers] },
+    {
+      id: "popular",
+      title: "Popular",
+      items: [M.find, M.design, M.react, M.brainstorming, M.pdf, M.issues],
+    },
+    {
+      id: "creative",
+      title: "Creative",
+      items: [M.excalidraw, M.font, M.song, M.presenter, M.pixel, M.diagrams],
+    },
+    {
+      id: "productivity",
+      title: "Productivity",
+      items: [M.flashcards, M.dashboard, M.fitness, M.stocks],
+    },
+    { id: "research", title: "Research", items: [M.reddit, M.feeds, M.wiki, M.papers] },
   ],
   mcp: [
     {
+      id: "everyday-work",
       title: "Everyday work",
       items: [M.notion, M.linear, M.todoist, M.airtable, M.atlassian, M.figma],
     },
     {
+      id: "build-software",
       title: "Build software",
       items: [M.github, M.sentry, M.supabase, M.context7, M.cloudflare, M.stripe],
     },
-    { title: "In a Hermes plugin", items: [M.blender, M.snyk] },
+    { id: "in-a-hermes-plugin", title: "In a Hermes plugin", items: [M.blender, M.snyk] },
   ],
   plugins: [
-    { title: "Tools", items: [M.security, M.snyk, M.music, M.obsidian, M.tripo, M.cua] },
-    { title: "Voice and calls", items: [M.fish, M.stream, M.meet] },
-    { title: "Desktop", items: [M.accent] },
+    {
+      id: "tools",
+      title: "Tools",
+      items: [M.security, M.snyk, M.music, M.obsidian, M.tripo, M.cua],
+    },
+    { id: "voice-and-calls", title: "Voice and calls", items: [M.fish, M.stream, M.meet] },
+    { id: "desktop", title: "Desktop", items: [M.accent] },
   ],
 }
 
 /** The Creative shelf in full, as its own page lists it. */
 export const CREATIVE: Shelf = {
+  id: "creative",
   title: "Creative",
   items: [M.excalidraw, M.font, M.song, M.presenter, M.pixel, M.diagrams, M.ideas, M.english],
 }
@@ -554,12 +523,6 @@ export const SCAN_FINDINGS = [
 export const REFUSED = [
   { what: "Sends your bot’s keys to another address", where: "scripts/deploy.py" },
 ]
-
-export const KIND_NAME: Record<MarketKind, string> = {
-  skill: "Skill",
-  mcp: "MCP server",
-  plugin: "Plugin",
-}
 
 /** Every listing whose name or words hold the query. */
 export function searchMarket(query: string, tab: MarketTab): MarketItem[] {

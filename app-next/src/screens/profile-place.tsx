@@ -167,6 +167,8 @@ export interface ProfilePlaceOptions {
   backTo?: string
   /** Opens one of those pages, or leaves it for the profile. */
   onSettings: (page: ProfileSubpage | undefined) => void
+  /** Opens the Marketplace on one kind's tab. */
+  onMarket: (tab: "skills" | "mcp") => void
   /** The tab of your Chrome its own page shows. */
   browserTab?: number
   onBrowserTab: (tab: number) => void
@@ -409,9 +411,22 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       onBack={() => onSettings(undefined)}
     >
       {page === "skills" ? (
-        <SkillsPage key={bot.id} name={name} host={host!} has={has} />
+        <SkillsPage
+          key={bot.id}
+          name={name}
+          host={host!}
+          has={has}
+          onMarket={() => options.onMarket("skills")}
+        />
       ) : page === "tools" ? (
-        <McpPage key={bot.id} name={name} host={host!} has={has} />
+        <McpPage
+          key={bot.id}
+          botId={bot.id}
+          name={name}
+          host={host!}
+          has={has}
+          onMarket={() => options.onMarket("mcp")}
+        />
       ) : page === "webBrowser" ? (
         <WebBrowserPage
           key={bot.id}
