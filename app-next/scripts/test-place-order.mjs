@@ -10,7 +10,7 @@ import {
 } from "../src/lib/place-order.ts"
 import { moveNavigationPlace } from "../src/lib/places-navigation.ts"
 
-test("a missing, bad or partial record reads as all ten, with its own order first", () => {
+test("a missing, bad or partial record reads as every place, with its own order first", () => {
   assert.deepEqual(normalizePlaceOrder(undefined), [...DEFAULT_PLACE_ORDER])
   assert.deepEqual(normalizePlaceOrder("shelf"), [...DEFAULT_PLACE_ORDER])
   assert.deepEqual(normalizePlaceOrder([null, 3, "unknown"]), [...DEFAULT_PLACE_ORDER])
@@ -25,6 +25,7 @@ test("a missing, bad or partial record reads as all ten, with its own order firs
     "projects",
     "code",
     "routines",
+    "market",
   ])
 })
 

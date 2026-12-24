@@ -14,7 +14,7 @@ import { DEFAULT_PLACE_ORDER } from "../src/lib/place-order.ts"
 test("quick places preserve the full order, with no overflow control for five or fewer", () => {
   const { quick, more } = splitPlaces(DEFAULT_PLACE_ORDER)
   assert.deepEqual(quick, ["chat", "canvas", "research", "meetings"])
-  assert.deepEqual(more, ["shelf", "threads", "projects", "code", "routines", "rooms"])
+  assert.deepEqual(more, ["shelf", "threads", "projects", "code", "routines", "rooms", "market"])
   assert.deepEqual([...quick, ...more], DEFAULT_PLACE_ORDER)
   assert.deepEqual(splitPlaces(["chat", "research", "code", "meetings", "threads"]), {
     quick: ["chat", "research", "code", "meetings", "threads"],
@@ -80,6 +80,7 @@ test("reordering pins does not turn a temporary unread promotion into a saved pr
     "code",
     "routines",
     "rooms",
+    "market",
   ])
   const changedOverflow = moveNavigationPlace(visible, "projects", 4)
   assert.deepEqual(
@@ -106,6 +107,7 @@ test("reordering pins does not turn a temporary unread promotion into a saved pr
     "code",
     "routines",
     "rooms",
+    "market",
   ])
   const unpinCanvas = unpinNavigationPlace(visible, "canvas", 4)
   assert.deepEqual(orderAfterPlaceEdit(DEFAULT_PLACE_ORDER, visible, unpinCanvas.order, 4, 3), [
@@ -135,6 +137,7 @@ test("reordering pins does not turn a temporary unread promotion into a saved pr
       "projects",
       "routines",
       "rooms",
+      "market",
     ],
   )
   const swapped = moveNavigationPlace(visible, "meetings", 4)
@@ -149,5 +152,6 @@ test("reordering pins does not turn a temporary unread promotion into a saved pr
     "projects",
     "routines",
     "rooms",
+    "market",
   ])
 })

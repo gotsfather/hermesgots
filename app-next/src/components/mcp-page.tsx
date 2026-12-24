@@ -1,14 +1,12 @@
 /**
  * The bot's Tools page, under its profile: the MCP servers its profile runs, then the ones a Hermes
  * plugin provides, each with how it's doing. A switch turns one of its own on or off, its sheet
- * removes it, and Add a server picks one from Hermes's Catalogue, asking for the values it declares.
- * Each control shows only where the plugin offers it.
- *
- * Signing in to a server that waits for it needs a page in the app that the provider sends you back
- * to; that comes later, so such a server says what it waits for and nothing more.
+ * removes it or signs in to one that waits for it, and Add a server opens the Marketplace. A host
+ * from before the Marketplace picks one from Hermes's Catalogue here instead, asking for the values it
+ * declares. Each control shows only where the plugin offers it.
  */
 import { CheckIcon, PlugIcon, PlusIcon } from "lucide-react"
-import { useMemo, useState } from "react"
+import { lazy, Suspense, useMemo, useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
 import { Presence } from "@/components/presence"
@@ -30,13 +28,19 @@ import {
   type McpCatalogueValue,
   type McpServer,
 } from "@/lib/mcp-host"
+import { MARKET_FEATURES } from "@/lib/market-features"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
 import { useRead } from "@/lib/use-read"
 
+const McpSignIn = lazy(() => import("./mcp-sign-in").then((m) => ({ default: m.McpSignIn })))
+
 type Sheet =
-  { kind: "server"; name: string } | { kind: "catalogue" } | { kind: "add"; entry: string }
+  | { kind: "server"; name: string }
+  | { kind: "signin"; name: string }
+  | { kind: "catalogue" }
+  | { kind: "add"; entry: string }
 
 /** The Tools page's server sections while its list reads. */
 function ToolsSkeleton({ label }: { label: string }) {
@@ -59,13 +63,18 @@ function ToolsSkeleton({ label }: { label: string }) {
 }
 
 export function McpPage({
+  botId,
   name,
   host,
   has,
+  onMarket,
 }: {
+  botId: string
   name: string
   host: HostConnection
   has: (feature: string) => boolean
+  /** Opens the Marketplace on its servers. */
+  onMarket: () => void
 }) {
   const servers = useRead(
     (signal) => listMcpServers(host, signal),
@@ -85,7 +94,8 @@ export function McpPage({
   const list = servers.read.value
   const mine = list.filter((s) => s.source === "config")
   const theirs = list.filter((s) => s.source === "plugin")
-  const adds = has(MCP_FEATURES.catalogue) && has(MCP_FEATURES.add)
+  const market = has(MARKET_FEATURES.mcp)
+  const adds = market || (has(MCP_FEATURES.catalogue) && has(MCP_FEATURES.add))
 
   const toggle = async (server: McpServer, enabled: boolean) => {
     setSaving(server.name)
@@ -122,7 +132,7 @@ export function McpPage({
         <div className="flex px-1">
           <button
             type="button"
-            onClick={() => setSheet({ kind: "catalogue" })}
+            onClick={() => (market ? onMarket() : setSheet({ kind: "catalogue" }))}
             className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-4 font-medium whitespace-nowrap hover:bg-accent"
           >
             <PlusIcon className="size-4.5" aria-hidden />
@@ -147,6 +157,11 @@ export function McpPage({
             key={open.name}
             server={open}
             onClose={close}
+            onSignIn={
+              open.access && has(MCP_FEATURES.access)
+                ? () => setSheet({ kind: "signin", name: open.name })
+                : undefined
+            }
             onRemove={
               open.source === "config" && has(MCP_FEATURES.remove)
                 ? async () => {
@@ -156,6 +171,23 @@ export function McpPage({
                 : undefined
             }
           />
+        )}
+        {sheet?.kind === "signin" && (
+          <BottomSheet label={`Sign in to ${sheet.name}`} onClose={close}>
+            <Suspense fallback={null}>
+              <McpSignIn
+                botId={botId}
+                host={host}
+                server={sheet.name}
+                item={{ id: `own:${sheet.name}`, kind: "mcp", name: sheet.name, does: "", by: "" }}
+                onClose={close}
+                onSignedIn={() => {
+                  close()
+                  servers.again()
+                }}
+              />
+            </Suspense>
+          </BottomSheet>
         )}
         {sheet?.kind === "catalogue" && (
           <CatalogueSheet
@@ -184,10 +216,12 @@ export function McpPage({
 function ServerSheet({
   server,
   onClose,
+  onSignIn,
   onRemove,
 }: {
   server: McpServer
   onClose: () => void
+  onSignIn?: () => void
   onRemove?: () => Promise<void>
 }) {
   const [asking, setAsking] = useState(false)
@@ -210,10 +244,16 @@ function ServerSheet({
         >
           {health.text}
         </p>
-        {server.state === "needs_access" && (
-          <p className="px-1 text-sm text-muted-foreground">
-            Signing in to a server from the app comes later.
-          </p>
+        {onSignIn && (
+          <div className="flex pt-1">
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="h-11 rounded-full bg-primary px-5 font-medium whitespace-nowrap text-primary-foreground"
+            >
+              Sign in
+            </button>
+          </div>
         )}
         {server.source === "plugin" && (
           <p className="px-1 text-sm text-muted-foreground">
