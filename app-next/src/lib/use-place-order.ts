@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 
 import { getSettings, saveBotPlaceOrder, saveSettings } from "@/lib/device-settings"
-import { normalizePlaceOrder, type HubPlaceId } from "@/lib/place-order"
+import { normalizePlaceOrder, type PlaceId } from "@/lib/place-order"
 import { normalizePinCount, QUICK_PLACES } from "@/lib/places-navigation"
 import { readSyncServer, subscribeSyncServer } from "@/lib/link-host"
 import { localEntry } from "@/lib/place-order-sync"
@@ -27,7 +27,7 @@ export function usePlaceOrder(botId: string) {
   const [optimistic, setOptimistic] = useState<{
     botId: string
     group?: string
-    order: HubPlaceId[]
+    order: PlaceId[]
     pinCount: number
     clock?: number
   }>()
@@ -50,7 +50,7 @@ export function usePlaceOrder(botId: string) {
       active = false
     }
   }, [pending, stored])
-  const save = (next: readonly HubPlaceId[], pinCount: number) => {
+  const save = (next: readonly PlaceId[], pinCount: number) => {
     const change = {
       botId,
       group,

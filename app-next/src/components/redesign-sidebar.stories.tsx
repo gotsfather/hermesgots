@@ -4,7 +4,7 @@ import { useState } from "react"
 import { BOTS } from "./bots"
 import { HubScope } from "./hub-scope"
 import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
-import type { HubPlaceId } from "./places"
+import type { PlaceId } from "./places"
 import { usePlacesChrome } from "./use-places-chrome"
 import { BotCard, PlaceList, SearchAnywhere, SidebarFoot, ThreadGroups } from "./sidebar"
 import { DeviceProvider } from "./responsive"
@@ -68,7 +68,7 @@ export const PlacesPhoneTwoPins: Story = {
   ),
 }
 function PhoneDockDemo() {
-  const [place, setPlace] = useState<HubPlaceId>("chat")
+  const [place, setPlace] = useState<PlaceId>("chat")
   const chrome = usePlacesChrome({
     current: place,
     lines: PLACE_LINES,
@@ -84,7 +84,7 @@ function PhoneDockDemo() {
   )
 }
 function PlacesDemo() {
-  const [place, setPlace] = useState<HubPlaceId>("chat")
+  const [place, setPlace] = useState<PlaceId>("chat")
   const chrome = usePlacesChrome({ current: place, lines: PLACE_LINES, onGo: setPlace, scope: hermes.id })
   return <PlaceList {...chrome.list} />
 }

@@ -300,8 +300,8 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                   <SettingsSection title="Dictation">
                     <SettingsRow
                       icon={AudioLinesIcon}
-                      title="Use Dictation"
-                      sub="Speech turns into text on its host"
+                      title="Host STT"
+                      sub="Speech turns into text through Hermes"
                       checked={dictation}
                       onCheckedChange={setDictation}
                     />

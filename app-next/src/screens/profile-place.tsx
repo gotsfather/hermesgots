@@ -620,15 +620,15 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               {firstSetup ? (
                 <SettingsRow
                   icon={AudioLinesIcon}
-                  title="Set up speech-to-text"
-                  sub="Choose a model and try dictation"
+                  title="Set up Host STT"
+                  sub="Choose how this bot’s host hears you"
                   onClick={() => setSheet({ kind: "speechSetup" })}
                 />
               ) : (
                 <SettingsRow
                   icon={AudioLinesIcon}
-                  title="Use Dictation"
-                  sub="Speech turns into text on its host"
+                  title="Host STT"
+                  sub="Speech turns into text through Hermes"
                   checked={rowOn(hears, DICTATION_KEY)}
                   disabled={hearSaving || (setupOffered && setupSeen === undefined)}
                   onCheckedChange={(on) => void setHearing(on)}
@@ -885,7 +885,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
       {sheet?.kind === "speechSetup" && host && setupOffered && (
         <Suspense
           fallback={
-            <BottomSheet label="Set up speech-to-text" onClose={close}>
+            <BottomSheet label="Set up Host STT" onClose={close}>
               <p data-lazy-fallback className="p-4 text-sm text-muted-foreground">
                 Opening setup…
               </p>

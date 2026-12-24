@@ -207,6 +207,7 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
     picking,
     setPicking,
     busy,
+    refresh,
     download,
     remove,
     choose,

@@ -359,7 +359,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "src/lib/speech-setup.ts",
     kind: "host-read",
     contract: "online-only",
-    note: "The wizard reads the current host catalogue and verifies readiness before practice; failed reads are retryable, and native device setup remains independent.",
+    note: "The wizard reads the current host catalogue and verifies readiness before practice; failed reads are retryable, and AI Dictation setup remains separate and local.",
   },
   {
     item: "src/lib/stt-host.ts",

@@ -144,13 +144,13 @@ export function HoldCard({
           {!problem && (
             <div className="flex min-h-[60px] items-center gap-3">
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[15px]">Local Transcription</span>
+                <span className="text-[15px]">AI Dictation</span>
                 <span className="text-[13px] leading-[1.4] text-muted-foreground">
-                  Transcribe your recordings locally.
+                  Transcribe your recordings on this device.
                 </span>
               </span>
               <CardSwitch
-                label="Local Transcription"
+                label="AI Dictation"
                 checked={local}
                 disabled={busy}
                 onChange={() => onLocalTranscription?.(!local)}

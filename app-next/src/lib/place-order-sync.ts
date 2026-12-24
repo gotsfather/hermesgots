@@ -4,12 +4,12 @@ import { db } from "@/lib/db"
 import { getSettings, type DeviceSettings } from "@/lib/device-settings"
 import type { DocTransport } from "./doc-transport"
 import { mergeDocs, type Doc, type Entry } from "./merge"
-import { normalizePlaceOrder, type HubPlaceId } from "./place-order"
+import { normalizePlaceOrder, type PlaceId } from "./place-order"
 import { normalizePinCount } from "./places-navigation"
 import { plaintextCodec, syncDocument } from "./sync-engine"
 
 const PLACE_ORDER_PREFIX = "places:"
-type Arrangement = { order: HubPlaceId[]; pinCount: number }
+type Arrangement = { order: PlaceId[]; pinCount: number }
 
 export function localEntry(
   settings: DeviceSettings,

@@ -1,17 +1,9 @@
-/** Interactive fixture-only stories. Real setup uses the same flow with host and native adapters. */
+/** Interactive host-only fixture; no native model is offered in this board. */
 import { useState } from "react"
-import { MicIcon } from "lucide-react"
 import { ProfileScreen } from "./profile-screen"
-import { SpeechSetupFlow, DEVICE, type SpeechSetupStage } from "./speech-setup"
+import { SpeechSetupFlow, type SpeechSetupStage } from "./speech-setup"
 import { Button } from "./ui/button"
-import { LocalModelSheet } from "./local-model-sheet"
-import {
-  localModel,
-  pickerDetail,
-  type LocalModelsState,
-  type LocalModelId,
-} from "@/lib/local-model"
-import { LocalVoiceBar } from "./local-voice-bar"
+import { PracticeSample } from "./dictation-practice-preview"
 import { speechSetupOf } from "@/lib/speech-setup"
 
 const SPEECH_SETUP_FIXTURE = {
@@ -66,76 +58,12 @@ const SPEECH_SETUP_FIXTURE = {
   },
 }
 
-type Start = SpeechSetupStage | "new-key" | "device" | "heard" | "loading" | "failed"
-function Sample({
-  index,
-  onResult,
-  initial = false,
-}: {
-  index: number
-  onResult: (s: string) => void
-  initial?: boolean
-}) {
-  const [recording, setRecording] = useState(false)
-  const [heard, setHeard] = useState(initial)
-  const phrase = index
-    ? "Make a list: review my notes, reply to emails, and take a break."
-    : "Help me plan my day."
-  const stop = () => {
-    setRecording(false)
-    setHeard(true)
-    onResult(phrase)
-  }
-  return recording ? (
-    <LocalVoiceBar
-      state="listening"
-      words={phrase.split(" ")}
-      levels={[0.2, 0.3, 0.4]}
-      hosted
-      onCancel={() => setRecording(false)}
-      onStop={stop}
-      onSend={stop}
-      end={<span />}
-    />
-  ) : (
-    <div className="flex items-center gap-2 rounded-[24px] bg-card p-3 ring-1 ring-border">
-      <span className="min-w-0 flex-1 text-sm">{heard ? phrase : "Your words appear here…"}</span>
-      <Button
-        className="size-12"
-        aria-label="Record practice take"
-        size="icon-lg"
-        onClick={() => {
-          setRecording(true)
-          onResult("")
-        }}
-      >
-        <MicIcon />
-      </Button>
-    </div>
-  )
-}
+type Start = SpeechSetupStage | "new-key" | "heard" | "loading" | "failed"
 export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
   const [open, setOpen] = useState(true)
-  const [deviceModel, setDeviceModel] = useState<LocalModelsState["selected"]>(
-    start === "device" ? null : "lite",
-  )
-  const [picking, setPicking] = useState(false)
-  const deviceReady = Boolean(deviceModel)
-  const deviceState: LocalModelsState = {
-    recommended: "lite",
-    selected: deviceModel,
-    cleanup: "normal",
-    models: [
-      { id: "full", phase: deviceModel === "full" ? "ready" : "missing" },
-      { id: "lite", phase: deviceModel === "lite" ? "ready" : "missing" },
-    ],
-  }
-  const chooseModel = (id: LocalModelId) => {
-    if (id === "full" || id === "lite" || id === "apple") setDeviceModel(id)
-    setPicking(false)
-  }
+  const [recovered, recover] = useState(false)
   const stage =
-    start === "new-key" || start === "device"
+    start === "new-key"
       ? "configure"
       : start === "heard"
         ? "practice"
@@ -149,32 +77,21 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
         <SpeechSetupFlow
           name="Hermes"
           read={
-            start === "loading"
+            !recovered && start === "loading"
               ? { state: "reading" }
-              : start === "failed"
+              : !recovered && start === "failed"
                 ? { state: "failed", said: "Couldn’t read this bot’s speech options." }
                 : { state: "read", value: speechSetupOf(SPEECH_SETUP_FIXTURE) }
           }
           keyWrites
           start={stage}
-          initialProvider={start === "new-key" ? "groq" : start === "device" ? DEVICE : "openai"}
+          initialProvider={start === "new-key" ? "groq" : "openai"}
           initialWords={start === "heard" || start === "done" ? "Help me plan my day." : ""}
-          device={{
-            model: deviceModel ? localModel(deviceModel)?.title : undefined,
-            detail:
-              deviceModel && localModel(deviceModel)
-                ? pickerDetail(localModel(deviceModel)!)
-                : undefined,
-            ready: deviceReady,
-            active: false,
-            choose: () => setPicking(true),
-          }}
-          onRetry={() => {}}
+          onRetry={() => recover(true)}
           onApply={async () => {}}
-          onDeviceApply={async () => {}}
           onClose={() => setOpen(false)}
-          renderPractice={(_mode, index, result) => (
-            <Sample
+          renderPractice={(index, result) => (
+            <PracticeSample
               key={index}
               index={index}
               onResult={result}
@@ -184,18 +101,8 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
         />
       ) : (
         <Button className="absolute right-4 bottom-10 h-12" onClick={() => setOpen(true)}>
-          Set up speech-to-text
+          Set up Host STT
         </Button>
-      )}
-      {picking && (
-        <LocalModelSheet
-          state={deviceState}
-          onPick={chooseModel}
-          onDownload={chooseModel}
-          onDelete={() => setDeviceModel(null)}
-          onCleanup={() => {}}
-          onClose={() => setPicking(false)}
-        />
       )}
     </div>
   )

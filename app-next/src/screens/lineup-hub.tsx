@@ -21,7 +21,9 @@ import {
 import { GotsHead, Mark, Redirect } from "@/components/mark"
 import { PageTitle, PhoneTop } from "@/components/page-frame"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
-import { HUB_PLACES, isHubPlace, type HubPlaceId } from "@/components/places"
+import { HUB_PLACES, isHubPlace, type HubPlaceId, type PlaceId } from "@/components/places"
+import { canvasOfPlace, isCanvasPlace } from "@/lib/place-order"
+import { canvasLines, shownPlaces, usePlaceCanvases } from "@/lib/place-canvases"
 import { Presence } from "@/components/presence"
 import { Responsive, useDevice } from "@/components/responsive"
 import { SidebarFoot, SidebarThreads } from "@/components/sidebar"
@@ -161,7 +163,14 @@ function LineupFor({
   const { visit, back, fromRoot, backTo } = useHubNavigation(lineupPath(), name)
   useBubbleMirror()
   useBubbleTakeaways()
-  const [order, saveOrder, pinCount] = usePlaceOrder(LINEUP_ID)
+  const [savedOrder, saveOrder, pinCount] = usePlaceOrder(LINEUP_ID)
+  const placeCanvases = usePlaceCanvases()
+  /** The canvases added to Places, less any this device knows are gone. */
+  const order = shownPlaces(
+    savedOrder,
+    placeCanvases,
+    listed.map((b) => b.id),
+  )
   const [wideMoreOpen, saveWideMoreOpen] = useWidePlacesMore()
   const [drawer, setDrawer] = useState(false)
   const [newBot, setNewBot] = useState(false)
@@ -353,8 +362,12 @@ function LineupFor({
       wideMoreOpen={wideMoreOpen}
       onWideMoreOpen={saveWideMoreOpen}
       placesScope={phone ? `${LINEUP_ID}:${location.key}` : LINEUP_ID}
-      lines={lines}
-      onGo={go}
+      lines={{ ...lines, ...canvasLines(order, placeCanvases) }}
+      onGo={(next: PlaceId) => {
+        if (!isCanvasPlace(next)) return go(next)
+        const of = canvasOfPlace(next)
+        if (of) openIn(of.bot, `canvas/${encodeURIComponent(of.id)}`)
+      }}
       onSearch={() => go("search")}
       threads={side}
       onNewThread={newThread}

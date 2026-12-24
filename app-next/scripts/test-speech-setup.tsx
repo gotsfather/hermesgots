@@ -168,12 +168,17 @@ test("first-run profile opens wizard, enables only after explicit choice, and re
         </Routes>
       </MemoryRouter>,
       async () => {
-        await until(() => !!matching("Set up speech-to-text"), "first-run entry appears")
-        await click(matching("Set up speech-to-text"))
+        await until(() => !!matching("Set up Host STT"), "first-run entry appears")
+        await click(matching("Set up Host STT"))
         await until(() => !!button("Get started"), "lazy setup opens")
         assert.equal(mock.writes.length, 0)
         await click(button("Get started"))
         await until(() => !!matching("On Hermes host"), "host catalogue appears")
+        assert.equal(
+          matching("On this device"),
+          null,
+          "native choice belongs to the separate AI Dictation wizard",
+        )
         await click(button("Continue"))
         assert.match(document.body.textContent ?? "", /Configured · sk-t\*\*\*demo/)
         assert.equal(mock.writes.length, 0)
@@ -189,18 +194,18 @@ test("first-run profile opens wizard, enables only after explicit choice, and re
         assert.match(document.body.textContent ?? "", /0 of 2 practice takes completed/)
         await click(button("Done"))
         await until(
-          () => !!find('[role="switch"][aria-label="Use Dictation"]'),
+          () => !!find('[role="switch"][aria-label="Host STT"]'),
           "returning user gets normal switch",
         )
         assert.equal(
-          find('[role="switch"][aria-label="Use Dictation"]')?.getAttribute("aria-checked"),
+          find('[role="switch"][aria-label="Host STT"]')?.getAttribute("aria-checked"),
           "true",
         )
         assert.equal((await db.settings.get(speechSetupKey(botId)))?.value, true)
-        await click(find('[role="switch"][aria-label="Use Dictation"]'))
-        await click(find('[role="switch"][aria-label="Use Dictation"]'))
+        await click(find('[role="switch"][aria-label="Host STT"]'))
+        await click(find('[role="switch"][aria-label="Host STT"]'))
         assert.equal(
-          find('[role="switch"][aria-label="Use Dictation"]')?.getAttribute("aria-checked"),
+          find('[role="switch"][aria-label="Host STT"]')?.getAttribute("aria-checked"),
           "true",
         )
         assert.ok(!button("Get started"))
@@ -226,8 +231,8 @@ test("missing key requires entry; two practice results are counted without submi
       onApply={async (v) => {
         choice = v
       }}
-      onDeviceApply={async () => {}}
-      renderPractice={(_mode, index, result) => (
+
+      renderPractice={(index, result) => (
         <button onClick={() => result(index ? "Two" : "One")}>Simulate heard words</button>
       )}
     />,

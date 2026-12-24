@@ -3,7 +3,7 @@ import { Screen, SCREEN_PARAMETERS } from "./screen-story"
 import { SpeechSetupPreview } from "./speech-setup-preview"
 
 const meta = {
-  title: "Redesign/Screens/Speech-to-text setup",
+  title: "Redesign/Screens/Host STT setup",
   parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 export default meta
@@ -42,15 +42,6 @@ export const NewKey: Story = {
   render: () => (
     <Screen>
       <SpeechSetupPreview start="new-key" />
-    </Screen>
-  ),
-}
-export const Device: Story = {
-  name: "On-device model",
-  tags: ["new-in-the-app"],
-  render: () => (
-    <Screen>
-      <SpeechSetupPreview start="device" />
     </Screen>
   ),
 }

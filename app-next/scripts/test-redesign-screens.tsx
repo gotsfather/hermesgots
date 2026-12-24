@@ -26,6 +26,7 @@ import { chatSeed } from "@/components/chat-seed"
 import { ContinuousTalkPreview } from "@/components/continuous-talk-preview"
 import { CodeScreen } from "@/components/code-screen"
 import { FACT_TAG } from "@/components/facts"
+import { AIDictationSetupPreview } from "@/components/ai-dictation-setup-preview"
 import { SpeechSetupPreview } from "@/components/speech-setup-preview"
 import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
@@ -56,6 +57,7 @@ import { HOLD_MS } from "@/lib/press-hold"
 import { act, isValidElement, useState } from "react"
 
 import * as chatStories from "@/components/redesign-screen-chat.stories"
+import * as aiDictationSetupStories from "@/components/redesign-screen-ai-dictation-setup.stories"
 import * as speechSetupStories from "@/components/redesign-screen-speech-setup.stories"
 import * as dictationStories from "@/components/redesign-screen-dictation.stories"
 import * as talkStories from "@/components/redesign-screen-continuous-talk.stories"
@@ -116,6 +118,7 @@ const BOARDS: Board[] = [
   board("canvas-build", (start) => <CanvasBuildBoard start={start} />, canvasBuildStories),
   board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
+  board("ai-dictation-setup", (start) => <AIDictationSetupPreview start={start} />, aiDictationSetupStories),
   board("speech-setup", (start) => <SpeechSetupPreview start={start} />, speechSetupStories),
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
   board("hosts", (start) => <HostsScreen start={start} />, hostsStories),

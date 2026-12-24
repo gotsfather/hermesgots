@@ -4,7 +4,7 @@
  * one transaction so two writers never undo each other's field.
  */
 import { db, type Profile } from "@/lib/db"
-import { normalizePlaceOrder, type HubPlaceId } from "@/lib/place-order"
+import { normalizePlaceOrder, type PlaceId } from "@/lib/place-order"
 import { normalizePinCount } from "@/lib/places-navigation"
 import { readSyncServer } from "@/lib/link-host"
 import type { SmartEngineId } from "@/lib/local-model"
@@ -55,9 +55,9 @@ export interface DeviceSettings {
    * Former device-wide place order, retained only to seed bots without their own arrangement.
    * Migrates to a per-bot synced preference; never exports the global fallback itself.
    */
-  placeOrder?: HubPlaceId[]
+  placeOrder?: PlaceId[]
   /** Local cache of synced per-bot navigation. The old arrangement seeds new overrides. */
-  botPlaceOrders?: Record<string, HubPlaceId[]>
+  botPlaceOrders?: Record<string, PlaceId[]>
   /** Local cache of each bot's synced pinned count. Existing arrangements default to four. */
   botPlacePinCounts?: Record<string, number>
   /** Last edit clock per bot, shared by its synced order and pinned count. */
@@ -113,7 +113,7 @@ export async function saveSettings(patch: Partial<DeviceSettings>) {
 /** A pin on one bot never overwrites another bot's order, even across tabs. */
 export async function saveBotPlaceOrder(
   botId: string,
-  order: readonly HubPlaceId[],
+  order: readonly PlaceId[],
   pinCount: number,
 ) {
   return db.transaction("rw", db.settings, async () => {

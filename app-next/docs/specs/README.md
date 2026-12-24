@@ -20,7 +20,8 @@ is [lineup.md](../lineup.md).
 | Canvas | [canvas.md](canvas.md) | `Redesign/Screens/Canvas` |
 | Previewer | [previewer.md](previewer.md) | `Redesign/Screens/Previewer` |
 | Continuous Talk | [continuous-talk.md](continuous-talk.md) | `Redesign/Screens/Continuous Talk` |
-| Speech-to-text setup | [speech-setup.md](speech-setup.md) | `Redesign/Screens/Speech-to-text setup` |
+| Host STT setup | [speech-setup.md](speech-setup.md) | `Redesign/Screens/Host STT setup` |
+| AI Dictation setup | [ai-dictation-setup.md](ai-dictation-setup.md) | `Redesign/Screens/AI Dictation setup` |
 | Dictation | [dictation.md](dictation.md) | `Redesign/Screens/Dictation` |
 | Hosts and agents | [hosts.md](hosts.md) | `Redesign/Screens/Hosts and agents` |
 | Rooms | [rooms.md](rooms.md) | `Redesign/Screens/Rooms` |

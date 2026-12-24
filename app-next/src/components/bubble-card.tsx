@@ -123,13 +123,13 @@ export function BubbleCard({
           {allGranted(state) && (
             <div className="flex min-h-[60px] items-center gap-3 border-t border-border">
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[15px]">Local Transcription</span>
+                <span className="text-[15px]">AI Dictation</span>
                 <span className="text-[13px] leading-[1.4] text-muted-foreground">
-                  Transcribe your recordings locally.
+                  Transcribe your recordings on this device.
                 </span>
               </span>
               <CardSwitch
-                label="Local Transcription"
+                label="AI Dictation"
                 checked={state.localTranscription}
                 disabled={busy}
                 onChange={() => onLocalTranscription(!state.localTranscription)}
