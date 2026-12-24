@@ -666,7 +666,7 @@ One base radius, `0.625rem`, and the steps the redesign uses:
 
 Back controls and browser Back retrace the pages the reader visited. Opening anything from the
 sidebar — a place, a canvas added to it, a thread, a More destination, Search, Settings or a new
-thread — goes on top of the page it was opened on, so Back returns to that page (ADR 0324). A cold
+thread — goes on top of the page it was opened on, so Back returns to that page (ADR 0325). A cold
 link or a notification has Main chat beneath it. Tabs and bot switches change in place instead of
 adding a step.
 

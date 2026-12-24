@@ -1,5 +1,5 @@
 ---
-status: accepted, sidebar branch superseded by 0324
+status: accepted, sidebar branch superseded by 0325
 ---
 
 # `app-next` page Back follows browser history, with Main chat at the root of sidebar entries
