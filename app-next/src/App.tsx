@@ -3,6 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react"
 import { Route, Routes, useLocation, useNavigate } from "react-router"
 
+import { AppSounds } from "@/components/app-sounds"
 import { ContinuousTalkProvider } from "@/components/continuous-talk-provider"
 import { HubShell } from "@/components/hub"
 import { Mark } from "@/components/mark"
@@ -95,7 +96,7 @@ function Arrivals() {
       if (parseHostLink(url)) {
         void linkHostFromLink(url)
           .then(({ bot }) => {
-            tell(`${bot.name} linked`)
+            tell(`${bot.name} linked`, "connect")
             void navigate("/")
           })
           .catch((error: unknown) => {
@@ -156,6 +157,7 @@ export default function App() {
         />
         <Route path="*" element={<Home />} />
       </Routes>
+      <AppSounds />
     </>
   )
 }

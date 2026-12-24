@@ -869,6 +869,48 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   the browser skips the transition, which read as a 90 ms cut. It replaces the forward slide for
   that first send.
 
+## Sound
+
+Sound says what a press or a wait came to. The sounds are tonette's; `<AppSounds />` in `src/App.tsx`
+makes buttons, switches, tabs, menus and sheets sound by themselves, and everything else goes through
+`src/lib/sounds.ts`.
+
+- **One action, one sound.** An element whose press is the moment has `data-sound`; one whose result
+  plays its own has `data-sound="none"`.
+- **A result plays when it is there, never on the press.** A told result plays with its toast:
+  `tell(words, sound)` is `info` unless named, `tell.error` is `failure`.
+- **Quiet while a microphone is open**: a dictation, a meeting's recording and a call, through
+  `useMicSounds`. Nothing plays either while the app is out of sight, on hover or on load.
+- **Interface sounds** in Settings › Appearance turns them off on this device.
+
+| Moment | Sound |
+|---|---|
+| Copied | `copy` |
+| Saved, or a request that worked | `success` |
+| Couldn't: a request, a copy, a reply that broke | `failure` |
+| Not possible yet, a file refused, or a command waiting for approval | `warning` |
+| A wrong value in a field | `error` |
+| A message sent | `send` |
+| A reply finished in the open chat | `receive` |
+| A bot's question | `notify` |
+| Allowed | `accept` |
+| Deleted, removed, discarded | `delete` |
+| A file, skill, server, canvas or bot added | `add` |
+| Undone | `undo` |
+| One picked of several, drawn as cards or chips | `select` |
+| One of several ticked | `check` |
+| A recording sent, a canvas built, a model downloaded | `complete` |
+| A microphone on and off | `record`, `stop` |
+| A call on and off | `connect`, `hangup` |
+| A host linked, or an endpoint that answered | `connect` |
+| Signed in to a server | `unlock` |
+| A tile or a place picked up and put down | `lift`, `drop` |
+| A thread swiped | `swipe` |
+| A number stepped | `step` |
+| Checked for an update, or a token made again | `refresh` |
+| Setup finished | `achievement` |
+| News that asks nothing | `info` |
+
 ## Voice & Content Strategy
 
 The copy was rewritten across the redesign with impeccable's clarify skill. Keep to it.

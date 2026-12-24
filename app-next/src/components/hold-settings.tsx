@@ -142,11 +142,11 @@ export function HoldSettingsCard({
   const toggle = async (on: boolean) => {
     if (on && local && !selected && !models.pending.speech) {
       models.setPicking(true)
-      tell.error("Choose a transcription model first.")
+      tell.error("Choose a transcription model first.", "warning")
       return
     }
     if (on && !local && !heardBy) {
-      tell.error("Link a bot first.")
+      tell.error("Link a bot first.", "warning")
       return
     }
     if (on && permissions && !permissions.inputMonitoring) void bridge.request("inputMonitoring")

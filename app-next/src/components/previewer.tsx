@@ -55,6 +55,7 @@ import { OverlayFrameContext, STILL_LAYER, useOverlayLayer } from "./overlay"
 import { Presence } from "./presence"
 import { useDevice } from "./responsive"
 import { AskOnce } from "./sheets"
+import { play } from "@/lib/sounds"
 
 export type { PreviewFile } from "@/lib/preview-file"
 
@@ -299,6 +300,7 @@ export function Previewer(props: PreviewerProps) {
           onSave={async () => {
             try {
               await props.onSave!(words)
+              play("success")
               setSaved(words)
               setDraft(undefined)
             } catch (error) {
@@ -993,6 +995,7 @@ function WriteFoot({
           </span>
           <button
             type="button"
+            data-sound="undo"
             onClick={onUndo}
             className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
           >

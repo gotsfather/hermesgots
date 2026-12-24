@@ -19,22 +19,26 @@ import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { ItemIcon, RoundButton } from "./market-parts"
 import { Spinner } from "./ui/spinner"
+import type { SoundName } from "tonette"
 
 function Action({
   children,
   quiet,
   disabled,
   onClick,
+  sound,
 }: {
   children: ReactNode
   quiet?: boolean
   disabled?: boolean
   onClick: () => void
+  sound?: SoundName
 }) {
   return (
     <button
       type="button"
       disabled={disabled}
+      data-sound={sound}
       onClick={onClick}
       className={cn(
         "inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-4 font-semibold whitespace-nowrap disabled:opacity-50",
@@ -316,7 +320,9 @@ export function AsksSheet({
         <Action quiet onClick={() => onAnswer(false)}>
           Don’t allow
         </Action>
-        <Action onClick={() => onAnswer(true)}>Allow</Action>
+        <Action sound="accept" onClick={() => onAnswer(true)}>
+          Allow
+        </Action>
       </div>
     </>
   )

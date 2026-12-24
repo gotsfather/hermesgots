@@ -154,6 +154,7 @@ function SaveToShelf({
         share.links.length > 1
           ? `Saved the first link. ${bot.name} is reading it.`
           : `Saved. ${bot.name} is reading it.`,
+        "success",
       )
       onSaved()
     } catch (error) {

@@ -27,6 +27,8 @@ import { BottomSheet, PlusSheet, ProjectSheet, RepoSheet } from "./sheets"
 import { DraftStartBox, StartBox, StartSend } from "./start-box"
 import { ThinkingPicker } from "./thinking-chip"
 import { useSendFace, type FaceChoice, type FanFor } from "./use-send-face"
+import { play } from "@/lib/sounds"
+import type { SoundName } from "tonette"
 
 export interface ThreadsSend {
   files?: File[]
@@ -77,7 +79,7 @@ interface ThreadStartOptions {
   code?: StartCode
   shown?: boolean
   start?: string
-  tell: (text: string) => void
+  tell: (text: string, sound?: SoundName) => void
   fixedCode?: boolean
   /** Record the mic's take in this box, rather than opening a new screen with the mic on. */
   talkInPlace?: boolean
@@ -200,7 +202,7 @@ export function useThreadStart({
         return
       }
       if (code.blocked) {
-        tell(code.blocked)
+        tell(code.blocked, "warning")
         return
       }
       code.onStart(said, { ...extra, projectName: code.project.name, mode }, to)
@@ -266,7 +268,7 @@ export function useThreadStart({
     }
     // Its own repositories may not be the ones the chip showed, so they are seen before they're used.
     if (codeOn && code?.repos?.sameFor?.(to) === false) {
-      tell(`Now ${to.name}. Check the repositories, then send.`)
+      tell(`Now ${to.name}. Check the repositories, then send.`, "info")
       if (take.listening) take.onStopTake()
       return
     }
@@ -274,7 +276,7 @@ export function useThreadStart({
     // A model or a skill picked for the last bot may not be this one's, so a second tap sends it.
     const words = draft.get()
     if (botId && to.id !== botId && (modelPick?.used || marksFor(words).length > 0)) {
-      tell(`Now ${to.name}. Check the model and skills, then send.`)
+      tell(`Now ${to.name}. Check the model and skills, then send.`, "info")
       return
     }
     send(words, to)
@@ -283,7 +285,8 @@ export function useThreadStart({
     setPlus(false)
     const next = stage(staged, picked)
     setStaged(next.staged)
-    for (const refusal of next.refusals) tell(refusal)
+    for (const refusal of next.refusals) tell(refusal, "warning")
+    if (next.staged.length > staged.length) play("add")
   }
   const addKey = (sign: "/" | "@") => {
     setPlus(false)
@@ -489,7 +492,7 @@ export function useThreadStart({
                 if (codeOn) {
                   if (!code?.project) return
                   if (code.blocked) {
-                    tell(code.blocked)
+                    tell(code.blocked, "warning")
                     return
                   }
                   code.onStart(draft.get(), {

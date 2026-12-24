@@ -19,6 +19,7 @@ import {
 } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 import { tell } from "@/lib/tell"
+import { play } from "@/lib/sounds"
 
 export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) {
   const [state, setState] = useState<LocalModelsState>()
@@ -74,6 +75,8 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
     const speech = pending.speech ? statusOf(now, pending.speech)?.phase : undefined
     const smart = pending.smart ? statusOf(now, SMART_MODEL_ID)?.phase : undefined
     // Only a failure drops it: a download just started can still read as missing for a moment.
+    if (speech === "ready" || smart === "ready") play("complete")
+    else if (speech === "error" || smart === "error") play("failure")
     if (speech === "ready" || speech === "error") {
       setPending((was) => ({ ...was, speech: undefined }))
       if (speech === "ready" && pending.speech) {

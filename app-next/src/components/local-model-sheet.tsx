@@ -85,6 +85,7 @@ export function LocalModelSheet({
                 <button
                   type="button"
                   aria-pressed={chosen}
+                  data-sound="select"
                   aria-label={`Choose ${model.title}`}
                   onClick={() => onPick(id)}
                   className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
@@ -145,6 +146,7 @@ export function LocalModelSheet({
             <button
               type="button"
               aria-pressed={cleanup === "normal"}
+              data-sound="select"
               aria-label="Choose Normal"
               onClick={() => onCleanup("normal")}
               className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
@@ -172,6 +174,7 @@ export function LocalModelSheet({
                   <button
                     type="button"
                     aria-pressed={smartChosen}
+                    data-sound="select"
                     aria-label="Choose Smart"
                     onClick={() => onCleanup("smart")}
                     className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"

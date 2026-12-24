@@ -782,6 +782,7 @@ export function RoomQuestion({
           />
           <button
             type="submit"
+            data-sound="send"
             disabled={!words.trim()}
             className="h-11 self-end rounded-full bg-(--hub) px-5 font-semibold whitespace-nowrap text-primary-foreground disabled:opacity-50"
           >

@@ -326,6 +326,7 @@ function Market({
         batch.restart
           ? `Added. ${named(batch.done)} can use it once Hermes restarts.`
           : `Added to ${named(batch.done)}`,
+        "add",
       )
     return true
   }
@@ -491,7 +492,7 @@ function Market({
       ),
     )
     const good = to.filter((_, i) => done[i])
-    if (good.length) tell(`Added to ${named(good)}`)
+    if (good.length) tell(`Added to ${named(good)}`, "add")
   }
   const addOwn = async (server: TypedServer, to: Bot[]) => {
     setBusy(true)
@@ -527,7 +528,7 @@ function Market({
         by: "",
       }
       for (const bot of done) show({ on: "signin", item, bot, server: server.name })
-    } else tell(`Added to ${named(done)}`)
+    } else tell(`Added to ${named(done)}`, "add")
   }
 
   // --- the page ------------------------------------------------------------------------------------
@@ -838,7 +839,7 @@ function SignIn({
       onSignedIn={() => {
         onClose()
         void readAdded(mate.host)
-        tell(`Signed in to ${item.name}`)
+        tell(`Signed in to ${item.name}`, "unlock")
       }}
     />
   )

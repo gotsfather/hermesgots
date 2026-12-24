@@ -55,7 +55,7 @@ export function PageHead({
         <span className="block truncate text-sm text-muted-foreground">{meta}</span>
       </span>
       {onCopy && (
-        <HeadAction icon={CopyIcon} onClick={onCopy}>
+        <HeadAction icon={CopyIcon} sound="none" onClick={onCopy}>
           Copy notes
         </HeadAction>
       )}

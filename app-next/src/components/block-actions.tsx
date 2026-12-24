@@ -70,6 +70,7 @@ function Actions({
       size="icon-sm"
       className={target}
       aria-label={copied ? "Copied" : "Copy this text"}
+      data-sound="none"
       onClick={() => void copyText(side === "end" ? text : blockWords(text), noteCopied)}
     >
       {copied ? <CheckIcon /> : <CopyIcon />}

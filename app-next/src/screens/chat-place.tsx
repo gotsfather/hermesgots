@@ -75,6 +75,7 @@ import { Draft, useDraftWith } from "@/lib/draft"
 import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
 import { useChat, useProfile } from "@/lib/shared-records"
+import { play } from "@/lib/sounds"
 
 const HostSttPracticeTip = lazy(() =>
   import("@/components/host-stt-practice-tip").then((m) => ({ default: m.HostSttPracticeTip })),
@@ -312,7 +313,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   useEffect(() => {
     if (!startFiles?.length || toldShare.current === startFiles) return
     toldShare.current = startFiles
-    for (const refusal of stage([], startFiles).refusals) tell(refusal)
+    for (const refusal of stage([], startFiles).refusals) tell(refusal, "warning")
   }, [startFiles])
   /** The threads and bots picked from the @ menu: the message names those still in its words. */
   const [mentions, setMentions] = useState<Mention[]>(() => sendMentions ?? [])
@@ -418,7 +419,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   /** Puts a host file in the box for the next message, without uploading it again. */
   const quote = (file: HostFile) => {
     if (staged.length + quoted.length >= MAX_ATTACHMENTS) {
-      tell(countRefusal(1).message)
+      tell(countRefusal(1).message, "warning")
       return false
     }
     const type = file.type ?? ""
@@ -493,20 +494,40 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const waiting = snap?.thread.waiting
   const own = Boolean(waiting && ownFor === waiting.promptId)
 
+  // A turn that ends, or stops to ask, in front of the reader. One they stopped themselves, or that
+  // was over before this chat opened, is no news.
+  const atWork = Boolean(snap?.busy)
+  const asks = waiting?.promptId
+  const askKind = waiting?.kind
+  const broke = Boolean(snap?.thread.error)
+  const heard = useRef({ chat: openChat, atWork, asks })
+  const stopped = useRef(false)
+  useEffect(() => {
+    const was = heard.current
+    heard.current = { chat: openChat, atWork, asks }
+    if (!onScreen || was.chat !== openChat || !was.atWork) return
+    if (asks && asks !== was.asks) play(askKind === "approval" ? "warning" : "notify")
+    else if (!atWork && !asks) {
+      if (!stopped.current) play(broke ? "failure" : "receive")
+      stopped.current = false
+    }
+  }, [onScreen, openChat, atWork, asks, askKind, broke])
+
   const answer = async (given: PromptAnswer) => {
     if (!driver || !waiting) return
     const taken = await driver.answer(waiting, given.value, {
       text: given.text,
       ...(given.deny ? { deny: true } : {}),
     })
-    if (!taken) tell(`${bot.name} didn’t take that answer. Try again.`)
+    if (!taken) tell(`${bot.name} didn’t take that answer. Try again.`, "failure")
   }
 
   const addFiles = (picked: File[]) => {
     setPlus(false)
     const { staged: next, refusals } = stage(staged, picked, quoted.length)
     setStaged(next)
-    for (const refusal of refusals) tell(refusal)
+    for (const refusal of refusals) tell(refusal, "warning")
+    if (next.length > staged.length) play("add")
   }
 
   /**
@@ -515,7 +536,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
    */
   const launchThread = (prompt: string) => {
     if (server === undefined || key === undefined) {
-      tell(`${bot.name}’s host isn’t linked.`)
+      tell(`${bot.name}’s host isn’t linked.`, "warning")
       return
     }
     const side = new ChatDriver(bot.id, { server, key }, null)
@@ -545,7 +566,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const chooseModel = (pick: ModelChoice | undefined) => {
     setModelOpen(false)
     if (!driver) return
-    void driver.choose(pick).catch(() => tell("Couldn’t change this chat’s model."))
+    void driver.choose(pick).catch(() => tell("Couldn’t change this chat’s model.", "failure"))
   }
 
   const send = (words: string) => {
@@ -554,7 +575,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     if (opens === undefined && /^\/thread\b/i.test(words.trim())) {
       const prompt = words.trim().replace(/^\/thread\s*/i, "")
       draft.set("")
-      if (!prompt) return void tell("Say what the side thread is about after /thread.")
+      if (!prompt) {
+        tell("Say what the side thread is about after /thread.", "warning")
+        return false
+      }
       launchThread(prompt)
       return
     }
@@ -567,7 +591,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         })
         .then((taken) => {
           if (taken) setOwnFor(undefined)
-          else tell(`${bot.name} didn’t take that answer. Try again.`)
+          else tell(`${bot.name} didn’t take that answer. Try again.`, "failure")
         })
       return
     }
@@ -589,7 +613,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     }
     if (staged.length || quoted.length) {
       draft.set(words)
-      return void tell(`Files go with your next message, once ${bot.name} finishes.`)
+      tell(`Files go with your next message, once ${bot.name} finishes.`, "warning")
+      return false
     }
     const now = steer
     setSteer(false)
@@ -597,12 +622,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       if (how === "steered") tell(`${bot.name} heard you and carries on`)
       if (how === "refused") {
         draft.set((typed) => typed || words)
-        tell(`${bot.name} couldn’t hold that message. Send it once it finishes.`)
+        tell(`${bot.name} couldn’t hold that message. Send it once it finishes.`, "failure")
       }
     })
   }
   const stop = async () => {
     if (!driver) return
+    stopped.current = true
     await driver.stop()
   }
 
@@ -619,6 +645,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
             <button
               type="button"
               aria-label={`Take ${file.name} out`}
+              data-sound="delete"
               onClick={() => setStaged(staged.filter((one) => one.id !== id))}
               className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-2 before:content-[''] hover:bg-accent"
             >
@@ -636,6 +663,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
             <button
               type="button"
               aria-label={`Take ${one.name} out`}
+              data-sound="delete"
               onClick={() => setQuoted(quoted.filter((held) => held.id !== one.id))}
               className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-2 before:content-[''] hover:bg-accent"
             >
@@ -929,7 +957,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   onWorking={reportWork}
                   onRemoveQueued={(id) =>
                     void driver.removeQueued(id).then((took) => {
-                      if (!took) tell("Couldn’t remove that message. Try again.")
+                      if (!took) tell("Couldn’t remove that message. Try again.", "failure")
                     })
                   }
                 />

@@ -21,6 +21,7 @@ import { Drawer } from "@base-ui/react/drawer"
 import { Menu } from "@base-ui/react/menu"
 import { Popover } from "@base-ui/react/popover"
 import { useContext, useRef, useState, type ReactNode, type RefObject } from "react"
+import type { SoundName } from "tonette"
 
 import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
@@ -170,6 +171,7 @@ export function SheetRow({
   checked,
   role,
   onClick,
+  sound,
 }: {
   icon?: LucideIcon
   /** A picture of its own in the icon's place, as a bot's face. */
@@ -183,6 +185,8 @@ export function SheetRow({
   /** "menuitem" inside a menu, which `InMenu` also sets; a plain button otherwise. */
   role?: "menuitem"
   onClick?: () => void
+  /** What its press plays, where it is more than a tap: `none` where what it does plays its own. */
+  sound?: SoundName | "none"
 }) {
   const inMenu = useContext(InMenu)
   const inBaseMenu = useContext(InBaseMenu)
@@ -231,7 +235,7 @@ export function SheetRow({
     )
   if (inBaseMenu)
     return (
-      <Menu.Item onClick={onClick} className={className}>
+      <Menu.Item data-sound={sound} onClick={onClick} className={className}>
         {content}
       </Menu.Item>
     )
@@ -242,6 +246,7 @@ export function SheetRow({
         checked !== undefined ? "menuitemcheckbox" : (role ?? (inMenu ? "menuitem" : undefined))
       }
       aria-checked={checked}
+      data-sound={sound}
       onClick={onClick}
       className={className}
     >
@@ -641,6 +646,7 @@ export function AskOnce({
   onYes,
   onNo,
   danger = true,
+  sound = danger ? "delete" : undefined,
   neutral = false,
   onDismiss,
 }: {
@@ -652,6 +658,8 @@ export function AskOnce({
   onNo: () => void
   /** Off for a question whose yes loses nothing, like ending a recording to write it up. */
   danger?: boolean
+  /** What the yes plays: `delete` while it is a danger, or its own where nothing is deleted. */
+  sound?: SoundName
   /** Neutral onboarding confirmations use the ordinary app buttons. */
   neutral?: boolean
   onDismiss?: () => void
@@ -706,6 +714,7 @@ export function AskOnce({
                   </button>
                   <button
                     type="button"
+                    data-sound={sound}
                     onClick={onYes}
                     className={cn(
                       "h-11 rounded-full px-4 font-semibold whitespace-nowrap",

@@ -454,6 +454,7 @@ function StartBoxBase({
                   <button
                     type="button"
                     aria-label={`Remove ${f.name}`}
+                    data-sound="delete"
                     onClick={f.onRemove}
                     className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:bg-accent hover:text-foreground"
                   >
@@ -508,6 +509,7 @@ export function StartSend({ label = "Send", typed = true }: { label?: string; ty
   return (
     <button
       type="submit"
+      data-sound="none"
       aria-label={label}
       disabled={!typed}
       className={cn(
@@ -545,6 +547,8 @@ export function StartButton({
   return (
     <button
       type={type}
+      // The form plays its own send, and a recording its own start.
+      data-sound={type === "submit" || (tone === "destructive" && !off) ? "none" : undefined}
       aria-label={label}
       aria-disabled={off || undefined}
       disabled={disabled}
