@@ -380,6 +380,87 @@
 
 /* ---------- Gots on the phone ---------- */
 
+.gh-app {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  color: #0a0a0a;
+}
+
+.gh-app__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 76px;
+  padding: 0 18px;
+}
+
+.gh-app__face {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.gh-app__title {
+  flex: 1;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.gh-round {
+  display: grid;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border: 1px solid #e5e5e5;
+  border-radius: 50%;
+  color: #0a0a0a;
+}
+
+.gh-app__thread {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 24px 22px 0;
+}
+
+.gh-empty {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  padding: 150px 0 0;
+}
+
+.gh-empty__line {
+  color: #737373;
+  font-size: 18px;
+}
+
+.gh-mine {
+  max-width: 300px;
+  margin-left: auto;
+  padding: 14px 22px;
+  border-radius: 26px;
+  background: var(--gh-green);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.gh-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px;
+  color: #737373;
+  font-size: 17px;
+}
+
 .gh-app__foot {
   flex: none;
   padding: 0 14px 30px;
@@ -393,12 +474,66 @@
   transition: padding-bottom 380ms var(--gh-ease);
 }
 
+.gh-composer {
+  display: grid;
+  gap: 14px;
+  padding: 18px 16px 12px 22px;
+  border: 1px solid #e5e5e5;
+  border-radius: 30px;
+  background: #fff;
+  color: #0a0a0a;
+  font-size: 18px;
+  transition: border-color 200ms ease;
+}
+
+.gh-composer[data-focus] {
+  border-color: #c9c9c9;
+}
+
+.gh-composer__hint {
+  color: #8a8a8a;
+}
+
+.gh-composer__text {
+  min-height: 24px;
+  line-height: 24px;
+}
+
 .gh-caret {
   display: inline-block;
   width: 2px;
   height: 20px;
   margin-left: 1px;
   vertical-align: -3px;
+  background: var(--gh-green);
+}
+
+.gh-composer__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #525252;
+}
+
+.gh-composer__end {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: #a3a3a3;
+}
+
+.gh-composer__send {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gh-green) 55%, #fff);
+  color: #fff;
+  transition: background 200ms ease;
+}
+
+.gh-composer__send[data-ready] {
   background: var(--gh-green);
 }
 
@@ -520,6 +655,48 @@
 
 /* ---------- The laptop ---------- */
 
+.gh-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 0 0;
+}
+
+.gh-rail__icon {
+  display: grid;
+  width: 40px;
+  height: 36px;
+  place-items: center;
+  color: var(--gh-muted);
+}
+
+.gh-rail__rule {
+  width: 36px;
+  height: 1px;
+  margin: 8px 0;
+  background: var(--gh-line);
+}
+
+.gh-rail__bot {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 14px;
+}
+
+.gh-rail__bot[data-on] {
+  background: var(--ss-surface);
+  box-shadow: 0 0 0 1px var(--gh-line);
+}
+
+.gh-rail__bot img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
 .gh-pane {
   display: grid;
   grid-template-columns: 290px minmax(0, 1fr);
@@ -539,9 +716,332 @@
   border-right: 1px solid var(--gh-line);
 }
 
+.gh-list__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.gh-list__head img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.gh-list__head .gh-round {
+  margin-left: auto;
+}
+
+.gh-round--line {
+  width: 36px;
+  height: 36px;
+  border-color: var(--gh-line);
+  color: var(--gh-ink);
+}
+
+.gh-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin-top: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--gh-line);
+  border-radius: 18px;
+  color: var(--gh-muted);
+  font-size: 13px;
+}
+
+.gh-pills {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.gh-pills span {
+  padding: 7px 12px;
+  border: 1px solid var(--gh-line);
+  border-radius: 18px;
+  color: var(--gh-muted);
+  font-size: 12px;
+}
+
+.gh-pills span[data-on] {
+  border-color: var(--gh-ink);
+  background: var(--gh-ink);
+  color: var(--ss-surface);
+}
+
+.gh-rows {
+  display: grid;
+  margin: 10px -6px 0;
+}
+
+.gh-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 58px;
+  padding: 0 8px;
+  border-radius: 14px;
+  transition: background 200ms ease;
+}
+
+.gh-row[data-selected] {
+  background: var(--gh-plate);
+}
+
+.gh-row__icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--gh-plate);
+  color: var(--gh-muted);
+  transition: color 200ms ease, background 200ms ease;
+}
+
+.gh-row__icon[data-tone='warning'] {
+  background: color-mix(in srgb, var(--gh-warn) 14%, transparent);
+  color: var(--gh-warn);
+}
+
+.gh-row__glyph {
+  grid-area: 1 / 1;
+  display: grid;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 200ms ease, transform 250ms var(--gh-ease);
+}
+
+.gh-row__glyph[data-on] {
+  opacity: 1;
+  transform: none;
+}
+
+.gh-row__dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--ss-surface);
+  border-radius: 50%;
+  background: var(--gh-info);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 200ms ease, transform 300ms var(--gh-ease);
+}
+
+.gh-row__dot[data-on] {
+  opacity: 1;
+  transform: none;
+}
+
+.gh-row__text {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+}
+
+.gh-row__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gh-row__title {
+  overflow: hidden;
+  color: var(--gh-ink);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.gh-row__when {
+  flex: none;
+  color: var(--gh-muted);
+  font-size: 11px;
+}
+
+.gh-row__line {
+  color: var(--gh-muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: color 200ms ease;
+}
+
+.gh-row__line[data-warn] {
+  color: var(--gh-warn);
+}
+
+.gh-fab {
+  position: absolute;
+  right: 16px;
+  bottom: 120px;
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--gh-green);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+}
+
 .gh-side {
   position: relative;
   min-width: 0;
+}
+
+.gh-none,
+.gh-chat {
+  position: absolute;
+  inset: 0;
+  transition: opacity 300ms ease, transform 420ms var(--gh-ease);
+}
+
+.gh-none {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding-bottom: 120px;
+  color: var(--gh-muted);
+  font-size: 13px;
+}
+
+.gh-scene[data-open] .gh-none {
+  opacity: 0;
+}
+
+.gh-chat {
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+}
+
+.gh-scene[data-open] .gh-chat {
+  opacity: 1;
+}
+
+.gh-chat__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  padding: 0 22px 0 14px;
+}
+
+.gh-chat__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.gh-chat__thread {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 4px 30px 0;
+}
+
+.gh-chat .gh-mine {
+  max-width: 300px;
+  padding: 9px 16px;
+  border-radius: 20px;
+  font-size: 14px;
+}
+
+.gh-answered {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--gh-line);
+  border-radius: 20px;
+  background: var(--gh-soft);
+  font-size: 13px;
+}
+
+.gh-answered__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gh-green);
+  font-weight: 500;
+}
+
+.gh-answered__q {
+  font-weight: 500;
+}
+
+.gh-answered__a {
+  justify-self: start;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: var(--ss-surface);
+}
+
+/* The interface: the app's card, its title and words, then the tiles */
+.gh-ui {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--gh-line);
+  border-radius: 18px;
+  background: var(--ss-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.gh-ui__title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.gh-ui__intro {
+  color: var(--gh-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.gh-ui__places {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.gh-place {
+  display: grid;
+  gap: 3px;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 360ms ease, transform 460ms var(--gh-ease);
+}
+
+.gh-place[data-on] {
+  opacity: 1;
+  transform: none;
+}
+
+.gh-place__name {
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.gh-place__where {
+  color: var(--gh-muted);
+  font-size: 11.5px;
 }
 
 /* Drawn stand-ins for photos, until licensed ones are in */
@@ -568,6 +1068,30 @@
   background:
     repeating-linear-gradient(90deg, transparent 0 12px, rgba(110, 90, 60, 0.18) 12px 14px) 0 100% / 100% 48% no-repeat,
     linear-gradient(180deg, #2f6fd1 0%, #6ea0e3 48%, #e9dcc2 49%, #d6c4a3 100%);
+}
+
+.gh-ui__table {
+  display: grid;
+  margin-top: 4px;
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity 360ms ease;
+}
+
+.gh-ui__table[data-on] {
+  opacity: 1;
+}
+
+.gh-ui__caption {
+  padding-bottom: 6px;
+  color: var(--gh-muted);
+}
+
+.gh-ui__tr {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-top: 1px solid var(--gh-line);
 }
 
 @keyframes gh-spin {
@@ -613,10 +1137,42 @@
   border-right: 0;
 }
 
+.gh .ss-stage[data-layout='compact'] .gh-fab,
+.gh .ss-stage[data-layout='compact'] .gh-none {
+  display: none;
+}
+
 /* The chat opens on its newest rows, as the app does */
+.gh .ss-stage[data-layout='compact'] .gh-chat__thread {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 84px 14px 16px;
+  overflow: hidden;
+  mask-image: linear-gradient(180deg, transparent 0, #000 36px);
+}
+
+.gh .ss-stage[data-layout='compact'] .gh-ui {
+  padding: 12px;
+}
+
+.gh .ss-stage[data-layout='compact'] .gh-ui__places {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gh .ss-stage[data-layout='compact'] .gh-place:nth-child(3) {
+  display: none;
+}
 
 .gh .ss-stage[data-layout='compact'] .gh-pane {
   height: 298px;
+}
+
+.gh .ss-stage[data-layout='compact'] .gh-ui__table {
+  display: none;
 }
 
 .gh .ss-stage[data-layout='compact'] .gh-list {
@@ -629,6 +1185,18 @@
 
 .gh .ss-stage[data-layout='compact'] .gh-scene[data-open] .gh-list {
   opacity: 0;
+}
+
+.gh .ss-stage[data-layout='compact'] .gh-chat__head {
+  padding-right: 84px;
+}
+
+.gh .ss-stage[data-layout='compact'] .gh-place__name {
+  font-size: 12px;
+}
+
+.gh .ss-stage[data-layout='compact'] .gh-place__where {
+  display: none;
 }
 
 .gh .ss-stage[data-layout='compact'] .gh-app__foot {
@@ -654,7 +1222,8 @@
 }
 
 .gh-screen,
-.gh-keys {
+.gh-keys,
+.gh-place {
   will-change: transform;
 }
 
@@ -669,6 +1238,14 @@
 .gh-sms__field svg,
 .gh-sms__compose svg {
   flex: none;
+}
+
+.gh-row__glyph {
+  transform: none;
+}
+
+.gh-row[data-filler] .gh-row__text {
+  gap: 10px;
 }
 
 .gh-sms__field {
@@ -705,6 +1282,23 @@
   opacity: 0;
 }
 
+.gh-app__thread {
+  position: relative;
+}
+
+.gh-empty {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+
+.gh-empty[data-on] {
+  opacity: 1;
+}
+
 .gh-sms__text {
   font-size: 16px;
 }
@@ -736,6 +1330,10 @@
   --gh-track: #5a5a5c;
 }
 
+.gh-row__icon[data-tone='warning'] {
+  --gh-track: #f3d9bf;
+}
+
 .gh-side {
   will-change: transform;
 }
@@ -760,7 +1358,19 @@
   transition: transform 460ms var(--gh-ease), opacity 160ms ease;
 }
 
-/* Compact photos run wider, to keep the tiles short */
+/* Compact opens the chat on its newest rows: the interface alone */
+.gh .ss-stage[data-layout='compact'] .gh-chat .gh-mine,
+.gh .ss-stage[data-layout='compact'] .gh-answered {
+  display: none;
+}
+
+.gh .ss-stage[data-layout='compact'] .gh-ui__title {
+  font-size: 15px;
+}
+
+.gh .ss-stage[data-layout='compact'] .gh-ui__intro {
+  font-size: 12px;
+}
 
 .gh .ss-stage[data-layout='compact'] .gh-photo {
   aspect-ratio: 16 / 10;

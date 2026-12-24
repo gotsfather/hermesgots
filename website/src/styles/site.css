@@ -475,17 +475,38 @@ kbd:not(:where(.ss-stage *)) {
   letter-spacing: 0.02em;
 }
 
-/* The hero's bots: one row, all one size, under the call to act */
+/* The hero's bots: a formation of three, the middle one biggest and standing a little higher */
 .hero-bots {
   display: flex;
+  align-items: flex-end;
   justify-content: center;
-  gap: clamp(0.5rem, 2.5vw, 2rem);
-  margin-top: clamp(3rem, 7vw, 5rem);
+  gap: clamp(0.75rem, 3vw, 2rem);
+  margin-top: clamp(2.5rem, 6vw, 4rem);
   padding-inline: 1rem;
 }
 
 .hero-bots .bot {
-  --s: clamp(56px, 12vw, 128px) !important;
+  --s: clamp(56px, 9vw, 88px) !important;
+}
+
+.hero-bots .bot:nth-child(2) {
+  --s: clamp(84px, 13vw, 128px) !important;
+  margin-bottom: clamp(0.75rem, 2vw, 1.5rem);
+}
+
+/* The hero's drawn product scene (components/hero/GotsHero.tsx), held at its own shape until it
+   mounts so nothing below it moves; the stage switches to its narrow design below 640px */
+.hero-scene {
+  width: min(100% - 2rem, 1040px);
+  margin: clamp(2rem, 5vw, 3rem) auto 0;
+  aspect-ratio: 1040 / 560;
+}
+
+@media (max-width: 671px) {
+  .hero-scene {
+    aspect-ratio: 358 / 640;
+    max-width: 358px;
+  }
 }
 
 /* A piece of the real app (components/Shot.astro): a captured screen, framed like a window that

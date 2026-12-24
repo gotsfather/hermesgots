@@ -2,6 +2,7 @@
 import Base from "../layouts/Base.astro"
 import Bot from "../components/Bot.astro"
 import GitHub from "../components/GitHub.astro"
+import GotsHero from "../components/hero/GotsHero.tsx"
 import Shot from "../components/Shot.astro"
 import { PROVIDERS } from "../lib/providers"
 
@@ -28,9 +29,7 @@ const bots = [
 // The hero's bots, all one size, each at something
 const heroBots = [
   { face: "Plum", state: "ready" },
-  { face: "Lagoon", state: "thinking" },
   { face: "Pine", state: "ready" },
-  { face: "Marigold", state: "writing" },
   { face: "Cobalt", state: "ready" },
 ] as const
 
@@ -127,8 +126,12 @@ const faq = [
       </div>
 
       <div class="hero-bots" aria-hidden="true" data-reveal style="--d:240ms">
-        {heroBots.map((b, i) => <Bot face={b.face} state={b.state} size={128} style={`--i:${i}`} />)}
+        {heroBots.map((b, i) => <Bot face={b.face} state={b.state} size={i === 1 ? 128 : 88} style={`--i:${i}`} />)}
       </div>
+
+      <figure class="hero-scene" aria-label="Leaving the office, dictating a text and asking Nova to plan a weekend in Lisbon on the phone, answering its question from the lock screen, then opening the finished plan on the laptop at home">
+        <GotsHero client:only="react" />
+      </figure>
     </section>
 
     <!-- Features: one lead card, then a grid of cards, each a piece of the real app over its name -->
