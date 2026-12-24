@@ -4,7 +4,7 @@ A canvas you open every day was three taps away: Canvas, then its card, then the
 sidebar's and the phone dock's shortcuts, held only the eleven destinations.
 
 A canvas's … menu now has **Add to sidebar**. It puts `canvas:<bot>/<canvas>` into the same order
-the destinations are kept in, so it is pinned, moved, put in More and edited exactly as they are,
+the destinations are kept in, so it is added, moved, put in More and edited exactly as they are,
 and syncs with them through the linked sync server. Added, it goes to the end of the order, the foot
 of the sidebar (in More once More is drawn), and no pin moves: where it stands from there is the
 reader's to choose in Edit places. **Remove from sidebar** takes it out and leaves the pin count
@@ -27,7 +27,7 @@ A canvas's list is read only while Canvas shows, so Places keeps what it draws o
 (`place-canvases`): each bot's canvases' titles and marks as last read. A canvas in Places is drawn
 as the places are, its own mark at their icon's size and ink with no plate or hue of its own, and
 named by its title, so it reads as one of them. A canvas this device saw and a later
-read of its bot no longer had is marked gone and leaves Places; one it has never seen (pinned on
+read of its bot no longer had is marked gone and leaves Places; one it has never seen (added on
 another device since) stays, drawn with the frame and the word Canvas until the bot is read here,
 since an absent id only means deleted once it was there before. A canvas deleted from its menu
 leaves Places at once. One arrangement keeps at most 12 canvases, so a synced order stays small: a

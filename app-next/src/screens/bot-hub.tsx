@@ -1,8 +1,8 @@
 /**
  * A bot's hub, with real bots: the header's face, Roster on a hold, the sidebar, rail or drawer, and
  * the bot's chat in the middle. The app opens on the bot this device was in last. History is the
- * way back: links inside a page push over what opened them, while a sidebar control starts a new
- * branch above Main chat (`lib/hub-navigation.ts`). Switching bots replaces the current address.
+ * way back: a link inside a page and a sidebar control alike push over the page on screen (ADR 0325,
+ * `lib/hub-navigation.ts`). Switching bots replaces the current address.
  *
  * Built so far are Chat, which talks to the bot (`chat-place.tsx`), Threads, Settings, the bot's
  * profile (`profile-place.tsx`), where a tap on the face goes while a hold opens Roster, and
