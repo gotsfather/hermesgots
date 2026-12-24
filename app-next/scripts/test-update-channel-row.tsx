@@ -48,3 +48,32 @@ test("the row's dropdown says the channel, and a pick reaches the shell", async 
     assert.equal(trigger()?.getAttribute("aria-label"), "Update channel: Latest")
   })
 })
+
+test("the check button asks the shell once, and is busy until it answers", async () => {
+  let checks = 0
+  let answer: (version: string | undefined) => void = () => undefined
+  const check = () => {
+    checks += 1
+    return new Promise<string | undefined>((resolve) => {
+      answer = resolve
+    })
+  }
+  const button = () => find('[aria-label$="for updates"]')
+  await mount(
+    <UpdateChannelRow read={async () => "latest"} write={async () => undefined} check={check} />,
+    async () => {
+      await until(() => button() !== null, "the check button")
+      assert.equal(button()?.getAttribute("aria-label"), "Check for updates")
+      await click(button())
+      await until(() => button()?.getAttribute("aria-busy") === "true", "checking")
+      assert.equal(button()?.getAttribute("aria-label"), "Checking for updates")
+      await click(button())
+      assert.equal(checks, 1, "a second press while checking starts no second check")
+      answer(undefined)
+      await until(() => button()?.getAttribute("aria-busy") === "false", "the check's end")
+      await click(button())
+      assert.equal(checks, 2, "a check after the last one ended runs")
+      answer("0.2.0")
+    },
+  )
+})

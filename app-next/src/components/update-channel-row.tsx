@@ -2,10 +2,12 @@
  * Settings › This device › Updates, in the Mac app only: which builds it updates itself to — Stable,
  * the dated releases, or Latest, every merge to main (ADR 0311). A `SettingsRow` with the channel in
  * a ghost-pill dropdown at its end rather than a value that drills into a picker sheet: the owner's
- * choice for two options, exception E13 (.agents/skills/component-ux/references/deviations.md). Nothing shows where there is no channel to pick: a browser, Android, or a
+ * choice for two options, exception E13 (.agents/skills/component-ux/references/deviations.md).
+ * Beside it, a button checks the picked channel at once and installs what it finds, after which the
+ * shell asks to restart. Nothing shows where there is no channel to pick: a browser, Android, or a
  * Mac build made without the updater's key.
  */
-import { ChevronDownIcon, RefreshCwIcon } from "lucide-react"
+import { ChevronDownIcon, DownloadIcon, RefreshCwIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { SettingsRow } from "@/components/profile-parts"
@@ -16,7 +18,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { setUpdateChannel, updateChannel, type UpdateChannel } from "@/lib/desktop"
+import { checkForUpdate, setUpdateChannel, updateChannel, type UpdateChannel } from "@/lib/desktop"
 import { tell } from "@/lib/tell"
 
 const CHANNELS: { id: UpdateChannel; title: string; sub: string }[] = [
@@ -30,11 +32,14 @@ const isChannel = (value: unknown): value is UpdateChannel =>
 export function UpdateChannelRow({
   read = updateChannel,
   write = setUpdateChannel,
+  check = checkForUpdate,
 }: {
   read?: () => Promise<UpdateChannel | undefined>
   write?: (channel: UpdateChannel) => Promise<void>
+  check?: () => Promise<string | undefined>
 }) {
   const [channel, setChannel] = useState<UpdateChannel>()
+  const [checking, setChecking] = useState(false)
   useEffect(() => {
     let live = true
     void read().then((found) => live && setChannel(found))
@@ -50,34 +55,58 @@ export function UpdateChannelRow({
       () => tell.error("Couldn't change that"),
     )
   }
+  const checkNow = () => {
+    if (checking) return
+    setChecking(true)
+    check()
+      .then(
+        (version) => !version && tell("Up to date"),
+        () => tell.error("Couldn't check for updates"),
+      )
+      .finally(() => setChecking(false))
+  }
   const title = CHANNELS.find((one) => one.id === channel)?.title
   return (
     <SettingsRow
-      icon={RefreshCwIcon}
+      icon={DownloadIcon}
       title="Updates"
       sub="Which builds this Mac installs"
       end={
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            aria-label={`Update channel: ${title}`}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-(--hub-fg) hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        <span className="flex shrink-0 items-center">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`Update channel: ${title}`}
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-(--hub-fg) hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              {title}
+              <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuRadioGroup value={channel} onValueChange={pick}>
+                {CHANNELS.map((one) => (
+                  <DropdownMenuRadioItem key={one.id} value={one.id} closeOnClick>
+                    <span className="flex flex-col">
+                      <span>{one.title}</span>
+                      <span className="text-xs text-muted-foreground">{one.sub}</span>
+                    </span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <button
+            type="button"
+            aria-label={checking ? "Checking for updates" : "Check for updates"}
+            aria-busy={checking}
+            onClick={checkNow}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            {title}
-            <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuRadioGroup value={channel} onValueChange={pick}>
-              {CHANNELS.map((one) => (
-                <DropdownMenuRadioItem key={one.id} value={one.id} closeOnClick>
-                  <span className="flex flex-col">
-                    <span>{one.title}</span>
-                    <span className="text-xs text-muted-foreground">{one.sub}</span>
-                  </span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            <RefreshCwIcon
+              className={checking ? "size-4 motion-safe:animate-spin" : "size-4"}
+              aria-hidden
+            />
+          </button>
+        </span>
       }
     />
   )

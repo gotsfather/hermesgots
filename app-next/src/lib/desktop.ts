@@ -122,3 +122,13 @@ export async function setUpdateChannel(channel: UpdateChannel, runtime = shell()
   if (!runtime) throw new Error("Updates are the Mac app's")
   await runtime.invoke("set_update_channel", { channel })
 }
+
+/**
+ * Checks the picked channel now and installs what it names, after which the shell asks to restart:
+ * the version installed, or undefined when this Mac already runs the channel's build.
+ */
+export async function checkForUpdate(runtime = shell()): Promise<string | undefined> {
+  if (!runtime) throw new Error("Updates are the Mac app's")
+  const version = await runtime.invoke("check_for_update")
+  return typeof version === "string" ? version : undefined
+}

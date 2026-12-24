@@ -60,6 +60,7 @@ pub fn run() {
             dictation::hold_deliver,
             update::update_channel,
             update::set_update_channel,
+            update::check_for_update,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Gots");

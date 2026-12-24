@@ -3,8 +3,8 @@
 // The shell asks its channel's feed a little after launch and then every few hours. A different build
 // is downloaded and put in place of the bundle on disk while the window stays open, and only then is
 // the user asked: restart now, or later, which is the next launch. There are two channels — Stable,
-// the dated releases, and Latest, every merge to main — and the page switches between them
-// through the two commands below.
+// the dated releases, and Latest, every merge to main — and the page switches between them, or
+// checks the picked one at once, through the commands below.
 //
 // A build made without the updater's public key (a local `tauri build`, a run before the repository
 // had a key) has no `plugins.updater` in its config, so it never checks: the plugin would refuse to
@@ -13,6 +13,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
@@ -64,10 +65,49 @@ impl Channel {
     }
 }
 
-/// What the commands share with the checking thread: the chosen channel, and a way to wake it.
+/// What the commands share with the checking thread: the chosen channel, a way to wake it, whether
+/// a check is running, and the build already put in place, if one is.
 pub struct Updates {
     channel: Mutex<Channel>,
     wake: Mutex<Option<Sender<()>>>,
+    checking: AtomicBool,
+    installed: Mutex<Option<String>>,
+}
+
+/// One check at a time, whoever starts it: two would download the same bundle over each other.
+/// Dropped on every path out of a check, a failed one included, so a throw can't leave it held.
+struct Checking<'a>(&'a AtomicBool);
+
+impl<'a> Checking<'a> {
+    fn take(flag: &'a AtomicBool) -> Option<Self> {
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Self(flag))
+    }
+}
+
+impl Drop for Checking<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Checks the picked channel now and installs what it names: the version put in place, or nothing
+/// when this Mac already runs it. Settings' check button, so the restart is asked the same way.
+async fn check(app: &AppHandle) -> Result<Option<String>, String> {
+    let updates = app.state::<Updates>();
+    if let Some(version) = updates.installed.lock().unwrap().clone() {
+        return Ok(Some(version));
+    }
+    let _checking = Checking::take(&updates.checking).ok_or("already checking")?;
+    let channel = *updates.channel.lock().unwrap();
+    let found = install(app, channel)
+        .await
+        .map_err(|error| error.to_string())?;
+    if let Some(version) = &found {
+        *updates.installed.lock().unwrap() = Some(version.clone());
+    }
+    Ok(found)
 }
 
 /// The file the choice is kept in, beside the app's other data; Stable when it is missing.
@@ -117,6 +157,20 @@ pub fn set_update_channel(
     Ok(())
 }
 
+/// Checks for an update now, from Settings: the version installed, which the restart question
+/// follows, or nothing when this is already the channel's build.
+#[tauri::command]
+pub async fn check_for_update(app: AppHandle) -> Result<Option<String>, String> {
+    if !configured(&app) {
+        return Err("this build doesn't update itself".into());
+    }
+    let found = check(&app).await?;
+    if let Some(version) = &found {
+        ask_to_restart(&app, version);
+    }
+    Ok(found)
+}
+
 /// Starts the checks, once, at boot.
 pub fn start(app: &AppHandle) -> tauri::Result<()> {
     let (wake, woken) = mpsc::channel();
@@ -124,6 +178,8 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
     app.manage(Updates {
         channel: Mutex::new(stored_channel(app)),
         wake: Mutex::new(configured.then_some(wake)),
+        checking: AtomicBool::new(false),
+        installed: Mutex::new(None),
     });
     if !configured {
         log::info!("no updater config in this build: it does not update itself");
@@ -141,8 +197,11 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
                 Ok(()) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
-            let channel = *app.state::<Updates>().channel.lock().unwrap();
-            match tauri::async_runtime::block_on(install(&app, channel)) {
+            // A check from Settings already installed it and asked: nothing is left to do here.
+            if app.state::<Updates>().installed.lock().unwrap().is_some() {
+                return;
+            }
+            match tauri::async_runtime::block_on(check(&app)) {
                 // Installed: the bundle on disk is the new one, so a later check would only fetch it
                 // again. One question, and the next launch is the new build either way.
                 Ok(Some(version)) => {
