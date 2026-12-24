@@ -66,7 +66,7 @@ function host(ends: Record<string, Raw>, features = ["market", "market_skills", 
     const mine = hosts.get(whose) ?? { added: [], jobs: [] }
     hosts.set(whose, mine)
     const json = (body: unknown, status = 200) => Response.json(body as object, { status })
-    if (route === "/info") return json({ version: "0.166.0", features })
+    if (route === "/info") return json({ version: "0.167.0", features })
     const body = init?.body ? (JSON.parse(String(init.body)) as Raw) : undefined
     if (body) writes.push({ at: url.host, route, body })
     const has = () => json({ items: mine.added, missing: [], jobs: mine.jobs })

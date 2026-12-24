@@ -144,7 +144,7 @@ Checked against Hermes main `764e5cc` on 2026-12-23.
 
 ## Rules
 
-- The host does the adding (`plugin/market.py`, ADR 0317). An add keeps going when the app closes, and a server left mid sign-in, or a plugin whose question went unanswered, waits first on What's added.
+- The host does the adding (`plugin/market.py`, ADR 0318). An add keeps going when the app closes, and a server left mid sign-in, or a plugin whose question went unanswered, waits first on What's added.
 - A kind shows only where the host can add its kind, and a source that didn't answer costs its own shelves and nothing else.
 - What a bot has is switched and removed on the listing's page, bot by bot, and removing asks first.
 - An add for several bots runs on each bot's own host. A value it asks for is typed once and given to all of them, the same scan finding is asked about once, and each bot signs in for itself, one after another.
