@@ -6,6 +6,8 @@
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  BookmarkMinusIcon,
+  BookmarkPlusIcon,
   DownloadIcon,
   FrameIcon,
   HousePlusIcon,
@@ -444,8 +446,8 @@ export function WidgetSheet({
 }
 
 /**
- * A canvas's … menu: its widget, pin, its settings, the home screen, archive and delete. Each row
- * shows only where the host can do it.
+ * A canvas's … menu: its widget, pin, Places, its settings, the home screen, archive and delete. Each
+ * row shows only where the host can do it.
  */
 export function CanvasMenu({
   canvas,
@@ -455,6 +457,8 @@ export function CanvasMenu({
   face,
   onFace,
   onPin,
+  inPlaces,
+  onPlaces,
   onSettings,
   onHome,
   onHomeShortcut,
@@ -473,6 +477,10 @@ export function CanvasMenu({
   face?: boolean
   onFace?: (on: boolean) => void
   onPin: () => void
+  /** Whether it stands in Places, the sidebar's and the dock's shortcuts. */
+  inPlaces?: boolean
+  /** Left out where there are no Places to add it to, and its row goes with it. */
+  onPlaces?: (on: boolean) => void
   onSettings: () => void
   onHome?: () => void
   onHomeShortcut?: () => void
@@ -500,9 +508,16 @@ export function CanvasMenu({
       )}
       <SheetRow
         icon={canvas.pinned ? PinOffIcon : PinIcon}
-        title={canvas.pinned ? "Unpin" : "Pin to the top"}
+        title={canvas.pinned ? "Unpin from top" : "Pin to the top"}
         onClick={onPin}
       />
+      {onPlaces && (
+        <SheetRow
+          icon={inPlaces ? BookmarkMinusIcon : BookmarkPlusIcon}
+          title={inPlaces ? "Unpin from sidebar" : "Pin to sidebar"}
+          onClick={() => onPlaces(!inPlaces)}
+        />
+      )}
       {settings && <SheetRow icon={SlidersHorizontalIcon} title="Settings" onClick={onSettings} />}
       {onHomeShortcut && (
         <SheetRow icon={HousePlusIcon} title="Add to Home" onClick={onHomeShortcut} />

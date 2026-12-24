@@ -23,7 +23,7 @@ import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
 import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
 import { Hub, WideColumn } from "./hub"
-import type { HubPlaceId } from "./places"
+import type { PlaceId } from "./places"
 import { PhoneMenuDrawer } from "./phone-drawer"
 import { Presence } from "./presence"
 import { SettingsRow, SettingsSection } from "./profile-parts"
@@ -298,7 +298,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
   const offline = start === "offline"
   const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
   const superAgent = start === "desktop-super"
-  const [place, setPlace] = useState<HubPlaceId>("chat")
+  const [place, setPlace] = useState<PlaceId>("chat")
   const [roster, setRoster] = useState(start === "roster")
   const others = start === "others" ? needYou(BOTS, bot.id).length : 0
   return (
@@ -360,7 +360,7 @@ function TabletRail({ start }: { start: MenuStart }) {
   const offline = start === "offline"
   const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
   const superAgent = start === "desktop-super" || start === "phone-super"
-  const [place, setPlace] = useState<HubPlaceId>("chat")
+  const [place, setPlace] = useState<PlaceId>("chat")
   const chrome = usePlacesChrome({
     current: place,
     onGo: setPlace,

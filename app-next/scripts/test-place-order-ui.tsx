@@ -2,12 +2,13 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act, useState } from "react"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 
 import { setLayout } from "@/lib/layout-choice"
 import { db, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
-import { DEFAULT_PLACE_ORDER, type HubPlaceId } from "@/lib/place-order"
+import { DEFAULT_PLACE_ORDER, canvasPlaceId, type HubPlaceId } from "@/lib/place-order"
+import { notePlaceCanvases } from "@/lib/place-canvases"
 import { moveNavigationPlace } from "@/lib/places-navigation"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { usePlacesChrome } from "@/components/use-places-chrome"
@@ -166,6 +167,69 @@ test("each bot can keep only two or three pins and the count survives reload", a
     globalThis.fetch = realFetch
     await db.settings.clear()
     await db.conversations.clear()
+    await db.profiles.clear()
+  }
+})
+
+test("a canvas added to Places draws with its title, opens its page, and hides once gone", async () => {
+  globalThis.fetch = (() => new Promise(() => undefined)) as typeof fetch
+  await db.profiles.bulkPut([profile("p1", "Hermes", 1), profile("p2", "Scout", 2)])
+  const budget = canvasPlaceId("p1", "budget")
+  await saveSettings({
+    botPlaceOrders: {
+      p1: [
+        "chat",
+        "canvas",
+        canvasPlaceId("p1", "gone"),
+        budget,
+        canvasPlaceId("p2", "theirs"),
+        ...DEFAULT_PLACE_ORDER.slice(2),
+        canvasPlaceId("p1", "unseen"),
+      ],
+    },
+    botPlacePinCounts: { p1: 4 },
+  })
+  // Seen once, then gone from a later read: deleted. "unseen" was pinned elsewhere since.
+  notePlaceCanvases("p1", [
+    { id: "budget", title: "Budget", mark: "wallet" },
+    { id: "gone", title: "Gone" },
+  ])
+  notePlaceCanvases("p1", [{ id: "budget", title: "Budget", mark: "wallet" }])
+  let at = ""
+  function Where() {
+    at = useLocation().pathname
+    return null
+  }
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/chat"]}>
+        <Where />
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        const dock = () => namesIn('nav[aria-label="Places"]')
+        await until(() => dock().includes("Budget"), "the canvas draws under its title")
+        assert.deepEqual(
+          dock().slice(0, 4),
+          ["Chat", "Canvas", "Budget", "Research"],
+          "a gone canvas and another bot's give their slots to the next places",
+        )
+        await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
+        assert.ok(
+          find('#places-expanded-dock [data-more-place="canvas:p1/unseen"]'),
+          "one this device hasn't seen yet stays, drawn as a canvas until its bot is read",
+        )
+        await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
+        await click(find('nav[aria-label="Places"] button[aria-label="Budget"]'))
+        await until(() => at === "/bot/p1/canvas/budget", "the canvas's page opens")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    notePlaceCanvases("p1", [])
+    await db.settings.clear()
     await db.profiles.clear()
   }
 })

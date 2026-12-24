@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 
-import { DEFAULT_PLACE_ORDER, isDefaultPlaceOrder, type HubPlaceId } from "@/lib/place-order"
+import { DEFAULT_PLACE_ORDER, isDefaultPlaceOrder, type PlaceId } from "@/lib/place-order"
 import {
   splitPlaces,
   normalizePinCount,
@@ -30,28 +30,28 @@ export function usePlacesChrome({
   initial,
   noRow,
 }: {
-  current: HubPlaceId | null
-  lines: Partial<Record<HubPlaceId, PlaceLine>>
-  order?: readonly HubPlaceId[]
-  onOrder?: (next: HubPlaceId[], pinCount: number) => void
+  current: PlaceId | null
+  lines: Partial<Record<PlaceId, PlaceLine>>
+  order?: readonly PlaceId[]
+  onOrder?: (next: PlaceId[], pinCount: number) => void
   pinCount?: number
   wideMoreOpen?: boolean
   onWideMoreOpen?: (open: boolean) => void
-  onGo?: (next: HubPlaceId) => void
+  onGo?: (next: PlaceId) => void
   scope: string
   initial?: Mode
   noRow?: boolean
 }) {
   const device = useDevice()
   const key = `${device}:${scope}`
-  const [sample, setSample] = useState<{ order: readonly HubPlaceId[]; pinCount: number }>({
+  const [sample, setSample] = useState<{ order: readonly PlaceId[]; pinCount: number }>({
     order: DEFAULT_PLACE_ORDER,
     pinCount: QUICK_PLACES,
   })
   const savedOrder = stored ?? sample.order
   const savedCount = normalizePinCount(storedCount ?? sample.pinCount)
   const save =
-    onOrder ?? ((next: HubPlaceId[], count: number) => setSample({ order: next, pinCount: count }))
+    onOrder ?? ((next: PlaceId[], count: number) => setSample({ order: next, pinCount: count }))
   const [panel, setPanel] = useState<{ key: string; mode: Mode } | undefined>(
     initial ? { key, mode: initial } : undefined,
   )
@@ -60,7 +60,7 @@ export function usePlacesChrome({
   const mode =
     localMode === "edit" || !persistentWide ? localMode : wideMoreOpen ? "more" : undefined
   const editing = mode === "edit"
-  const [draft, setDraft] = useState<{ key: string; order: HubPlaceId[]; pinCount: number }>()
+  const [draft, setDraft] = useState<{ key: string; order: PlaceId[]; pinCount: number }>()
   const saved = splitPlaces(savedOrder, savedCount)
   const order = editing
     ? draft?.key === key
@@ -69,7 +69,7 @@ export function usePlacesChrome({
     : savedOrder
   const pinCount = editing && draft?.key === key ? draft.pinCount : savedCount
   const { quick, more } = splitPlaces(order, pinCount)
-  const write = (next: HubPlaceId[], count: number, reset = false) => {
+  const write = (next: PlaceId[], count: number, reset = false) => {
     setDraft({ key, order: next, pinCount: count })
     save(reset ? next : orderAfterPlaceEdit(savedOrder, order, next, pinCount, count), count)
   }
@@ -104,7 +104,7 @@ export function usePlacesChrome({
     additionalInside: editButtonRef,
     onEscape: () => moreButton.current?.focus({ preventScroll: true }),
   })
-  const go = (next: HubPlaceId) => {
+  const go = (next: PlaceId) => {
     if (device === "phone") close()
     onGo?.(next)
   }

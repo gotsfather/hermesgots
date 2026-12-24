@@ -6,12 +6,12 @@ import {
   pinNavigationPlace,
   unpinNavigationPlace,
 } from "@/lib/places-navigation"
-import { type HubPlaceId } from "./places"
+import { type PlaceId } from "./places"
 import { tell } from "@/lib/tell"
 
-type Drop = { id?: HubPlaceId; pinnedSlot?: boolean }
+type Drop = { id?: PlaceId; pinnedSlot?: boolean }
 type Held = {
-  id: HubPlaceId
+  id: PlaceId
   pointer: number
   x: number
   y: number
@@ -23,14 +23,14 @@ type Held = {
   lastY: number
 }
 export interface PlaceEditor {
-  pinned: (id: HubPlaceId) => boolean
+  pinned: (id: PlaceId) => boolean
   canAddPin: boolean
-  markGrip: (id: HubPlaceId, element: SVGSVGElement) => void
-  begin: (id: HubPlaceId, e: PointerEvent<HTMLElement>) => void
-  key: (id: HubPlaceId, e: KeyboardEvent<HTMLElement>) => void
-  toggle: (id: HubPlaceId) => void
-  dragging: HubPlaceId | null
-  target: HubPlaceId | null
+  markGrip: (id: PlaceId, element: SVGSVGElement) => void
+  begin: (id: PlaceId, e: PointerEvent<HTMLElement>) => void
+  key: (id: PlaceId, e: KeyboardEvent<HTMLElement>) => void
+  toggle: (id: PlaceId) => void
+  dragging: PlaceId | null
+  target: PlaceId | null
 }
 
 export const PLACE_WIGGLE_ANIMATION =
@@ -47,16 +47,16 @@ function dropAt(x: number, y: number): Drop | undefined {
     .elementFromPoint(x, y)
     ?.closest<HTMLElement>("[data-edit-place], [data-edit-slot]")
   if (!tile) return
-  const id = tile.dataset.editPlace as HubPlaceId | undefined
+  const id = tile.dataset.editPlace as PlaceId | undefined
   return id ? { id } : { pinnedSlot: true }
 }
 
 /** One pointer/keyboard editor shared by the actual dock and sidebar rows. */
 export function usePlacesEditor(
   enabled: boolean,
-  order: readonly HubPlaceId[],
+  order: readonly PlaceId[],
   count: number,
-  onOrder: (next: HubPlaceId[], count: number) => void,
+  onOrder: (next: PlaceId[], count: number) => void,
 ): PlaceEditor | undefined {
   const latest = useRef({ order, count, onOrder })
   useEffect(() => {
@@ -64,14 +64,14 @@ export function usePlacesEditor(
   }, [order, count, onOrder])
   // Claim entrances on mounted SVGs, once per place per edit session. A place can
   // remount in the other list when its pin changes; its grip must stay still.
-  const enteredGrips = useRef(new Set<HubPlaceId>())
+  const enteredGrips = useRef(new Set<PlaceId>())
   useEffect(() => {
     if (!enabled) enteredGrips.current.clear()
   }, [enabled])
   const held = useRef<Held | null>(null)
   const ignoreUntil = useRef(0)
-  const [dragging, setDragging] = useState<HubPlaceId | null>(null)
-  const [target, setTarget] = useState<HubPlaceId | null>(null)
+  const [dragging, setDragging] = useState<PlaceId | null>(null)
+  const [target, setTarget] = useState<PlaceId | null>(null)
 
   useEffect(() => {
     if (!enabled) return
