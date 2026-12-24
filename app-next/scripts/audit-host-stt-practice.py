@@ -156,6 +156,17 @@ def main():
                         page.goto(url, wait_until="domcontentloaded")
                         row["metrics"], row["failures"] = measure(page, state, mode)
                         page.screenshot(path=str(args.out / f"{case}.png"), animations="disabled")
+                        if not args.static_only and state == "mic" and width == 1280:
+                            # The composer keeps its width on both desktop layouts, but moves
+                            # when the window changes height. Repeatedly prove the real mic moves
+                            # with its spotlight, without re-entering the story.
+                            row["desktopResizeMetrics"] = []
+                            for index in range(3):
+                                for w, h in ((1536, 960), (width, height)):
+                                    page.set_viewport_size({"width": w, "height": h})
+                                    metrics, failures = measure(page, "mic", mode)
+                                    row["desktopResizeMetrics"].append(metrics)
+                                    row["failures"].extend(f"desktop resize {index + 1} to {w}: {f}" for f in failures)
                         if not args.static_only and state in ("mic", "live", "failed"):
                             page.locator(f'[data-setup-anchor="{TARGETS[state]}"]').click()
                             if state == "mic":

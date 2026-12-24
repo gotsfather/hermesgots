@@ -113,6 +113,8 @@ export function GuideTip({
     let measuredSlot: HTMLElement | null = null
     let frame = 0
     let followFrame = 0
+    let settleTimer = 0
+    let settleFinalTimer = 0
     const resize =
       typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleUpdate)
     function scheduleUpdate() {
@@ -126,6 +128,15 @@ export function GuideTip({
         update()
         followFrame = window.requestAnimationFrame(update)
       })
+    }
+    function scheduleViewportUpdate() {
+      scheduleUpdate()
+      // The app's dvh layout can move a same-size composer after the viewport event and both
+      // animation frames. Recheck after the resize settles, without polling a stationary guide.
+      window.clearTimeout(settleTimer)
+      window.clearTimeout(settleFinalTimer)
+      settleTimer = window.setTimeout(scheduleUpdate, 100)
+      settleFinalTimer = window.setTimeout(scheduleUpdate, 400)
     }
     function removeDescription() {
       if (!target) return
@@ -298,17 +309,22 @@ export function GuideTip({
     const observer = new MutationObserver(scheduleUpdate)
     observer.observe(document.body, { childList: true, subtree: true })
     if (tip.current) resize?.observe(tip.current)
-    window.addEventListener("resize", scheduleUpdate)
+    // Resizing the whole surface moves anchored controls even if their own dimensions don't change.
+    resize?.observe(document.documentElement)
+    resize?.observe(document.body)
+    window.addEventListener("resize", scheduleViewportUpdate)
     window.addEventListener("scroll", scheduleUpdate, true)
-    window.visualViewport?.addEventListener("resize", scheduleUpdate)
-    window.visualViewport?.addEventListener("scroll", scheduleUpdate)
+    window.visualViewport?.addEventListener("resize", scheduleViewportUpdate)
+    window.visualViewport?.addEventListener("scroll", scheduleViewportUpdate)
     return () => {
       observer.disconnect()
       resize?.disconnect()
-      window.removeEventListener("resize", scheduleUpdate)
+      window.removeEventListener("resize", scheduleViewportUpdate)
       window.removeEventListener("scroll", scheduleUpdate, true)
-      window.visualViewport?.removeEventListener("resize", scheduleUpdate)
-      window.visualViewport?.removeEventListener("scroll", scheduleUpdate)
+      window.visualViewport?.removeEventListener("resize", scheduleViewportUpdate)
+      window.visualViewport?.removeEventListener("scroll", scheduleViewportUpdate)
+      window.clearTimeout(settleTimer)
+      window.clearTimeout(settleFinalTimer)
       if (typeof window.cancelAnimationFrame === "function") {
         window.cancelAnimationFrame(frame)
         window.cancelAnimationFrame(followFrame)
