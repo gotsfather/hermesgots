@@ -441,13 +441,27 @@ class AStuckBuildTest(unittest.TestCase):
         self.assertNotIn(self.host.newest()["phase"], builds.FINISHED)
         self.assertEqual(build["id"], self.host.newest()["id"])
 
-    def test_a_build_whose_run_vanished_fails_and_keeps_its_draft(self) -> None:
+    def test_a_build_whose_run_vanished_carries_on_once_then_fails(self) -> None:
         build = self.host.start()
-        self.host.write(build["session_id"])
+        session = build["session_id"]
+        self.host.write(session)
         # The host restarted: its runs are forgotten and no end ever came.
         self.host.adapter._run_statuses.clear()
         self.assertEqual(self.sweep(builds.STUCK_MS // 2), [], "not before it has been quiet a while")
+
+        # Stuck once: it is picked up again with a turn on its own session, not ended.
         self.assertEqual(self.sweep(builds.STUCK_MS + 1000), [build["id"]])
+        self.assertNotIn(self.host.newest()["phase"], builds.FINISHED)
+        self.assertEqual(self.host.newest()["activity"], builds.RESUMING)
+        self.assertEqual(self.host.queued(session), [builds.CARRY_ON])
+        self.assertEqual(self.sweep(builds.STUCK_MS * 3), [], "a build with a turn queued is next")
+
+        # That turn starts, and its run vanishes too: the second time, the build ends.
+        self.host.tick(session)
+        self.assertEqual(self.host.posted[-1]["body"]["session_id"], session)
+        self.host.adapter._run_statuses.clear()
+        builds._alive.clear()
+        self.assertEqual(self.sweep(builds.STUCK_MS * 3), [build["id"]])
         ended = self.host.newest()
         self.assertEqual(ended["phase"], builds.FAILED)
         self.assertEqual(ended["summary"], builds.STUCK_WHY)

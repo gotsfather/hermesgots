@@ -1310,14 +1310,15 @@ STUCK_WHY = "Its run stopped without finishing"
 
 
 def sweep(path: Path, statuses: Dict[str, Any], queued: set, now: Optional[int] = None) -> List[str]:
-    """Ends the builds whose run is over without its end reaching here, and answers their ids.
+    """Picks up the builds whose run is over without its end reaching here, and answers their ids.
 
     A build moves on only when ``on_session_end`` knocks (`ended`). A restart, a crash or a run the
     host dropped never knocks, and the build said "Building the page" or "Checking the rendered page"
     for good. So a working build with no live run, nothing queued for its session, no check under
-    way and no sign of life for ``STUCK_MS`` is ended: one stuck in a check publishes its draft, as a
-    check that couldn't run does (ADR 0171); any other fails and keeps its draft, so Try again carries
-    on from it. A plan waiting for the reader is never stuck.
+    way and no sign of life for ``STUCK_MS`` is picked up: one stuck in a check publishes its draft,
+    as a check that couldn't run does (ADR 0171); any other is queued a turn to carry on from its
+    draft, once — one that sticks again fails and keeps its draft, so Try again carries on from it.
+    A plan waiting for the reader is never stuck.
     """
     if not path.exists():
         return []
@@ -1347,13 +1348,57 @@ def sweep(path: Path, statuses: Dict[str, Any], queued: set, now: Optional[int] 
         seen = max(_alive.get(session, 0), build.get("since") or 0, build.get("at") or 0)
         if at - seen < STUCK_MS:
             continue
-        logger.info("gots: build %s showed no run for %s min, ending it", build["id"], STUCK_MS // 60_000)
+        home = home_of(path)
         if build["phase"] in (CHECKING, PUBLISHING):
-            publish(path, home_of(path), build["id"], _summary(session))
+            logger.info("gots: build %s stuck %s, publishing its draft", build["id"], build["phase"])
+            publish(path, home, build["id"], _summary(session))
+        elif not build.get("healed") and _carry_on(path, home, build):
+            logger.info("gots: build %s showed no run, queued a turn to carry on", build["id"])
         else:
+            logger.info("gots: build %s showed no run again, ending it", build["id"])
             fail(path, build["id"], STUCK_WHY)
         ended.append(build["id"])
     return ended
+
+
+# The turn a stuck build is picked up again with: its session still holds what was asked and the
+# draft holds what was written, so the bot is told only that its run broke off.
+CARRY_ON = (
+    "Your last run stopped before it finished. Carry on from the draft where you left off, "
+    "and finish the change."
+)
+RESUMING = "Picking up where it stopped"
+
+
+def _carry_on(path: Path, home: Path, build: Dict[str, Any]) -> bool:
+    """Queues ``CARRY_ON`` as the build's next turn, once a build; answers whether it was queued."""
+    from . import outbox
+
+    try:
+        with canvases._writing(path) as conn:
+            marked = conn.execute(
+                "UPDATE canvas_builds SET healed = healed + 1 WHERE id = ? AND healed = 0",
+                (build["id"],),
+            ).rowcount
+            if marked:
+                _placed(conn, build["id"], build["phase"], RESUMING)
+        if not marked:
+            return False
+        session = build["session_id"]
+        canvas = canvases.record(path, build["canvas_id"]) or {}
+        pinned = chats.pin(path, canvas.get("session_id") or "")
+        body = outbox.clean_body(
+            session, {"input": [{"role": "user", "content": CARRY_ON}], **chats.pin_fields(pinned)}
+        )
+        profile = link.profile_name(home)
+        outbox.add(path, session, profile, CARRY_ON, [], body)
+        outbox.watch(session, profile, path)
+        _alive[session] = now_ms()
+        _note(path, build["canvas_id"])
+        return True
+    except Exception:
+        logger.warning("gots: couldn't pick build %s up again", build["id"], exc_info=True)
+        return False
 
 
 def queued_sessions(path: Path) -> set:
