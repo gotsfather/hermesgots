@@ -1,19 +1,21 @@
 ---
-// One of the app's posed bots. `hover` swaps to a second mood under a pointer, the way the app's
-// bots poof between moods; without it the picture stays still.
+// A bot's coin, one of the new app's ten ready faces. `hover` swaps to a second state under a
+// pointer, the way the coin in the app changes with what its bot is doing; without it the coin
+// stays in one state.
+import { coinSvg, type CoinState, type FaceName } from "../lib/coin"
+
 interface Props {
-  id: string
-  mood?: string
-  hover?: string
+  face: FaceName
+  state?: CoinState
+  hover?: CoinState
   size?: number
   class?: string
-  eager?: boolean
 }
 
-const { id, mood = "happy", hover, size = 96, class: extra, eager = false } = Astro.props
+const { face, state = "ready", hover, size = 96, class: extra } = Astro.props
 ---
 
 <span class:list={["bot", extra, { "bot-swap": hover }]} style={`--s:${size}px`} aria-hidden="true">
-  <img src={`/bots/${id}/${mood}.webp`} alt="" width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" />
-  {hover && <img class="bot-alt" src={`/bots/${id}/${hover}.webp`} alt="" width={size} height={size} loading="lazy" decoding="async" />}
+  <span set:html={coinSvg(face, state, { size })} />
+  {hover && <span class="bot-alt" set:html={coinSvg(face, hover, { size })} />}
 </span>

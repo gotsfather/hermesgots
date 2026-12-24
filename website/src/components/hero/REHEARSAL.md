@@ -1,5 +1,13 @@
 # Rehearsal: Gots hero (GotsHero.tsx)
 
+Redrawn on the new app (2026-12-15, `gots-next.css` layered over `gots.css`). The story and its
+beats are unchanged; the Gots screens are the new app's: the floating header with Nova's coin
+(Sky), the places row, the sidebar with Today's groups and no Workshop label, the quiet answered
+line, and coins in place of mascots, drawn by `lib/coin.ts` like the rest of the site. The
+paragraphs below describe the first cut's sources and checks; the new cut was drawn against
+`app-next/src/components` and the design canvas, and was checked by running its whole script
+outside a browser, not yet by the skill's preview or on the built site.
+
 Gold: `device-pair` for the layout (the window pinned top-left and off the bottom, the phone in
 front of it on the right), `messages` and `phone-touch` for the phone's screens, `ai-chat` for the
 thread. Built from the app itself: the chat list, the chat, the composer and the answered-question
@@ -49,9 +57,9 @@ geometry (it sets the keyboard's colour tokens and its sheet's corners only).
 Also stands: `near-empty frames` at 390 around the lock screen, which is a phone alone on the
 stage by design; it is not a gating line.
 
-Assumptions: Nova is the bot (The Explorer), its greeting is one of its own lines
+Assumptions: Nova is the bot, wearing the Sky coin, and its greeting is one of its own lines
 (`app/src/components/bots.tsx`); the phone is Android because the Bubble is Android-only; the
-app's icon is `app/public/pwa-192x192.png` (served as `/app-icon.png`); the messages app and its
+notification wears the new app's mark (`app-next/public/mark.svg`); the messages app and its
 contact (Sam) are generic and wear no one's brand.
 Unresolved: the loop is about 30s, twice the skill's 10 to 16; the story has two devices and a
 commute, and every beat was kept by choice.
