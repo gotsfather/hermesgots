@@ -196,6 +196,8 @@ export interface SessionState {
   session: string
   agents?: Agent[]
   archived?: boolean
+  /** The kept archive is this device's own rows: the host's is still to be read. */
+  standIn?: boolean
   partial?: boolean
   live?: LiveTurn
   stats?: Record<string, MessageStats>
