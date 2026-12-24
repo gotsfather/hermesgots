@@ -961,7 +961,7 @@ test("Show as widget and Show as card in a canvas's menu, and none in its widget
   }
 })
 
-test("Add to Places puts a canvas in the bot's Places, and Remove from Places takes it out", async () => {
+test("Pin to sidebar puts a canvas in the bot's Places, and Unpin from sidebar takes it out", async () => {
   const dock = () =>
     [...(find('nav[aria-label="Places"]')?.querySelectorAll("button") ?? [])].map((b) =>
       b.getAttribute("aria-label"),
@@ -985,7 +985,7 @@ test("Add to Places puts a canvas in the bot's Places, and Remove from Places ta
           [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Unpin"),
           "the home's own pin stays its own row",
         )
-        await press("Add to Places")
+        await press("Pin to sidebar")
         const place = canvasPlaceId("p1", "c1")
         let order: string[] = []
         for (let i = 0; i < 40 && !order.includes(place); i++) {
@@ -999,12 +999,12 @@ test("Add to Places puts a canvas in the bot's Places, and Remove from Places ta
         await press("Plant log")
         await until(() => Boolean(find('button[aria-label="Canvas options"]')), "it opens again")
         await press("Canvas options")
-        await press("Remove from Places")
+        await press("Unpin from sidebar")
         for (let i = 0; i < 40 && order.includes(place); i++) {
           await settle()
           order = await saved()
         }
-        assert.ok(!order.includes(place), "and Remove from Places takes it out")
+        assert.ok(!order.includes(place), "and Unpin from sidebar takes it out")
       },
       [RECORD],
       {

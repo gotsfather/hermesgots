@@ -514,7 +514,7 @@ export function CanvasMenu({
       {onPlaces && (
         <SheetRow
           icon={inPlaces ? BookmarkMinusIcon : BookmarkPlusIcon}
-          title={inPlaces ? "Remove from Places" : "Add to Places"}
+          title={inPlaces ? "Unpin from sidebar" : "Pin to sidebar"}
           onClick={() => onPlaces(!inPlaces)}
         />
       )}

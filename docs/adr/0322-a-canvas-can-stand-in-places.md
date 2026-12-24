@@ -3,15 +3,16 @@
 A canvas you open every day was three taps away: Canvas, then its card, then the page. Places, the
 sidebar's and the phone dock's shortcuts, held only the eleven destinations.
 
-A canvas's … menu now has **Add to Places**. It puts `canvas:<bot>/<canvas>` into the same order
+A canvas's … menu now has **Pin to sidebar**. It puts `canvas:<bot>/<canvas>` into the same order
 the destinations are kept in, so it is pinned, moved, put in More and edited exactly as they are,
 and syncs with them through the linked sync server. Added, it joins the shortcuts as a pin does: at
-four, it takes the fourth slot and that place moves to the head of More. **Remove from Places**
+four, it takes the fourth slot and that place moves to the head of More. **Unpin from sidebar**
 takes it out and leaves the pin count alone, so the place it pushed into More comes back.
 
 It is a separate act from the canvas's own **Pin to the top**, which orders Canvas's grid and stays
-in the grid. The two keep different icons and words (a bookmark, "Places", against a pin), since
-"pin" already means "first in Canvas" there and "pinned" means "a shortcut" in Places.
+in the grid. The two are told apart by their words ("to sidebar", "to the top") and their icons (a
+bookmark against a pin). The row says sidebar on every screen, the phone's dock included, because
+that is the word the owner uses for where it goes.
 
 The order names the bot as well as the canvas, so Lineup's Places, kept under its own name, can
 hold any bot's canvas, and a bot's own Places shows only its own. Where the hub has Places it adds

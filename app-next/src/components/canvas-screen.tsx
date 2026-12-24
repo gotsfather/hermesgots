@@ -643,7 +643,7 @@ export function CanvasScreen({
             setPlaces((was) =>
               withCanvasPlace(was.order, was.pinCount, canvasPlaceId(current.bot, current.id), on),
             )
-            say(on ? "Added to Places" : "Removed from Places")
+            say(on ? "Pinned to sidebar" : "Unpinned from sidebar")
           }}
           onSettings={() => setSheet("settings")}
           onArchive={() => {

@@ -120,11 +120,12 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   A build under way is the edit button's to show on a phone and History's on a wider screen; the
   version is History's.
 - Pinning a canvas puts it first in your order; it can be dragged elsewhere after.
-- **Add to Places** is a different thing from the pin: it puts the canvas in the bot's Places, the
+- **Pin to sidebar** is a different thing from **Pin to the top**: it puts the canvas in the bot's Places, the
   sidebar's and the phone dock's shortcuts, as a pin there would take a slot (the fourth, when four
   are pinned, moving that one to More). It is drawn with its own mark on its hue's square and named
-  by its title; it can be moved, pinned and unpinned in Edit places like any place, and **Remove
-  from Places** takes it out and gives its slot back. In Lineup it goes in Lineup's Places.
+  by its title; it can be moved, pinned and unpinned in Edit places like any place, and **Unpin
+  from sidebar** takes it out and gives its slot back. The words say sidebar on every screen, the
+  phone's dock included. In Lineup it goes in Lineup's Places.
   The arrangement syncs with the rest of Places, up to 12 canvases; a canvas deleted, or one whose
   bot is gone, leaves Places. Its open page stays a nested screen: no dock under it on a phone.
 
