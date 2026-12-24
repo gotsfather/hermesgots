@@ -71,7 +71,82 @@ class ListingTests(Sources):
             sources.remembered("other", down)
 
 
+class AuditTests(Sources):
+    def test_every_auditors_word_is_read_so_a_failure_is_never_left_out(self):
+        # As skills.sh's page draws them on 2026-12-24, one right after another.
+        said = {"agent-trust-hub": "Pass", "socket": "Warn", "snyk": "Fail"}
+        page = "".join(
+            f'<a class="block" href="/a/b/c/security/{who}"><div><span class="t">{who}</span>'
+            f'<span class="text-xs">{word}</span></div></a>' for who, word in said.items()
+        )
+        with mock.patch.object(sources, "get", return_value=page.encode()):
+            found = sources.audits("a/b/c")
+        self.assertEqual([one["status"] for one in found], ["pass", "warn", "fail"])
+
+    def test_an_auditor_with_no_word_yet_doesnt_borrow_the_next_ones(self):
+        page = '<a href="/a/b/c/security/socket"></a><a href="/a/b/c/security/snyk"><b>Pass</b></a>'
+        with mock.patch.object(sources, "get", return_value=page.encode()):
+            self.assertEqual(sources.audits("a/b/c"), [{"provider": "Snyk", "status": "pass"}])
+
+
+class DescribedTests(Sources):
+    def test_a_skill_kept_in_a_folder_of_its_own_takes_its_line_from_skills_sh(self):
+        def get(url, _source):
+            if "raw.githubusercontent.com" in url:
+                raise MarketError("GitHub answered 404.", 404)
+            return b'<head><meta name="description" content="Sharpens a plan &amp; asks. More."/></head>'
+
+        row = sources.listing("skill", "o/r/grill-me", "Grill me", "", "o")
+        with mock.patch.object(sources, "get", get):
+            self.assertEqual(sources.described(row)["does"], "Sharpens a plan & asks")
+
+
+class ResolveTests(Sources):
+    def adapter(self, name, files):
+        return types.SimpleNamespace(source_id=lambda: name, files=files)
+
+    def resolving(self, *adapters):
+        """Hermes's resolver: the first adapter that has anything answers, whoever was asked for."""
+        def resolve(_identifier, among):
+            hit = next((one for one in among if one.files), None)
+            return None, hit and types.SimpleNamespace(files=hit.files), hit
+
+        def load(_module, name):
+            if name == "refuse_resolved":
+                raise MarketError("missing", 501)
+            return {"create_source_router": lambda: list(adapters), "_resolve_source_meta_and_bundle": resolve}[name]
+
+        for patch in (
+            mock.patch.object(sources, "load", load),
+            mock.patch.object(sources, "skill_row", lambda key: {
+                **sources.listing("skill", key, "Grill me", "", "o"), "_identifier": key}),
+            mock.patch.object(sources, "audits", return_value=[]),
+            mock.patch.object(sources, "_skills_sh_search", return_value=[]),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_a_github_skill_is_never_hermess_own_of_the_same_name(self):
+        self.resolving(self.adapter("official", {"SKILL.md": "Hermes's"}), self.adapter("github", {"SKILL.md": "Theirs"}))
+        self.assertEqual(sources.skill_detail("mattpocock/skills/grill-me")["text"], "Theirs")
+        self.assertEqual(sources.skill_detail("official/software/grill-me")["text"], "Hermes's")
+
+    def test_a_skill_hermes_couldnt_fetch_still_reads_from_its_own_file(self):
+        self.resolving(self.adapter("official", {"SKILL.md": "Hermes's"}), self.adapter("github", None))
+        with mock.patch.object(sources, "get", return_value=b"Theirs, raw"):
+            self.assertEqual(sources.skill_detail("mattpocock/skills/grill-me")["text"], "Theirs, raw")
+        with mock.patch.object(sources, "get", side_effect=MarketError("gone", 404)):
+            self.assertNotIn("text", sources.skill_detail("mattpocock/skills/other"), "and never Hermes's own")
+
+
 class ServerTests(Sources):
+    def test_a_server_that_couldnt_be_asked_is_asked_again_rather_than_taken_as_open(self):
+        answers = [MarketError("unreached", 502), "oauth"]
+        with self.answering(server(remotes=[REMOTE])), \
+                mock.patch.object(sources, "sign_in", side_effect=answers):
+            self.assertNotIn("signIn", sources.server_detail("com.example/mcp"))
+            self.assertIn("signIn", sources.server_detail("com.example/mcp"))
+
     def answering(self, *servers, status="active"):
         def get_json(url, _source):
             if "?" in url:
@@ -264,7 +339,8 @@ class AddTests(Sources):
         """``results`` are what the installer answers in turn, ``verdicts`` the scan's (unforced, forced)."""
         forced = []
 
-        def do_install(_identifier, force, console, **_options):
+        def do_install(_identifier, force, console, source_id, **_options):
+            self.assertEqual(source_id, "github")
             forced.append(force)
             console.print("Error: Could not fetch it.")
             return results.pop(0)

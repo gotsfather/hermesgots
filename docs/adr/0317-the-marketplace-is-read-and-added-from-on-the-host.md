@@ -20,6 +20,10 @@ on waits there. The device never calls a stranger's server, not even for a pictu
 after the reader has been shown what it found, which the plugin enforces: *anyway* counts only where
 that bot's last try at that listing stopped on a scan. A dangerous verdict is never passed.
 
+**A skill is asked for from one Hermes adapter by name**, its own for an official one and GitHub's for the
+rest. Left to try them all, Hermes answers `mattpocock/skills/grill-me` with its own `grill-me`, so a
+reader would read, and get, a skill other than the one listed.
+
 **Hermes retired skills.sh**, refusing to search it by name. We read it all the same because it is
 where skills are found, and the retirement was of the registry as an installer, not of GitHub: what
 gets installed is the repository, through the same quarantine and scan as any other. If skills.sh

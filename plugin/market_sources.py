@@ -18,6 +18,7 @@ and never followed. A detail adds what a listing's page draws.
 from __future__ import annotations
 
 import importlib
+import html
 import json
 import logging
 import re
@@ -324,30 +325,44 @@ def popular() -> List[Dict[str, Any]]:
     return rows or [r for r in (skill_row(k) for k in kept.SKILLS if not k.startswith("official/")) if r]
 
 
+_HEAD_LINE = re.compile(r'<meta name="description" content="([^"]*)"')
 _FOLDERS = ("skills/{0}", "{0}", ".agents/skills/{0}", ".claude/skills/{0}")
+
+
+def raw_skill(key: str) -> Optional[str]:
+    """A GitHub skill's own file from GitHub's raw host, or None where it isn't in a usual folder."""
+    owner, repo, slug = key.split("/")
+    for folder in _FOLDERS:
+        where = f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/{folder.format(slug)}/SKILL.md"
+        try:
+            return get(where, "GitHub").decode("utf-8", "replace")
+        except MarketError as error:
+            if error.status != 404:
+                return None
+    return None
 
 
 def described(row: Dict[str, Any]) -> Dict[str, Any]:
     """A skills.sh row with the line it lacks, from the skill's own file; the row as it is if not.
 
-    skills.sh gives no description. The file is read from GitHub's raw host, which costs none of the
+    skills.sh's lists give no description. The file is read from GitHub's raw host, which costs none of the
     sixty API calls an hour a host with no token has.
     """
     if row["does"]:
         return row
-    owner, repo, slug = row["id"].partition(":")[2].split("/")
+    key = row["id"].partition(":")[2]
 
     def read() -> str:
-        for folder in _FOLDERS:
-            where = f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/{folder.format(slug)}/SKILL.md"
-            try:
-                body = get(where, "GitHub").decode("utf-8", "replace")
-            except MarketError as error:
-                if error.status == 404:
-                    continue
-                return ""
+        body = raw_skill(key)
+        if body is not None:
             return front_matter(body).get("description", "")
-        return ""
+        # A repository can keep its skills in folders of its own; skills.sh's page heads with the line.
+        try:
+            page = get(f"{SKILLS_SH}/{key}", "skills.sh").decode("utf-8", "replace")
+        except MarketError:
+            return ""
+        said = _HEAD_LINE.search(page)
+        return html.unescape(said.group(1)) if said else ""
 
     about = remembered(f"about:{row['id']}", read, 24 * 3600)
     return {**row, "does": one_line(about), "about": about} if about else row
@@ -401,7 +416,10 @@ def search_skills(query: str) -> List[Dict[str, Any]]:
     return list(rows.values())
 
 
-_AUDIT = re.compile(r"/security/(?P<who>agent-trust-hub|socket|snyk)\b(?P<rest>.{0,1200})", re.DOTALL)
+# An auditor's word is before the next auditor's link, so one is never read as another's or skipped.
+_AUDIT = re.compile(
+    r"/security/(?P<who>agent-trust-hub|socket|snyk)\b(?P<rest>(?:(?!/security/).){0,1200})", re.DOTALL
+)
 _AUDITORS = {"agent-trust-hub": "Gen Agent Trust Hub", "socket": "Socket", "snyk": "Snyk"}
 
 
@@ -424,6 +442,15 @@ def audits(key: str) -> List[Dict[str, str]]:
     return [{"provider": name, "status": said[who]} for who, name in _AUDITORS.items() if who in said]
 
 
+def adapter_of(key: str) -> str:
+    """The one Hermes adapter a skill may come from.
+
+    Hermes tries its own optional skills first and matches them by a name's last word, so with no
+    adapter named, ``mattpocock/skills/grill-me`` is answered with Hermes's own ``grill-me``.
+    """
+    return "official" if key.startswith("official/") else "github"
+
+
 def resolve_skill(key: str) -> Tuple[Any, Any, Any, str]:
     """``(meta, bundle, source, identifier)`` for a skill, through Hermes's own resolver.
 
@@ -444,7 +471,8 @@ def resolve_skill(key: str) -> Tuple[Any, Any, Any, str]:
     try:
         if refuse:
             refuse(identifier)
-        meta, bundle, source = resolve(identifier, create())
+        mine = [adapter for adapter in create() if adapter.source_id() == adapter_of(key)]
+        meta, bundle, source = resolve(identifier, mine)
         if refuse:
             refuse(identifier, meta, bundle)
     except Exception as error:  # noqa: BLE001 - a revoked skill, or whatever a source raised
@@ -460,17 +488,28 @@ def skill_detail(key: str) -> Dict[str, Any]:
         raise MarketError("That skill isn't in the marketplace any more.", 404)
 
     def read() -> Dict[str, Any]:
-        _meta, bundle, _source, _identifier = resolve_skill(key)
-        files = dict(bundle.files or {})
+        try:
+            files = dict(resolve_skill(key)[1].files or {})
+        except MarketError as error:
+            # A host out of GitHub calls for the hour can still show the file; adding it waits.
+            raw = raw_skill(key) if error.status == 502 and adapter_of(key) == "github" else None
+            if raw is None:
+                raise
+            files = {"SKILL.md": raw}
         body = files.get("SKILL.md") or ""
         words = body.decode("utf-8", "replace") if isinstance(body, bytes) else body
         return {"about": front_matter(words).get("description", ""), "text": page_text(words),
                 "files": sorted(files, key=lambda f: (f != "SKILL.md", f))[:200]}
 
-    more = remembered(f"skill:{key}", read)
+    try:
+        more = remembered(f"skill:{key}", read)
+    except MarketError as error:
+        if error.status != 502:
+            raise
+        row, more = described(row), {}  # what it is can still be said without its file
     found = {**row, **{k: v for k, v in more.items() if v}}
     if not found["does"]:
-        found["does"] = one_line(found["about"])
+        found["does"] = one_line(found.get("about"))
     seen = audits(key)
     if "installs" not in found and not key.startswith("official/"):
         try:
@@ -736,7 +775,7 @@ def sign_in(url: str) -> Optional[str]:
 
     The registry says nothing about a server's own sign-in, so the address is asked the first thing
     any client asks. A 401 that names where to sign in (RFC 9728) is OAuth; one that doesn't wants a
-    key. An address that can't be asked is taken as it is, and adding it says what is wrong.
+    key. An address that can't be asked is a MarketError, so the miss is never remembered as an answer.
     """
     from . import shelf
 
@@ -759,7 +798,7 @@ def sign_in(url: str) -> Optional[str]:
         said = error.headers.get("WWW-Authenticate") or ""
         return "oauth" if "resource_metadata" in said or _signs_in(url) else "key"
     except (shelf.ShelfError, urllib.error.URLError, OSError, ValueError):
-        return None
+        raise MarketError("That server couldn't be reached.", 502) from None
 
 
 def _signs_in(url: str) -> bool:
@@ -800,7 +839,10 @@ def server_detail(name: str) -> Dict[str, Any]:
         if kept.SERVERS.get(name, {}).get("key"):
             answers = "key"
         else:
-            answers = remembered(f"signin:{url}", lambda: sign_in(url))
+            try:
+                answers = remembered(f"signin:{url}", lambda: sign_in(url))
+            except MarketError:
+                answers = None  # its page still reads; adding asks again
         if answers == "oauth":
             more["signIn"] = site(url)
     else:

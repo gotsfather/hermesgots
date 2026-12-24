@@ -251,7 +251,7 @@ function PhoneHub({
             </div>
           )}
           {/* The places are bare icons, so the page fades out behind them; the box above needs nothing. */}
-          <div className="relative pb-[var(--safe-bottom)]">
+          <div className="relative flow-root pb-[var(--safe-bottom)]">
             {(dock || chrome.dock) && (
               <FootFade className={chrome.dock ? "-top-8 from-60%" : "h-14"} />
             )}

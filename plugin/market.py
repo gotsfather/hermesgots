@@ -607,7 +607,7 @@ def _add_skill(profile: Optional[str], key: str, _values: Dict[str, str], anyway
     heard = io.StringIO()
     with _scope(profile):
         done = install(
-            row["_identifier"], force=anyway, skip_confirm=True,
+            row["_identifier"], force=anyway, skip_confirm=True, source_id=sources.adapter_of(key),
             console=Console(file=heard, width=400, color_system=None, force_terminal=False),
         )
         if done is False:
