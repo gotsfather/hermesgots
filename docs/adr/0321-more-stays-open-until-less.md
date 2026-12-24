@@ -10,7 +10,7 @@ Two things keep a hover from getting in the way:
 
 - **It opens from the More row alone.** The mouse crosses the places on its way to Today, so a hover on
   any of them would open the panel on trips to somewhere else.
-- **It floats and pushes nothing.** Opened in the sidebar, the six places move Today down by 284 px and
+- **It floats and pushes nothing.** Opened in the sidebar, the other places move Today down by over 300 px and
   More itself out from under the pointer, so a press meant to keep them would land on a place.
 
 The tablet's rail and the phone keep closing on an outside press, where More covers what is under it or

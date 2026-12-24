@@ -8,7 +8,7 @@ import { setLayout } from "@/lib/layout-choice"
 import { db, type Profile } from "@/lib/db"
 import { getSettings, saveSettings } from "@/lib/device-settings"
 import { DEFAULT_PLACE_ORDER, type HubPlaceId } from "@/lib/place-order"
-import { moveNavigationPlace } from "@/lib/places-navigation"
+import { moveNavigationPlace, QUICK_PLACES } from "@/lib/places-navigation"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { usePlacesChrome } from "@/components/use-places-chrome"
 import { DesktopPlaceRow } from "@/components/places-navigation"
@@ -769,7 +769,10 @@ test("a mouse resting on the desktop's More floats the other places, and a press
 
       await mouse("pointermove", more())
       await until(stands, "a mouse at rest opens it")
-      assert.equal(floating()!.querySelectorAll("[data-more-place]").length, 6)
+      assert.equal(
+        floating()!.querySelectorAll("[data-more-place]").length,
+        DEFAULT_PLACE_ORDER.length - QUICK_PLACES,
+      )
       assert.equal(more().getAttribute("aria-expanded"), "false", "More itself stays closed")
       await mouse("pointerout", more(), document.body)
       await wait(GONE_MS / 2)
