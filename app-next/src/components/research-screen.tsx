@@ -5,7 +5,7 @@
  * mission's page leads with the answer in its kind's own shape, then the sections, every sentence
  * carrying the claim it came from; beside it sit the sources, Missed something? and the versions.
  */
-import { SearchIcon } from "lucide-react"
+import { SearchIcon, Trash2Icon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import {
@@ -18,6 +18,7 @@ import {
   type ScopeDraft,
 } from "@/lib/research-plan"
 import { cn } from "@/lib/utils"
+import { BarButton, SelectionBar, SelectionScope, useSelection } from "./selection"
 import { BOTS, botById } from "./bots"
 import { HeadAction, FootSlot, PageFrame, PageTitle, PhoneTop, SectionHead } from "./page-frame"
 import { useDevice } from "./responsive"
@@ -127,6 +128,7 @@ export type ResearchStart =
   | "super"
   | "super-fan"
   | "shared"
+  | "select"
 
 /** The mission each moment opens on. */
 const OPEN: Partial<Record<ResearchStart, string>> = {
@@ -365,6 +367,11 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
         .sort((a, b) => Number(Boolean(b.fresh)) - Number(Boolean(a.fresh))),
     }))
     .filter((g) => g.cards.length)
+  const sel = useSelection(
+    undefined,
+    true,
+    start === "select" ? (groups[0]?.cards.slice(0, 2).map((m) => m.id) ?? []) : [],
+  )
 
   const lead: { t: string; tone?: "info" | "green" }[] = !missions.length
     ? [{ t: "Nothing researched yet." }]
@@ -535,6 +542,7 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
                     verdict={m.kind === "verify" ? c.verdict : undefined}
                     fresh={m.fresh}
                     onOpen={() => go(m.id)}
+                    pickKey={m.id}
                   />
                 )
               })}
@@ -761,7 +769,21 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
       bot={BOTS[0]}
       superAgent={superAgent}
       foot={
-        !page ? (
+        !page && sel.selecting ? (
+          <FootSlot>
+            <SelectionBar count={sel.picked.length} onDone={sel.clear}>
+              <BarButton
+                icon={Trash2Icon}
+                label="Delete"
+                danger
+                onClick={() => {
+                  setMissions((all) => all.filter((x) => !sel.picked.includes(x.id)))
+                  sel.clear()
+                }}
+              />
+            </SelectionBar>
+          </FootSlot>
+        ) : !page ? (
           <FootSlot>
             {superAgent ? (
               <FaceStartBox
@@ -804,7 +826,7 @@ function ResearchBoard({ start }: { start: ResearchStart }) {
         </>
       }
     >
-      {page ?? home}
+      {page ?? <SelectionScope value={sel}>{home}</SelectionScope>}
     </PageFrame>
   )
 }

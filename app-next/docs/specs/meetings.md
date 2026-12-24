@@ -20,6 +20,8 @@ unlike its line here fails the tests.
 
 - **Meetings** · `home` · New in the app · phone
   What’s being written up, every to-do from every meeting, the meetings by week, and a start box at the bottom offering Record, Upload and Ask with No project at the end; picking one slides the others away to leave it and its target. Today the list is one list with a New meeting popup.
+- **Hold to select** · `select` · New in the app · phone
+  Hold a meeting card, or right-click it, to pick it; then a tap picks or drops a card. The selection bar holds the count and Delete, which asks once for the whole pick. The meetings leave the list at the press and any a host refused come back, said once. Lineup's list picks across bots, each meeting deleted on its own bot's host.
 - **One meeting** · `meeting` · New in the app · phone
   The summary first, then how it went, then Decided, To do and Left open, each with the time it was said. Today’s recap has the same parts.
 - **Reading the notes** · `reading` · Works today · phone

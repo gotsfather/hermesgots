@@ -10,6 +10,7 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { Acts, PillButton, type Act } from "./page-frame"
 import { useDevice } from "./responsive"
+import { PICKED, usePick } from "./selection"
 import {
   KINDS,
   VERDICT_TONE,
@@ -364,6 +365,7 @@ export function LibraryCard({
   verdict,
   fresh,
   onOpen,
+  pickKey,
 }: {
   kind: Kind
   title: string
@@ -373,15 +375,20 @@ export function LibraryCard({
   verdict?: Verdict
   fresh?: boolean
   onOpen?: () => void
+  /** Its key in the selection drawn above it: a hold picks the card. */
+  pickKey?: string
 }) {
+  const pick = usePick(pickKey ?? "", onOpen)
+  const pickable = pickKey !== undefined
   return (
     <button
       type="button"
-      onClick={onOpen}
-      aria-label={`Open ${title}`}
+      {...(pickable ? pick.props : { onClick: onOpen })}
+      aria-label={pickable && pick.selecting ? title : `Open ${title}`}
       className={cn(
         "flex flex-col gap-2.5 rounded-[22px] bg-muted/40 p-[18px] text-left ring-1 ring-border hover:bg-accent/50",
         fresh && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4",
+        pickable && pick.picked && PICKED,
       )}
     >
       <span className="flex w-full items-center gap-2">
