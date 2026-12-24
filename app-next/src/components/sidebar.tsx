@@ -240,7 +240,7 @@ export function PlaceList({
 }
 
 /** Lineup's mark for a row: the bot's face says whose it is, the badge on its corner what kind. */
-function FacedKind({
+export function FacedKind({
   bot,
   icon: Icon,
   waiting,
