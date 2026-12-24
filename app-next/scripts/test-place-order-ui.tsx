@@ -191,7 +191,7 @@ test("the phone highlights the icon-only pinned shortcut and an outside tap only
         "More is beneath the whole phone page",
       )
       assert.equal(panel()?.getAttribute("role"), "group", "the overflow row is not a dialog")
-      assert.equal(panel()?.querySelectorAll("[data-more-place]").length, 6)
+      assert.equal(panel()?.querySelectorAll("[data-more-place]").length, 7)
       assert.ok(
         panel()?.firstElementChild?.classList.contains("justify-start"),
         "short overflow rows align to the leftmost grid slots",
@@ -205,7 +205,7 @@ test("the phone highlights the icon-only pinned shortcut and an outside tap only
       await click(find('button[aria-label="Edit places"]'))
       assert.equal(panel(), originalPanel, "editing keeps the original revealed row")
       assert.equal(current(), originalChat, "pinned shortcut stays mounted")
-      assert.equal(document.querySelectorAll("[data-edit-place]").length, 10)
+      assert.equal(document.querySelectorAll("[data-edit-place]").length, 11)
       assert.ok(
         current()?.querySelector("[data-place-wiggle]")?.className.includes("wiggle"),
         "the inner pinned plate wiggles in place",
@@ -324,7 +324,7 @@ test("live Places expands above Less on rail and desktop without moving the page
         }
         const panel = find('[aria-label="More destinations"]')!
         assert.ok(panel)
-        assert.equal(panel.querySelectorAll("[data-more-place]").length, 6)
+        assert.equal(panel.querySelectorAll("[data-more-place]").length, 7)
         assert.equal(!!panel.closest('aside[aria-label="Sidebar"]'), width >= 1280)
         assert.equal(find("[data-places-page]"), null, "wide layout stays in place")
         assert.equal(more.textContent, width === 1024 ? "" : "Less")
@@ -392,7 +392,7 @@ test("live Places expands above Less on rail and desktop without moving the page
           await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
         }
         await click(find('button[aria-label="Edit places"]'))
-        assert.equal(document.querySelectorAll("[data-edit-place]").length, 10)
+        assert.equal(document.querySelectorAll("[data-edit-place]").length, 11)
         const editTile = (id: string) => {
           const tile = find(`[data-edit-place="${id}"]`)!
           return width >= 1280 ? tile.parentElement : tile
@@ -437,7 +437,7 @@ test("live Places expands above Less on rail and desktop without moving the page
           await click(find('button[aria-label="Unpin Canvas"]'))
           assert.equal(
             document.querySelectorAll('button[aria-label^="Pin "]').length,
-            7,
+            8,
             "opening a slot reveals pin controls for all overflow destinations",
           )
         }
@@ -556,6 +556,7 @@ test("a pin-only edit preserves the saved overflow order after an unread promoti
         "code",
         "routines",
         "rooms",
+        "market",
       ])
       await click(find('[data-edit-place="canvas"]'))
       await waitForOrder([
@@ -569,6 +570,7 @@ test("a pin-only edit preserves the saved overflow order after an unread promoti
         "code",
         "routines",
         "rooms",
+        "market",
       ])
       await click(find('[aria-label="Done"]'))
       await click(
@@ -584,6 +586,7 @@ test("a pin-only edit preserves the saved overflow order after an unread promoti
         "code",
         "routines",
         "rooms",
+        "market",
       ])
     })
   } finally {
@@ -771,7 +774,7 @@ test("the active overflow destination stays above collapsed More only on wide la
         await until(() => Boolean(more()), "wide nav mounts")
         assert.equal(visibleOverflow().length, 0)
         await click(more())
-        assert.equal(visibleOverflow().length, 6)
+        assert.equal(visibleOverflow().length, 7)
         await click(find('nav[aria-label="Places"] [data-more-place="shelf"]'))
         await until(
           () => find('[data-more-place="shelf"]')?.getAttribute("aria-current") === "page",
@@ -788,7 +791,7 @@ test("the active overflow destination stays above collapsed More only on wide la
         )
         assert.ok(active.compareDocumentPosition(more()!) & Node.DOCUMENT_POSITION_FOLLOWING)
         await click(more())
-        assert.equal(visibleOverflow().length, 6)
+        assert.equal(visibleOverflow().length, 7)
         assert.equal(document.querySelectorAll('[data-more-place="shelf"]').length, 1)
         await click(more())
         await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))

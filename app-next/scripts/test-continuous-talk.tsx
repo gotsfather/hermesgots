@@ -261,3 +261,180 @@ test("realtime vendor handoffs dispatch exactly once and only after completion",
     globalThis.Audio = previousAudio
   }
 })
+
+test("all socket voices retain a 40-second burst in order until the user interrupts", () => {
+  const host = { baseUrl: "https://example.invalid/v1", apiKey: "" }
+  const input = { getTracks: () => [] } as unknown as MediaStream
+  // Silent fixture PCM; the fake audio context records scheduling without creating sound.
+  const pcm = btoa("\0".repeat(24_000)) // 0.5 s of mono 24 kHz PCM16
+  for (const mode of ["grok-live", "gemini-live", "elevenlabs-live"] as const) {
+    const starts: number[] = [],
+      stopped: number[] = []
+    const context = {
+      currentTime: 0,
+      destination: {},
+      createBuffer: (_channels: number, n: number, rate: number) => ({
+        duration: n / rate,
+        getChannelData: () => new Float32Array(n),
+      }),
+      createBufferSource: () => ({
+        buffer: null,
+        connect: () => {},
+        start: (at: number) => {
+          starts.push(at)
+        },
+        stop: () => {
+          stopped.push(1)
+        },
+      }),
+      close: async () => {},
+    }
+    const socket = new SocketTalk(host, "gots-test", mode, input, {
+      request: () => {},
+      caption: () => {},
+      speaking: () => {},
+      error: () => {},
+    })
+    const fake = socket as unknown as {
+      context: typeof context
+      event(frame: Record<string, unknown>): void
+      playHead: number
+      audio: Set<unknown>
+    }
+    fake.context = context
+    for (let i = 0; i < 80; i++)
+      fake.event(
+        mode === "gemini-live"
+          ? {
+              serverContent: {
+                modelTurn: {
+                  parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: pcm } }],
+                },
+              },
+            }
+          : { type: "response.audio.delta", delta: pcm },
+      )
+    assert.equal(starts.length, 80, mode)
+    assert.equal(stopped.length, 0, mode)
+    assert.equal(fake.audio.size, 80, mode)
+    assert.ok(Math.abs(fake.playHead - 40.02) < 0.001, mode)
+    starts.forEach((start, i) => assert.ok(Math.abs(start - (0.02 + i * 0.5)) < 0.001, mode))
+    fake.event(
+      mode === "gemini-live"
+        ? { serverContent: { interrupted: true } }
+        : { type: "input_audio_buffer.speech_started" },
+    )
+    assert.equal(stopped.length, 80, mode)
+    assert.equal(fake.audio.size, 0, mode)
+    socket.close()
+  }
+})
+
+test("GPT-Live preserves replies across a brief disconnect, but a permanent failure ends the call", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const previousAudio = globalThis.Audio
+  globalThis.Audio = window.Audio
+  try {
+    const transitions: boolean[] = [],
+      errors: string[] = [],
+      frames: unknown[] = []
+    const input = { getTracks: () => [] } as unknown as MediaStream
+    const gpt = new RealtimeTalk(
+      { baseUrl: "https://example.invalid/v1", apiKey: "" },
+      "gots-test",
+      input,
+      {
+        request: () => {},
+        caption: () => {},
+        speaking: () => {},
+        error: (err) => errors.push(err),
+        reconnecting: (value) => transitions.push(value),
+      },
+    )
+    const wire = gpt as unknown as {
+      connectionChanged(state: RTCPeerConnectionState): void
+      channel: { readyState: string; send(frame: string): void }
+    }
+    wire.channel = { readyState: "open", send: (frame) => frames.push(JSON.parse(frame)) }
+    wire.connectionChanged("connected")
+    wire.connectionChanged("disconnected")
+    gpt.say("d", "Finished while reconnecting")
+    assert.deepEqual(transitions, [true])
+    assert.equal(frames.length, 0)
+    t.mock.timers.tick(5000)
+    assert.equal(errors.length, 0)
+    wire.connectionChanged("connected")
+    assert.deepEqual(transitions, [true, false])
+    assert.equal(frames.length, 1)
+    t.mock.timers.tick(10000)
+    assert.equal(errors.length, 0, "recovery cancels the grace timer")
+    wire.connectionChanged("disconnected")
+    t.mock.timers.tick(5000)
+    wire.connectionChanged("disconnected") // no extension of the original grace period
+    t.mock.timers.tick(5000)
+    assert.equal(errors.length, 1, "persistent disconnect expires")
+    wire.connectionChanged("failed")
+    assert.equal(errors.length, 2, "failed ends immediately")
+  } finally {
+    globalThis.Audio = previousAudio
+    t.mock.timers.reset()
+  }
+})
+
+test("a dropped foreground run finishes and delivers its reply even while the document is hidden", async () => {
+  const controller = new TalkController(
+    { baseUrl: "https://example.invalid/v1", apiKey: "" },
+    "bot",
+  )
+  const own = controller as unknown as {
+    session: { session_id: string; chat_id: string }
+    run(text: string): Promise<string>
+  }
+  own.session = { session_id: "gots-call", chat_id: "call" }
+  const original = globalThis.fetch
+  const hidden = Object.getOwnPropertyDescriptor(document, "hidden")
+  let turns = 0,
+    events = 0,
+    reads = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true })
+    globalThis.fetch = async (request) => {
+      const address = String(request)
+      if (address.endsWith("/turn")) {
+        turns++
+        return new Response(JSON.stringify({ run_id: "accepted-run" }), {
+          headers: { "Content-Type": "application/json" },
+        })
+      }
+      if (address.endsWith("/v1/runs/accepted-run/events")) {
+        events++
+        throw new Error("stream lost")
+      }
+      if (address.endsWith("/v1/runs/accepted-run")) {
+        reads++
+        return new Response(
+          JSON.stringify({ status: "completed", output: "The work is finished." }),
+          { headers: { "Content-Type": "application/json" } },
+        )
+      }
+      return new Response(JSON.stringify({ ended: true }), {
+        headers: { "Content-Type": "application/json" },
+      })
+    }
+    const reply = await Promise.race([
+      own.run("Check work"),
+      new Promise<string>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Hidden voice turn stalled")), 1500)
+      }),
+    ])
+    assert.equal(reply, "The work is finished.")
+    assert.deepEqual([turns, events, reads], [1, 1, 1])
+  } finally {
+    clearTimeout(timer)
+    controller.end()
+    globalThis.fetch = original
+    if (hidden) Object.defineProperty(document, "hidden", hidden)
+    else delete (document as unknown as Record<string, unknown>).hidden
+  }
+})

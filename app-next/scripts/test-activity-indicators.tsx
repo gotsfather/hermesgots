@@ -91,10 +91,7 @@ test("this bot's unread thread and code session count on the menu and mark their
     await db.profiles.clear()
     await db.conversations.clear()
     await db.profiles.put(profile("p1", "Hermes", 1))
-    await db.conversations.bulkPut([
-      chat("side", "p1"),
-      chat("work", "p1", { projectId: "gots" }),
-    ])
+    await db.conversations.bulkPut([chat("side", "p1"), chat("work", "p1", { projectId: "gots" })])
     await openHub("/bot/p1/chat", async () => {
       await until(
         () => Boolean(find('button[aria-label="Menu, 2 unread"]')),
@@ -103,7 +100,7 @@ test("this bot's unread thread and code session count on the menu and mark their
       const menu = find('button[aria-label="Menu, 2 unread"]')
       assert.equal(menu?.parentElement?.textContent, "2", "and wears the count")
       await click(find('nav[aria-label="Places"] button[aria-label^="More"]'))
-      const panel = find('#places-expanded-dock')!
+      const panel = find("#places-expanded-dock")!
       assert.ok(panel.querySelector('[aria-label="Threads: 1 unread"]'))
       assert.ok(panel.querySelector('[aria-label="Code: 1 unread"]'))
       await until(
@@ -114,7 +111,7 @@ test("this bot's unread thread and code session count on the menu and mark their
         [...panel.querySelectorAll("[data-more-place]")].map((row) =>
           row.getAttribute("data-more-place"),
         ),
-        ["routines", "threads", "code", "shelf", "projects", "rooms"],
+        ["routines", "threads", "code", "shelf", "projects", "rooms", "market"],
         "failing places come first, then unread, then the quiet places",
       )
       await click(find('button[aria-label="Edit places"]'))
@@ -142,13 +139,15 @@ test("an open thread counts unread work elsewhere on its Back button", async () 
     await db.profiles.clear()
     await db.conversations.clear()
     await db.profiles.put(profile("p1", "Hermes", 1))
-    await db.conversations.bulkPut([
-      chat("open", "p1"),
-      chat("work", "p1", { projectId: "gots" }),
-    ])
+    await db.conversations.bulkPut([chat("open", "p1"), chat("work", "p1", { projectId: "gots" })])
     await openHub("/bot/p1/threads/open", async () => {
       await until(
-        () => Boolean(find('button[aria-label="Back to Main chat"]')?.parentElement?.textContent?.includes("1")),
+        () =>
+          Boolean(
+            find('button[aria-label="Back to Main chat"]')?.parentElement?.textContent?.includes(
+              "1",
+            ),
+          ),
         "the thread bar counts unread work in the other session",
       )
       const back = find('button[aria-label="Back to Main chat"]')
@@ -183,7 +182,10 @@ test("another bot with an unread finished run counts on the face and reads unrea
     await db.conversations.put(chat("scout", "p2"))
     await openHub("/bot/p1/chat", async () => {
       await until(
-        () => /other bot needs you or has news/.test(find('button[aria-label^="Hermes,"]')?.getAttribute("aria-label") ?? ""),
+        () =>
+          /other bot needs you or has news/.test(
+            find('button[aria-label^="Hermes,"]')?.getAttribute("aria-label") ?? "",
+          ),
         "the face counts the bot with news",
       )
       const face = find('button[aria-label^="Hermes,"]')
@@ -207,8 +209,16 @@ test("a room's unread run counts for the bot it seats, not the one that carried 
     await db.profiles.clear()
     await db.conversations.clear()
     await db.profiles.bulkPut([
-      { ...profile("p1", "Hermes", 1), hermesProfile: "hermes", baseUrl: "https://shared.invalid/v1" },
-      { ...profile("p2", "Scout", 2), hermesProfile: "scout", baseUrl: "https://shared.invalid/v1" },
+      {
+        ...profile("p1", "Hermes", 1),
+        hermesProfile: "hermes",
+        baseUrl: "https://shared.invalid/v1",
+      },
+      {
+        ...profile("p2", "Scout", 2),
+        hermesProfile: "scout",
+        baseUrl: "https://shared.invalid/v1",
+      },
     ])
     await db.conversations.put(
       chat("room", "p1", {
@@ -218,7 +228,10 @@ test("a room's unread run counts for the bot it seats, not the one that carried 
     )
     await openHub("/bot/p1/chat", async () => {
       await until(
-        () => /1 other bot needs you or has news/.test(find('button[aria-label^="Hermes,"]')?.getAttribute("aria-label") ?? ""),
+        () =>
+          /1 other bot needs you or has news/.test(
+            find('button[aria-label^="Hermes,"]')?.getAttribute("aria-label") ?? "",
+          ),
         "the seated bot has the room's news",
       )
       assert.ok(find('button[aria-label="Menu"]'), "the bot that is not seated counts nothing")
@@ -240,10 +253,7 @@ test("the desktop and tablet rows wear the dot for a place with unread runs", as
     await db.conversations.clear()
     await db.settings.delete("device")
     await db.profiles.put(profile("p1", "Hermes", 1))
-    await db.conversations.bulkPut([
-      chat("side", "p1"),
-      chat("work", "p1", { projectId: "gots" }),
-    ])
+    await db.conversations.bulkPut([chat("side", "p1"), chat("work", "p1", { projectId: "gots" })])
     await saveSettings({
       placeOrder: [
         "threads",
@@ -277,7 +287,8 @@ test("the desktop and tablet rows wear the dot for a place with unread runs", as
           () =>
             [...document.querySelectorAll('nav[aria-label="Places"] button')].some(
               (button) =>
-                (button.getAttribute("aria-label")?.startsWith("Threads") || button.textContent?.includes("Threads")) &&
+                (button.getAttribute("aria-label")?.startsWith("Threads") ||
+                  button.textContent?.includes("Threads")) &&
                 (width < 1280 || button.textContent?.includes("1 unread")) &&
                 Boolean(button.querySelector("span.bg-info")),
             ),

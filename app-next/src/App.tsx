@@ -1,3 +1,4 @@
+import { Browser } from "@capacitor/browser"
 import { useLiveQuery } from "dexie-react-hooks"
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react"
 import { Route, Routes, useLocation, useNavigate } from "react-router"
@@ -9,6 +10,7 @@ import { db } from "@/lib/db"
 import { noteHistoryLocation } from "@/lib/history-motion"
 import { parseHostLink } from "@/lib/link-host"
 import { linkHostFromLink, useSyncServer } from "@/lib/link-host-runtime"
+import { RETURN_PATH, handedOver } from "@/lib/mcp-access"
 import { onAppLink } from "@/lib/native"
 import { onOpenPush } from "@/lib/push"
 import { listenForShares, receiveShare } from "@/lib/share"
@@ -22,6 +24,10 @@ const LegacyLink = lazy(() =>
 )
 const ShareScreen = lazy(() =>
   import("@/screens/share-screen").then((m) => ({ default: m.ShareScreen })),
+)
+
+const McpReturn = lazy(() =>
+  import("@/screens/mcp-return").then((m) => ({ default: m.McpReturn })),
 )
 
 /** Today's app's addresses, which pushes and links still carry, each answered by a hub's screen. */
@@ -87,6 +93,13 @@ function Arrivals() {
           })
         return true
       }
+      // Android's browser ended a server's sign-in and handed its address over.
+      const ended = handedOver(url)
+      if (ended) {
+        void Browser.close().catch(() => undefined)
+        void navigate(`${RETURN_PATH}/app?ended=${encodeURIComponent(ended)}`)
+        return true
+      }
       return false
     })
     return () => {
@@ -125,6 +138,14 @@ export default function App() {
       <Arrivals />
       <CanvasShortcutLinks />
       <Routes>
+        <Route
+          path={`${RETURN_PATH}/:name`}
+          element={
+            <Suspense fallback={<Mark />}>
+              <McpReturn />
+            </Suspense>
+          }
+        />
         <Route path="*" element={<Home />} />
       </Routes>
     </>

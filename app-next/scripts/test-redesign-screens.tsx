@@ -45,6 +45,7 @@ import { ShelfScreen } from "@/components/shelf-screen"
 import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
 import { RoutinesScreen } from "@/components/routines-screen"
 import { RoomsScreen } from "@/components/rooms-screen"
+import { MarketScreen } from "@/components/market-screen"
 import { Screen } from "@/components/screen-story"
 import { ThreadsScreen } from "@/components/threads-screen"
 import { BOTS } from "@/components/bots"
@@ -70,6 +71,7 @@ import * as previewerStories from "@/components/redesign-screen-previewer.storie
 import * as shelfStories from "@/components/redesign-screen-shelf.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
 import * as roomsStories from "@/components/redesign-screen-rooms.stories"
+import * as marketStories from "@/components/redesign-screen-marketplace.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
 import { absent, click, leave as playedOut, missing, mount, pressDown } from "./component-kit.tsx"
@@ -115,6 +117,7 @@ const BOARDS: Board[] = [
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
   board("hosts", (start) => <HostsScreen start={start} />, hostsStories),
   board("rooms", (start) => <RoomsScreen start={start} />, roomsStories),
+  board("marketplace", (start) => <MarketScreen start={start} />, marketStories),
 ]
 
 test("every screen spec belongs to a screen these tests draw", () => {
@@ -585,7 +588,7 @@ test("the open overflow moment keeps Shelf selected above collapsed More on both
       await click(more)
       assert.equal(more.getAttribute("aria-expanded"), "true")
       assert.equal(nav.querySelectorAll('[data-more-place="shelf"]').length, 1)
-      assert.equal(nav.querySelectorAll("[data-more-place]").length, 6)
+      assert.equal(nav.querySelectorAll("[data-more-place]").length, 7)
     })
   }
 })

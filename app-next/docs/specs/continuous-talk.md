@@ -55,5 +55,5 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
 - Configured upstream live voice is GPT-Live (WebRTC), Grok Voice, Gemini Live or ElevenLabs Realtime
   (ephemeral WebSocket credentials). Hosts without that upstream helper use continuous local turn
   detection with the selected Hermes speech-to-text and speech output. Mute releases input, end releases
-  media, and a denied mic or disconnected voice stops the call without stopping the work. Real vendor
+  media, and a denied mic or failed voice connection stops the call without stopping the work. A transient GPT-Live disconnect shows Reconnecting and allows ten seconds for recovery; foreground voice turns continue recovering while the app is hidden. Fast-arriving socket audio stays queued in order until playback or interruption. Real vendor
   credentials and physical-device audio focus are not part of fixture validation. Calls end after two hours or an explicit disconnect; the host and client enforce the same limit. Mute stops the mic track and unmute obtains a new one. Background work polling runs only while visible and work is active or needs a refresh.

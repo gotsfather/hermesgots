@@ -61,6 +61,15 @@ export const PROBE_TIMEOUT_MS = 120_000
  * authorization URL, which Hermes gives up to 30 s to produce before it answers.
  */
 export const MCP_ACCESS_MS = 40_000
+/**
+ * A marketplace read or change: the host asks a source of its own, or runs Hermes's installer over
+ * what it removes, before it answers.
+ */
+export const MARKET_READ_MS = 45_000
+/** How often a running add is asked after, while the marketplace is on screen. */
+export const MARKET_JOB_MS = 1_500
+/** How long the marketplace's search waits for the typing to stop. */
+export const MARKET_TYPING_MS = 300
 /** A plugin that lacks a route (an older one) is left alone this long before it's asked again. */
 export const MISSING_ROUTE_MS = 5 * 60_000
 /**
@@ -237,4 +246,6 @@ export const CANVAS_MISS_CAP = Math.ceil(Math.log2(SAFETY_MS / CANVAS_RETRY_MS))
 export const TALK_WORK_MS = 5_000
 export const TALK_RUN_RETRY_MS = 2_000
 export const TALK_RUN_RETRY_MAX_MS = 30_000
+/** A transient WebRTC disconnect gets time to recover without ending the conversation. */
+export const TALK_RECONNECT_GRACE_MS = 10_000
 export const TALK_MAX_MS = 2 * 60 * 60_000

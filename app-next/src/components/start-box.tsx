@@ -70,11 +70,14 @@ export function StartTarget({
       type="button"
       aria-label={label ?? name}
       onClick={onClick}
-      className="inline-flex h-9 max-w-[150px] shrink-0 items-center gap-1 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap ring-1 ring-border ring-inset hover:bg-accent"
+      // 44px to a finger, drawn 36px tall like the choices beside it.
+      className="group/target inline-flex h-11 max-w-[150px] shrink-0 items-center rounded-full"
     >
-      <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate">{name}</span>
-      <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="inline-flex h-9 min-w-0 items-center gap-1 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap ring-1 ring-border ring-inset group-hover/target:bg-accent">
+        <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 truncate">{name}</span>
+        <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      </span>
     </button>
   )
 }
@@ -424,7 +427,7 @@ function StartBoxBase({
                 className={cn(
                   "start-choice inline-flex shrink-0 items-center overflow-hidden",
                   targetShown
-                    ? "max-w-[180px] translate-x-0 pr-1 opacity-100"
+                    ? "max-w-[320px] translate-x-0 gap-1.5 pr-1 opacity-100"
                     : "pointer-events-none invisible max-w-0 -translate-x-2 pr-0 opacity-0",
                 )}
               >

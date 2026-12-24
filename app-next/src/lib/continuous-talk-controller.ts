@@ -90,6 +90,7 @@ export class TalkController {
   private processing = false
   private pending: { text: string; delegation: string | null }[] = []
   private muted = false
+  private transportReconnecting = false
   private stopped = false
   private clock?: ReturnType<typeof setInterval>
   private workTimer?: ReturnType<typeof setInterval>
@@ -125,7 +126,10 @@ export class TalkController {
   }
   private state(signal: TalkSignal, detail?: string) {
     if (this.stopped) return
-    this.patch({ signal: this.muted ? "muted" : signal, detail })
+    this.patch({
+      signal: this.transportReconnecting ? "reconnecting" : this.muted ? "muted" : signal,
+      detail,
+    })
   }
   private append(who: TalkLine["who"], text: string) {
     this.patch({ lines: [...this.snapshot.lines, { who, text }].slice(-150), caption: text })
@@ -193,6 +197,10 @@ export class TalkController {
           caption: (who: "You" | "Bot", text: string) => this.liveCaption(who, text),
           speaking: (yes: boolean) =>
             this.state(yes ? "speaking" : this.processing ? "thinking" : "listening"),
+          reconnecting: (yes: boolean) => {
+            this.transportReconnecting = yes
+            this.state(yes ? "reconnecting" : this.processing ? "thinking" : "listening")
+          },
           error: (message: string) => this.fail(message),
           level: (value: number) => this.pushLevel(value),
         }
@@ -391,11 +399,9 @@ export class TalkController {
     // Stream loss is not completion. Follow the exact accepted run, never submit the request again.
     let interval = TALK_RUN_RETRY_MS
     let previous = ""
+    // A minimized or backgrounded conversation still needs its spoken reply. Only the visual
+    // background-work list pauses when hidden; this accepted voice turn continues with backoff.
     while (!done && !this.stopped) {
-      if (document.hidden) {
-        await delay(TALK_RUN_RETRY_MS)
-        continue
-      }
       let current: Awaited<ReturnType<typeof readRunState>>
       try {
         current = await readRunState(this.connection, started.run_id, this.aborter.signal)

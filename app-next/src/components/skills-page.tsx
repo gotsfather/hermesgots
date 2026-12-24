@@ -3,7 +3,7 @@
  * with a switch where the host can switch it and a sheet with its SKILL.md where the host can show
  * it. A skill that doesn't load says why in the host's words.
  */
-import { LayersIcon, SparklesIcon } from "lucide-react"
+import { LayersIcon, PlusIcon, SparklesIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
 import { Banner, Retry } from "@/components/banner"
@@ -13,6 +13,7 @@ import { SearchField } from "@/components/search-field"
 import { AskOnce, BottomSheet, SheetHead } from "@/components/sheets"
 import { UseRow } from "@/components/use-row"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
+import { MARKET_FEATURES } from "@/lib/market-features"
 import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { useRead } from "@/lib/use-read"
@@ -88,10 +89,13 @@ export function SkillsPage({
   name,
   host,
   has,
+  onMarket,
 }: {
   name: string
   host: HostConnection
   has: (feature: string) => boolean
+  /** Opens the Marketplace on its skills. */
+  onMarket: () => void
 }) {
   const list = useRead(
     (signal) => listSkills(host, signal),
@@ -149,13 +153,31 @@ export function SkillsPage({
     return <SkillsSkeleton label={`Reading ${name}’s skills…`} />
   if (read.state === "failed")
     return <Banner action={<Retry onRetry={async () => list.again()} />}>{read.said}</Banner>
+  const add = has(MARKET_FEATURES.skills) && (
+    <div className="flex px-1">
+      <button
+        type="button"
+        onClick={onMarket}
+        className="inline-flex h-11 items-center gap-2 rounded-full bg-muted px-4 font-medium whitespace-nowrap hover:bg-accent"
+      >
+        <PlusIcon className="size-4.5" aria-hidden />
+        Add a skill
+      </button>
+    </div>
+  )
   if (!read.value.length)
-    return <p className="py-12 text-center text-muted-foreground">{name} has no skills yet.</p>
+    return (
+      <>
+        {add}
+        <p className="py-12 text-center text-muted-foreground">{name} has no skills yet.</p>
+      </>
+    )
 
   const switches = has(SKILL_FEATURES.write)
   const opens = has(SKILL_FEATURES.view)
   return (
     <div className="m-loaded flex flex-col gap-5">
+      {add}
       {read.value.length >= SEARCH_FROM && (
         <SearchField value={query} onChange={setQuery} label={`Search ${name}’s skills`} />
       )}

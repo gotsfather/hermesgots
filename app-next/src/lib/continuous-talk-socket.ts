@@ -8,6 +8,10 @@ import { base64Of, LOCAL_RATE, wavBytes } from "@/chat-next/local-audio"
 
 import { MicPump, meterLevel, pcmRms } from "@/chat-next/mic-pump"
 
+// Live providers generate faster than playback. Preserve queued speech even for long answers.
+// A generous ten-minute pending-audio limit bounds memory without discarding earlier chunks.
+const MAX_QUEUED_AUDIO_SECONDS = 600
+const PLAYBACK_RATE = 24000
 type SocketMode = Exclude<TalkMode, "gpt-live" | "chained">
 import { recordOf as rec, textOf as str, type WireFrame as Frame } from "./continuous-talk-wire"
 const objects = (v: unknown) => (Array.isArray(v) ? v.map(rec) : [])
@@ -334,8 +338,10 @@ export class SocketTalk {
     const raw = atob(data),
       n = Math.floor(raw.length / 2)
     if (!n) return
-    const ctx = this.context,
-      buffer = ctx.createBuffer(1, n, 24000),
+    const ctx = this.context
+    if (Math.max(0, this.playHead - ctx.currentTime) + n / PLAYBACK_RATE > MAX_QUEUED_AUDIO_SECONDS)
+      return
+    const buffer = ctx.createBuffer(1, n, PLAYBACK_RATE),
       samples = buffer.getChannelData(0)
     for (let i = 0; i < n; i++) {
       let sample = raw.charCodeAt(2 * i) | (raw.charCodeAt(2 * i + 1) << 8)
@@ -343,10 +349,6 @@ export class SocketTalk {
       samples[i] = sample / 32768
     }
     this.hooks.level?.(meterLevel(pcmRms(samples)))
-    if (this.playHead - ctx.currentTime > 15) {
-      this.flushAudio()
-      return
-    }
     const source = ctx.createBufferSource()
     source.buffer = buffer
     source.connect(ctx.destination)

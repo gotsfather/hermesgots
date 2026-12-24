@@ -5,12 +5,14 @@ import type { HostConnection } from "@/lib/plugin-info"
 import { openRealtime } from "./continuous-talk-api"
 import { meterLevel, pcmRms } from "@/chat-next/mic-pump"
 import { randomId } from "./utils"
+import { TALK_RECONNECT_GRACE_MS } from "./freshness"
 
 import { recordOf as rec, textOf as string, type WireFrame as Event } from "./continuous-talk-wire"
 export interface RealtimeHooks {
   request(text: string, id: string): void
   caption(who: "You" | "Bot", text: string): void
   speaking(speaking: boolean): void
+  reconnecting?(reconnecting: boolean): void
   level?(value: number): void
   error(message: string): void
 }
@@ -55,6 +57,9 @@ export class RealtimeTalk {
   private audio = new Audio()
   private context?: AudioContext
   private monitor?: ReturnType<typeof setInterval>
+  private reconnectTimer?: ReturnType<typeof setTimeout>
+  private reconnecting = false
+  private pendingCommentary: Event[] = []
   private protocol = "live"
   private closed = false
   private user = ""
@@ -90,13 +95,13 @@ export class RealtimeTalk {
       this.probe(stream)
     })
     peer.addEventListener("connectionstatechange", () => {
-      if (!this.closed && ["failed", "disconnected", "closed"].includes(peer.connectionState))
-        this.hooks.error("The live voice connection ended.")
+      this.connectionChanged(peer.connectionState)
     })
     for (const track of this.stream.getAudioTracks())
       this.sender = peer.addTrack(track, this.stream)
     const channel = peer.createDataChannel("oai-events")
     this.channel = channel
+    channel.onopen = () => this.flushCommentary()
     channel.onmessage = (event) => this.event(String(event.data))
     channel.onclose = () => {
       if (!this.closed) this.hooks.error("The live voice connection closed.")
@@ -124,6 +129,46 @@ export class RealtimeTalk {
     this.protocol = answer.protocol ?? "live"
     this.greeting = answer.greeting ?? ""
     await peer.setRemoteDescription({ type: "answer", sdp: answer.sdp })
+  }
+  private connectionChanged(state: RTCPeerConnectionState) {
+    if (this.closed) return
+    if (state === "disconnected") {
+      if (this.reconnecting) return
+      this.reconnecting = true
+      this.hooks.reconnecting?.(true)
+      this.reconnectTimer = setTimeout(() => {
+        this.reconnectTimer = undefined
+        if (!this.closed && this.reconnecting)
+          this.hooks.error("The live voice connection could not reconnect.")
+      }, TALK_RECONNECT_GRACE_MS)
+      return
+    }
+    if (state === "connected") {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = undefined
+      if (this.reconnecting) {
+        this.reconnecting = false
+        this.hooks.reconnecting?.(false)
+      }
+      this.flushCommentary()
+    } else if (state === "failed" || state === "closed") {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = undefined
+      this.hooks.error("The live voice connection ended.")
+    }
+  }
+  private flushCommentary() {
+    if (this.closed || this.reconnecting || this.channel?.readyState !== "open") return
+    while (this.pendingCommentary.length) {
+      try {
+        this.channel.send(JSON.stringify(this.pendingCommentary[0]))
+        this.pendingCommentary.shift()
+      } catch {
+        // A send during a transport transition must not silently lose a completed host reply.
+        this.connectionChanged("disconnected")
+        return
+      }
+    }
   }
   private probe(stream: MediaStream) {
     try {
@@ -210,9 +255,14 @@ export class RealtimeTalk {
     }, 1500)
   }
   say(id: string | null, text: string) {
-    if (this.channel?.readyState !== "open") return
-    for (const frame of wireCommentary(this.protocol, id, text.slice(0, 6000)))
-      this.channel.send(JSON.stringify(frame))
+    if (this.closed) return
+    const frames = wireCommentary(this.protocol, id, text.slice(0, 6000))
+    if (this.pendingCommentary.length + frames.length > 512) {
+      this.hooks.error("The live voice connection could not keep up with replies.")
+      return
+    }
+    this.pendingCommentary.push(...frames)
+    this.flushCommentary()
   }
   mute(muted: boolean) {
     if (muted) void this.sender?.replaceTrack(null).catch(() => {})
@@ -239,6 +289,8 @@ export class RealtimeTalk {
   close() {
     this.closed = true
     clearTimeout(this.settle)
+    clearTimeout(this.reconnectTimer)
+    this.pendingCommentary = []
     clearInterval(this.monitor)
     this.audio.pause()
     this.audio.srcObject = null
