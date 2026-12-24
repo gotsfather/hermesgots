@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FloatingFoot, FootFade, useHeight } from "./floating-foot"
 import { FloatingHeader } from "./floating-header"
+import { HidingDock } from "./hiding-dock"
 import { HubScope } from "./hub-scope"
 import { AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { type PlaceId } from "./places"
@@ -56,6 +57,8 @@ interface FrameProps {
   /** Opens Roster from the sidebar's bot card or the rail's face (or closes it while open). */
   onCard?: () => void
   dock?: ReactNode
+  /** Starts with a list's box already scrolled away, for the story that shows it. */
+  dockAway?: boolean
   /**
    * A bar of the screen's own floating over the top of its pane, such as an open thread's, with the
    * content scrolling under it. On a phone it takes the floating header's place.
@@ -270,6 +273,7 @@ function PhoneHub({
   onFaceTap,
   onMenu,
   dock,
+  dockAway,
   head,
   over,
   activity,
@@ -283,6 +287,7 @@ function PhoneHub({
 }: HubProps & { chrome: PlacesChrome }) {
   const [top, headHeight] = useHeight()
   const [foot, footHeight] = useHeight()
+  const [page, setPage] = useState<HTMLElement | null>(null)
   return (
     <HubScope
       bot={bot}
@@ -333,6 +338,7 @@ function PhoneHub({
         </div>
       )}
       <main
+        ref={setPage}
         className={cn(
           "m-page min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto px-4",
           head
@@ -356,8 +362,10 @@ function PhoneHub({
       <div ref={foot} className="m-foot pointer-events-none absolute inset-x-0 bottom-0 z-10">
         <div className="pointer-events-auto relative">
           {dock && (
-            <div className="pb-2" inert={chrome.phoneOpen}>
-              {dock}
+            <div inert={chrome.phoneOpen}>
+              <HidingDock scroller={page} away={dockAway} className="pb-2">
+                {dock}
+              </HidingDock>
             </div>
           )}
           {/* The places are bare icons, so the page fades out behind them; the box above needs nothing. */}
@@ -447,6 +455,7 @@ function WideFrame({
   rosterOpen,
   rosterAnchor = "side",
   dock,
+  dockAway,
   head,
   over,
   wide,
@@ -471,6 +480,7 @@ function WideFrame({
       {lane}
       <WideColumn
         dock={dock}
+        dockAway={dockAway}
         head={head}
         wide={wide}
         beside={Boolean(aside)}
@@ -500,6 +510,7 @@ function WideFrame({
  */
 export function WideColumn({
   dock,
+  dockAway,
   head,
   wide,
   beside,
@@ -508,6 +519,7 @@ export function WideColumn({
   children,
 }: {
   dock?: ReactNode
+  dockAway?: boolean
   head?: ReactNode
   wide?: "scroll" | "fill"
   /**
@@ -523,6 +535,8 @@ export function WideColumn({
 }) {
   const [top, headHeight] = useHeight()
   const [foot, footHeight] = useHeight()
+  const [page, setPage] = useState<HTMLElement | null>(null)
+  const device = useDevice()
   // The head and the foot float over the page, which scrolls under both and still clears them.
   const under = {
     ...(head && { paddingTop: headHeight + 8, scrollPaddingTop: headHeight }),
@@ -555,6 +569,7 @@ export function WideColumn({
       )}
       {wide ? (
         <main
+          ref={setPage}
           className={cn(
             "m-page min-h-0 flex-1 [scrollbar-gutter:stable]",
             wide === "fill" ? "flex flex-col overflow-hidden" : "overflow-y-auto",
@@ -565,6 +580,7 @@ export function WideColumn({
         </main>
       ) : (
         <main
+          ref={setPage}
           className="m-page min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto px-6 pt-6 pb-4"
           style={under}
         >
@@ -573,7 +589,14 @@ export function WideColumn({
       )}
       {dock && (
         <FloatingFoot ref={foot}>
-          <div className={cn(PAGE, "relative pb-4")}>{dock}</div>
+          <HidingDock
+            scroller={page}
+            away={dockAway}
+            off={device === "desktop"}
+            className={cn(PAGE, "relative pb-4")}
+          >
+            {dock}
+          </HidingDock>
         </FloatingFoot>
       )}
     </div>
