@@ -59,8 +59,8 @@ permissions:
 jobs:
   dmg:
     name: Build the dmg
-    runs-on: macos-latest
-    timeout-minutes: 45
+    runs-on: self-hosted
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
