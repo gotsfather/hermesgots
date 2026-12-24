@@ -105,7 +105,8 @@ function Trouble({ bot, said }: { bot: Bot; said: string }) {
         <Popover.Positioner sideOffset={6} collisionPadding={16} className="z-50">
           <Popover.Popup
             aria-label={`What went wrong on ${bot.name}`}
-            className="max-h-[min(320px,var(--available-height))] w-[360px] max-w-[calc(100vw-32px)] overflow-y-auto overscroll-contain rounded-2xl bg-popover px-4 py-3 text-[15px] leading-snug break-words whitespace-pre-wrap text-popover-foreground shadow-xl ring-1 ring-border outline-none select-text"
+            data-closing={!open || undefined}
+            className="m-card max-h-[min(320px,var(--available-height))] w-[360px] max-w-[calc(100vw-32px)] overflow-y-auto overscroll-contain rounded-2xl bg-popover px-4 py-3 text-[15px] leading-snug break-words whitespace-pre-wrap text-popover-foreground shadow-xl ring-1 ring-border outline-none select-text"
           >
             {said}
           </Popover.Popup>

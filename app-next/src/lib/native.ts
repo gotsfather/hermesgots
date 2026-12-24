@@ -43,7 +43,7 @@ export async function openNotificationSettings(): Promise<string | undefined> {
   }
 }
 
-/** The Netlify deploy the app signs in and syncs through, baked in by `pnpm build:android`. */
+/** The Netlify deploy the app signs in and syncs through, baked into the Android and Mac builds. */
 export const SITE_URL = (import.meta.env.VITE_SITE_URL ?? "").replace(/\/+$/, "")
 
 /**
