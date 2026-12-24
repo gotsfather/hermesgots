@@ -11,7 +11,7 @@ import { HoldCard, HoldKeyRecorder } from "@/components/hold-card"
 import { HoldSettingsCard } from "@/components/hold-settings"
 import { HoldOverlayView } from "@/components/hold-overlay-view"
 import type { HoldBridge, HoldLook, HoldPermissions } from "@/lib/desktop-dictation"
-import { HOLD_CARD, zoomAfter, type HoldFrame, type HoldFrames } from "@/lib/hold-frame"
+import { HOLD_CARD, stageFit, zoomAfter, type HoldFrame, type HoldFrames } from "@/lib/hold-frame"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -294,6 +294,16 @@ test("a dragged corner sizes the card about its bottom centre, inside its smalle
   assert.ok(Math.abs(zoomAfter("compact", 0.5, 0, -12) - 0.75) < 1e-9, "straight up grows it too")
   assert.equal(zoomAfter("dune", 0.5, 900, 0), 1)
   assert.equal(zoomAfter("dune", 0.5, -900, 0), 0.25)
+})
+
+test("a narrow stage shrinks the card, never the room its corners' touch targets need", () => {
+  // The stage on a 375 px phone, in the Mac's narrowest window, and with room to spare.
+  for (const width of [297, 330, 564]) {
+    const card = HOLD_CARD.dune.width * stageFit(width, 40)
+    assert.ok((width - card) / 2 >= 40 - 1e-9, `${width} px leaves 40 px each side`)
+  }
+  assert.equal(stageFit(564, 40), 1)
+  assert.equal(stageFit(0, 40), 1, "not measured yet")
 })
 
 test("the compact pill draws its newest readings and fades its surface, not its words", async () => {

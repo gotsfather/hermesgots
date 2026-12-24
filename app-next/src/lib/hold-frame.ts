@@ -23,10 +23,21 @@ export const MAX_TRANSPARENCY = 0.8
 export const START_FRAME: HoldFrame = { zoom: 0.375, transparency: 0 }
 export const START_FRAMES: HoldFrames = { dune: START_FRAME, compact: START_FRAME }
 
-/** Each look's card at its full size, in CSS pixels. */
-export const HOLD_CARD: Record<HoldLook, { width: number; height: number }> = {
-  dune: { width: 448, height: duneHeight(448) },
-  compact: { width: 256, height: 48 },
+/**
+ * Each look's card at its full size, in CSS pixels: what the overlay is drawn by and Resize measures
+ * its corners from. The Dune view's height is its layout's own at that width.
+ */
+export const HOLD_CARD: Record<HoldLook, { width: number; height: number; radius: number }> = {
+  dune: { width: 448, height: duneHeight(448), radius: 26 },
+  compact: { width: 256, height: 48, radius: 24 },
+}
+
+/**
+ * How far Resize's preview shrinks in a stage `width` wide, so the largest card at its full size
+ * leaves `room` on each side. The room holds the corners' touch targets, which don't shrink.
+ */
+export function stageFit(width: number, room: number) {
+  return width ? Math.min(1, (width - 2 * room) / HOLD_CARD.dune.width) : 1
 }
 
 function duneHeight(width: number) {

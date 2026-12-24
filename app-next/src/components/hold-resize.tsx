@@ -9,7 +9,14 @@ import { HoldOverlayView } from "@/components/hold-overlay-view"
 import { HoldWallpaper } from "@/components/hold-wallpaper"
 import { StepSlider } from "@/components/step-slider"
 import type { HoldLook } from "@/lib/desktop-dictation"
-import { heldZoom, HOLD_CARD, MAX_TRANSPARENCY, zoomAfter, type HoldFrame } from "@/lib/hold-frame"
+import {
+  heldZoom,
+  HOLD_CARD,
+  MAX_TRANSPARENCY,
+  stageFit,
+  zoomAfter,
+  type HoldFrame,
+} from "@/lib/hold-frame"
 import { cn } from "@/lib/utils"
 
 const PAGE_WIDTH = 640
@@ -21,8 +28,6 @@ const ROOM = 40
 const TARGET = 44
 const REACH = 10
 const GAP = 6
-/** Each look's own corner radius, which its brackets run round. */
-const RADIUS: Record<HoldLook, number> = { dune: 26, compact: 24 }
 
 /** The corners, as which way out of the card each points. The first is the one the keyboard holds. */
 const CORNERS = [
@@ -78,8 +83,7 @@ export function HoldResize({
   useLayoutEffect(() => {
     const el = stage.current
     if (!el) return
-    const measure = () =>
-      setFit(Math.min(1, (el.clientWidth || Infinity) / (HOLD_CARD.dune.width + 2 * ROOM)))
+    const measure = () => setFit(stageFit(el.clientWidth, ROOM))
     measure()
     const watch = new ResizeObserver(measure)
     watch.observe(el)
@@ -158,9 +162,9 @@ export function HoldResize({
         </div>
         {CORNERS.map((corner, index) => {
           const { side, rise, cursor } = corner
-          const radius = RADIUS[look] * scale + GAP
+          const radius = card.radius * scale + GAP
           // The circle's middle, from the target's inner corner.
-          const inner = REACH - RADIUS[look] * scale
+          const inner = REACH - card.radius * scale
           return (
             <button
               key={index}

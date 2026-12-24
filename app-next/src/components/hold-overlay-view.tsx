@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Elapsed, Meter } from "@/components/take-meter"
 import type { HoldLook } from "@/lib/desktop-dictation"
 import { DICTATION_FOOTER_INSET } from "@/lib/dune-layout"
+import { HOLD_CARD } from "@/lib/hold-frame"
 import { useDuneTokens } from "@/lib/dune-tokens"
 import { cn } from "@/lib/utils"
 
@@ -118,9 +119,9 @@ export function HoldOverlayView({
       ) : look === "dune" && shown ? (
         <div
           data-hold-card
-          style={surface}
+          style={{ ...surface, width: HOLD_CARD.dune.width, borderRadius: HOLD_CARD.dune.radius }}
           className={cn(
-            "w-full max-w-[448px] overflow-hidden rounded-[26px] shadow-xl ring-1 ring-border",
+            "max-w-full overflow-hidden shadow-xl ring-1 ring-border",
             still && "[&_[data-status=timer]]:invisible",
           )}
         >
@@ -158,8 +159,13 @@ export function HoldOverlayView({
       ) : shown ? (
         <div
           data-hold-card
-          style={surface}
-          className="relative flex h-12 w-[256px] items-center gap-3 rounded-full pr-4 pl-3 shadow-lg ring-1 ring-border"
+          style={{
+            ...surface,
+            width: HOLD_CARD.compact.width,
+            height: HOLD_CARD.compact.height,
+            borderRadius: HOLD_CARD.compact.radius,
+          }}
+          className="relative flex items-center gap-3 pr-4 pl-3 shadow-lg ring-1 ring-border"
         >
           <Destination target={target} />
           <div
