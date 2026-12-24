@@ -20,6 +20,7 @@ import {
   liveHoldBridge,
   type DesktopAvailability,
   type HoldBridge,
+  type HoldPermission,
   type HoldPermissions,
   type HoldSettings,
 } from "@/lib/desktop-dictation"
@@ -29,6 +30,9 @@ import { getBubbleProfile, setBubbleProfile } from "@/lib/device-settings"
 import { tell } from "@/lib/tell"
 import { useLocalModels } from "@/lib/use-local-models"
 import { useSmartCleanupShown } from "@/lib/use-developer-settings"
+
+/** How often a missing permission is read again while the card shows. */
+const PERMISSIONS_POLL_MS = 2000
 
 export function HoldSettingsCard({
   bridge = liveHoldBridge,
@@ -49,6 +53,7 @@ export function HoldSettingsCard({
     [bridge],
   )
   const [busy, setBusy] = useState(false)
+  const [asked, setAsked] = useState<HoldPermission[]>([])
   const models = useLocalModels(modelBridge)
   const smartOn = useSmartCleanupShown() === true
   const [pickingBot, setPickingBot] = useState(false)
@@ -87,6 +92,21 @@ export function HoldSettingsCard({
       document.removeEventListener("visibilitychange", again)
     }
   }, [refresh])
+
+  // System Settings is a window of its own, and coming back from it may not focus this one: while
+  // a permission is missing, ask again every few seconds so a grant shows without a click.
+  const missing = Boolean(
+    settings?.enabled &&
+    permissions &&
+    (!permissions.accessibility || !permissions.inputMonitoring),
+  )
+  useEffect(() => {
+    if (!missing) return
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh()
+    }, PERMISSIONS_POLL_MS)
+    return () => clearInterval(timer)
+  }, [missing, refresh])
 
   const save = async (next: HoldSettings) => {
     setBusy(true)
@@ -142,7 +162,16 @@ export function HoldSettingsCard({
         smartCleanup={smartOn}
         busy={busy}
         onToggle={(on) => void toggle(on)}
-        onAllow={(which) => void bridge.request(which).then(refresh)}
+        onAllow={(which) => {
+          setAsked((now) => (now.includes(which) ? now : [...now, which]))
+          void bridge.request(which).then(refresh)
+        }}
+        asked={asked}
+        onRestart={() =>
+          void bridge
+            .restart()
+            .catch((error: unknown) => console.debug("[gots] restarting for a grant", error))
+        }
         onPickKey={() => setRecordingKey(true)}
         onLook={(look) => void save({ ...settings, look })}
         onPickModel={() => models.setPicking(true)}

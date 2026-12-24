@@ -137,3 +137,42 @@ test("Local Transcription off: the Bot row stands where Model and Cleanup were",
     assert.ok(find('[role="switch"][aria-label="Hold to dictate"]'))
   })
 })
+
+test("an Allow pressed for a permission that is still missing becomes Restart", async () => {
+  const allowed: string[] = []
+  let restarts = 0
+  const card = (asked: ("accessibility" | "inputMonitoring")[]) => (
+    <HoldCard
+      settings={{ enabled: true, key: ["AltRight"], look: "dune" }}
+      permissions={{ accessibility: false, inputMonitoring: false }}
+      asked={asked}
+      onToggle={() => {}}
+      onAllow={(which) => allowed.push(which)}
+      onRestart={() => (restarts += 1)}
+      onPickKey={() => {}}
+      onLook={() => {}}
+      onPickModel={() => {}}
+      onPickCleanup={() => {}}
+    />
+  )
+  const buttons = () =>
+    [...document.querySelectorAll("button")].filter((one) =>
+      ["Allow", "Restart"].includes(one.textContent ?? ""),
+    )
+  await mount(card([]), async () => {
+    assert.deepEqual(
+      buttons().map((one) => one.textContent),
+      ["Allow", "Allow"],
+    )
+    await click(buttons()[0])
+    assert.deepEqual(allowed, ["accessibility"])
+  })
+  await mount(card(["inputMonitoring"]), async () => {
+    assert.deepEqual(
+      buttons().map((one) => one.textContent),
+      ["Allow", "Restart"],
+    )
+    await click(buttons()[1])
+    assert.equal(restarts, 1)
+  })
+})

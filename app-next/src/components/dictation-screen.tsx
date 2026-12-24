@@ -500,7 +500,14 @@ function HoldBoard({ start }: { start: HoldStart }) {
             }
             onPickBot={() => setBotPick(true)}
             onToggle={(enabled) => setSettings((now) => ({ ...now, enabled }))}
-            onAllow={(which) => setPermissions((now) => ({ ...now, [which]: true }))}
+            onAllow={(which) =>
+              setPermissions((now) =>
+                // Accessibility hears the key too, so the shell reports both once it is allowed.
+                which === "accessibility"
+                  ? { accessibility: true, inputMonitoring: true }
+                  : { ...now, [which]: true },
+              )
+            }
             onPickKey={() => setRecordingKey(true)}
             onLook={(look) => setSettings((now) => ({ ...now, look }))}
             onPickModel={() => setModelPick(true)}

@@ -78,6 +78,9 @@ that needs a *Mac* native call is a new line in `desktop.ts` and a command in `a
   `{"wav": path}` lines); its tests drive a shell-script stand-in, so they run on Linux. Try it by
   hand with `Gots.app/Contents/MacOS/gots-speech status`. It needs Xcode 26's SDK to call
   SpeechAnalyzer; built with an older one, it answers that it can't.
+- When a held key works only inside Gots's own windows: the tap was made without a grant macOS
+  counts, which hears only Gots's own events (seen on a real Mac, 2026-12-24). Allow Accessibility (it takes effect at once), or
+  restart Gots after allowing Input Monitoring, which macOS reads once a launch.
 - When a held key does nothing: Input Monitoring is missing (the card shows Allow), the app was
   signed with another certificate and macOS forgot the grant while still showing it on (remove Gots
   from both lists with the minus button and allow it again; see **Signing**), or the
