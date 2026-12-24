@@ -39,6 +39,16 @@ export const Live: Story = {
   ),
 }
 
+export const Processing: Story = {
+  name: "Writing your words",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <HostSttPracticePreview start="processing" />
+    </Screen>
+  ),
+}
+
 export const Heard: Story = {
   name: "Words in your draft",
   tags: ["new-in-the-app"],

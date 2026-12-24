@@ -55,28 +55,19 @@ export function HostSttGuide({
         anchor="host-stt-enable"
         alignAnchor="host-stt-dictation-card"
         spotlightPadding={6}
+        equalActions
         title="Where should speech be processed?"
         body="Use faster-whisper on your Hermes host, or a cloud provider through Hermes. Cloud transcription may incur charges."
         onClose={onClose}
         actions={
           <>
             {local && (
-              <Button
-                size="lg"
-                className="h-11"
-                variant="secondary"
-                onClick={() => onRoute("local")}
-              >
+              <Button size="lg" variant="secondary" onClick={() => onRoute("local")}>
                 Hermes host
               </Button>
             )}
             {cloud && (
-              <Button
-                size="lg"
-                className="h-11"
-                variant="secondary"
-                onClick={() => onRoute("cloud")}
-              >
+              <Button size="lg" variant="secondary" onClick={() => onRoute("cloud")}>
                 Cloud provider
               </Button>
             )}
@@ -144,10 +135,10 @@ export function HostSttGuide({
       onClose={onClose}
       actions={
         <>
-          <Button size="lg" variant="ghost" className="h-11" onClick={onClose}>
+          <Button size="lg" variant="ghost" onClick={onClose}>
             Not now
           </Button>
-          <Button size="lg" variant="secondary" className="h-11" onClick={onPractice}>
+          <Button size="lg" variant="secondary" onClick={onPractice}>
             Try in new thread
           </Button>
         </>

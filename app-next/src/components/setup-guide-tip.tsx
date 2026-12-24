@@ -147,6 +147,8 @@ type GuideProps = {
   placement?: "above" | "below" | "auto"
   spotlightPadding?: number
   dim?: boolean
+  /** Only deliberate side-by-side choices stretch equally; ordinary buttons keep their own size. */
+  equalActions?: boolean
 }
 
 type Bounds = { x: number; y: number; width: number; height: number }
@@ -155,6 +157,7 @@ type HostLayout = {
   slot: HTMLElement | null
   view: Bounds
   spotlight: Bounds | null
+  coachSpotlight: Bounds | null
   coach: Position & { maxHeight: number }
   overlayTop: number
   overlayLeft: number
@@ -182,11 +185,33 @@ function sameLayout(a: HostLayout | undefined, b: HostLayout) {
     a.spotlight?.y === b.spotlight?.y &&
     a.spotlight?.width === b.spotlight?.width &&
     a.spotlight?.height === b.spotlight?.height &&
+    a.coachSpotlight?.x === b.coachSpotlight?.x &&
+    a.coachSpotlight?.y === b.coachSpotlight?.y &&
+    a.coachSpotlight?.width === b.coachSpotlight?.width &&
+    a.coachSpotlight?.height === b.coachSpotlight?.height &&
     a.coach.top === b.coach.top &&
     a.coach.left === b.coach.left &&
     a.coach.width === b.coach.width &&
     a.coach.maxHeight === b.coach.maxHeight
   )
+}
+
+/** Intersect the actual rendered target with the guide's visible surface and list viewport.
+ * Padding is outside the rows, not a minimum row count or a guessed container height. */
+function spotlightBounds(
+  rect: DOMRect | undefined,
+  view: Bounds,
+  padding: number,
+  clip?: DOMRect,
+): Bounds | null {
+  if (!rect || rect.width <= 0 || rect.height <= 0) return null
+  const x = Math.max(view.x, rect.left - padding, clip?.left ?? -Infinity)
+  const y = Math.max(view.y, rect.top - padding, clip?.top ?? -Infinity)
+  const right = Math.min(view.x + view.width, rect.right + padding, clip?.right ?? Infinity)
+  const bottom = Math.min(view.y + view.height, rect.bottom + padding, clip?.bottom ?? Infinity)
+  return right > x && bottom > y
+    ? { x: x - view.x, y: y - view.y, width: right - x, height: bottom - y }
+    : null
 }
 
 function HostGuideTip({
@@ -195,6 +220,7 @@ function HostGuideTip({
   placement = "auto",
   spotlightPadding = 6,
   dim = true,
+  equalActions = false,
   title,
   body,
   actions,
@@ -209,7 +235,27 @@ function HostGuideTip({
     let target: HTMLElement | null = null
     let alignment: HTMLElement | null = null
     let describedBy: string | null = null
-    const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update)
+    let placedSlot: HTMLElement | null = null
+    let adjustedTarget: HTMLElement | null = null
+    let measuredCoach: HTMLElement | null = null
+    let measuredDialog: HTMLElement | null = null
+    let measuredSlot: HTMLElement | null = null
+    let frame = 0
+    let followFrame = 0
+    const resize =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleUpdate)
+    function scheduleUpdate() {
+      update()
+      // The visual viewport can change before React/the keyboard has moved an otherwise
+      // identically sized composer. Measure again after layout, then one frame after that.
+      if (typeof window.requestAnimationFrame !== "function") return
+      window.cancelAnimationFrame(frame)
+      window.cancelAnimationFrame(followFrame)
+      frame = window.requestAnimationFrame(() => {
+        update()
+        followFrame = window.requestAnimationFrame(update)
+      })
+    }
     function removeDescription() {
       if (!target) return
       if (describedBy === null) target.removeAttribute("aria-describedby")
@@ -246,11 +292,27 @@ function HostGuideTip({
         target?.closest<HTMLElement>('[role="dialog"]') ??
         alignment?.closest<HTMLElement>('[role="dialog"]') ??
         null
-      const slot = container
-        ? (Array.from(container.querySelectorAll<HTMLElement>("[data-setup-tip-slot]")).find(
-            (element) => element.dataset.setupTipSlot === anchor,
-          ) ?? null)
-        : null
+      const slots = Array.from(
+        (container ?? document).querySelectorAll<HTMLElement>("[data-setup-tip-slot]"),
+      ).filter((element) => element.dataset.setupTipSlot === anchor)
+      const slot = slots.find((element) => element.getClientRects().length > 0) ?? slots[0] ?? null
+      // Moving the coach into a portal/slot can resize the sheet after the first DOM mutation.
+      // Observe the *current* nodes, not the initial body-mounted coach, so its dim cannot lag.
+      if (measuredDialog !== container) {
+        if (measuredDialog) resize?.unobserve(measuredDialog)
+        measuredDialog = container
+        if (measuredDialog) resize?.observe(measuredDialog)
+      }
+      if (measuredSlot !== slot) {
+        if (measuredSlot) resize?.unobserve(measuredSlot)
+        measuredSlot = slot
+        if (measuredSlot) resize?.observe(measuredSlot)
+      }
+      if (measuredCoach !== tip.current) {
+        if (measuredCoach) resize?.unobserve(measuredCoach)
+        measuredCoach = tip.current
+        if (measuredCoach) resize?.observe(measuredCoach)
+      }
       const frame = container?.getBoundingClientRect()
       const viewport = window.visualViewport
       const view: Bounds =
@@ -270,6 +332,7 @@ function HostGuideTip({
       const rect = target?.getBoundingClientRect()
       const card = alignment?.getBoundingClientRect()
       const margin = 12
+      const bottomMargin = 16
       const gap = 12
       const width = Math.min(
         Math.max(0, view.width - 2 * margin),
@@ -282,61 +345,103 @@ function HostGuideTip({
           card ? card.left : view.x + (view.width - width) / 2,
         ),
       )
-      const height = tip.current?.offsetHeight || 142
+      const measured = tip.current
+      // scrollHeight keeps intrinsic content measurable even when the previous placement capped it.
+      const height = measured?.offsetHeight
+        ? Math.max(measured.offsetHeight, measured.scrollHeight + 2)
+        : 142
       const topEdge = view.y + margin
-      const bottomEdge = view.y + view.height - margin
+      const bottomEdge = view.y + view.height - bottomMargin
       const vertical = placement === "above" && card ? card : (rect ?? card)
-      const above = Math.max(0, (vertical?.top ?? bottomEdge) - gap - topEdge)
-      const below = Math.max(0, bottomEdge - ((vertical?.bottom ?? topEdge) + gap))
+      // The clear gap starts at the *spotlight edge*, not the unpadded control.
+      const spacing = gap + (placement === "above" && alignAnchor ? 0 : spotlightPadding)
+      const above = Math.max(0, (vertical?.top ?? bottomEdge) - spacing - topEdge)
+      const below = Math.max(0, bottomEdge - ((vertical?.bottom ?? topEdge) + spacing))
+      // Honour explicit placement where it fits, otherwise use the other unobstructed side.
       const chooseAbove =
         placement === "above"
-          ? above > 0
-          : placement === "below"
-            ? below < height && above > below
-            : below < height && above > below
+          ? above >= height || (below < height && above >= below)
+          : below < height && (above >= height || above > below)
       const available = chooseAbove ? above : below
-      const availableHeight = Math.max(100, available)
+      const availableHeight = Math.max(0, Math.min(view.height - margin - bottomMargin, available))
       const top = chooseAbove
-        ? Math.max(topEdge, (vertical?.top ?? bottomEdge) - gap - Math.min(height, availableHeight))
+        ? Math.max(
+            topEdge,
+            (vertical?.top ?? bottomEdge) - spacing - Math.min(height, availableHeight),
+          )
         : Math.min(
             bottomEdge - Math.min(height, availableHeight),
-            (vertical?.bottom ?? topEdge) + gap,
+            (vertical?.bottom ?? topEdge) + spacing,
           )
-      // Clip the hole to the visible surface; a scrolled-out target cannot obscure the coach.
-      const x = Math.max(view.x, (rect?.left ?? 0) - spotlightPadding)
-      const y = Math.max(view.y, (rect?.top ?? 0) - spotlightPadding)
-      const right = Math.min(view.x + view.width, (rect?.right ?? 0) + spotlightPadding)
-      const bottom = Math.min(view.y + view.height, (rect?.bottom ?? 0) + spotlightPadding)
-      const spotlight =
-        rect && rect.width > 0 && rect.height > 0 && right > x && bottom > y
-          ? { x: x - view.x, y: y - view.y, width: right - x, height: bottom - y }
+
+      // In-flow slots reserve real scroll space. Bring the finished target/coach pair into view
+      // once per step, with a bottom scroll margin; subsequent user scrolling is never fought.
+      if (
+        slot &&
+        measured &&
+        slot.contains(measured) &&
+        measured.offsetHeight > 0 &&
+        placedSlot !== slot
+      ) {
+        placedSlot = slot
+        const tipBounds = measured.getBoundingClientRect()
+        if (tipBounds.bottom > bottomEdge || tipBounds.top < topEdge) {
+          measured.scrollIntoView?.({ block: "nearest", inline: "nearest" })
+        }
+      } else if (
+        !slot &&
+        !container &&
+        target &&
+        rect &&
+        measured?.offsetHeight &&
+        adjustedTarget !== target &&
+        available < height
+      ) {
+        // A small fixed target near a viewport edge can move into the centre if scrolling has room.
+        adjustedTarget = target
+        if (rect.height + height + 2 * spacing + margin + bottomMargin <= view.height) {
+          target.scrollIntoView?.({ block: "center", inline: "nearest" })
+        }
+      }
+      const clip = target?.closest<HTMLElement>("[data-setup-clip]")?.getBoundingClientRect()
+      const spotlight = spotlightBounds(rect, view, spotlightPadding, clip)
+      // Slots belong to the real page/stylesheet, so cut out the coach as well even if an app
+      // transition introduces a lower stacking context around the in-flow card.
+      const coachSpotlight =
+        slot && measured && slot.contains(measured)
+          ? spotlightBounds(measured.getBoundingClientRect(), view, 0)
           : null
       const next: HostLayout = {
         dialog: container,
         slot,
         view,
         spotlight,
-        coach: { top, left, width, maxHeight: Math.min(view.height - 2 * margin, availableHeight) },
+        coachSpotlight,
+        coach: { top, left, width, maxHeight: availableHeight },
         overlayTop: container?.scrollTop ?? view.y,
         overlayLeft: container?.scrollLeft ?? view.x,
       }
       setLayout((old) => (sameLayout(old, next) ? old : next))
     }
     update()
-    const observer = new MutationObserver(update)
+    const observer = new MutationObserver(scheduleUpdate)
     observer.observe(document.body, { childList: true, subtree: true })
     if (tip.current) resize?.observe(tip.current)
-    window.addEventListener("resize", update)
-    window.addEventListener("scroll", update, true)
-    window.visualViewport?.addEventListener("resize", update)
-    window.visualViewport?.addEventListener("scroll", update)
+    window.addEventListener("resize", scheduleUpdate)
+    window.addEventListener("scroll", scheduleUpdate, true)
+    window.visualViewport?.addEventListener("resize", scheduleUpdate)
+    window.visualViewport?.addEventListener("scroll", scheduleUpdate)
     return () => {
       observer.disconnect()
       resize?.disconnect()
-      window.removeEventListener("resize", update)
-      window.removeEventListener("scroll", update, true)
-      window.visualViewport?.removeEventListener("resize", update)
-      window.visualViewport?.removeEventListener("scroll", update)
+      window.removeEventListener("resize", scheduleUpdate)
+      window.removeEventListener("scroll", scheduleUpdate, true)
+      window.visualViewport?.removeEventListener("resize", scheduleUpdate)
+      window.visualViewport?.removeEventListener("scroll", scheduleUpdate)
+      if (typeof window.cancelAnimationFrame === "function") {
+        window.cancelAnimationFrame(frame)
+        window.cancelAnimationFrame(followFrame)
+      }
       removeDescription()
     }
   }, [anchor, alignAnchor, placement, spotlightPadding, bodyId])
@@ -369,6 +474,7 @@ function HostGuideTip({
             <mask id={maskId}>
               <rect width="100%" height="100%" fill="white" />
               <rect {...hole} rx="12" fill="black" />
+              {layout.coachSpotlight && <rect {...layout.coachSpotlight} rx="16" fill="black" />}
             </mask>
           </defs>
           <rect
@@ -400,15 +506,15 @@ function HostGuideTip({
       className={cn(
         "z-[60] rounded-2xl border border-border bg-popover p-4 text-popover-foreground shadow-lg",
         layout?.slot
-          ? "relative w-full"
+          ? "relative w-full scroll-mt-4 scroll-mb-4"
           : inDialog
-            ? "sticky bottom-0 mx-1 mt-2 shrink-0"
+            ? "sticky bottom-0 mt-4 shrink-0"
             : "fixed",
       )}
       style={
         !layout
           ? { visibility: "hidden" }
-          : inDialog
+          : layout.slot || inDialog
             ? undefined
             : { ...layout.coach, overflowY: "auto" }
       }
@@ -434,7 +540,12 @@ function HostGuideTip({
         </Button>
       </div>
       {actions && (
-        <div className="mt-3 flex items-center justify-center gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+        <div
+          className={cn(
+            "mt-3 flex flex-wrap items-center justify-center gap-2",
+            equalActions && "[&>button]:min-w-0 [&>button]:flex-1",
+          )}
+        >
           {actions}
         </div>
       )}

@@ -15,6 +15,8 @@ screen. The host can only hear a take once you deliberately start it.
   The real recording bar and a prompt to finish with Stop.
 - **Stop live cloud dictation** · `live` · New in the app
   The actual Dune transcript stays visible under a message aligned above the composer, with only Stop illuminated.
+- **Writing your words** · `processing` · New in the app
+  The already stopped recording shows the actual Dune writing status. The coach stays above the composer without a spotlight while it waits for words.
 - **Words in your draft** · `heard` · New in the app
   The editable unsent transcript and Done.
 - **Try recording again** · `failed` · New in the app

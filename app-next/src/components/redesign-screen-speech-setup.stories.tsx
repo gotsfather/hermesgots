@@ -99,6 +99,56 @@ export const Picker: Story = {
   ),
 }
 
+export const PickerOne: Story = {
+  name: "One available provider",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="picker-one" />
+    </Screen>
+  ),
+}
+
+export const PickerTwo: Story = {
+  name: "Two available providers",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="picker-two" />
+    </Screen>
+  ),
+}
+
+export const PickerMany: Story = {
+  name: "Four available providers",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="picker-many" />
+    </Screen>
+  ),
+}
+
+export const PickerLoading: Story = {
+  name: "Speech models loading",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="picker-loading" />
+    </Screen>
+  ),
+}
+
+export const PickerEmpty: Story = {
+  name: "No speech models yet",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="picker-empty" />
+    </Screen>
+  ),
+}
+
 export const Refresh: Story = {
   name: "Refresh model list",
   tags: ["new-in-the-app"],

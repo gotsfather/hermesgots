@@ -24,7 +24,17 @@ An opt-in walkthrough with an opening app dialog and nonmodal coaching tips of a
 - **Find Speech to text** · `model` · New in the app
   Point to the real model picker row.
 - **Choose a model** · `picker` · New in the app
-  Pick a model in the host’s existing chooser.
+  Pick a model in the host’s existing chooser. The spotlight fits the actual provider/model rows, not their scroll viewport.
+- **One available provider** · `picker-one` · New in the app
+  A single real provider row and its section heading.
+- **Two available providers** · `picker-two` · New in the app
+  Two rows; the spotlight ends immediately after them.
+- **Four available providers** · `picker-many` · New in the app
+  Four rows with ordinary scrolling when needed.
+- **Speech models loading** · `picker-loading` · New in the app
+  Loading rows, with the coach pointing to Refresh instead of an invented model.
+- **No speech models yet** · `picker-empty` · New in the app
+  Empty response, with the real refresh button highlighted.
 - **Refresh model list** · `refresh` · New in the app
   When a model list cannot be read, highlight the actual refresh button, not its header.
 - **Enable Host STT** · `enable` · New in the app
@@ -45,8 +55,19 @@ An opt-in walkthrough with an opening app dialog and nonmodal coaching tips of a
 - After the opening dialog, tips are nonmodal; close or navigate freely. A neutral coach aligns
   to the real card and a padded non-intercepting spotlight dims the rest. Highlighted controls
   remain interactive. The provider section, password input and refresh button are precise targets.
-  Guidance inside the key editor is immediately below its input; other modal-sheet tips stay inside
-  their sheet. Native AI Dictation keeps its existing treatment.
+  The provider coach occupies a real slot after the section, with a clear gap and bottom space.
+  Guidance inside the key editor is immediately below its input; its saved-key action uses the
+  standard app Button. The model spotlight follows actual content and is clipped by its scroll
+  viewport; other modal-sheet tips stay inside their sheet. Native AI Dictation keeps its existing treatment.
 - Host STT and device-wide AI Dictation are separate. No device model or setting is changed here.
   See [Host STT practice](host-stt-practice.md) for the actual composer test, and
   [AI Dictation setup](ai-dictation-setup.md) for native device settings.
+
+## Visual audit
+
+Against a running Storybook, `scripts/audit-host-stt-setup.py` measures six viewport
+widths in light and dark, including the real selector drilled into one, two and four models.
+It checks coach/spotlight bounds, bottom spacing, card alignment, exact key input and
+standard saved-key button geometry, then saves screenshots and a metrics JSON.
+Run with Python Playwright, `--base`, `--chromium` and `--out`; no actual host or credentials
+are used.

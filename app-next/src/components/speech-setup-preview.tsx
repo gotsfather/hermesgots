@@ -29,7 +29,7 @@ const MODEL_MENU = [
     name: "OpenAI",
     models: ["gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1"],
   },
-  { slug: "elevenlabs", name: "ElevenLabs", models: ["scribe_v2"] },
+  { slug: "elevenlabs", name: "ElevenLabs", models: ["scribe_v2", "scribe_v1"] },
   { slug: "groq", name: "Groq", models: ["whisper-large-v3"] },
 ]
 
@@ -43,21 +43,34 @@ type Start =
   | "return"
   | "model"
   | "picker"
+  | "picker-one"
+  | "picker-two"
+  | "picker-many"
+  | "picker-loading"
+  | "picker-empty"
   | "refresh"
   | "enable"
   | "practice"
 export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
+  const pickerMoment =
+    start === "picker" ||
+    start === "picker-one" ||
+    start === "picker-two" ||
+    start === "picker-many" ||
+    start === "picker-loading" ||
+    start === "picker-empty" ||
+    start === "refresh"
   const [step, setStep] = useState<HostGuideStep | undefined>(
     start === "intro"
       ? "offer"
       : start === "existing-key" || start === "new-key"
         ? "providers"
-        : start === "picker" || start === "refresh"
+        : pickerMoment
           ? "model"
           : start,
   )
   const [route, setRoute] = useState<HostGuideRoute>(
-    start === "model" || start === "picker" || start === "refresh" ? "local" : "cloud",
+    start === "model" || start === "picker" || start === "picker-one" ? "local" : "cloud",
   )
   const [page, setPage] = useState(
     start === "providers" || start === "existing-key" || start === "new-key" || start === "return",
@@ -65,11 +78,29 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
   const [keyOpen, setKeyOpen] = useState(
     start === "existing-key" ? "stt:openai" : start === "new-key" ? "stt:groq" : "",
   )
-  const [picker, setPicker] = useState(start === "picker" || start === "refresh")
+  const [picker, setPicker] = useState(pickerMoment)
   const [unavailable, setUnavailable] = useState(start === "refresh")
+  const [loading, setLoading] = useState(start === "picker-loading")
+  const [empty, setEmpty] = useState(start === "picker-empty")
   const [enabled, setEnabled] = useState(start === "practice")
   const [chosen, setChosen] = useState<ModelChoice>({ provider: "local", model: "base" })
-  const [catalogue, setCatalogue] = useState(FIXTURE)
+  const [catalogue, setCatalogue] = useState(() => {
+    const seeded =
+      start === "picker-one"
+        ? []
+        : start === "picker-two"
+          ? ["openai"]
+          : start === "picker-many"
+            ? ["openai", "groq", "elevenlabs"]
+            : undefined
+    return seeded
+      ? FIXTURE.map((p) => ({
+          ...p,
+          keySet: seeded.includes(p.name),
+          masked: seeded.includes(p.name) ? "***demo" : null,
+        }))
+      : FIXTURE
+  })
   const [inChat, setInChat] = useState(false)
   const [declined, setDeclined] = useState(false)
   const close = () => setStep(undefined)
@@ -92,6 +123,7 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
             <ProviderRows
               rows={{ providers: LLM_ROWS, stt: rows, endpoints: [] }}
               onOpen={setKeyOpen}
+              guideSlot={step === "providers" && !keyOpen}
             />
           </ProfileFrame>
         </main>
@@ -186,17 +218,26 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
             menu={
               unavailable
                 ? null
-                : {
-                    providers: MODEL_MENU.filter(
-                      (p) =>
-                        p.slug === "local" || catalogue.some((c) => c.name === p.slug && c.keySet),
-                    ),
-                    model: chosen.model,
-                  }
+                : loading
+                  ? undefined
+                  : {
+                      providers: empty
+                        ? []
+                        : MODEL_MENU.filter(
+                            (p) =>
+                              p.slug === "local" ||
+                              catalogue.some((c) => c.name === p.slug && c.keySet),
+                          ),
+                      model: chosen.model,
+                    }
             }
             recent={[]}
             chosen={chosen}
-            onRefresh={() => setUnavailable(false)}
+            onRefresh={() => {
+              setUnavailable(false)
+              setLoading(false)
+              setEmpty(false)
+            }}
             onClose={() => setPicker(false)}
             onPick={(pick) => {
               if (pick) {
@@ -209,10 +250,12 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
           {step === "model" && (
             <GuideTip
               variant="host"
-              anchor={unavailable ? "host-stt-model-refresh" : "host-stt-model-list"}
-              title={unavailable ? "Refresh speech models" : "Pick a model"}
+              anchor={
+                unavailable || empty || loading ? "host-stt-model-refresh" : "host-stt-model-list"
+              }
+              title={unavailable || empty || loading ? "Refresh speech models" : "Pick a model"}
               body={
-                unavailable
+                unavailable || empty || loading
                   ? "Tap Refresh to ask Hermes for its speech models again."
                   : route === "local"
                     ? "Open Local, then select the model you want Hermes to run."

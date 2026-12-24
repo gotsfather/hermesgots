@@ -53,7 +53,7 @@ export function HostSttPracticeTip({
       onClose={onExit}
       actions={
         !phase ? (
-          <Button size="sm" variant={heard ? "secondary" : "ghost"} onClick={onExit}>
+          <Button variant={heard ? "secondary" : "ghost"} onClick={onExit}>
             {heard ? "Done" : "Skip"}
           </Button>
         ) : undefined

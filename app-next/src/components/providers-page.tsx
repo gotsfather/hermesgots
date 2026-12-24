@@ -131,7 +131,7 @@ export function ProvidersPage({
           {speechRead.said}
         </Banner>
       )}
-      <ProviderRows rows={rows} onOpen={setOpen} />
+      <ProviderRows rows={rows} onOpen={setOpen} guideSlot={Boolean(guide && !row)} />
       {total > 0 && !rows.providers.length && !rows.stt.length && !rows.endpoints.length && (
         <p className="py-8 text-center text-muted-foreground">
           {query ? "Nothing matches that." : `${name}’s host lists no providers.`}
@@ -221,9 +221,12 @@ export function ProvidersPage({
 export function ProviderRows({
   rows,
   onOpen,
+  guideSlot = false,
 }: {
   rows: { providers: LlmProviderRow[]; stt: SttProviderRow[]; endpoints: LlmProviderRow[] }
   onOpen: (target: string) => void
+  /** In-flow coach, with the layout's existing 20px section gap and 16px after it. */
+  guideSlot?: boolean
 }) {
   return (
     <>
@@ -252,6 +255,9 @@ export function ProviderRows({
             />
           ))}
         </SettingsSection>
+      )}
+      {guideSlot && rows.stt.length > 0 && (
+        <div data-setup-tip-slot="host-stt-provider-list" className="pb-4" />
       )}
       {rows.endpoints.length > 0 && (
         <SettingsSection title="Its own endpoints">
@@ -400,7 +406,7 @@ export function KeySheet({
               keySet && (
                 <Button
                   variant="secondary"
-                  size="sm"
+                  size="lg"
                   type="button"
                   disabled={busy}
                   onClick={guide.onUseExisting}

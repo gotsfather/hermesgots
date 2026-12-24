@@ -41,6 +41,9 @@ test("saved-key coaching anchors the password input and uses neutral in-flow gui
       assert.equal(useSaved.getAttribute("data-slot"), "button")
       assert.match(useSaved.className, /bg-secondary/)
       assert.doesNotMatch(useSaved.className, /bg-primary/)
+      assert.ok(useSaved.classList.contains("h-10"), "standard large app Button height")
+      assert.ok(useSaved.classList.contains("px-4"), "standard large app Button padding")
+      assert.ok(!useSaved.classList.contains("flex-1"), "the button does not invent a width")
       await click(useSaved)
       assert.equal(reused, 1)
       assert.equal(saved, 0)
@@ -72,6 +75,7 @@ test("provider-list anchor includes its own heading and speech services, not oth
   let opened = ""
   await mount(
     <ProviderRows
+      guideSlot
       rows={{
         providers: [{ target: "openai", title: "OpenAI models", purpose: "", value: "" }],
         stt: [
@@ -88,7 +92,7 @@ test("provider-list anchor includes its own heading and speech services, not oth
             line: "",
           },
         ],
-        endpoints: [],
+        endpoints: [{ target: "own", title: "Own endpoint", purpose: "", value: "" }],
       }}
       onOpen={(target) => {
         opened = target
@@ -100,6 +104,18 @@ test("provider-list anchor includes its own heading and speech services, not oth
       assert.match(section?.textContent ?? "", /Speech-to-text providers/)
       assert.match(section?.textContent ?? "", /Groq/)
       assert.doesNotMatch(section?.textContent ?? "", /OpenAI models/)
+      const slot = find('[data-setup-tip-slot="host-stt-provider-list"]')
+      assert.equal(
+        slot?.previousElementSibling,
+        section,
+        "the coach follows the actual provider section",
+      )
+      assert.match(
+        slot?.nextElementSibling?.textContent ?? "",
+        /Own endpoint/,
+        "the coach precedes later groups",
+      )
+      assert.ok(slot?.classList.contains("pb-4"), "the coach reserves bottom breathing room")
       const row = [...section!.querySelectorAll("button")].find((b) =>
         b.textContent?.includes("Groq"),
       )

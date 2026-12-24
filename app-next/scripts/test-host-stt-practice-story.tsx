@@ -22,12 +22,23 @@ for (const device of ["phone", "tablet", "desktop"] as Device[]) {
         assert.equal(field().value, "")
         await click(find('[data-setup-anchor="host-stt-mic"]'))
         assert.match(tip(), /Stop when you’re done/)
+        assert.match(
+          find('[data-slot="voice-bar"]')?.textContent ?? "",
+          /0:0[0-9]/,
+          "sample meter has a realistic elapsed clock",
+        )
         await click(find('[data-setup-anchor="host-stt-stop"]'))
         assert.equal(field().value, "Help me plan my day.")
         assert.match(tip(), /You’ve dictated a draft/)
         await click(done())
         assert.equal(tip(), "")
         assert.equal(field().value, "Help me plan my day.")
+        await click(find('[aria-label="Talk"]'))
+        assert.ok(
+          find('[data-slot="voice-bar"] [aria-label="Send"]'),
+          "normal recording controls return after the guide",
+        )
+        await click(find('[data-slot="voice-bar"] [aria-label="Cancel"]'))
       },
     )
     await mount(
@@ -137,6 +148,23 @@ test("the guided practice message sits above the composer and spotlights the exa
         await click(find('[data-setup-anchor="host-stt-stop"]'))
         exact("host-stt-text")
         assert.equal(field().value, "Help me plan my day.")
+      },
+    )
+    await mount(
+      <DeviceProvider device="phone">
+        <HostSttPracticePreview start="processing" />
+      </DeviceProvider>,
+      async () => {
+        assert.match(tip(), /Writing your words/)
+        assert.ok(find('[data-slot="local-dictation"]'))
+        assert.equal(
+          find("[data-host-stt-spotlight]"),
+          null,
+          "passive processing does not spotlight the recorder",
+        )
+        const coach = find("[data-host-stt-tip]") as HTMLElement
+        assert.ok(parseFloat(coach.style.top) < rects["host-stt-draft"].y)
+        assert.equal(find('[data-setup-anchor="host-stt-stop"]')?.hasAttribute("disabled"), true)
       },
     )
     await mount(
