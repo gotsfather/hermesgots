@@ -113,6 +113,7 @@ const recordOf = (session: string, state: ThreadState): SessionState => {
     agents: state.agents,
     partial: state.partial ? true : undefined,
     archived: state.archived ? true : undefined,
+    standIn: state.standIn ? true : undefined,
     live: state.live,
     queue: state.queue,
     stats: state.stats,
@@ -137,6 +138,7 @@ const sameRecord = (a: SessionState | undefined, b: SessionState) =>
   a.agents === b.agents &&
   Boolean(a.partial) === Boolean(b.partial) &&
   Boolean(a.archived) === Boolean(b.archived) &&
+  Boolean(a.standIn) === Boolean(b.standIn) &&
   a.live === b.live &&
   a.queue === b.queue &&
   a.stats === b.stats &&
@@ -163,6 +165,7 @@ export async function loadSession(session: string): Promise<{
     status: "ready",
     rows,
     archived,
+    standIn: record?.standIn,
     partial: record?.partial,
     agents: record?.agents,
     live: held,
