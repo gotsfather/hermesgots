@@ -16,7 +16,9 @@ with four screenshots to read, and after a pass there is usually nothing for it 
 
 Anything else keeps the report turn: a failing test, a console line, a plan with no tests, a widget,
 and a canvas's first page, where looking at the screenshots is most of the check. The rounds and the
-flags are unchanged, so a fix that then checks clean publishes without a further turn too.
+flags are unchanged (the rounds went from three to two in
+[ADR 0328](0328-a-stuck-canvas-build-is-picked-up-again.md)), so a fix that then checks clean
+publishes without a further turn too.
 
 A check used to keep the console of its first drawing alone. It now keeps what any of the four said,
 each line once, because a tablet-only or dark-only error would otherwise publish unseen.

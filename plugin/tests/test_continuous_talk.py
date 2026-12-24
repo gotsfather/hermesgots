@@ -1,10 +1,12 @@
 """Continuous Talk host contracts: no real provider, GitHub or network is contacted."""
 import asyncio
 import json
+import sys
+from contextvars import ContextVar
 import uuid
 import threading
 import unittest
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import patch, AsyncMock
 
 from plugin import continuous_talk as talk, chats, outbox, store, sessions, research
@@ -195,6 +197,20 @@ class AppCallIdentityTest(unittest.TestCase):
         self.assertEqual(chats.one(self.path, answer["payload"]["chat_id"])["value"]["profileId"],
                          "host:https://new-address.example")
 
+    def test_app_id_uses_the_canonical_host_key(self):
+        for raw, expected in (
+            ("host:HTTPS://Example.INVALID/", "host:https://example.invalid"),
+            ("host:https://Example.INVALID:443/root/V1/", "host:https://example.invalid/root"),
+            ("host:http://Example.INVALID:80", "host:http://example.invalid"),
+            ("host:https://Example.INVALID:8642/Case", "host:https://example.invalid:8642/Case"),
+            ("host:https://[2001:0db8::1]:443/", "host:https://[2001:db8::1]"),
+        ):
+            with self.subTest(raw=raw):
+                answer = asyncio.run(self.start(self.request(raw)))
+                self.assertEqual(answer["status"], 200, answer)
+                self.assertEqual(chats.one(self.path, answer["payload"]["chat_id"])["value"]["profileId"], expected)
+                self.assertEqual(talk._read(self.path, answer["payload"]["session_id"])["bot_id"], expected)
+
     def test_bad_bot_metadata_is_rejected(self):
         for bot in (None, "not a bot", "host:ftp://example.invalid", "host:https://user:pass@example.invalid", "host:https://[malformed", "host:https://example.invalid/p/sibling"):
             with self.subTest(bot=bot):
@@ -204,8 +220,13 @@ class AppCallIdentityTest(unittest.TestCase):
         named = self.home / "profiles" / "work"
         named.mkdir(parents=True)
         named_path = store.db_path(named)
+        # Mirror Hermes's context variable so the actual registered route (not just the
+        # validation helper) must enforce a multiplexed request's profile suffix.
+        api_server = ModuleType("gateway.platforms.api_server")
+        api_server._api_request_profile = ContextVar("api_request_profile", default="work")
         with patch("hermes_constants.get_hermes_home", return_value=str(named)), \
-             patch.object(talk.link, "previous_names", return_value=["old-work"]):
+             patch.object(talk.link, "previous_names", return_value=["old-work"]), \
+             patch.dict(sys.modules, {"gateway.platforms.api_server": api_server}):
             good = "host:https://example.invalid/p/old-work"
             answer = asyncio.run(self.start(self.request(good)))
             self.assertEqual(answer["status"], 200, answer)
@@ -213,7 +234,10 @@ class AppCallIdentityTest(unittest.TestCase):
             chat = answer["payload"]["chat_id"]
             self.assertEqual(chats.one(named_path, chat)["value"]["profileId"], good)
             self.assertIsNone(chats.one(self.path, chat))
-            self.assertEqual(asyncio.run(self.start(self.request("host:https://example.invalid/p/other")))["status"], 400)
+            for bad in ("host:https://example.invalid", "host:https://example.invalid/p/other",
+                        "host:https://example.invalid/p/other/v1", "host:https://example.invalid/p/other/"):
+                with self.subTest(bad=bad):
+                    self.assertEqual(asyncio.run(self.start(self.request(bad)))["status"], 400)
             self.assertEqual(talk._read(named_path, session)["bot_id"], good)
             self.assertEqual(talk.app_bot_id(named_path, good, "work"), good)
             with self.assertRaises(talk.TalkError):

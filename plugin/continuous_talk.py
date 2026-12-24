@@ -14,6 +14,7 @@ import re
 import threading
 import time
 import uuid
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any, Optional
 
@@ -118,14 +119,38 @@ def app_bot_id(path: Path, asked: Any, request_profile: Any = None) -> str:
         valid = None
     if not valid:
         raise TalkError("Not a bot id.")
-    _, named = split_profile_url(address)
+    # Match the app's hostBotId for case, default ports, trailing slashes and the API suffix.
+    # This address is metadata only; do not lower-case the path or the profile name.
+    parts = urlsplit(valid)
+    host = parts.hostname or ""
+    try:
+        if ":" in host:
+            from ipaddress import IPv6Address
+
+            host = f"[{IPv6Address(host).compressed}]"
+        else:
+            host = host.encode("idna").decode("ascii").lower()
+    except (UnicodeError, ValueError):
+        raise TalkError("Not a bot id.") from None
+    port = parts.port
+    if port is not None and port != (443 if parts.scheme == "https" else 80):
+        host = f"{host}:{port}"
+    pathname = parts.path.rstrip("/")
+    if pathname.lower().endswith("/v1"):
+        pathname = pathname[:-3].rstrip("/")
+    # The browser has already resolved dot segments before it writes a bot id. Refuse ambiguous
+    # raw paths rather than letting a noncanonical profile suffix slip past the guard.
+    if any(segment.lower().replace("%2e", ".") in (".", "..") for segment in pathname.split("/")):
+        raise TalkError("Not a bot id.")
+    valid = f"{parts.scheme}://{host}{pathname}"
+    _, named = split_profile_url(valid)
     home = home_of(path)
     profile = link.profile_name(home)
     if named is not None and named != profile and named not in link.previous_names(home):
         raise TalkError("This is not the selected bot’s profile.")
     if request_profile and profile != "default" and named is None:
         raise TalkError("This is not the selected bot’s profile.")
-    return asked
+    return f"host:{valid}"
 
 
 def open_call(path: Path, bot_id: str, call_id: str, mode: str = "chained") -> dict:

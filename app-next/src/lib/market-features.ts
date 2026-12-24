@@ -7,11 +7,14 @@ export const MARKET_FEATURES = {
   skills: "market_skills",
   mcp: "market_mcp",
   plugins: "market_plugins",
+  canvases: "market_canvases",
 } as const
 
 /** The tabs a host can fill: Discover, then each kind it can add. */
 export function marketTabs(has: (feature: string) => boolean): MarketTab[] {
-  const kinds = (["skills", "mcp", "plugins"] as const).filter((tab) => has(MARKET_FEATURES[tab]))
+  const kinds = (["skills", "mcp", "plugins", "canvases"] as const).filter((tab) =>
+    has(MARKET_FEATURES[tab]),
+  )
   return ["discover", ...kinds]
 }
 
@@ -22,7 +25,7 @@ export type MarketAt =
   | { on: "item"; id: string }
   | { on: "yours" }
 
-const TABS: readonly MarketTab[] = ["discover", "skills", "mcp", "plugins"]
+const TABS: readonly MarketTab[] = ["discover", "skills", "mcp", "plugins", "canvases"]
 
 /** A listing's id holds slashes, so it is in the query; what comes under `market` is the page's word. */
 export function marketAt(under: string | undefined, search: string): MarketAt | undefined {

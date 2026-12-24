@@ -1,9 +1,10 @@
-"""The marketplace: finding skills, MCP servers and Hermes plugins, and adding them to a bot.
+"""The marketplace: finding skills, MCP servers, Hermes plugins and canvases, and adding them to a bot.
 
 ``market_sources.py`` reads the places listings come from; this is what the app asks. Every add goes
 through Hermes's own machinery and never round it: a skill through its hub installer (quarantine and
 scan), a server through the config writer and validator ``mcp.py`` already uses, a plugin through the
-catalogue installer at the commit the catalogue pinned. Hermes's verdict stands. A scan that only
+catalogue installer at the commit the catalogue pinned, a canvas through the Gallery's own install
+(``gallery.py``: pinned bytes, a foreign canvas that runs locked down). Hermes's verdict stands. A scan that only
 warns can be passed by the reader, once they have been shown what it found; a dangerous one can't.
 
 An add runs on a thread of its own, so it finishes with the app closed, and the app reads how it went
@@ -39,8 +40,11 @@ from .profile_scope import thread_scope
 logger = logging.getLogger(__name__)
 
 UNAVAILABLE = "This Hermes version can't add from the marketplace."
-KINDS = ("skill", "mcp", "plugin")
-TABS = {"discover": KINDS, "skills": ("skill",), "mcp": ("mcp",), "plugins": ("plugin",)}
+KINDS = ("skill", "mcp", "plugin", "canvas")
+TABS = {"discover": KINDS, "skills": ("skill",), "mcp": ("mcp",), "plugins": ("plugin",),
+        "canvases": ("canvas",)}
+CANVAS_UNAVAILABLE = "This bot can't hold canvases."
+GALLERY_BY = "Gots Gallery"
 # A home's shelf holds a few rows, its own page the whole of it up to here, and a search as many.
 SHELF_ROWS = 6
 MOST_ROWS = 90
@@ -83,6 +87,11 @@ _NEEDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
 def _gate(kind: str) -> Optional[str]:
     if kind == "mcp":
         return mcp.customisable()
+    if kind == "canvas":
+        # The Gallery's installs are imports, offered where a canvas can be built at all (ADR 0180).
+        from . import canvases, openui
+
+        return None if canvases.ready() and openui.canvas_ready() else CANVAS_UNAVAILABLE
     try:
         load("hermes_cli.web_server_profiles", "_config_profile_scope")
         for module, name in _NEEDS[kind]:
@@ -104,6 +113,10 @@ def plugins_available() -> Optional[str]:
     return _gate("plugin")
 
 
+def canvases_available() -> Optional[str]:
+    return _gate("canvas")
+
+
 def available() -> Optional[str]:
     """Why this host has no marketplace, or None when it can add at least one kind of thing."""
     gates = [_gate(kind) for kind in KINDS]
@@ -115,6 +128,7 @@ FEATURES: Tuple[Tuple[str, Callable[[], Optional[str]]], ...] = (
     ("market_skills", skills_available),
     ("market_mcp", servers_available),
     ("market_plugins", plugins_available),
+    ("market_canvases", canvases_available),
 )
 
 
@@ -196,9 +210,66 @@ def _plugin_shelves() -> List[Shelf]:
     return [(f"category-{key}", title, lambda key=key: of(key)) for key, title in sources.CATEGORIES]
 
 
+# ------------------------------------------------------------------------------------------- canvases
+
+
+def _plugin_version() -> str:
+    from . import VERSION
+
+    return VERSION
+
+
+def _canvas_row(entry: Dict[str, Any]) -> Dict[str, Any]:
+    """A Gallery entry as a listing. Its mark is the canvas's own, which the app draws as a canvas's."""
+    summary = text(entry.get("summary"))
+    row = {
+        "id": f"canvas:{entry['slug']}", "kind": "canvas", "name": entry["title"],
+        "does": sources.one_line(summary), "about": summary, "by": GALLERY_BY,
+        "version": entry["version"], "canvasMark": text(entry.get("mark")),
+        "tags": [text(entry.get("category")).lower()] if entry.get("category") else [],
+    }
+    return {k: v for k, v in row.items() if v not in ("", None, [])}
+
+
+def _canvas_rows() -> List[Dict[str, Any]]:
+    """The Gallery's canvases this host can install, as listings. One that needs a newer plugin is
+    left out, as the Gallery's own sheet left it out, since adding it could only be refused."""
+    from . import gallery
+    from .canvases import CanvasError
+
+    try:
+        found = gallery.listing(_plugin_version())["canvases"]
+    except CanvasError as error:
+        raise MarketError(str(error), error.status) from error
+    return [_canvas_row(entry) for entry in found if not entry.get("needs")]
+
+
+def _canvas_shelves() -> List[Shelf]:
+    return [("gallery", "Gallery", _canvas_rows)]
+
+
+def search_canvases(query: str) -> List[Dict[str, Any]]:
+    words = query.lower().split()
+    return [row for row in _canvas_rows()
+            if all(word in " ".join([row["name"], row.get("about", ""), *row.get("tags", [])]).lower()
+                   for word in words)]
+
+
+def _canvas_detail(key: str) -> Dict[str, Any]:
+    found = next((row for row in _canvas_rows() if row["id"] == f"canvas:{key}"), None)
+    if found is None:
+        raise MarketError("That canvas isn't in the Gallery any more.", 404)
+    return found
+
+
 def _shelves(tab: str, kinds: Tuple[str, ...]) -> List[Shelf]:
     if tab == "discover":
-        return _own_shelves(kept.DISCOVER, kinds)
+        # The Gallery is the one source of canvases, so it is one shelf after Gots's own.
+        return _own_shelves(kept.DISCOVER, kinds) + (
+            [("canvases", "Canvases", _canvas_rows)] if "canvas" in kinds else []
+        )
+    if tab == "canvases":
+        return _canvas_shelves() if kinds else []
     if tab == "mcp":
         # A server that comes inside a plugin is added as that plugin, where the host can.
         return _own_shelves(kept.MCP, tuple({*kinds, *(["plugin"] if _gate("plugin") is None else [])}))
@@ -213,11 +284,19 @@ def home(_profile: Optional[str], tab: Any) -> Dict[str, Any]:
     covers = _kept(kept.COVERS, kinds) if tab == "discover" else []
     shelves = []
     for name, title, rows in _shelves(tab, kinds):
-        found = rows()
+        try:
+            found = rows()
+        except MarketError:
+            # A source that didn't answer costs its own shelves and nothing else.
+            if tab != "discover":
+                raise
+            continue
         if found:
             shelves.append({"id": name, "title": title, "count": min(len(found), MOST_ROWS),
                             "items": [_shown(row) for row in found[:SHELF_ROWS]]})
-    if not shelves and not covers:
+    # An empty store, or one whose canvases all need a newer plugin, is a tab with nothing in it yet,
+    # not a read that failed: Canvases still has its import.
+    if not shelves and not covers and tab != "canvases":
         raise MarketError("The marketplace couldn't be read.", 502)
     return {"covers": [_shown(row) for row in covers if row.get("cover")], "shelves": shelves}
 
@@ -240,7 +319,8 @@ def search(_profile: Optional[str], tab: Any, words: Any) -> Dict[str, Any]:
     kinds = _kinds(tab)
     if not query:
         return {"items": [], "missing": []}
-    look = {"skill": sources.search_skills, "mcp": sources.search_servers, "plugin": sources.search_plugins}
+    look = {"skill": sources.search_skills, "mcp": sources.search_servers, "plugin": sources.search_plugins,
+            "canvas": search_canvases}
     found: List[Dict[str, Any]] = []
     missing: List[str] = []
     reason: Optional[MarketError] = None
@@ -267,7 +347,8 @@ def _detail(kind: str, key: str) -> Dict[str, Any]:
     refusal = _gate(kind)
     if refusal:
         raise MarketError(refusal, 501)
-    return {"skill": sources.skill_detail, "mcp": sources.server_detail, "plugin": sources.plugin_detail}[kind](key)
+    return {"skill": sources.skill_detail, "mcp": sources.server_detail, "plugin": sources.plugin_detail,
+            "canvas": _canvas_detail}[kind](key)
 
 
 def item(profile: Optional[str], listing_id: Any) -> Dict[str, Any]:
@@ -323,6 +404,9 @@ def picture(profile: Optional[str], listing_id: Any, cover: Any = None) -> Tuple
         found = _own_picture(profile, text(listing_id)[len("own:"):])
     else:
         kind, key = _split(listing_id)
+        if kind == "canvas":
+            # A canvas wears its own mark, which the app draws; there is nothing to fetch.
+            raise MarketError("There is no picture for that.", 404)
         row = (
             sources.server_row(key) if kind == "mcp"
             else sources.plugin_row(key) if kind == "plugin"
@@ -490,9 +574,34 @@ def _added_plugins(profile: Optional[str]) -> List[Dict[str, Any]]:
     return rows
 
 
+def _added_canvases(profile: Optional[str]) -> List[Dict[str, Any]]:
+    """The bot's canvases from this host's Gallery, one row a canvas: two installs of one are two."""
+    from . import canvases, gallery
+
+    with _scope(profile):
+        held = canvases.gallery_sources(store.current_path())
+    if not held:
+        return []
+    base = gallery.root()
+    try:
+        listed = {row["id"]: row for row in _canvas_rows()}
+    except MarketError:
+        listed = {}
+    rows = []
+    for canvas_id, source in held:
+        if source.get("store") != base:
+            continue
+        key = f"canvas:{source['slug']}"
+        row = listed.get(key) or {"id": key, "kind": "canvas", "name": sources.spoken(source["slug"]),
+                                  "does": "", "by": GALLERY_BY}
+        rows.append({**row, "local": canvas_id, "on": True})
+    return rows
+
+
 def added(profile: Optional[str]) -> Dict[str, Any]:
     """What the bot has that the marketplace could have given it, and how any add stands. Blocking."""
-    read = {"skill": _added_skills, "mcp": _added_servers, "plugin": _added_plugins}
+    read = {"skill": _added_skills, "mcp": _added_servers, "plugin": _added_plugins,
+            "canvas": _added_canvases}
     items: List[Dict[str, Any]] = []
     missing = []
     for kind in KINDS:
@@ -510,7 +619,8 @@ def _held(profile: Optional[str], listing_id: Any, local: Any) -> Tuple[str, str
     """The kind and the bot's own name for something it has, or a 404."""
     name = text(local)
     kind = "mcp" if text(listing_id).startswith("own:") else _split(listing_id)[0]
-    read = {"skill": _added_skills, "mcp": _added_servers, "plugin": _added_plugins}[kind]
+    read = {"skill": _added_skills, "mcp": _added_servers, "plugin": _added_plugins,
+            "canvas": _added_canvases}[kind]
     if not name or not any(row["local"] == name and row["id"] == listing_id for row in read(profile)):
         raise MarketError("The bot doesn't have that any more.", 404)
     return kind, name
@@ -526,6 +636,8 @@ def _said(call: Callable[[], Any]) -> Any:
 def switch(profile: Optional[str], listing_id: Any, local: Any, on: bool) -> Dict[str, Any]:
     """Turn something the bot has on or off, and answer everything it has. Blocking."""
     kind, name = _held(profile, listing_id, local)
+    if kind == "canvas":
+        raise MarketError("A canvas has no switch. Delete it from Canvas.", 400)
     if kind == "skill":
         _said(lambda: skill_catalog.set_enabled(profile, name, on))
     elif kind == "mcp":
@@ -541,6 +653,9 @@ def switch(profile: Optional[str], listing_id: Any, local: Any, on: bool) -> Dic
 def remove(profile: Optional[str], listing_id: Any, local: Any) -> Dict[str, Any]:
     """Take something off the bot, and answer everything it has left. Blocking."""
     kind, name = _held(profile, listing_id, local)
+    if kind == "canvas":
+        # Deleting a canvas ends its chat and Hermes session too, which is Canvas's own Delete.
+        raise MarketError("Delete a canvas from Canvas.", 400)
     if kind == "skill":
         _said(lambda: skill_catalog.remove(profile, name))
     elif kind == "mcp":
@@ -578,11 +693,18 @@ def _settle(profile: Optional[str], listing_id: str, state: str, **more: Any) ->
         _jobs[(profile or "", listing_id)] = {"id": listing_id, "state": state, "at": time.time(), **more}
 
 
-def add(profile: Optional[str], listing_id: Any, values: Dict[str, str], anyway: bool = False) -> Dict[str, Any]:
+def add(
+    profile: Optional[str],
+    listing_id: Any,
+    values: Dict[str, str],
+    anyway: bool = False,
+    bot_id: Optional[str] = None,
+) -> Dict[str, Any]:
     """Start adding a listing, and answer how it stands. The work goes on without the app.
 
     ``values`` are what the listing asks for, by name. ``anyway`` passes a scan's warning, and only
     where this bot's last try at this listing was stopped by one, so nothing is waved through unseen.
+    ``bot_id`` is the app's name for the bot, which a canvas keeps as its Gallery install does.
     """
     kind, key = _split(listing_id)
     refusal = _gate(kind)
@@ -597,7 +719,8 @@ def add(profile: Optional[str], listing_id: Any, values: Dict[str, str], anyway:
         warned = bool(held and held["state"] == "scan")
         _jobs[slot] = {"id": name, "state": "adding", "at": time.time()}
         job = dict(_jobs[slot])
-    work = {"skill": _add_skill, "mcp": _add_server, "plugin": _add_plugin}[kind]
+    work = {"skill": _add_skill, "mcp": _add_server, "plugin": _add_plugin,
+            "canvas": lambda *args: _add_canvas(*args, bot_id=bot_id)}[kind]
 
     def run() -> None:
         try:
@@ -746,6 +869,23 @@ def _add_plugin(profile: Optional[str], key: str, values: Dict[str, str], anyway
         asks = _asks(text(done.get("plugin_name")) or key)
     more: Dict[str, Any] = {"restart": True} if done.get("restart_required") else {}
     return ("asks", {**more, "asks": asks}) if asks else ("added", more)
+
+
+def _add_canvas(
+    profile: Optional[str], key: str, _values: Dict[str, str], _anyway: bool, *, bot_id: Optional[str]
+) -> Outcome:
+    """One Gallery canvas installed as a foreign canvas of this bot's, from its pinned bytes."""
+    from . import gallery
+    from .canvases import CanvasError
+
+    try:
+        with _scope(profile):
+            made = gallery.install(
+                store.current_path(), bot_id=bot_id, slug=key, plugin_version=_plugin_version()
+            )
+    except CanvasError as error:
+        raise MarketError(str(error), error.status) from error
+    return "added", {"canvas": text(made.get("id"))}
 
 
 def _declared(plugin: str) -> Tuple[List[str], List[str]]:
