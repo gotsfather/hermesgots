@@ -1,5 +1,8 @@
 # A host widget picture is drawn for the launcher's cell, in the reader's palette
 
+**Superseded by [ADR 0317](0317-widgets-are-drawn-on-the-phone-alone.md)**: the host draws no pictures. The launcher's cell, the app's palette,
+Figtree and a picture per cell carried over to the phone's own drawing.
+
 **Extends ADR 0312**: an HTML-only widget still reaches the Android home screen as a picture the
 host draws, because the launcher can't run its HTML in the background. That picture used to be the
 size class's fixed box (356×356 for 4×4) at 2×, in the harness's own Catppuccin palette and the

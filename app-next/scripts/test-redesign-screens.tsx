@@ -222,8 +222,6 @@ const SAYS = new Map<string, Record<string, string>>([
       foreign: "Runs locked down until you trust it.",
       everyone: "Bots",
       widget: "Add to home screen",
-      widgetlegacy: "Enable local background refresh",
-      widgetmissing: "This widget needs a local layout",
       cachedloading: "Reading canvases…",
       cachedaway: "Couldn’t reach Hermes’s host",
     },
@@ -430,23 +428,12 @@ const button = (name: string) =>
 
 const says = (words: string) => (document.body.textContent ?? "").includes(words)
 
-test("Canvas widget moments distinguish local rendering from legacy upgrade paths", async () => {
+test("Canvas's widget sheet offers the home screen in the Android app alone", async () => {
   await mount(at("phone", <CanvasScreen start="widget" />), async () => {
-    assert.ok(document.querySelector("[data-local-widget] svg"))
     assert.ok(button("Add to home screen"))
-    assert.ok(!button("Enable local background refresh"))
   })
-  await mount(at("phone", <CanvasScreen start="widgetlegacy" />), async () => {
-    assert.ok(button("Add to home screen"))
-    assert.ok(button("Enable local background refresh"))
-  })
-  await mount(at("phone", <CanvasScreen start="widgetmissing" />), async () => {
+  await mount(at("phone", <CanvasScreen start="makewidget" />), async () => {
     assert.ok(!button("Add to home screen"))
-    assert.ok(says("This widget needs a local layout"))
-    const upgrade = button("Enable local background refresh")
-    assert.ok(upgrade)
-    await click(upgrade)
-    assert.ok(says("Hermes is planning local background refresh"))
   })
 })
 
@@ -520,8 +507,7 @@ test("Canvas keeps its saved faces while loading or away", async () => {
     await mount(at("phone", <CanvasScreen start={start} />), async () => {
       const faces = document.querySelector('[aria-label="Saved widgets"]')
       assert.ok(faces)
-      assert.equal(faces.querySelectorAll("[data-local-widget] svg").length, 2)
-      assert.ok(faces.textContent?.includes("Saved data"))
+      assert.equal(faces.textContent?.split("Saved data").length, 3, "both faces say so")
       assert.ok(says(start === "cachedaway" ? "Couldn’t reach Hermes’s host" : "Reading canvases…"))
       if (start === "cachedaway") assert.equal(document.querySelector("textarea"), null)
     })

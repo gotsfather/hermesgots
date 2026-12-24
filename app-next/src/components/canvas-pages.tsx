@@ -8,7 +8,6 @@ import {
   ArchiveRestoreIcon,
   DownloadIcon,
   FrameIcon,
-  HardDriveDownloadIcon,
   HousePlusIcon,
   ImportIcon,
   MoonIcon,
@@ -349,9 +348,7 @@ export function WidgetSheet({
   onMode,
   refresh,
   onRefresh,
-  native,
   onHome,
-  onUpgrade,
   onRefreshNow,
   onRemove,
   ask,
@@ -368,11 +365,8 @@ export function WidgetSheet({
   onMode: (m: CanvasMode) => void
   refresh: number
   onRefresh: (minutes: number) => void
-  /** Whether this is the Android app, which can pin a home screen widget. */
-  native: boolean
+  /** Pins it to the home screen; absent outside the Android app. */
   onHome?: () => void
-  /** Explicit migration request; existing HTML remains available for compatibility. */
-  onUpgrade?: () => void
   onRefreshNow: () => void
   onRemove: () => void
   ask: string
@@ -435,27 +429,12 @@ export function WidgetSheet({
         <RefreshStepper minutes={refresh} onChange={onRefresh} />
       </div>
       <div className="-mx-2 flex flex-col border-t pt-2">
-        {native ? (
-          onHome ? (
-            <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
-          ) : (
-            <p className="px-2 py-2 text-sm text-muted-foreground">
-              This widget needs a local layout before it can refresh on your home screen without
-              server rendering.
-            </p>
-          )
+        {onHome ? (
+          <SheetRow icon={SmartphoneIcon} title="Add to home screen" onClick={onHome} />
         ) : (
           <p className="px-2 py-2 text-sm text-muted-foreground">
             Home screen widgets are in the Android app.
           </p>
-        )}
-        {onUpgrade && (
-          <SheetRow
-            icon={HardDriveDownloadIcon}
-            title="Enable local background refresh"
-            disabled={Boolean(canvas.build)}
-            onClick={onUpgrade}
-          />
         )}
         <SheetRow icon={RefreshCwIcon} title="Refresh now" onClick={onRefreshNow} />
         <SheetRow icon={Trash2Icon} title="Remove widget" danger onClick={onRemove} />

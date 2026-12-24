@@ -85,6 +85,11 @@ for (const [name, k] of Object.entries(DENSITIES)) {
     `${res}/drawable-${name}/splash_icon.png`,
     render(face, { size: dp(288), box: dp(168) }),
   )
+  // What stands in a home screen widget while it is drawn again after a resize.
+  await write(
+    `${res}/drawable-${name}/widget_mark.png`,
+    render(face, { size: dp(56), box: dp(56) }),
+  )
   // The status bar's notification icon: one colour on see-through.
   await write(
     `${res}/drawable-${name}/ic_stat_notice.png`,

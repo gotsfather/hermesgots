@@ -1,18 +1,23 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { BRIDGE_MESSAGE } from "@/lib/canvas-bridge"
 import { HostPicture } from "@/components/canvas-picture"
-import { snapshotCopy, snapshotQuery, type WidgetSource } from "@/lib/widget-snapshot"
-import { readWidgetSource } from "@/lib/widget-source"
+import {
+  snapshotCopy,
+  snapshotQuery,
+  widgetSourceOf,
+  type WidgetSource,
+} from "@/lib/widget-snapshot"
+import { forgetWidgetSource, readWidgetSource, widgetAuthKey } from "@/lib/widget-source"
+import { keepAnswer, keptAnswer } from "@/lib/host-answers"
+import { mediaKey } from "@/lib/media-key"
 import { find, mount, until } from "./component-kit"
 import { db } from "@/lib/db"
-import { saveSettings } from "@/lib/device-settings"
-import { headFirst, widgetBridge } from "@/lib/widget-page"
+import { headFirst } from "@/lib/widget-page"
 
 const source = {
   id: "c1",
   version: 3,
-  html: "<!doctype html><html lang=en><head></head><body></body></html>",
+  html: "<!doctype html><html lang=en><head></head><body>Thirty minutes</body></html>",
   foreign: false,
   docs_at: 1,
   partial: false,
@@ -20,74 +25,102 @@ const source = {
     { collection: "log", id: "a", at: 1, doc: { minutes: 20 } },
     { collection: "log", id: "b", at: 2, doc: { minutes: 10 } },
   ],
-  widget: {
-    layout: {
-      version: 1,
-      title: "Habits",
-      accent: "teal",
-      blocks: [
-        {
-          type: "metric",
-          label: "Minutes",
-          value: { op: "sum", collection: "log", field: "minutes" },
-        },
-      ],
-    },
-  },
+  widget: {},
 }
-const host = { baseUrl: "https://local-widget-cache.invalid/v1", apiKey: "owner" }
-const props = {
-  host,
+const at = (name: string) => ({
+  host: { baseUrl: `https://${name}.invalid/v1`, apiKey: "owner" },
   id: "c1",
   size: "4x2" as const,
   mode: "light" as const,
   stamp: "a",
   title: "Habits",
-}
+})
+const page = () => find<HTMLIFrameElement>("[data-local-widget] iframe")?.srcdoc ?? ""
+const says = (words: string) => document.body.textContent?.includes(words) === true
 
-test("layout widgets persist a credential-scoped snapshot and paint saved data without the PNG route", async () => {
+/** Runs `body` over a host that answers its info and `answer` for a widget's source, and nothing else. */
+async function overHost(
+  answer: () => Response,
+  body: () => Promise<void>,
+  features = ["canvas_widget_local"],
+) {
   const real = globalThis.fetch
-  let png = 0,
-    reads = 0,
-    online = true
   globalThis.fetch = (async (input) => {
     const path = String(input)
-    if (path.endsWith("/info"))
-      return new Response(JSON.stringify({ features: ["canvas_widget_local"] }))
-    if (path.includes("/widget/render")) {
-      png++
-      return new Response(null, { status: 503 })
-    }
-    if (path.includes("/widget/source")) {
-      reads++
-      if (!online) throw new TypeError("Offline")
-      return new Response(JSON.stringify({ widget: source }))
-    }
+    if (path.endsWith("/info")) return new Response(JSON.stringify({ features }))
+    if (path.includes("/widget/source")) return answer()
     return new Response(null, { status: 404 })
   }) as typeof fetch
   try {
-    await mount(<HostPicture {...props} />, async () => {
-      await until(() => Boolean(find("[data-local-widget] svg")), "local widget")
-      assert.match(find("[data-local-widget]")?.textContent ?? "", /Minutes30/)
-    })
-    online = false
-    await mount(<HostPicture {...props} stamp="b" />, async () => {
-      await until(
-        () => Boolean(find("[data-local-widget]")?.textContent?.includes("Saved data")),
-        "persisted source used offline",
-      )
-      assert.match(find("[data-local-widget]")?.textContent ?? "", /Minutes30/)
-      assert.equal(png, 0)
-      assert.ok(reads > 0)
-    })
-    await assert.rejects(readWidgetSource({ ...host, apiKey: "different-user" }, "c1"))
+    await body()
   } finally {
     globalThis.fetch = real
     await db.hostAnswers.clear()
   }
+}
+const widget = (more: object = {}) =>
+  new Response(JSON.stringify({ widget: { ...source, ...more } }))
+
+test("a widget is drawn from its own page, and from the kept one with its host away", async () => {
+  const props = at("widget-kept")
+  let online = true
+  await overHost(
+    () => {
+      if (!online) throw new TypeError("Offline")
+      return widget()
+    },
+    async () => {
+      await mount(<HostPicture {...props} />, async () => {
+        await until(() => page().includes("Thirty minutes"), "its own page")
+        assert.ok(!says("Saved data"))
+      })
+      online = false
+      await mount(<HostPicture {...props} stamp="b" />, async () => {
+        await until(() => says("Saved data"), "the kept source")
+        await until(() => page().includes("Thirty minutes"), "the kept page")
+      })
+      await assert.rejects(readWidgetSource({ ...props.host, apiKey: "different-user" }, "c1"))
+    },
+  )
 })
 
-test("the bounded local legacy data adapter refuses partial counts and handles complete queries", async () => {
+test("a page with markup ahead of its head is drawn too", async () => {
+  await overHost(
+    () => widget({ html: `<!-- made by hand -->${source.html}` }),
+    () =>
+      mount(<HostPicture {...at("widget-markup")} />, async () => {
+        await until(() => page().includes("Thirty minutes"), "unusual markup")
+      }),
+  )
+})
+
+test("a widget that can't be read says it couldn't be drawn", async () => {
+  const failed = () => says("Couldn’t draw Habits")
+  await overHost(
+    () => new Response(null, { status: 503 }),
+    () =>
+      mount(<HostPicture {...at("widget-refused")} />, async () => {
+        await until(failed, "a source that can't be read")
+      }),
+  )
+  await overHost(
+    () => widget(),
+    () =>
+      mount(<HostPicture {...at("widget-old-plugin")} />, async () => {
+        await until(failed, "a plugin that sends no source")
+      }),
+    ["canvas_widgets"],
+  )
+})
+
+test("documents an older plugin cut to a layout's fields count as partial", () => {
+  const layout = { version: 1 }
+  assert.equal(widgetSourceOf({ ...source, widget: { layout } }, "c1")?.partial, true)
+  assert.equal(widgetSourceOf({ ...source, widget: { layout }, whole: true }, "c1")?.partial, false)
+  assert.equal(widgetSourceOf(source, "c1")?.partial, false)
+})
+
+test("a widget's snapshot refuses partial counts and handles complete queries", async () => {
   const s: WidgetSource = {
     id: "c1",
     version: 1,
@@ -96,7 +129,6 @@ test("the bounded local legacy data adapter refuses partial counts and handles c
     foreign: false,
     documents: source.documents,
     partial: false,
-    whole: true,
   }
   const copy = snapshotCopy(s)
   assert.equal(await copy.count("log"), 2)
@@ -114,102 +146,6 @@ test("the bounded local legacy data adapter refuses partial counts and handles c
   await assert.rejects(snapshotQuery({ ...s, partial: true }, query), /incomplete/)
 })
 
-test("a traditional host without a source endpoint is still supported by the PNG renderer", async () => {
-  const real = globalThis.fetch
-  let raster = 0,
-    reads = 0,
-    infoReads = 0
-  globalThis.fetch = (async (input) => {
-    if (String(input).endsWith("/info")) {
-      infoReads++
-      return new Response(JSON.stringify({ features: ["canvas_widgets"] }))
-    }
-    if (String(input).includes("/widget/source")) {
-      reads++
-      return new Response(null, { status: 404 })
-    }
-    if (String(input).includes("/widget/render")) {
-      raster++
-      return new Response(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), {
-        headers: { "Content-Type": "image/png" },
-      })
-    }
-    return new Response(null, { status: 404 })
-  }) as typeof fetch
-  try {
-    await mount(
-      <HostPicture
-        {...props}
-        host={{ baseUrl: "https://traditional-widget.invalid/v1", apiKey: "owner" }}
-      />,
-      async () => {
-        await until(() => Boolean(find('img[alt="Habits"]')), "fallback image")
-        assert.equal(raster, 1)
-        assert.equal(reads, 0)
-        assert.equal(infoReads, 1)
-      },
-    )
-  } finally {
-    globalThis.fetch = real
-    await db.hostAnswers.clear()
-    await db.mediaCache.clear()
-  }
-})
-
-test("with Draw on this device on, no widget ever asks its host for a picture", async () => {
-  const real = globalThis.fetch
-  const asked: string[] = []
-  let features = ["canvas_widget_local"]
-  let widget: object | undefined
-  globalThis.fetch = (async (input) => {
-    const path = String(input)
-    asked.push(path)
-    if (path.endsWith("/info")) return new Response(JSON.stringify({ features }))
-    if (path.includes("/widget/source") && widget)
-      return new Response(JSON.stringify({ widget: { ...widget, whole: path.includes("whole") } }))
-    return new Response(null, { status: 503 })
-  }) as typeof fetch
-  await saveSettings({ developer: true, phoneWidgets: true })
-  const at = (name: string) => ({
-    ...props,
-    host: { baseUrl: `https://${name}.invalid/v1`, apiKey: "owner" },
-  })
-  const failed = () => document.body.textContent?.includes("Couldn’t draw Habits") === true
-  try {
-    // A layout widget is drawn from its own HTML, over documents with every field.
-    widget = source
-    await mount(<HostPicture {...at("phone-layout")} />, async () => {
-      await until(() => Boolean(find("[data-local-widget] iframe")), "its own HTML")
-      assert.equal(find("[data-local-widget] svg"), null)
-      assert.ok(asked.some((path) => path.endsWith("/widget/source?data=whole")))
-    })
-    // Markup the host's picture used to be kept for is drawn here too.
-    widget = { ...source, html: `<!-- made by hand -->${source.html}` }
-    await mount(<HostPicture {...at("phone-markup")} />, async () => {
-      await until(
-        () => Boolean(find<HTMLIFrameElement>("[data-local-widget] iframe")?.srcdoc),
-        "unusual markup",
-      )
-    })
-    widget = undefined
-    await mount(<HostPicture {...at("phone-refused")} />, async () => {
-      await until(failed, "a source that can't be read says so")
-    })
-    features = ["canvas_widgets"]
-    await mount(<HostPicture {...at("phone-old-plugin")} />, async () => {
-      await until(failed, "an old plugin says so")
-    })
-    assert.deepEqual(
-      asked.filter((path) => /widget\/(render|refresh)/.test(path)),
-      [],
-    )
-  } finally {
-    globalThis.fetch = real
-    await saveSettings({ developer: false, phoneWidgets: false })
-    await db.hostAnswers.clear()
-  }
-})
-
 test("a widget's page starts at its head, with nothing the page wrote ahead of it", () => {
   assert.equal(
     headFirst(
@@ -220,22 +156,37 @@ test("a widget's page starts at its head, with nothing the page wrote ahead of i
   assert.equal(headFirst("<p>no head</p>"), undefined)
 })
 
-test("a call the drawing can't answer is told to a caller with another picture", async () => {
-  const frame = { postMessage: () => undefined } as unknown as Window
-  let unanswered = 0
-  const hear = widgetBridge({
-    source: { ...source, docsAt: 1, whole: true, layout: undefined },
-    frame: () => frame,
-    // No `ask`: the source is a saved one, so the host can't be read.
-    tool: async () => undefined,
-    unanswered: () => void unanswered++,
-  })
-  const say = (call: object) =>
-    hear({ source: frame, data: { type: BRIDGE_MESSAGE, ...call } } as unknown as MessageEvent)
-  say({ call: 1, method: "count", collection: "log" })
-  await new Promise((done) => setTimeout(done, 0))
-  assert.equal(unanswered, 0, "its own data is answered from the copy")
-  say({ call: 2, method: "read", shape: "usage" })
-  say({ call: 3, method: "tool", tool: "data.put" })
-  await until(() => unanswered === 2, "the host read and the reserved tool")
+test("forgetting a widget takes what an older build kept of it, and nothing of another's", async () => {
+  const { host } = at("forgotten")
+  const kinds = ["canvas-widget-source", "canvas-widget-source-whole"]
+  const pictureOf = async (id: string, size: string) =>
+    mediaKey(host.baseUrl, `widget:${await widgetAuthKey(host, id)}:${size}:dark`)
+  for (const id of ["c1", "c2"]) {
+    for (const kind of kinds)
+      await keepAnswer(host.baseUrl, kind, await widgetAuthKey(host, id), source)
+    for (const size of ["2x2", "4x4"])
+      await db.mediaCache.put({
+        key: await pictureOf(id, size),
+        blob: new Blob(["x"]),
+        type: "image/png",
+        size: 1,
+        at: 1,
+      })
+  }
+  try {
+    await forgetWidgetSource(host, "c1")
+    const kept = async (id: string) => {
+      const rows: boolean[] = []
+      for (const kind of kinds)
+        rows.push(!!(await keptAnswer(host.baseUrl, kind, await widgetAuthKey(host, id))))
+      for (const size of ["2x2", "4x4"])
+        rows.push(!!(await db.mediaCache.get(await pictureOf(id, size))))
+      return rows
+    }
+    assert.deepEqual(await kept("c1"), [false, false, false, false])
+    assert.deepEqual(await kept("c2"), [true, true, true, true])
+  } finally {
+    await db.hostAnswers.clear()
+    await db.mediaCache.clear()
+  }
 })
