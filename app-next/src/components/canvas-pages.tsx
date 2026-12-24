@@ -1,7 +1,7 @@
 /**
  * Canvas's home and sheets, as the board draws them and the live place reuses them: the home with
- * every canvas, each as its card or its widget, a widget's own sheet, a canvas's options and the
- * Gallery, and the Android home screen and picker the stories show.
+ * every canvas, each as its card or its widget, a widget's own sheet, a canvas's options, and the
+ * Android home screen and picker the stories show.
  */
 import {
   ArchiveIcon,
@@ -155,9 +155,7 @@ export function CanvasHome({
         <>
           <section aria-label="Canvases" className="flex flex-col gap-3">
             {empty ? (
-              <EmptySlot tall>
-                No canvases yet. Ask {botName} for a page below.
-              </EmptySlot>
+              <EmptySlot tall>No canvases yet. Ask {botName} for a page below.</EmptySlot>
             ) : (
               <CanvasGrid editing={editing} onEditing={setEditing} onMove={arrange}>
                 {cards}

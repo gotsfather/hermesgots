@@ -19,7 +19,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 ### Discover
 
 - **Discover** · `discover` · Works today
-  A page of its own: the menu and the title stand in the phone's header, with no face and no app search there. Under it what is installed, as pictures in one line that scrolls sideways, then Hermes's own plugins as pictures (one on a phone, two, then three), then shelves named by use that mix skills, servers and plugins. Pills under the title switch between All, Skills, MCP servers, Plugins and Canvases, and search floats at the foot.
+  A page of its own: the menu and the title stand in the phone's header, with no face and no app search there. Under it what is installed, as pictures in one line that scrolls sideways, then Hermes's own plugins as pictures (one on a phone, two, then three), then shelves named by use that mix skills, servers and plugins, and the Gallery's canvases. Pills under the title switch between All, Skills, MCP servers, Plugins and Canvases, and search floats at the foot.
 - **Discover** · `discover` · Works today · tablet
   The rail stays, search stands beside the title, and pictures and rows take two columns.
 - **Discover** · `discover` · Works today · desktop

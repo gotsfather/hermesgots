@@ -500,6 +500,11 @@ class CanvasTests(AddTests):
         self.assertNotIn("about", row)
         self.assertEqual(market.item("bot", "canvas:pocket")["about"], "Saves links. Reads them later.")
 
+    def test_a_store_with_nothing_this_host_can_install_is_an_empty_tab_not_a_failure(self):
+        for held in ({"canvases": []}, {"canvases": [GALLERY["canvases"][1]]}):
+            with mock.patch.object(self.gallery, "listing", lambda version, held=held: held):
+                self.assertEqual(market.home("bot", "canvases"), {"covers": [], "shelves": []})
+
     def test_a_search_finds_a_canvas_by_its_words(self):
         self.assertEqual([r["id"] for r in market.search("bot", "canvases", "links")["items"]], ["canvas:pocket"])
         self.assertEqual(market.search("bot", "canvases", "spotify")["items"], [])

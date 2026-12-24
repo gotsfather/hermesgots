@@ -294,7 +294,9 @@ def home(_profile: Optional[str], tab: Any) -> Dict[str, Any]:
         if found:
             shelves.append({"id": name, "title": title, "count": min(len(found), MOST_ROWS),
                             "items": [_shown(row) for row in found[:SHELF_ROWS]]})
-    if not shelves and not covers:
+    # An empty store, or one whose canvases all need a newer plugin, is a tab with nothing in it yet,
+    # not a read that failed: Canvases still has its import.
+    if not shelves and not covers and tab != "canvases":
         raise MarketError("The marketplace couldn't be read.", 502)
     return {"covers": [_shown(row) for row in covers if row.get("cover")], "shelves": shelves}
 
