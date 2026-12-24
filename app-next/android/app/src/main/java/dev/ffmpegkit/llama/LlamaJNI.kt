@@ -23,6 +23,15 @@ internal object LlamaJNI {
         temp: Float, topP: Float, topK: Int, seed: Int,
     ): String
 
+    /**
+     * One turn written out in full, with no chat template: `prefix` (state kept between calls) then
+     * `body`, greedy, with prompt lookup decoding when `lookup` is set. Same JSON as [nativeComplete],
+     * plus `promptTokens`, `cachedTokens`, `drafted` and `accepted`.
+     */
+    external fun nativeCompleteTurn(
+        handle: Long, prefix: String, body: String, maxTokens: Int, lookup: Boolean,
+    ): String
+
     external fun nativeEmbed(handle: Long, text: String): FloatArray
 
     external fun nativeReleaseModel(handle: Long)

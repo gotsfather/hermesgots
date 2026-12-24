@@ -127,6 +127,12 @@ class BubbleService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** A short phone frees the on-device models a take left loaded before it kills the Bubble. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        LocalSttEngine.onTrim(level)
+    }
+
     override fun onCreate() {
         super.onCreate()
         running = this
@@ -763,13 +769,8 @@ class BubbleService : Service() {
         val heard: String
         val ms = audio.sumOf { it.second }
         try {
-            // One on-device model at a time. The last take's Smart cleanup model holds about 0.9 GB,
-            // and these transcriptions need 0.6–1.2 GB of their own: a phone already swapping its
-            // native heap cannot hold both, so the cleanup model goes before the first Piece.
-            if (LocalSmartEngine.isLoaded()) {
-                Log.i("gots-smart", "Releasing the cleanup model to make room for the transcription.")
-                LocalSmartEngine.close()
-            }
+            // The last take's Smart model stays only while the phone has room for both.
+            LocalSttEngine.makeRoom(this)
             val texts = ArrayList<String>()
             for ((wav, _) in audio) {
                 if (take != current) return

@@ -27,6 +27,8 @@ import { getBubbleProfile, getSettings, pinBubbleProfile } from "@/lib/device-se
 import { smartCleanupShown } from "@/lib/developer-settings"
 import { setDesktopSmartCleanup } from "@/lib/desktop-dictation"
 import { localTakeLogBot, type LogBot } from "@/lib/dictation-log"
+import { smartEngine } from "@/lib/local-model"
+import { setPhoneSmartEngine } from "@/lib/local-model-bridge"
 import { postDictation } from "@/lib/dictations-host"
 import type { KeptTake } from "@/lib/dictation-take"
 import { readSyncServer, subscribeSyncServer } from "@/lib/link-host"
@@ -297,6 +299,10 @@ export function useBubbleMirror() {
     if (smartCleanup === undefined) return
     void setBubbleSmartCleanup(smartCleanup)
   }, [smartCleanup])
+  const engine = useLiveQuery(async () => smartEngine((await getSettings())?.smartEngine).id, [])
+  useEffect(() => {
+    if (engine) void setPhoneSmartEngine(engine)
+  }, [engine])
   const bots = useLiveQuery(() => db.profiles.toArray(), [])
   const server = useSyncExternalStore(subscribeSyncServer, readSyncServer)
   // The block is written for the bot it dictates with and for the log a local take's row goes to, which

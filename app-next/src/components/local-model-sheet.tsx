@@ -13,9 +13,9 @@ import {
   SMART_MODEL_ID,
   chosenCleanup,
   chosenModelId,
-  localModel,
   pickerDetail,
   selectableModel,
+  smartModelFor,
   speechModelsFor,
   statusOf,
   type CleanupMode,
@@ -53,7 +53,7 @@ export function LocalModelSheet({
 }) {
   const selectedId = pending?.speech ?? chosenModelId(state)
   const cleanup = pending?.smart && smartCleanup ? "smart" : chosenCleanup(state, smartCleanup)
-  const smart = localModel(SMART_MODEL_ID)
+  const smart = smartModelFor(state)
   const smartStatus = statusOf(state, SMART_MODEL_ID)
   const smartChosen = cleanup === "smart"
   const anyDownloading = state?.models.some((one) => one.phase === "downloading") ?? false
