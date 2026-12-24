@@ -39,6 +39,7 @@ import { AccountSettings, SignInSettings } from "@/components/account-settings"
 import { CommunitySettings } from "@/components/community-settings"
 import { DictationSection } from "@/components/bubble-settings"
 import { DeveloperSettings as DeveloperPanel } from "@/components/developer-settings"
+import { SpeedTestSettings } from "@/components/speed-test-settings"
 import { FloatButton } from "@/components/float-button"
 import { LayoutPicker } from "@/components/layout-picker"
 import { LinkHostForm } from "@/components/link-host-form"
@@ -102,6 +103,7 @@ const TITLES: Record<SettingsSectionId, string> = {
   hosts: "Hosts",
   "notification-categories": "Notification Categories",
   notifications: "Notifications",
+  "speed-test": "Speed test",
 }
 
 /** What a withheld permission is called, by whose it is; ntfy's is the ntfy app's, not this one's. */
@@ -270,21 +272,21 @@ export function SettingsPage({
 
   // A visit to Developer while the switch is off, or before the settings row has answered, is
   // the Settings list; nothing behind it is drawn or asked for.
-  if (section === "developer" && developer === undefined) return null
+  const developerPage = section === "developer" || section === "speed-test"
+  if (developerPage && developer === undefined) return null
   if (section === "account" && account.status === "loading") return null
   if (section === "hosts" && hostUrl) {
     if (!hosts) return null
     if (selectedHost) return <HostDetailPlace host={selectedHost} onBack={onBack} />
   }
   // Account is a signed-in page; signed out, its address is the Settings list with the Sign in card.
-  const current =
-    section === "developer"
-      ? developer
-        ? section
-        : undefined
-      : section === "account" && account.status !== "signed-in"
-        ? undefined
-        : section
+  const current = developerPage
+    ? developer
+      ? section
+      : undefined
+    : section === "account" && account.status !== "signed-in"
+      ? undefined
+      : section
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
       <div className="flex min-h-14 items-center gap-2">
@@ -328,7 +330,9 @@ export function SettingsPage({
           <LayoutSettings />
         </>
       ) : current === "developer" ? (
-        <DeveloperPage />
+        <DeveloperPage onOpen={onOpen} />
+      ) : current === "speed-test" ? (
+        <SpeedTestSettings />
       ) : (
         <SettingsList onOpen={onOpen} />
       )}
@@ -337,11 +341,12 @@ export function SettingsPage({
 }
 
 /** The Developer page's stored settings, drawn by the presentational panel. */
-function DeveloperPage() {
+function DeveloperPage({ onOpen }: { onOpen: (id: SettingsSectionId) => void }) {
   const settings = useLiveQuery(getSettings, [])
   return (
     <DeveloperPanel
       settings={settings}
+      onSpeedTest={() => onOpen("speed-test")}
       onSmartCleanup={(on) => void saveSettings({ smartCleanup: on })}
       smartEngines={localModelAvailable() && !isDesktop()}
       onSmartEngine={(engine) => void saveSettings({ smartEngine: engine })}

@@ -107,6 +107,7 @@ from . import (
     routine_row,
     speech,
     speech_probe,
+    speed_test,
     sessions,
     skill_catalog,
     ntfy,
@@ -967,6 +968,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "talk",
                     # How long a Research or Meetings model call may take, per bot (model_timeout.py).
                     "model_timeout",
+                    # The same job given to one model on several providers, timed and checked on
+                    # the host (`speed-tests`, speed_test.py): Settings › Developer › Speed test.
+                    speed_test.FEATURE,
                     # The user's own signed-in Chrome through Kimi WebBridge, a bot's second browser
                     # (`GET` and `POST webbridge`, webbridge.py): the setting and how the daemon is.
                     webbridge.FEATURE,
@@ -1761,6 +1765,50 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except webbridge.Refused as refused:
             return _error(web, str(refused), 400, refused.code)
         return web.json_response({"object": "gots.webbridge.control", **answer})
+
+    def speed_route(work: Callable[..., Any], status: int = 200, starts: bool = False):
+        """One of the speed test's routes: the key, this bot's store, the work off the loop, and a
+        refusal in the module's own words. ``starts`` hands the test it made to its engine."""
+
+        async def handler(request: "web.Request") -> "web.Response":
+            denied = unauthorized(request)
+            if denied is not None:
+                return denied
+            path = store_path()
+            args: List[Any] = [path]
+            if "test_id" in request.match_info:
+                args.append(request.match_info["test_id"])
+            if starts:
+                body = await json_body(request)
+                if body is None:
+                    return _error(web, "Body must be a JSON object", 400)
+                args.append(body)
+            try:
+                answer = await asyncio.to_thread(work, *args)
+            except speed_test.Refused as refused:
+                return _error(web, str(refused), refused.status)
+            except Exception:
+                logger.warning("gots: a speed-test route failed", exc_info=True)
+                return _error(web, "Couldn't read this bot's speed tests.", 503)
+            if starts:
+                speed_test.spawn(
+                    adapter,
+                    path,
+                    answer["id"],
+                    _request_profile(),
+                    request.headers.get("Authorization"),
+                    await speed_test.store(adapter),
+                )
+                answer = speed_test.view(path, answer)
+            if isinstance(answer, list):
+                answer = {"object": f"{speed_test.OBJECT}.list", "tests": answer}
+            elif answer is None:
+                answer = {"object": f"{speed_test.OBJECT}.removed"}
+            else:
+                answer = {"object": speed_test.OBJECT, "test": answer}
+            return web.json_response(answer, status=status)
+
+        return handler
 
     async def get_model_timeout(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -4372,6 +4420,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/openui", get_openui)
     app.router.add_get(f"{PREFIX}/reminders", get_reminders)
     app.router.add_get(f"{PREFIX}/model-timeout", get_model_timeout)
+    app.router.add_get(f"{PREFIX}/speed-tests", speed_route(speed_test.tests))
+    app.router.add_get(f"{PREFIX}/speed-tests/{{test_id}}", speed_route(speed_test.test))
     app.router.add_get(f"{PREFIX}/webbridge", get_webbridge)
     app.router.add_get(f"{PREFIX}/vault", get_vault)
     app.router.add_post(f"{PREFIX}/vault/unlock", unlock_vault)
@@ -4415,6 +4465,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/openui", set_openui)
     app.router.add_post(f"{PREFIX}/reminders", set_reminders)
     app.router.add_post(f"{PREFIX}/model-timeout", set_model_timeout)
+    app.router.add_post(f"{PREFIX}/speed-tests", speed_route(speed_test.create, 202, starts=True))
+    app.router.add_post(f"{PREFIX}/speed-tests/{{test_id}}/stop", speed_route(speed_test.stop))
+    app.router.add_post(f"{PREFIX}/speed-tests/{{test_id}}/remove", speed_route(speed_test.remove))
     app.router.add_post(f"{PREFIX}/webbridge", set_webbridge)
     app.router.add_post(f"{PREFIX}/webbridge/control", control_webbridge)
     app.router.add_get(f"{PREFIX}/github", github_status)
@@ -7069,6 +7122,7 @@ def register(ctx) -> None:
         register_hook("post_api_request", context.record)
         register_hook("post_api_request", model_changes.record)
         register_hook("post_api_request", community.record)
+        register_hook("post_api_request", speed_test.record)
         # A run with a todo list is asked to bring it up to date, and to say what has landed, at a
         # fixed interval; see progress.py. Registered before the policy hooks below because the first
         # block wins, and a reminder swallowed by plan mode's own block would never reach the model.
