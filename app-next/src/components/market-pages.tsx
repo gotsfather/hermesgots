@@ -3,23 +3,32 @@
  * listing's own words are the page; its facts stand in a strip on a phone and beside the words on a
  * wide screen, where there is room for both.
  */
+import { Popover } from "@base-ui/react/popover"
 import {
   ArrowLeftIcon,
+  CircleAlertIcon,
   FileCodeIcon,
   FileTextIcon,
   PlusIcon,
   Trash2Icon,
   type LucideIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
-import { KIND_NAME, type Audit, type MarketItem, type MarketKind } from "./market-item"
+import {
+  KIND_NAME,
+  type Audit,
+  type MarketItem,
+  type MarketKind,
+  type MarketTab,
+} from "./market-item"
 import { Coins, Cover, ItemIcon, RoundButton, Vouched, type AddState } from "./market-parts"
 import { Markdown } from "./markdown"
+import { useOverlayLayer } from "./overlay"
 import { BackButton } from "./page-frame"
 import { useDevice } from "./responsive"
 import { Skeleton } from "./skeleton"
@@ -79,6 +88,33 @@ function AddAction({ label, state, onAdd }: { label: string; state: AddState; on
   )
 }
 
+/** What went wrong on one bot, in full: its row has room for the first words of it. */
+function Trouble({ bot, said }: { bot: Bot; said: string }) {
+  const [open, setOpen] = useState(false)
+  useOverlayLayer(open, () => setOpen(false))
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger
+        aria-label={`What went wrong on ${bot.name}`}
+        title="What went wrong"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-destructive-ink hover:bg-destructive/10"
+      >
+        <CircleAlertIcon className="size-5" aria-hidden />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner sideOffset={6} collisionPadding={16} className="z-50">
+          <Popover.Popup
+            aria-label={`What went wrong on ${bot.name}`}
+            className="max-h-[min(320px,var(--available-height))] w-[360px] max-w-[calc(100vw-32px)] overflow-y-auto overscroll-contain rounded-2xl bg-popover px-4 py-3 text-[15px] leading-snug break-words whitespace-pre-wrap text-popover-foreground shadow-xl ring-1 ring-border outline-none select-text"
+          >
+            {said}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
+
 /** The bots that have it: each with its switch, what it waits for, and a way to take it off. */
 function Sides({
   item,
@@ -113,6 +149,7 @@ function Sides({
                   </span>
                 )}
               </span>
+              {side.trouble && <Trouble bot={side.bot} said={side.trouble} />}
               {side.waits && (
                 <RoundButton
                   icon={side.waits.icon}
@@ -351,12 +388,12 @@ export function ItemPage({
       <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-12">
         <div className="flex max-w-[672px] flex-col gap-6">
           {item.cover && <Cover item={item} />}
+          {has}
           {item.does && <p className="text-xl leading-snug">{sentence(item.does)}</p>}
           {failure}
           {words}
         </div>
         <aside className="sticky top-8 flex flex-col gap-6">
-          {has}
           {item.installs && (
             <p>
               <span className="block text-2xl font-semibold">{item.installs}</span>
@@ -370,10 +407,10 @@ export function ItemPage({
   )
 }
 
-const KINDS: { kind: MarketKind; title: string }[] = [
-  { kind: "skill", title: "Skills" },
-  { kind: "mcp", title: "MCP servers" },
-  { kind: "plugin", title: "Plugins" },
+const KINDS: { kind: MarketKind; tab: MarketTab; title: string; none: string }[] = [
+  { kind: "skill", tab: "skills", title: "Skills", none: "No skills" },
+  { kind: "mcp", tab: "mcp", title: "MCP servers", none: "No MCP servers" },
+  { kind: "plugin", tab: "plugins", title: "Plugins", none: "No plugins" },
 ]
 
 /** Something installed, and every bot that has it. */
@@ -390,23 +427,41 @@ export interface WaitingRow extends Step {
 }
 
 /**
- * What is installed, what waits on the reader first. One bot's have a switch each; in Lineup a row is
- * one thing however many bots have it, with their coins, and its page has their switches.
+ * What is installed, what waits on the reader first. One bot's have a switch each; every bot's are a
+ * row for each thing however many bots have it, with their faces, and its page has their switches.
  */
 export function AddedList({
-  rows,
-  waiting,
-  several,
+  rows: all,
+  waiting: everyWait,
+  tab,
+  bots,
+  only,
+  own,
   onOpen,
   onSwitch,
 }: {
   rows: AddedRow[]
   waiting: WaitingRow[]
-  /** The rows are every bot's. */
-  several?: boolean
+  /** The kind shown, or all of them. */
+  tab: MarketTab
+  bots: Bot[]
+  /** The one bot whose things are shown, where there are several. */
+  only?: Bot
+  /** The way to add a server no source lists, last among the servers. */
+  own?: ReactNode
   onOpen: (item: MarketItem) => void
   onSwitch: (item: MarketItem, side: Side, on: boolean) => void
 }) {
+  const several = bots.length > 1 && !only
+  const shown = KINDS.filter((one) => tab === "discover" || one.tab === tab)
+  const mine = (item: MarketItem, bot: Bot) =>
+    (!only || bot.id === only.id) && shown.some((one) => one.kind === item.kind)
+  const waiting = everyWait.filter((row) => mine(row.item, row.bot))
+  const rows = all.flatMap((row) => {
+    const sides = row.sides.filter((side) => mine(row.item, side.bot))
+    return sides.length ? [{ ...row, sides }] : []
+  })
+  const whose = only ?? (bots.length === 1 ? bots[0] : undefined)
   const open = (item: MarketItem, sub: string, trouble?: boolean) => (
     <button
       type="button"
@@ -434,6 +489,12 @@ export function AddedList({
   })
   return (
     <div className="flex flex-col gap-7">
+      {!rows.length && !waiting.length && (
+        <p className="text-muted-foreground">
+          {tab === "discover" ? "Nothing" : shown[0].none} installed
+          {whose ? ` on ${whose.name}` : ""} yet.
+        </p>
+      )}
       {waiting.length > 0 && (
         <section>
           <h2 className="flex min-h-11 items-center gap-2 text-lg font-semibold">
@@ -457,12 +518,15 @@ export function AddedList({
           ))}
         </section>
       )}
-      {KINDS.map(({ kind, title }) => {
+      {shown.map(({ kind, title }) => {
         const some = settled.filter((row) => row.item.kind === kind)
-        if (!some.length) return null
+        const last = kind === "mcp" && own
+        if (!some.length && !last) return null
         return (
           <section key={kind}>
-            <h2 className="flex min-h-11 items-center text-lg font-semibold">{title}</h2>
+            {tab === "discover" && (
+              <h2 className="flex min-h-11 items-center text-lg font-semibold">{title}</h2>
+            )}
             {some.map(({ item, sides }) => {
               const trouble = sides.find((side) => side.trouble)?.trouble
               return several ? (
@@ -485,6 +549,7 @@ export function AddedList({
                 ))
               )
             })}
+            {last}
           </section>
         )
       })}
@@ -498,7 +563,7 @@ export function OwnServer({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="-mx-2 flex min-h-15 items-center gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent"
+      className="-ml-2 flex min-h-15 w-[calc(100%+0.5rem)] items-center gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent"
     >
       <span
         aria-hidden

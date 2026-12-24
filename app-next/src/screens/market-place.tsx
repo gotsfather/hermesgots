@@ -622,10 +622,7 @@ function Market({
     page,
     tabs,
     tab,
-    onTab: (next) => {
-      setQuery("")
-      onTab(next)
-    },
+    onTab,
     query,
     onQuery: setQuery,
     home: homeAt.held.homes[tab],

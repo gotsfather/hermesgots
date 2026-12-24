@@ -3,12 +3,14 @@ import { Capacitor, registerPlugin } from "@capacitor/core"
 
 import { setBackProgress } from "@/lib/back-gesture"
 import { readLocal, writeLocal } from "@/lib/local"
+import { isDesktop, onDesktopLink } from "@/lib/desktop"
 import { closeTopOverlay } from "@/lib/overlay-back"
 import { isNative } from "@/lib/platform"
 import { tell } from "@/lib/tell"
 
 /**
- * The Android app's ties to the device: sign-in returns, `gots://` links, and the back button.
+ * The Android app's ties to the device: sign-in returns, `gots://` links (the Mac app's too), and the
+ * back button.
  */
 
 const NOTIFICATION_SETTINGS_PLUGIN = "NotificationSettings"
@@ -45,8 +47,8 @@ export async function openNotificationSettings(): Promise<string | undefined> {
 export const SITE_URL = (import.meta.env.VITE_SITE_URL ?? "").replace(/\/+$/, "")
 
 /**
- * The site this build is served from: the deploy baked into the app, whose webview sits on
- * `https://localhost`, or the origin of the page serving the site. One rule for everything that has
+ * The site this build is served from: the deploy baked into the Android and Mac apps, whose webviews
+ * sit on `https://localhost` and `tauri://localhost`, or the origin of the page serving the site. One rule for everything that has
  * to name this site — the legacy import, a Server access flow's return page, the start that hands
  * the host its address — since a copy per caller is an answer that drifts.
  */
@@ -102,7 +104,7 @@ function handLink(url: string | undefined) {
  * still sees the tap that opened the app.
  */
 export function onAppLink(take: AppLink) {
-  if (!isNative()) return
+  if (!isNative() && !isDesktop()) return
   appLinks.add(take)
   if (listeningForLinks) {
     // A handler that arrives after the launch address was read is still owed it.
@@ -110,6 +112,12 @@ export function onAppLink(take: AppLink) {
     return
   }
   listeningForLinks = true
+  if (isDesktop()) {
+    void onDesktopLink((url) => {
+      if (url.startsWith("gots://") && !handLink(url)) launchAddress = url
+    }).catch((error: unknown) => console.debug("[gots] the shell hands over no links", error))
+    return
+  }
   void App.addListener("appUrlOpen", ({ url }) => {
     handLink(url)
   })

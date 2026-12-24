@@ -2208,6 +2208,13 @@ class McpAccessTests(unittest.TestCase):
         self.assertFalse(found["drive"]["access"])
         self.assertFalse(found["theirs"]["access"])
 
+    def test_a_bare_exception_name_is_said_in_words(self):
+        """Hermes keeps only ``CancelledError`` of a server whose process ended while it connected."""
+        self.assertEqual(
+            "It stopped before it connected.", mcp._reason("failed", {"error": "CancelledError"})
+        )
+        self.assertEqual("502 from it", mcp._reason("failed", {"error": "502 from it"}))
+
     def test_a_start_mints_a_flow_that_comes_back_to_the_sites_page(self):
         """The flow ends on the site's page for this server, and the row opens the provider's URL.
 
@@ -2255,6 +2262,26 @@ class McpAccessTests(unittest.TestCase):
         self.assertEqual(
             "https://a-debug-build.example/mcp/callback/drive", calls[0]["flow"].redirect_uri
         )
+
+    def test_the_android_and_mac_apps_name_the_site_they_were_built_for(self):
+        """Their own pages are no address a browser can open, so the site they name is taken instead."""
+        self.link({})
+        for shell in ("https://localhost", "tauri://localhost"):
+            with self.subTest(shell):
+                mcp._flows.clear()
+                calls = []
+                with mock.patch.dict(
+                    sys.modules, hermes(servers={"drive": self._oauth()}, calls=calls)
+                ):
+                    mcp.start_access("bot-a", "drive", "https://app.example", shell)
+                self.assertEqual(
+                    "https://app.example/mcp/callback/drive", calls[0]["flow"].redirect_uri
+                )
+                for site in ("http://app.example", "tauri://localhost", None):
+                    mcp._flows.clear()
+                    with mock.patch.dict(sys.modules, hermes(servers={"drive": self._oauth()})):
+                        with self.assertRaises(mcp.McpError):
+                            mcp.start_access("bot-a", "drive", site, shell)
 
     def test_a_site_the_request_does_not_bear_out_is_no_site_to_come_back_to(self):
         """A caller can only name the site it was called from; anything else falls to the record.

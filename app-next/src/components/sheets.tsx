@@ -162,6 +162,7 @@ export function BottomSheet({ label, children, onClose, className, edge }: Sheet
 /** A row of a sheet or a menu: icon, words, and whatever it ends with. */
 export function SheetRow({
   icon: Icon,
+  lead,
   title,
   sub,
   end,
@@ -170,7 +171,9 @@ export function SheetRow({
   role,
   onClick,
 }: {
-  icon: LucideIcon
+  icon?: LucideIcon
+  /** A picture of its own in the icon's place, as a bot's face. */
+  lead?: ReactNode
   title: string
   sub?: string
   end?: ReactNode
@@ -190,9 +193,12 @@ export function SheetRow({
   )
   const content = (
     <>
-      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
-        <Icon className="size-4" aria-hidden />
-      </span>
+      {lead}
+      {Icon && (
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+          <Icon className="size-4" aria-hidden />
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{title}</span>
         {sub && <span className="block text-xs text-muted-foreground">{sub}</span>}
