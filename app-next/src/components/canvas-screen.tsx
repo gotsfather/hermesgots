@@ -33,7 +33,6 @@ import { PageTitle, PageFrame } from "./page-frame"
 import { useDevice } from "./responsive"
 import { StartBox, StartSend, useStartChoice } from "./start-box"
 import {
-  GALLERY,
   SEED,
   SEED_FACES,
   STARTERS,
@@ -66,7 +65,6 @@ import {
   CanvasHome,
   CanvasCachedBoard,
   CanvasStartSheet,
-  GallerySheet,
   HomeScreenMock,
   CanvasMenu,
   DeleteSheet,
@@ -241,7 +239,6 @@ export function CanvasScreen({
   const [mode, setMode] = useState<CanvasMode>(appearanceMode)
   const [withData, setWithData] = useState(true)
   const [vault, setVault] = useState<Record<string, boolean>>({})
-  const [installed, setInstalled] = useState<Record<string, "busy" | "done">>({})
   const [toast, setToast] = useState("")
   const say = setToast
   const count = useRef(0)
@@ -456,7 +453,6 @@ export function CanvasScreen({
       lead={lead}
       cards={shown.map((c) => tileOf(c))}
       empty={!mine.length}
-      onGallery={() => setSheet("gallery")}
     />
   )
 
@@ -691,21 +687,6 @@ export function CanvasScreen({
             say(`${current.title} deleted`)
           }}
           onKeep={() => setSheet("")}
-        />
-      )}
-      {sheet === "gallery" && (
-        <GallerySheet
-          items={GALLERY}
-          installed={installed}
-          onInstall={(slug) => {
-            setInstalled((i) => ({ ...i, [slug]: "busy" }))
-            later(() => {
-              setInstalled((i) => ({ ...i, [slug]: "done" }))
-              say("Installed. It runs locked down until you trust it.")
-            }, 900)
-          }}
-          onImport={() => say("Pick a .canvas file")}
-          onClose={() => setSheet("")}
         />
       )}
       {toast && <Toast>{toast}</Toast>}

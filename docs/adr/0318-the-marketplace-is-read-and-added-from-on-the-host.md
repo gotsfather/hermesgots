@@ -1,5 +1,8 @@
 # The marketplace is read and added from on the host
 
+**Amended by [ADR 0329](0329-the-gallery-is-a-kind-in-the-marketplace.md)**: the Gallery's canvases
+are a fourth kind, `canvas:<slug>`, with Import a canvas file beside them.
+
 Add a server vanished from the app when Hermes dropped its own MCP catalogue (`hermes_cli.mcp_catalog`),
 and there had never been a way to add a skill or a Hermes plugin. All three now come from one place,
 the **Marketplace**, an eleventh place in the menu.

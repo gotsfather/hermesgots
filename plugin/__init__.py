@@ -1580,7 +1580,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         )
 
     def market_add_body(body: Any) -> Any:
-        """The listing, the values it asked for, and whether a scan's warning was read and passed."""
+        """The listing, the values it asked for, whether a scan's warning was read and passed, and
+        the app's name for the bot, which a canvas keeps."""
         values = body.get("values", {}) if body is not None else None
         if (
             body is None
@@ -1589,7 +1590,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             or not all(isinstance(k, str) and isinstance(v, str) for k, v in values.items())
         ):
             raise ValueError('Body must be {"id": "<listing>", "values": {"NAME": "value"}}')
-        return body["id"], values, body.get("anyway") is True
+        bot = body.get("profile_id")
+        return body["id"], values, body.get("anyway") is True, bot if isinstance(bot, str) else None
 
     def market_held_body(body: Any) -> Any:
         """Something the bot has: the listing it is, and the name the bot has it under."""
