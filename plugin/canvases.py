@@ -2064,6 +2064,8 @@ def delete(
         if found is None:
             raise CanvasError("There is no such canvas.", 404)
         now = int(time.time() * 1000)
+        # Before the erase: whether there was a widget is read from the versions it takes.
+        note_widget_moved(conn, canvas_id)
         _erase(conn, canvas_id)
     # A queued turn for this canvas would be posted to a session that is about to be gone.
     try:

@@ -1,11 +1,14 @@
 /** A widget's page and its canvas's documents, read from the host and kept on this device. */
 import { readAnswer, forgetAnswer } from "@/lib/host-answers"
 import { PluginRefused, pluginCall, type HostConnection } from "@/lib/plugin-info"
+import { forgetCached } from "@/lib/media-cache"
+import { WIDGET_SIZES } from "@/lib/widget-sizes"
 import { widgetSourceOf } from "@/lib/widget-snapshot"
 import { READ_TIMEOUT_MS } from "@/lib/freshness"
 
 // Not `canvas-widget-source`, whose kept answers may hold only the fields a layout named.
 const KIND = "canvas-widget-source-whole"
+const OLD_KIND = "canvas-widget-source"
 /** Never persist a bearer token in a key, or reuse a source across credential changes. */
 export async function widgetAuthKey(host: HostConnection, id: string) {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(host.apiKey))
@@ -13,7 +16,15 @@ export async function widgetAuthKey(host: HostConnection, id: string) {
 }
 export async function forgetWidgetSource(host: HostConnection, id: string) {
   if (!globalThis.crypto?.subtle) return
-  await forgetAnswer(host.baseUrl, KIND, await widgetAuthKey(host, id))
+  const key = await widgetAuthKey(host, id)
+  await Promise.all([
+    forgetAnswer(host.baseUrl, KIND, key),
+    // What a build before ADR 0317 kept: the cut-down source, and the pictures the host drew.
+    forgetAnswer(host.baseUrl, OLD_KIND, key),
+    ...WIDGET_SIZES.flatMap((size) =>
+      ["light", "dark"].map((mode) => forgetCached(host.baseUrl, `widget:${key}:${size}:${mode}`)),
+    ),
+  ])
 }
 const pending = new Map<string, ReturnType<typeof fetchWidgetSource>>()
 export function readWidgetSource(host: HostConnection, id: string) {

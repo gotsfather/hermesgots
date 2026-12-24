@@ -127,9 +127,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   frame, with Not made yet over the grid and a line saying to ask for it in Change it.
 - Light or dark is one icon button over the grid. Under a divider, Refresh is a stepped slider from
   15 min at one end to By hand at the other, the pace named in the accent colour. Under another, the
-  actions as Material 3 list rows with icons: Add to home screen, Enable local background refresh
-  (only for a legacy HTML widget, greyed while a build runs), Refresh now and Remove widget, the last
-  in the destructive colour. No buttons pinned at the foot.
+  actions as Material 3 list rows with icons: Add to home screen (Android only), Refresh now and
+  Remove widget, the last in the destructive colour. No buttons pinned at the foot.
 
 ### A canvas's face
 

@@ -388,6 +388,9 @@ class WidgetStorageTest(unittest.TestCase):
                 self.assertEqual(nudges(change), [one])
         with self.subTest("nothing removed"):
             self.assertEqual(nudges(lambda: canvases.remove_doc(path, one, "tasks", "missing")), [])
+        with self.subTest("the canvas deleted"):
+            gone = lambda: canvases.delete(path, one, home=self.home)
+            self.assertEqual(nudges(gone), [one])
 
 
 class WidgetSourceRouteTest(unittest.TestCase):

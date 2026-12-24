@@ -7,7 +7,9 @@ import {
   widgetSourceOf,
   type WidgetSource,
 } from "@/lib/widget-snapshot"
-import { readWidgetSource } from "@/lib/widget-source"
+import { forgetWidgetSource, readWidgetSource, widgetAuthKey } from "@/lib/widget-source"
+import { keepAnswer, keptAnswer } from "@/lib/host-answers"
+import { mediaKey } from "@/lib/media-key"
 import { find, mount, until } from "./component-kit"
 import { db } from "@/lib/db"
 import { headFirst } from "@/lib/widget-page"
@@ -152,4 +154,39 @@ test("a widget's page starts at its head, with nothing the page wrote ahead of i
     `<!doctype html><html lang="en" class='a b'><head><title>t</title></head><body>b</body></html>`,
   )
   assert.equal(headFirst("<p>no head</p>"), undefined)
+})
+
+test("forgetting a widget takes what an older build kept of it, and nothing of another's", async () => {
+  const { host } = at("forgotten")
+  const kinds = ["canvas-widget-source", "canvas-widget-source-whole"]
+  const pictureOf = async (id: string, size: string) =>
+    mediaKey(host.baseUrl, `widget:${await widgetAuthKey(host, id)}:${size}:dark`)
+  for (const id of ["c1", "c2"]) {
+    for (const kind of kinds)
+      await keepAnswer(host.baseUrl, kind, await widgetAuthKey(host, id), source)
+    for (const size of ["2x2", "4x4"])
+      await db.mediaCache.put({
+        key: await pictureOf(id, size),
+        blob: new Blob(["x"]),
+        type: "image/png",
+        size: 1,
+        at: 1,
+      })
+  }
+  try {
+    await forgetWidgetSource(host, "c1")
+    const kept = async (id: string) => {
+      const rows: boolean[] = []
+      for (const kind of kinds)
+        rows.push(!!(await keptAnswer(host.baseUrl, kind, await widgetAuthKey(host, id))))
+      for (const size of ["2x2", "4x4"])
+        rows.push(!!(await db.mediaCache.get(await pictureOf(id, size))))
+      return rows
+    }
+    assert.deepEqual(await kept("c1"), [false, false, false, false])
+    assert.deepEqual(await kept("c2"), [true, true, true, true])
+  } finally {
+    await db.hostAnswers.clear()
+    await db.mediaCache.clear()
+  }
 })
