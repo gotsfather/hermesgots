@@ -982,7 +982,7 @@ test("Pin to sidebar puts a canvas in the bot's Places, and Unpin from sidebar t
         await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
         await press("Canvas options")
         assert.ok(
-          [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Unpin"),
+          [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Unpin from top"),
           "the home's own pin stays its own row",
         )
         await press("Pin to sidebar")

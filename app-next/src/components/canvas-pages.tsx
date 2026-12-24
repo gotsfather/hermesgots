@@ -508,7 +508,7 @@ export function CanvasMenu({
       )}
       <SheetRow
         icon={canvas.pinned ? PinOffIcon : PinIcon}
-        title={canvas.pinned ? "Unpin" : "Pin to the top"}
+        title={canvas.pinned ? "Unpin from top" : "Pin to the top"}
         onClick={onPin}
       />
       {onPlaces && (
