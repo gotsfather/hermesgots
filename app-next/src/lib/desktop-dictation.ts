@@ -130,6 +130,11 @@ export function deliverTake(text: string): Promise<Delivered> {
   return desktopInvoke("hold_deliver", { text })
 }
 
+/** Where the overlay's card is drawn, in CSS pixels from its window's top left, for the shell to drag. */
+export function placeHoldCard(rect: { x: number; y: number; width: number; height: number }) {
+  return desktopInvoke<void>("hold_card", rect)
+}
+
 export function showHoldOverlay(visible: boolean): Promise<void> {
   return desktopInvoke("hold_overlay", { visible })
 }

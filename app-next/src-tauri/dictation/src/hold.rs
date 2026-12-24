@@ -5,7 +5,9 @@
 //! - **Hold** (push to talk): the take starts once the key has been down `START_AFTER` and ends when it
 //!   is let go, if it was down `TAP_UNDER` or longer.
 //! - **Tap** (hands free): a press let go sooner starts a take, or keeps the one it started, that runs
-//!   with no key down. The next press of the key ends it, and so does Escape.
+//!   with no key down. The next press of the key ends it and keeps what was said.
+//!
+//! Escape, while a take runs either way, throws it away: nothing is pasted or kept.
 //!
 //! Any other key pressed while the key is down makes it a chord: nothing starts, and a take already
 //! started is cancelled, since the person was typing a character rather than talking. Keys typed
@@ -18,7 +20,7 @@ use serde::{Deserialize, Serialize};
 pub const START_AFTER: Duration = Duration::from_millis(150);
 /// A press let go sooner than this is a tap, which leaves the take running hands free.
 pub const TAP_UNDER: Duration = Duration::from_millis(300);
-/// Escape's key code, which ends a take that runs hands free.
+/// Escape's key code, which throws a running take away.
 pub const ESCAPE: i64 = 53;
 
 /// The keys a person holds, as the page recorded them: `KeyboardEvent.code` names, such as
@@ -369,7 +371,7 @@ impl Hold {
                 started.then_some(Action::Cancel),
             ),
             (Phase::Down { started: true, .. }, Event::Escape) => {
-                (Phase::Ending, Some(Action::Stop))
+                (Phase::Ending, Some(Action::Cancel))
             }
             (Phase::Down { at, .. }, Event::Escape) => (
                 Phase::Down {
@@ -395,7 +397,7 @@ impl Hold {
                 Some(Action::Start),
             ),
             (Phase::HandsFree, Event::Key { down: true }) => (Phase::Ending, Some(Action::Stop)),
-            (Phase::HandsFree, Event::Escape) => (Phase::Idle, Some(Action::Stop)),
+            (Phase::HandsFree, Event::Escape) => (Phase::Idle, Some(Action::Cancel)),
             (Phase::Ending, Event::Key { down: false }) => (Phase::Idle, None),
             (phase, _) => (phase, None),
         };
@@ -408,7 +410,7 @@ impl Hold {
         matches!(self.phase, Phase::Down { .. })
     }
 
-    /// Whether Escape would end a take now, so the tap keeps it from the app in front.
+    /// Whether Escape would throw a take away now, so the tap keeps it from the app in front.
     pub fn escape_ends(&self) -> bool {
         matches!(
             self.phase,
@@ -492,19 +494,19 @@ mod tests {
         assert_eq!(hold.on(Event::Tick, at(160, base)), Some(Action::Start));
         assert_eq!(hold.on(Event::Key { down: false }, at(250, base)), None);
         assert!(hold.escape_ends());
-        assert_eq!(hold.on(Event::Escape, at(3000, base)), Some(Action::Stop));
+        assert_eq!(hold.on(Event::Escape, at(3000, base)), Some(Action::Cancel));
         assert!(!hold.escape_ends(), "a later Escape is the app's");
         assert!(!hold.active());
         assert_eq!(hold.on(Event::Escape, at(3100, base)), None);
     }
 
     #[test]
-    fn escape_ends_a_held_take_and_its_release_is_nothing() {
+    fn escape_throws_a_held_take_away_and_its_release_is_nothing() {
         let base = Instant::now();
         let mut hold = Hold::default();
         hold.on(Event::Key { down: true }, base);
         hold.on(Event::Tick, at(160, base));
-        assert_eq!(hold.on(Event::Escape, at(900, base)), Some(Action::Stop));
+        assert_eq!(hold.on(Event::Escape, at(900, base)), Some(Action::Cancel));
         assert_eq!(hold.on(Event::Key { down: false }, at(1200, base)), None);
     }
 

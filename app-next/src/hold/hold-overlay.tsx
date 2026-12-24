@@ -19,6 +19,7 @@ import { LocalTake, localTakeSetup } from "@/chat-next/local-take"
 import { HoldOverlayView, type HoldPhase, type HoldTarget } from "@/components/hold-overlay-view"
 import {
   deliverTake,
+  placeHoldCard,
   showHoldOverlay,
   type HoldLook,
   type HoldSettings,
@@ -117,9 +118,11 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
     logTake(result, current instanceof LocalTake, chat).catch((error: unknown) =>
       console.debug("[gots] logging a held take", error),
     )
+    // Words that landed where the person is typing need no word of their own: the overlay just goes.
+    if (delivered.pasted) return hide()
     say(
-      delivered.pasted ? "Pasted" : delivered.copied ? "Copied" : "Couldn’t copy it",
-      delivered.copied || delivered.pasted ? OUTCOME_MS : PROBLEM_MS,
+      delivered.copied ? "Copied" : "Couldn’t copy it",
+      delivered.copied ? OUTCOME_MS : PROBLEM_MS,
     )
   }
 
@@ -215,6 +218,21 @@ export function HoldOverlay({ beforeTake }: { beforeTake?: () => void }) {
       unlisten?.()
     }
   }, [])
+
+  // The shell drags the card, not the window around it, so it is told where the card is drawn.
+  useEffect(() => {
+    if (phase === "hidden") return
+    const card = document.querySelector<HTMLElement>("[data-hold-card]")
+    if (!card) return
+    const place = () => {
+      const { x, y, width, height } = card.getBoundingClientRect()
+      void placeHoldCard({ x, y, width, height }).catch(() => undefined)
+    }
+    place()
+    const watcher = new ResizeObserver(place)
+    watcher.observe(card)
+    return () => watcher.disconnect()
+  }, [phase, look])
 
   return (
     <HoldOverlayView
