@@ -1,4 +1,4 @@
-/* The bots' coins, shared by the landing page and the mono draft: the coin as a box that can swap to
+/* The bots' coins, shared by the landing page and the community page: the coin as a box that can swap to
    a second state under a pointer, then the motion for each state. */
 .bot {
   position: relative;
