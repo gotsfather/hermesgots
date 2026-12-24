@@ -151,6 +151,8 @@ export function leaveOverlays(): Promise<void> | undefined {
   return new Promise((resolve) => {
     window.addEventListener("popstate", () => resolve(), { once: true })
     for (const layer of leaving.toReversed()) layer.close()
-    window.history.go(-leaving.length - spentUnder(leaving[0].below))
+    window.history.go(
+      -leaving.length - leaving.reduce((n, layer) => n + spentUnder(layer.below), 0),
+    )
   })
 }

@@ -42,3 +42,15 @@ test("a navigation leaves a spent entry under the layer it closes", async () => 
   assert.equal(token(), undefined, "the spent selection entry went with the sheet's")
   sheet.detach()
 })
+
+test("a navigation takes a spent entry between two open layers too", async () => {
+  window.history.replaceState({ page: true }, "")
+  const bottom = registerOverlay(() => undefined)
+  const middle = registerOverlay(() => undefined)
+  const top = registerOverlay(() => undefined)
+  middle.detach()
+  await leaveOverlays()
+  assert.equal(token(), undefined, "back on the page's own entry")
+  top.detach()
+  bottom.detach()
+})

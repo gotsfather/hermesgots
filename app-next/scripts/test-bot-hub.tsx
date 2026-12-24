@@ -1187,6 +1187,22 @@ test("the Threads page lists side chats only: no Code or Rooms pills, sessions o
 test("the Threads page leaves the sidebar's day whole, before and after a thread opens", async () => {
   await saveSettings({ todayUnfolded: true })
   const realFetch = globalThis.fetch
+  const midnight = new Date()
+  midnight.setHours(24, 0, 0, 0)
+  const job = {
+    id: "brief",
+    name: "Morning brief",
+    enabled: true,
+    schedule: { kind: "cron", expr: "0 8 * * *", display: "0 8 * * *" },
+    next_run_at: new Date(Math.min(Date.now() + 60_000, midnight.getTime() - 1000)).toISOString(),
+  }
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["cron_runs"] }))
+    if (url.includes("/api/jobs")) return new Response(JSON.stringify({ jobs: [job] }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
   const wasRect = HTMLElement.prototype.getBoundingClientRect
   HTMLElement.prototype.getBoundingClientRect = () =>
     ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
@@ -1215,6 +1231,10 @@ test("the Threads page leaves the sidebar's day whole, before and after a thread
       assert.match(side, /Car insurance renewal/, "the list's side chat is there")
       assert.match(side, /Saturday plans/, "Threads doesn't narrow the sidebar to side chats")
       assert.match(side, /Fix the login bug/, "and the code session stays too")
+      await until(
+        () => /Morning brief/.test(find('aside[aria-label="Sidebar"]')?.textContent ?? ""),
+        "and Later's routine",
+      )
     })
     await mount(render("/bot/p1/threads/sess1"), async () => {
       await settle()
