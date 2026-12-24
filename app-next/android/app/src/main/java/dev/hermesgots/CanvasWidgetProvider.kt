@@ -53,9 +53,15 @@ class CanvasWidgetProvider : AppWidgetProvider() {
             WidgetRules.sizeClassForDp(minW, minH),
             binding.supportedSizes,
         )
-        // Any resize redraws: the picture is drawn for the cell itself, not only its size class.
-        WidgetConfig.put(context, binding.copy(sizeClass = nextSize, lastEtag = null))
-        CanvasWidgetWorker.enqueueNow(context, appWidgetId)
+        val resized = binding.copy(sizeClass = nextSize)
+        WidgetConfig.put(context, resized)
+        // Any resize redraws: the picture is drawn for the cell itself, not only its size class. Until
+        // it lands, the last one would stand in a box it wasn't drawn for, so the Gots mark does.
+        val drawing = CanvasWidgetWorker.enqueueNow(context, appWidgetId, resized = true)
+        val shape = WidgetFit.cells(context, appWidgetId, appWidgetManager).firstOrNull()
+        val fits = shape == null || WidgetConfig.cellImageFile(context, appWidgetId, shape).isFile
+        if (drawing && !fits && !binding.removed) showResizing(context, appWidgetId, appWidgetManager, resized)
+        else renderWidget(context, appWidgetId, appWidgetManager, resized)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -68,6 +74,22 @@ class CanvasWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val FALLBACK_EDGE_PX = 768
+
+        /** The Gots mark alone, for a widget whose picture is being drawn again for a new shape. */
+        private fun showResizing(
+            context: Context,
+            appWidgetId: Int,
+            manager: AppWidgetManager,
+            binding: WidgetConfig.Binding,
+        ) {
+            val views = RemoteViews(context.packageName, R.layout.canvas_widget_resizing)
+            views.setContentDescription(android.R.id.background, binding.title)
+            views.setOnClickPendingIntent(
+                android.R.id.background,
+                openCanvasIntent(context, appWidgetId, binding.canvasId, binding.botId),
+            )
+            manager.updateAppWidget(appWidgetId, views)
+        }
 
         fun renderWidget(
             context: Context,
@@ -166,14 +188,11 @@ class CanvasWidgetProvider : AppWidgetProvider() {
         fun bindAndSchedule(
             context: Context,
             binding: WidgetConfig.Binding,
-            fetchNow: Boolean = true,
         ) {
             WidgetConfig.put(context, binding)
             renderWidget(context, binding.appWidgetId, binding = binding)
             CanvasWidgetWorker.schedulePeriodic(context, binding.appWidgetId, binding.refreshMinutes)
-            if (fetchNow) {
-                CanvasWidgetWorker.enqueueNow(context, binding.appWidgetId)
-            }
+            CanvasWidgetWorker.enqueueNow(context, binding.appWidgetId)
         }
 
         // ADR 0233: gots://canvas?id=<id>&bot=<bot> opens the canvas on its own bot.
@@ -190,7 +209,7 @@ class CanvasWidgetProvider : AppWidgetProvider() {
         )
 
         // The picture is drawn at the cell's own pixels, so it is shown at them: only one bigger
-        // than the cell (an older plugin's, or a cell that shrank) is decoded down.
+        // than the cell (a cell that shrank) is decoded down.
         private fun maxEdgeFor(
             context: Context,
             manager: AppWidgetManager,

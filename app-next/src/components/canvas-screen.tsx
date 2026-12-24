@@ -14,8 +14,6 @@ import { orderKey, setCanvasOrder, toFront, useCanvasOrder } from "@/lib/canvas-
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { Toast } from "./hub"
-import { LocalWidgetLayout } from "./local-widget-layout"
-import { widgetLayoutOf } from "@/lib/widget-layout"
 import { PageTitle, PageFrame } from "./page-frame"
 import { useDevice } from "./responsive"
 import { StartBox, StartSend, useStartChoice } from "./start-box"
@@ -67,8 +65,6 @@ export type CanvasStart =
   | "page"
   | "standalone"
   | "widget"
-  | "widgetlegacy"
-  | "widgetmissing"
   | "cachedloading"
   | "cachedaway"
   | "homescreen"
@@ -95,8 +91,6 @@ const OPEN: Partial<Record<CanvasStart, string>> = {
   page: "energy",
   standalone: "energy",
   widget: "energy",
-  widgetlegacy: "energy",
-  widgetmissing: "energy",
   plan: "trip",
   point: "energy",
   options: "energy",
@@ -109,8 +103,6 @@ const OPEN: Partial<Record<CanvasStart, string>> = {
 
 const SHEET: Partial<Record<CanvasStart, Sheet>> = {
   widget: "widget",
-  widgetlegacy: "widget",
-  widgetmissing: "widget",
   options: "options",
   settings: "settings",
   makewidget: "widget",
@@ -167,59 +159,24 @@ function planFor(b: BuildView) {
     : `I’ll ${b.ask?.toLowerCase().replace(/\.$/, "") ?? "make the change"}, keeping the rest of the page as it is.`
 }
 
-function SeededLocalWidget({
-  canvas,
-  size,
-  mode,
-  saved = false,
-}: {
-  canvas: Seeded
-  size: WidgetSize
-  mode: CanvasMode
-  saved?: boolean
-}) {
-  const layout = widgetLayoutOf({
-    version: 1,
-    title: canvas.title,
-    accent: "teal",
-    blocks: [
-      {
-        type: "metric",
-        label: (canvas.drawn.sub ?? "Latest").slice(0, 48),
-        value: canvas.drawn.value ?? "—",
-      },
-      {
-        type: "sparkline",
-        label: "Recent activity",
-        collection: "readings",
-        field: "value",
-        limit: 7,
-      },
-    ],
-  })!
-  const documents = (canvas.drawn.spark ?? []).map((value, i) => ({
-    collection: "readings",
-    id: String(i),
-    at: i,
-    doc: { value },
-  }))
+/** A widget drawn from what this device kept, as `HostPicture` marks it with the host away. */
+function SavedWidget({ canvas, size }: { canvas: Seeded; size: WidgetSize }) {
   return (
-    <span className="relative block size-full" data-local-widget>
-      <LocalWidgetLayout
-        layout={layout}
-        documents={documents}
-        partial={false}
+    <span className="relative block size-full">
+      <DrawnWidget
+        title={canvas.title}
+        mark={canvas.mark}
+        hue={canvas.hue}
         size={size}
-        mode={mode}
+        drawn={canvas.drawn}
       />
-      {saved && (
-        <span className="pointer-events-none absolute bottom-1 left-2 rounded-full bg-background/95 px-2 py-0.5 text-[10px] text-muted-foreground ring-1 ring-border">
-          Saved data
-        </span>
-      )}
+      <span className="pointer-events-none absolute bottom-1 left-2 rounded-full bg-background/95 px-2 py-0.5 text-[10px] text-muted-foreground ring-1 ring-border">
+        Saved data
+      </span>
     </span>
   )
 }
+
 export function CanvasScreen({
   start = "home",
   appearanceMode = "light",
@@ -403,7 +360,7 @@ export function CanvasScreen({
   const lead = leadParts(mine)
   const face = (c: Seeded, size: WidgetSize, saved?: boolean) =>
     saved ? (
-      <SeededLocalWidget canvas={c} size={size} mode={appearanceMode} saved />
+      <SavedWidget canvas={c} size={size} />
     ) : (
       <DrawnWidget title={c.title} mark={c.mark} hue={c.hue} size={size} drawn={c.drawn} />
     )
@@ -576,20 +533,16 @@ export function CanvasScreen({
         <WidgetSheet
           canvas={sheetC}
           preview={
-            sheetC.widget && start !== "widgetmissing" ? (
+            sheetC.widget ? (
               <div className={cn(mode === "dark" && "dark")}>
                 <WidgetFace size={widgetSize}>
-                  {start === "widget" ? (
-                    <SeededLocalWidget canvas={sheetC} size={widgetSize} mode={mode} />
-                  ) : (
-                    <DrawnWidget
-                      title={sheetC.title}
-                      mark={sheetC.mark}
-                      hue={sheetC.hue}
-                      size={widgetSize}
-                      drawn={sheetC.drawn}
-                    />
-                  )}
+                  <DrawnWidget
+                    title={sheetC.title}
+                    mark={sheetC.mark}
+                    hue={sheetC.hue}
+                    size={widgetSize}
+                    drawn={sheetC.drawn}
+                  />
                 </WidgetFace>
               </div>
             ) : undefined
@@ -605,20 +558,7 @@ export function CanvasScreen({
           }}
           onBoard={Boolean(faceOf(sheetC.id))}
           onToggleBoard={(on) => toggleFace(sheetC, on)}
-          native={start === "widget" || start === "widgetlegacy" || start === "widgetmissing"}
-          onHome={
-            start === "widget" || start === "widgetlegacy"
-              ? () => say("Added to home screen")
-              : undefined
-          }
-          onUpgrade={
-            start === "widgetlegacy" || start === "widgetmissing"
-              ? () => {
-                  askChange(sheetC.id, "Enable local background refresh", true)
-                  say("Hermes is planning local background refresh")
-                }
-              : undefined
-          }
+          onHome={start === "widget" ? () => say("Added to home screen") : undefined}
           onRefreshNow={() => say("Drawing it again")}
           onRemove={() => {
             askChange(sheetC.id, "Remove the widget")

@@ -1,18 +1,15 @@
 /**
  * A bot's canvases on its host: the plugin's `canvases` routes (`plugin/canvases.py`, `builds.py`,
- * `canvas_widgets.py`, `canvas_transfer.py`, `gallery.py`). The host keeps the record, the versions,
- * the data and the builds, and draws the widgets; the app lists them, draws the version a record
+ * `canvas_transfer.py`, `gallery.py`). The host keeps the record, the versions,
+ * the data and the builds; the app lists them, draws the version a record
  * points at, and asks for changes. A change is a request on the canvas's own queue, which the host
  * hands to the canvas's build, so it runs with the app closed.
  *
  * Every answer is read here into the app's own shape, so a screen never reads a wire field.
  */
 import { widgetMetaOf, type CanvasWidgetMeta } from "@/lib/canvas-widget"
-import type { CanvasMode } from "@/lib/canvas-document"
 import type { CanvasDoc, CanvasGrant } from "@/lib/canvas-bridge"
-import type { WidgetSize } from "@/lib/widget-sizes"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
-import { pluginRoot } from "@/lib/host-url"
 import { PluginRefused, pluginBlob, pluginCall, type HostConnection } from "@/lib/plugin-info"
 import { saveFile, type Staged } from "@/chat-next/attach"
 import { attachmentsText } from "@/lib/attachment-text"
@@ -37,10 +34,8 @@ export const CANVAS_FEATURES = {
   gallery: "canvas_gallery",
   /** A newer Gallery version of an installed canvas, offered and taken. */
   galleryUpdates: "canvas_gallery_updates",
-  /** The host draws widgets. */
-  widgets: "canvas_widgets",
-  /** Local authoring/source independent of host Chromium. */
-  localWidgets: "canvas_widget_local",
+  /** Widgets, whose source a device reads and draws. */
+  widgets: "canvas_widget_local",
 } as const
 
 /** Where a build is (`builds.py`): working, then one of the three it never comes back from. */
@@ -440,39 +435,6 @@ export async function dataPage(
       })
     : []
   return { docs, next: text(body?.next) || null, count: num(body?.count) }
-}
-
-/** The address of a widget's picture, as the host draws it. */
-export function widgetUrl(host: HostConnection, id: string, size: WidgetSize, mode: CanvasMode) {
-  return `${pluginRoot(host.baseUrl)}${root(id, `/widget/render?size=${size}&mode=${mode}`)}`
-}
-
-/** Cold renders on the host take up to a minute. */
-const RENDER_MS = 65_000
-
-/** A widget's picture, fetched with the key. */
-export async function widgetPicture(
-  host: HostConnection,
-  id: string,
-  size: WidgetSize,
-  mode: CanvasMode,
-  signal?: AbortSignal,
-) {
-  return pluginBlob(
-    host,
-    root(id, `/widget/render?size=${size}&mode=${mode}`),
-    signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(RENDER_MS)])
-      : AbortSignal.timeout(RENDER_MS),
-  )
-}
-
-/** Draws the widget again now, past the host's cache. */
-export async function refreshWidget(host: HostConnection, id: string) {
-  await pluginCall(host, root(id, "/widget/refresh"), {
-    body: {},
-    signal: AbortSignal.timeout(RENDER_MS),
-  })
 }
 
 /** The Gallery's canvases. */

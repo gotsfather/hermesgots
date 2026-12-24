@@ -40,7 +40,6 @@ if (!handBackNativeSignIn()) {
   if (isNative())
     window.setTimeout(() => {
       void import("@/lib/canvas-widget-native").then((m) => m.watchCanvasWidgetTheme())
-      void import("@/lib/phone-widgets").then((m) => m.watchPhoneWidgets())
     }, 2000)
 }
 
