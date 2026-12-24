@@ -22,7 +22,8 @@ rest). The bundle lands in `app-next/src-tauri/target/release/bundle/` — or
 and `dmg/`.
 
 No Linux gate builds it, since Tauri does not cross-compile for macOS:
-`.github/workflows/macos.yml` builds the universal bundle on `macos-latest`. It runs on a push to `main` that touches the
+`.github/workflows/macos.yml` builds the universal bundle on `macos-latest`, or on the owner's own Mac when GitHub has no runner to give
+(`docs/agents/ci.md`). It runs on a push to `main` that touches the
 app, on a pull request only where it changes the Mac app's own code (`docs/agents/ci.md` lists the paths), and by
 hand on any branch, and keeps the dmg as `gots-macos-dmg`, which is what anyone downloads.
 
@@ -119,7 +120,8 @@ The app updates itself from the repository's GitHub releases, without the App St
 checks its channel's feed thirty seconds after launch, every six hours and when the channel
 changes, installs that build over the bundle on disk, and then asks *Restart* or *Later* in a native
 dialog. Settings › This device › Updates (`components/update-channel-row.tsx`, through the shell's
-`update_channel` and `set_update_channel` commands) picks the channel: **Stable**, the newest dated
+`update_channel`, `set_update_channel` and `check_for_update` commands) picks the channel, and its
+check button checks and installs at once: **Stable**, the newest dated
 release, or **Latest**, `mac.json` on the rolling `latest` pre-release, whose Mac files every
 merge's `macos.yml` run replaces.
 

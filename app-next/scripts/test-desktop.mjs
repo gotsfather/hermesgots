@@ -8,6 +8,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  checkForUpdate,
   externalFrom,
   isDesktop,
   onDesktopLink,
@@ -159,6 +160,15 @@ test("a picked channel goes to the shell by the command's own argument name", as
   await setUpdateChannel("latest", shell)
   assert.deepEqual(shell.calls, [{ command: "set_update_channel", args: { channel: "latest" } }])
   await assert.rejects(setUpdateChannel("stable", undefined))
+})
+
+test("a check answers the version it installed, or nothing when this is the channel's build", async () => {
+  const installed = fakeShell(() => Promise.resolve("0.2.0"))
+  assert.equal(await checkForUpdate(installed), "0.2.0")
+  assert.deepEqual(installed.calls, [{ command: "check_for_update", args: undefined }])
+  assert.equal(await checkForUpdate(fakeShell(() => Promise.resolve(null))), undefined)
+  await assert.rejects(checkForUpdate(fakeShell(() => Promise.reject(new Error("offline")))))
+  await assert.rejects(checkForUpdate(undefined), "a browser has nothing to check")
 })
 
 test("a gots:// link is taken once: at launch, while it runs, and not again on a reload", async () => {
