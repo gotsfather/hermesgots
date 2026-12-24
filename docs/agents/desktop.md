@@ -22,7 +22,8 @@ rest). The bundle lands in `app-next/src-tauri/target/release/bundle/` — or
 and `dmg/`.
 
 No Linux gate builds it, since Tauri does not cross-compile for macOS:
-`.github/workflows/macos.yml` builds the universal bundle on `macos-latest`. It runs on a push to `main` that touches the
+`.github/workflows/macos.yml` builds the universal bundle on `macos-latest`, or on the owner's own Mac when GitHub has no runner to give
+(`docs/agents/ci.md`). It runs on a push to `main` that touches the
 app, on a pull request only where it changes the Mac app's own code (`docs/agents/ci.md` lists the paths), and by
 hand on any branch, and keeps the dmg as `gots-macos-dmg`, which is what anyone downloads.
 
