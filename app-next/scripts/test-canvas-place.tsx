@@ -22,11 +22,16 @@ import { canvasPlaceId } from "@/lib/place-order"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { LineupScreen } from "@/screens/lineup-hub"
 import { LINEUP_ID, setLayout } from "@/lib/layout-choice"
-import { act } from "react"
+import { act, useState } from "react"
+import { CanvasPage } from "@/components/canvas-frame"
 
 import { click, find, mount, paste, settle, until } from "./component-kit"
 
 const T = Date.now()
+/** A page as the host keeps one: a document with a head, which is what a frame can draw. */
+const PLANTS =
+  "<!doctype html><html lang=en><head><title>Plants</title></head><body><p>Plants</p></body></html>"
+
 const RECORD = {
   id: "c1",
   title: "Plant log",
@@ -882,6 +887,153 @@ test("saved faces stay on screen on a cold Canvas list failure", async () => {
   }
 })
 
+test("a canvas whose host doesn't answer mid-check keeps its last page and its History", async () => {
+  const owner = profile("canvas-checking-away")
+  const checking = {
+    ...RECORD,
+    build: { id: "b2", session: "gots-canvas-b2", phase: "checking", requests: ["Make it blue"] },
+  }
+  const page = pageOf({ ...RECORD, html: PLANTS, tools: [], grants: [] })
+  assert.ok(page)
+  await keepAnswer(owner.baseUrl, "canvas-page", "c1", page)
+  await keepAnswer(owner.baseUrl, "canvas-builds", "c1", [
+    {
+      id: "b1",
+      phase: "published",
+      requests: ["Make it green"],
+      summary: "Made it green",
+      version: 3,
+      at: T - 60_000,
+      session: "gots-canvas-b1",
+    },
+  ])
+  try {
+    await onCanvas(
+      "canvas-checking-away",
+      ["canvas", "canvas_builds"],
+      async () => {
+        await until(() => /Plant log/.test(main()), "the canvas opens")
+        assert.doesNotMatch(main(), /Reading the canvas/, "its page is drawn, not waited on")
+        await until(
+          () => /Plants/.test(find("iframe[data-canvas-frame]")?.getAttribute("srcdoc") ?? ""),
+          "the frame draws the last page read",
+        )
+        assert.doesNotMatch(main(), /can’t be drawn/)
+        const history = [...document.querySelectorAll<HTMLElement>("main button")].find(
+          (b) => b.textContent?.trim() === "History" || b.getAttribute("aria-label") === "History",
+        )
+        assert.ok(history)
+        await click(history)
+        const all = () => document.body.textContent ?? ""
+        await until(() => /Made it green/.test(all()), "History keeps the builds it last read")
+        assert.match(all(), /Make it blue/, "with the build at work over them")
+      },
+      [checking],
+      {
+        at: "/bot/p1/canvas/c1",
+        extra: (path) => {
+          if (path.startsWith("/canvases/c1")) throw new TypeError("Host busy")
+          return undefined
+        },
+      },
+    )
+  } finally {
+    await db.hostAnswers.clear()
+  }
+})
+
+test("a new version loads out of sight behind the one on screen, then takes its place", async () => {
+  const at = (v: number, words: string) =>
+    pageOf({
+      ...RECORD,
+      version: v,
+      html: PLANTS.replace("<p>Plants</p>", `<p>${words}</p>`),
+      tools: [],
+      grants: [],
+    })!
+  let show: (page: ReturnType<typeof at>) => void = () => {}
+  function Swap() {
+    const [page, setPage] = useState(() => at(1, "Green"))
+    show = setPage
+    return (
+      <CanvasPage
+        host={{ baseUrl: "https://swap.invalid/v1", apiKey: "k" }}
+        page={page}
+        pointing={false}
+        onPoint={() => {}}
+        onConsent={async () => false}
+      />
+    )
+  }
+  const frames = () => [
+    ...document.querySelectorAll<HTMLIFrameElement>("iframe[data-canvas-frame]"),
+  ]
+  const words = (f: HTMLIFrameElement) => f.getAttribute("srcdoc") ?? ""
+  // jsdom loads a srcdoc frame at once, so v2's own load is held back until the test lets it go.
+  let holding = true
+  const hold = (e: Event) => {
+    const f = e.target as HTMLIFrameElement
+    if (holding && f.tagName === "IFRAME" && /Blue/.test(words(f))) e.stopPropagation()
+  }
+  document.addEventListener("load", hold, true)
+  await mount(<Swap />, async () => {
+    await until(() => frames().length === 1 && /Green/.test(words(frames()[0]!)), "v1 draws")
+    const first = frames()[0]!
+    await act(async () => show(at(2, "Blue")))
+    await until(() => frames().length === 2 && /Blue/.test(words(frames()[1]!)), "v2 loads too")
+    assert.equal(frames()[0], first, "the frame on screen stays the same frame")
+    const next = frames()[1]!
+    assert.ok(next.hasAttribute("inert"), "the one loading is out of reach")
+    assert.equal(next.getAttribute("aria-hidden"), "true")
+    assert.ok(!first.hasAttribute("inert"))
+    holding = false
+    await act(async () => {
+      next.dispatchEvent(new Event("load"))
+    })
+    await until(() => frames().length === 1, "once drawn, v2 takes the old one's place")
+    assert.match(words(frames()[0]!), /Blue/)
+    assert.ok(!frames()[0]!.hasAttribute("inert"), "and is in reach")
+  }).finally(() => document.removeEventListener("load", hold, true))
+})
+
+test("the Widget button shows only with a widget, and Add widget starts the ask in the box", async () => {
+  const plain = { ...RECORD, has_widget: false, widget: null }
+  await onCanvas(
+    "add-widget",
+    ["canvas", "canvas_builds", "canvas_widget_local"],
+    async () => {
+      await until(() => Boolean(find('button[aria-label="Canvas options"]')), "the page opens")
+      const header = find("main header")?.textContent ?? ""
+      assert.doesNotMatch(header, /Widget/, "no widget, no Widget button")
+      await click(find('button[aria-label="Canvas options"]')!)
+      const add = [...document.querySelectorAll<HTMLElement>("button")].find(
+        (b) => b.textContent?.trim() === "Add widget",
+      )
+      assert.ok(add, "the menu offers Add widget")
+      await click(add)
+      await until(
+        () =>
+          [...document.querySelectorAll("textarea")].some((t) =>
+            t.value.startsWith("Add a home-screen widget to this canvas that shows:"),
+          ),
+        "the box holds the ask's start, for the reader to finish",
+      )
+    },
+    [plain],
+    {
+      at: "/bot/p1/canvas/c1",
+      extra: (path) =>
+        path.startsWith("/canvases/c1?")
+          ? new Response(
+              JSON.stringify({
+                canvas: { ...plain, html: PLANTS, tools: [], grants: [] },
+              }),
+            )
+          : undefined,
+    },
+  )
+})
+
 test("an arranged order puts unplaced canvases first and moves a tile to where it was dropped", () => {
   const all = ["a", "b", "c", "d"].map((id) => ({ bot: "p1", id }))
   const ids = (xs: { id: string }[]) => xs.map((x) => x.id)
@@ -1036,7 +1188,10 @@ test("Add to sidebar puts a canvas at the foot of the bot's Places, and Remove f
         assert.equal((await getSettings()).botPlacePinCounts?.p1 ?? 4, 4, "and no pin moves")
         // The open page is a nested screen, so the phone's dock is the home's.
         await press("Back to Main chat")
-        await until(() => Boolean(find('nav[aria-label="Places"] button[data-more-toggle]')), "More")
+        await until(
+          () => Boolean(find('nav[aria-label="Places"] button[data-more-toggle]')),
+          "More",
+        )
         assert.ok(!dock().slice(0, 4).includes("Plant log"), "the shortcuts stay as they were")
         await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
         await until(() => Boolean(find('[data-more-place="canvas:p1/c1"]')), "More ends with it")

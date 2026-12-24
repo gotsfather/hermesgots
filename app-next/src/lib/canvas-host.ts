@@ -10,6 +10,7 @@
 import { widgetMetaOf, type CanvasWidgetMeta } from "@/lib/canvas-widget"
 import type { CanvasDoc, CanvasGrant } from "@/lib/canvas-bridge"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { readAnswer } from "@/lib/host-answers"
 import { PluginRefused, pluginBlob, pluginCall, type HostConnection } from "@/lib/plugin-info"
 import { saveFile, type Staged } from "@/chat-next/attach"
 import { attachmentsText } from "@/lib/attachment-text"
@@ -243,20 +244,30 @@ export async function listCanvases(host: HostConnection, signal?: AbortSignal) {
   })
 }
 
-/** One canvas with the version its record points at, without its data. */
+/**
+ * One canvas with the version its record points at, without its data. The page last read stands
+ * in where the host doesn't answer — busy checking a build, or away — so a page once drawn is never
+ * taken off the screen by a read that didn't land (ADR 0292).
+ */
 export async function readCanvas(host: HostConnection, id: string, signal?: AbortSignal) {
-  return mustBe(pageOf(object(await pluginCall(host, root(id, "?docs=none"), { signal }))?.canvas))
+  const { value } = await readAnswer(host.baseUrl, "canvas-page", id, async () =>
+    mustBe(pageOf(object(await pluginCall(host, root(id, "?docs=none"), { signal }))?.canvas)),
+  )
+  return value
 }
 
-/** Every build this canvas has had, newest first. */
+/** Every build this canvas has had, newest first; the list last read where the host doesn't answer. */
 export async function readBuilds(host: HostConnection, id: string, signal?: AbortSignal) {
-  const body = object(await pluginCall(host, root(id, "/builds"), { signal }))
-  return Array.isArray(body?.builds)
-    ? body.builds.flatMap((b) => {
-        const row = laneRowOf(b)
-        return row ? [row] : []
-      })
-    : []
+  const { value } = await readAnswer(host.baseUrl, "canvas-builds", id, async () => {
+    const body = object(await pluginCall(host, root(id, "/builds"), { signal }))
+    return Array.isArray(body?.builds)
+      ? body.builds.flatMap((b) => {
+          const row = laneRowOf(b)
+          return row ? [row] : []
+        })
+      : []
+  })
+  return value
 }
 
 /**

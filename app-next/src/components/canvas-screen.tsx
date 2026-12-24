@@ -8,7 +8,11 @@
 import { useEffect, useRef, useState } from "react"
 import { FrameIcon, LayoutGridIcon, PlusIcon } from "lucide-react"
 
-import { WIDGET_DEFAULT_REFRESH_MINUTES, WIDGET_DEFAULT_SIZE } from "@/lib/canvas-widget"
+import {
+  ADD_WIDGET_ASK,
+  WIDGET_DEFAULT_REFRESH_MINUTES,
+  WIDGET_DEFAULT_SIZE,
+} from "@/lib/canvas-widget"
 import type { CanvasMode } from "@/lib/canvas-document"
 import { orderKey, setCanvasOrder, toFront, useCanvasOrder } from "@/lib/canvas-order"
 import { canvasLines, notePlaceCanvases, type PlaceCanvases } from "@/lib/place-canvases"
@@ -116,7 +120,7 @@ const SHEET: Partial<Record<CanvasStart, Sheet>> = {
   widget: "widget",
   options: "options",
   settings: "settings",
-  makewidget: "widget",
+  makewidget: "options",
 }
 
 /** The seed as a moment starts it: one canvas building a change while it builds or its changes show. */
@@ -231,7 +235,6 @@ export function CanvasScreen({
   ]
   const [startChoice, setStartChoice] = useStartChoice("hermes", "canvas", startChoices)
   const [change, setChange] = useState("")
-  const [widgetAsk, setWidgetAsk] = useState("")
   const [size, setSize] = useState<WidgetSize | null>(null)
   const [mode, setMode] = useState<CanvasMode>(appearanceMode)
   const [withData, setWithData] = useState(true)
@@ -464,7 +467,7 @@ export function CanvasScreen({
             setOpen(null)
             setChanges(false)
           }}
-          onWidget={() => setSheet("widget")}
+          onWidget={current.widget ? () => setSheet("widget") : undefined}
           onHistory={() => setChanges((o) => !o)}
           onMore={(button) => {
             menuFrom.current = button
@@ -597,15 +600,6 @@ export function CanvasScreen({
             setSheet("")
             say("Removing the widget is a change. The plan waits for your OK.")
           }}
-          ask={widgetAsk}
-          onAsk={setWidgetAsk}
-          onMake={() => {
-            const words = widgetAsk.trim()
-            if (!words) return
-            askChange(sheetC.id, words, true)
-            setWidgetAsk("")
-            say(`${botName(sheetC)} is planning the widget`)
-          }}
           onClose={() => {
             setSheet("")
             setSize(null)
@@ -618,6 +612,11 @@ export function CanvasScreen({
           anchor={menuFrom}
           settings
           onWidget={phone ? () => setSheet("widget") : undefined}
+          onAddWidget={() => {
+            setSheet("")
+            setChange(ADD_WIDGET_ASK)
+            setChanges(true)
+          }}
           face={Boolean(faceOf(current.id))}
           onFace={(on) => {
             setSheet("")

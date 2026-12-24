@@ -500,9 +500,6 @@ export interface SeedTile {
 /** What a new canvas can start from. */
 export const STARTERS = ["A habit tracker", "Split a bill", "A packing list", "My week at a glance"]
 
-/** What a widget on a canvas without one can show. */
-export const CANVAS_WIDGET_IDEAS = ["The main number, large", "This month’s total", "What’s next"]
-
 /** The steps a build goes through, as the changes say them. */
 export function stepsOf(build: BuildView) {
   const at: Record<Phase, number> = {

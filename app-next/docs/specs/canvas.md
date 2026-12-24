@@ -48,7 +48,7 @@ named, tagged or started unlike its line here fails the tests.
 ### Widgets
 
 - **A canvas without a widget** · `makewidget` · Works today · phone
-  One box. The bot adds it and checks it like any change.
+  Its … menu offers Add widget, which starts the ask in its box for you to finish; the header has no Widget button until there is one.
 - **Every canvas as its card** · `cards` · New in the app · phone
   Nothing chosen yet: every canvas wears its card, a widget or not.
 - **Arrange the board** · `arrange` · New in the app · phone
