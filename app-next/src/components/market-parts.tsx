@@ -297,23 +297,31 @@ export function MarketTabs({
 export function AddedPill({
   items,
   waits,
+  bare,
   onClick,
 }: {
   items: MarketItem[]
   waits: boolean
+  /** The count alone, where the pictures don't fit beside a phone's title. */
+  bare?: boolean
   onClick: () => void
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-muted pr-4 pl-2.5 text-sm font-medium whitespace-nowrap hover:bg-accent"
+      className={cn(
+        "inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-muted pr-4 text-sm font-medium whitespace-nowrap hover:bg-accent",
+        bare ? "pl-4" : "pl-2.5",
+      )}
     >
-      <span className="flex -space-x-1.5">
-        {items.slice(0, 3).map((item) => (
-          <ItemIcon key={item.id} item={item} size={26} className="ring-2 ring-muted" />
-        ))}
-      </span>
+      {!bare && (
+        <span className="flex -space-x-1.5">
+          {items.slice(0, 3).map((item) => (
+            <ItemIcon key={item.id} item={item} size={26} className="ring-2 ring-muted" />
+          ))}
+        </span>
+      )}
       {items.length} added
       {waits && <span role="img" aria-label="Needs you" className="size-2 rounded-full bg-info" />}
     </button>

@@ -1,10 +1,10 @@
 /**
  * The Marketplace, as its spec draws it (`docs/specs/marketplace.md`): the place skills, MCP servers
- * and Hermes plugins are found, read and added to the bot at the top of the page. Browsing and
+ * and Hermes plugins are found, read and added to a bot. Browsing and
  * reading are pages; only a short step (a key, a sign-in, a server of your own) is a sheet. The pages
  * are the real screen's own (`market-view.tsx`), over mock listings.
  */
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import { botById } from "./bots"
 import { Hub, Toast } from "./hub"
@@ -21,8 +21,9 @@ import {
 import type { MarketItem, MarketTab } from "./market-item"
 import { AsksSheet, NeedsSheet, OwnServerSheet, ScanSheet, SignInSheet } from "./market-sheets"
 import { MarketNote, useMarketView, type MarketPage } from "./market-view"
-import { HomeTitle } from "./page-frame"
+import { HomeTitle, PhoneTop } from "./page-frame"
 import { Presence } from "./presence"
+import { useDevice } from "./responsive"
 import { BottomSheet } from "./sheets"
 
 export type MarketStart =
@@ -135,6 +136,11 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
     finish(item)
   }
 
+  const phone = useDevice() === "phone"
+  const title = <HomeTitle title="Marketplace" />
+  const top = phone
+    ? (words: ReactNode, end: ReactNode) => <PhoneTop end={end}>{words}</PhoneTop>
+    : undefined
   const view = useMarketView({
     bot,
     page,
@@ -178,6 +184,7 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
         ? () => setHas((now) => now.filter((one) => one.id !== page.item?.id))
         : undefined,
     onBack: () => setPages((now) => now.slice(0, -1)),
+    top,
   })
   const nohost = start === "nohost"
 
@@ -186,10 +193,8 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
       bot={bot}
       place={null}
       noRow
-      noSearch
+      bare={phone}
       wide="scroll"
-      onMenu={() => undefined}
-      onFaceTap={() => undefined}
       head={view.head}
       dock={nohost ? undefined : view.dock}
       over={
@@ -241,7 +246,7 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
       }
     >
       {nohost ? (
-        <MarketNote title={<HomeTitle title="Marketplace" />}>
+        <MarketNote title={top ? top(title, null) : title}>
           {bot.name}’s host can’t add from the marketplace yet.
         </MarketNote>
       ) : (

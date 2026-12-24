@@ -197,13 +197,14 @@ function LineupFor({
       .length
 
   /** Each page's title in its bar: the menu and search beside it on a phone, alone on a wide screen. */
-  const top = (title: ReactNode) =>
+  const top = (title: ReactNode, end?: ReactNode) =>
     phone ? (
       <PhoneTop
         search="Search every bot"
         count={count}
         onMenu={() => setDrawer(true)}
         onSearch={() => go("search")}
+        end={end}
       >
         {title}
       </PhoneTop>

@@ -72,8 +72,9 @@ interface MarketPlaceProps {
   slots: Slots
   /** Told whether the page has something for the hub's foot. */
   onFoot?: (has: boolean) => void
-  /** Lineup's bar round the title, and the bot it adds to. */
-  top?: (title: ReactNode) => ReactNode
+  /** A phone's bar round the title, with what it is given at its end. */
+  top?: (title: ReactNode, end: ReactNode) => ReactNode
+  /** Lineup's pick of the bot it adds to. */
   chooser?: ReactNode
 }
 
@@ -104,7 +105,7 @@ export function MarketPlace(props: MarketPlaceProps) {
     <MarketNote
       title={
         <>
-          {top ? top(title) : title}
+          {top ? top(title, null) : title}
           {props.chooser}
         </>
       }

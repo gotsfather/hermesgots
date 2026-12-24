@@ -79,8 +79,9 @@ export interface MarketViewProps {
   /** Takes what the page shows off the bot; left out where the bot doesn't have it. */
   onRemove?: () => void
   onBack: () => void
-  /** Lineup's own bar round the title, and the bot things are added to beside what it has. */
-  top?: (title: ReactNode) => ReactNode
+  /** A phone's bar: the menu, the title and what the bot has. */
+  top?: (title: ReactNode, end: ReactNode) => ReactNode
+  /** Lineup's pick of the bot things are added to. */
   chooser?: ReactNode
 }
 
@@ -184,6 +185,7 @@ export function useMarketView(props: MarketViewProps) {
       <AddedPill
         items={[...waiting, ...(added ?? [])].map((row) => row.item)}
         waits={waiting.length > 0}
+        bare={Boolean(props.top)}
         onClick={props.onYours}
       />
     )
@@ -192,22 +194,25 @@ export function useMarketView(props: MarketViewProps) {
     return (
       <>
         <div className="flex flex-col gap-3">
-          {top?.(title)}
-          <div className="flex items-center justify-between gap-3">
-            {!top && title}
-            {phone ? (
-              <>
-                {chooser}
-                {has}
-              </>
-            ) : (
+          {top ? (
+            <>
+              {top(
+                // What the bot has stands beside it, so the narrowest phones take it a size down.
+                <div className="max-[380px]:[&_h1]:text-[28px]">{title}</div>,
+                has || null,
+              )}
+              {chooser && <div className="flex min-w-0">{chooser}</div>}
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              {title}
               <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
                 {chooser && <div className="mr-auto">{chooser}</div>}
                 {search}
                 {has}
               </div>
-            )}
-          </div>
+            </div>
+          )}
           <MarketTabs tabs={props.tabs} tab={tab} onTab={props.onTab} />
         </div>
         <div key={tab} className="m-loaded flex flex-col gap-6">

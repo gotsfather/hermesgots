@@ -1,6 +1,6 @@
 # Marketplace
 
-Where skills, MCP servers and Hermes plugins are found, read and added to a bot. It is a place of its own, last in the menu until someone moves it, and a bot's Skills and Tools pages open it. It adds to the bot at the top of the page; in Lineup a chip beside the title says which bot that is and changes it. A server no source lists can be added by hand; custom skills are later. Browsing and reading are pages. Only a short step is a sheet. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
+Where skills, MCP servers and Hermes plugins are found, read and added to a bot. It is a place of its own, last in the menu until someone moves it, and a bot's Skills and Tools pages open it. It adds to the bot whose page it was opened from, which Add names; in Lineup a chip by the title says which bot that is and changes it. A server no source lists can be added by hand; custom skills are later. Browsing and reading are pages. Only a short step is a sheet. Every frame says whether it works today, is new in the app, needs plugin work, or is for later.
 
 - **Live:** `useMarketRun` in `src/screens/market-place.tsx` and `lineup-market.tsx`, over the plugin's `/market` routes (`src/lib/market-host.ts`)
 - **Drawn:** `MarketScreen` in `src/components/market-screen.tsx`, over mock listings
@@ -19,7 +19,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 ### Discover
 
 - **Discover** · `discover` · Works today
-  Marketplace with what the bot has as a pill of pictures, the four tabs, Hermes's own plugins as pictures (one on a phone, two, then three), then shelves named by use that mix skills, servers and plugins. Search floats at the foot.
+  A page of its own: the menu, the title and how many things the bot has stand in the phone's header, with no face and no app search there. Under it the four tabs, Hermes's own plugins as pictures (one on a phone, two, then three), then shelves named by use that mix skills, servers and plugins. Search floats at the foot.
 - **Discover** · `discover` · Works today · tablet
   The rail stays, search stands beside the title, and pictures and rows take two columns.
 - **Discover** · `discover` · Works today · desktop
@@ -100,6 +100,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 
 - Rows stand on the page with no card, border or rule. A row is two lines and 60 px: a 44 px picture, the name, one line of what it does, and a 44 px Add target round a 36 px circle. Where kinds mix, the kind follows the name in small muted words. Under its cover a listing has no other picture, there or on its page, and what it does may take two lines, so three in all. Publisher and installs are on the listing's page, never on a row.
 - Rows take columns by the width they have, not the device: one, two from 640 px, three from 1000 px. A shelf shows four rows in one column and six in more.
+- A phone's header is the menu, the title at 32 px and the count alone; a wide screen's pill has pictures too. The header scrolls with the page.
 - The page is up to 1080 px wide. A listing's page is up to 960 px: words up to 672 px beside a 240 px rail. What's added is a 672 px column.
 - A picture is 44 px in a row, 64 px at the top of a phone's page and 80 px on a wide one. Covers are 2:1, as the catalogue draws them.
 

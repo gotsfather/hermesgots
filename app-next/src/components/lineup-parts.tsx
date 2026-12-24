@@ -14,7 +14,8 @@ type LeadPart = { t: string; tone?: Tone }
 export interface LineupPlaceProps {
   bots: Bot[]
   /** The page's title in its bar, with the menu and search beside it on a phone. */
-  top: (title: ReactNode) => ReactNode
+  /** `end` stands in search's place on a page with a search of its own. */
+  top: (title: ReactNode, end?: ReactNode) => ReactNode
   slots: Slots
   /** Opens something of one bot's, in that bot's own screens. */
   openIn: (bot: string, path: string, state?: unknown) => void

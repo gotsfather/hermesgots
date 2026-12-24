@@ -6,6 +6,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"
+import { MemoryRouter, Route, Routes } from "react-router"
 
 import { BOTS } from "@/components/bots"
 import { db, type Profile } from "@/lib/db"
@@ -13,6 +14,7 @@ import { MARKET_JOB_MS } from "@/lib/freshness"
 import { marketAt } from "@/lib/market-features"
 import { marketItem } from "@/lib/market-host"
 import { deliverSignIn, handedOver, handoffFor, returnOf, startSignIn } from "@/lib/mcp-access"
+import { BotHubScreen } from "@/screens/bot-hub"
 import { MarketPlace } from "@/screens/market-place"
 
 import { click, mount, settle, until } from "./component-kit"
@@ -229,6 +231,29 @@ test("what the bot has is removed from its own page, after asking", async () => 
     assert.deepEqual(at.of("/market/remove"), [{ id: SKILL.id, local: "it" }])
     await until(() => Boolean(button("Add to Hermes")), "it can be added again")
   })
+})
+
+test("a phone's header is the menu and the title, with no bot's face and no app search", async () => {
+  host({})
+  await db.profiles.put(profile("markethub"))
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/market"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => says("Pixel art"), "the place is read")
+        assert.equal(document.querySelector("main h1")?.textContent, "Marketplace")
+        assert.ok(button("Open the menu"))
+        assert.equal(button("Search Hermes"), null)
+        assert.equal(document.querySelector('button[aria-label^="Hermes"]'), null)
+      },
+    )
+  } finally {
+    await db.profiles.clear()
+  }
 })
 
 test("a host without the marketplace says so and offers nothing", async () => {

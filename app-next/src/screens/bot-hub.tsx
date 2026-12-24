@@ -42,6 +42,7 @@ import {
 import { Presence } from "@/components/presence"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
 import { Responsive, useDevice } from "@/components/responsive"
+import { PhoneTop } from "@/components/page-frame"
 import { Roster, RosterHint } from "@/components/roster"
 import { BotCard, SidebarFoot, SidebarThreads } from "@/components/sidebar"
 import { todayCounts, type LaterRow, type Thread } from "@/components/threads-data"
@@ -1051,6 +1052,7 @@ function BotHubFor({
         device === "phone" &&
         (page === "settings" ||
           page === "profile" ||
+          page === "market" ||
           opens !== undefined ||
           newCode ||
           detailed)
@@ -1229,6 +1231,21 @@ function BotHubFor({
             onBack={() => backPage()}
             slots={slots}
             onFoot={setHostedDock}
+            // A page of its own: its title stands where the bot's face would, and its search is at
+            // the foot.
+            top={
+              device === "phone"
+                ? (title, end) => (
+                    <PhoneTop
+                      count={threads.waiting + unreadShare}
+                      onMenu={() => setDrawer(true)}
+                      end={end}
+                    >
+                      {title}
+                    </PhoneTop>
+                  )
+                : undefined
+            }
           />
         </Suspense>
       ) : page === "routines" ? (
