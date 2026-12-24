@@ -1123,6 +1123,9 @@ test("shared research sources preserve claim counts, checked status, callbacks a
 })
 
 test("Continuous Talk keeps the call when browsing and ends only the call", async () => {
+  const previous = Object.getOwnPropertyDescriptor(window, "innerWidth")
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
+  try {
   await mount(at("phone", <ContinuousTalkPreview start="listening" />), async () => {
     const control = (label: string) => {
       const match = document.querySelector<HTMLElement>(
@@ -1139,10 +1142,7 @@ test("Continuous Talk keeps the call when browsing and ends only the call", asyn
     await click(control("Show transcript"))
     assert.ok(says("While that runs, research local LLMs."))
     await click(control("Back to call"))
-    await click(control("Float call"))
-    assert.ok(!document.querySelector("[data-talk-preview] > div[inert]"))
-    await click(control("Fullscreen call"))
-    assert.ok(document.querySelector("[data-talk-preview] > div[inert]"))
+    assert.ok(!document.querySelector('[aria-label="Float call"], [aria-label="Fullscreen call"]'))
     await click(control("Minimize call"))
     assert.ok(document.querySelector("[data-talk-compact]"))
     assert.ok(!document.querySelector("[data-talk-preview] > div[inert]"))
@@ -1164,4 +1164,26 @@ test("Continuous Talk keeps the call when browsing and ends only the call", asyn
     await click(control("Back to app"))
     assert.ok(!document.querySelector("[data-talk-panel]"))
   })
+  } finally {
+    if (previous) Object.defineProperty(window, "innerWidth", previous)
+  }
+})
+test("Continuous Talk has exactly two width-appropriate presentations", async () => {
+  const previous = Object.getOwnPropertyDescriptor(window, "innerWidth")
+  try {
+    for (const width of [360, 390, 768, 1024, 1280, 1536]) {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width })
+      await mount(at(deviceFor(width), <ContinuousTalkPreview start="listening" />), async () => {
+        const mode = width < 768 ? "fullscreen" : "medium"
+        assert.equal(document.querySelector("[data-talk-panel]")?.getAttribute("data-talk-panel"), mode)
+        assert.ok(!document.querySelector('[aria-label="Float call"], [aria-label="Fullscreen call"]'))
+        await click(document.querySelector('[data-talk-panel] [aria-label="Minimize call"]'))
+        assert.ok(document.querySelector("[data-talk-compact]"))
+        await click(document.querySelector('[data-talk-compact] [aria-label="Expand call"]'))
+        assert.equal(document.querySelector("[data-talk-panel]")?.getAttribute("data-talk-panel"), mode)
+      })
+    }
+  } finally {
+    if (previous) Object.defineProperty(window, "innerWidth", previous)
+  }
 })

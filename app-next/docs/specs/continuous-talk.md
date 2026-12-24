@@ -13,13 +13,10 @@ The existing Code/Threads/Research boards supply realistic background context.
 
 - **Listening** · `listening` · Needs plugin work · phone
   Fullscreen call, selected bot, connection state, quiet signal, one background-work summary and
-  four reachable controls. On rail and desktop the same experience floats over the current place.
+  four reachable controls. On tablet widths and desktop the medium experience floats over the current Place.
 - **Speaking with captions** · `speaking` · Needs plugin work · desktop
   More active waveform and optional current spoken sentence, not a permanent chat log.
-- **Floating on a phone** · `floating` · Needs plugin work · phone
-  An alternative floating call card with the same controls and status, keeping the underlying Place
-  accessible; use the expand icon to switch to fullscreen and the chevron to minimize.
-- **Minimized call** · `compact` · Needs plugin work · phone
+- **Compact call** · `compact` · Needs plugin work · phone
   Compact floating pill above the dock, with bot, state, timer, expansion, mute and end. Wide
   displays place it at the lower right. The underlying place remains usable.
 - **Transcript** · `transcript` · Needs plugin work · phone
@@ -42,10 +39,11 @@ The existing Code/Threads/Research boards supply realistic background context.
 - Use existing bot coin and theme colours; do not make a second bot avatar or a decorative
   assistant persona. State text accompanies the wave; respect reduced motion. All call controls
   have explicit accessible labels and at least 44 px hit targets.
-- Default to fullscreen in Gots' phone layout (including upright tablets). On rail and desktop,
-  use a 352 px floating panel over the current Place; no dimming or modal takeover of the workspace.
-  The floating panel is a second mobile variant; the compact pill is the minimized state on all sizes. The user can
-  return to the full call without starting another conversation.
+- Exactly two presentations at each width: below 768 px, fullscreen or compact; at tablet width
+  (768 px) and above, a 352 px medium floating card or compact. The underlying Gots navigation
+  still uses its existing breakpoints; a compact pill clears the dock on upright tablets.
+  The medium panel is nonmodal. Expand restores the width-appropriate presentation without
+  restarting the conversation. No intermediate floating phone card or fullscreen tablet mode.
 - Four controls: mute/unmute, captions, transcript, end. Captions are off initially except the
   speaking example. The conversation remains primary; work details and transcript are on demand.
   Do not interrupt speech for routine work updates. Keep the one attention row visible when needed.

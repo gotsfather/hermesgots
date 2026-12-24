@@ -20,6 +20,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { cn } from "@/lib/utils"
+import { useWide } from "@/lib/media"
 import { BOTS } from "./bots"
 import { CoinFace } from "./coin-face"
 import { CodeScreen } from "./code-screen"
@@ -32,7 +33,6 @@ export type TalkStart =
   | "listening"
   | "speaking"
   | "compact"
-  | "floating"
   | "transcript"
   | "activity"
   | "needs"
@@ -92,7 +92,8 @@ const STATUS: Record<Signal, string> = {
 
 export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkStart }) {
   const device = useDevice()
-  const phone = device === "phone"
+  const wide = useWide()
+  const full = device === "phone" && !wide
   const [signal, setSignal] = useState<Signal>(
     start === "speaking" || start === "muted" || start === "reconnecting" || start === "ended"
       ? start
@@ -100,8 +101,6 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
   )
   const [beforeMute, setBeforeMute] = useState<"listening" | "speaking">("listening")
   const [compact, setCompact] = useState(start === "compact")
-  const [floating, setFloating] = useState(start === "floating")
-  const full = phone && !floating
   const [view, setView] = useState<View>(
     start === "transcript" || start === "activity" ? start : "call",
   )
@@ -204,15 +203,15 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
       ) : (
         <section
           aria-label="Continuous Talk"
-          data-talk-panel
+          data-talk-panel={full ? "fullscreen" : "medium"}
           className={cn(
             "absolute z-50 flex min-h-0 flex-col overflow-hidden bg-popover text-foreground",
             full
               ? "inset-0"
               : cn(
                   "w-[352px] max-w-[calc(100%-24px)] rounded-[28px] border border-border shadow-2xl",
-                  phone
-                    ? "right-3 bottom-[80px] max-h-[calc(100%-100px)]"
+                  device === "phone"
+                    ? "right-3 bottom-[132px] max-h-[calc(100%-152px)]"
                     : "right-5 bottom-5 max-h-[calc(100%-40px)]",
                 ),
           )}
@@ -242,17 +241,6 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
                 <span className="font-mono tabular-nums">04:32</span>
               </div>
             </div>
-            {live && phone && (
-              <Button
-                variant="ghost"
-                size="icon-lg"
-                className="-mr-2 size-11"
-                aria-label={full ? "Float call" : "Fullscreen call"}
-                onClick={() => setFloating(!floating)}
-              >
-                {full ? <Minimize2Icon className="size-5" /> : <Maximize2Icon className="size-5" />}
-              </Button>
-            )}
             {live ? (
               <Button
                 variant="ghost"
@@ -261,7 +249,7 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
                 aria-label="Minimize call"
                 onClick={() => setCompact(true)}
               >
-                {phone ? (
+                {full ? (
                   <ChevronDownIcon className="size-5" />
                 ) : (
                   <Minimize2Icon className="size-5" />

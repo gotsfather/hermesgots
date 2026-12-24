@@ -28,7 +28,7 @@ export const Speaking: Story = {
   ),
 }
 export const Compact: Story = {
-  name: "Minimized call",
+  name: "Compact call",
   tags: ["needs-plugin-work"],
   render: () => (
     <Screen>
@@ -87,16 +87,6 @@ export const Ended: Story = {
   render: () => (
     <Screen>
       <ContinuousTalkPreview start="ended" />
-    </Screen>
-  ),
-}
-
-export const Floating: Story = {
-  name: "Floating on a phone",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <ContinuousTalkPreview start="floating" />
     </Screen>
   ),
 }
