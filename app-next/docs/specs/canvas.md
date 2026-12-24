@@ -110,7 +110,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - Opens on the canvases: the title and its lead line, then the grid. No second heading and no
   filters; archived canvases stand faded at the end of the grid.
 - The Gallery's canvases, and importing a canvas file, are in the Marketplace under Canvases
-  (ADR 0328). Canvas keeps a Gallery canvas's newer version, export and Delete.
+  (ADR 0329). Canvas keeps a Gallery canvas's newer version, export and Delete.
 - A canvas opens full size. Changes sit beside it, or full screen on a phone.
 - Opened from its home-screen shortcut, a canvas stands on its own: no head, no list lane, no
   Places dock, edge to edge, and a back press arms the exit rather than stepping into the app.
