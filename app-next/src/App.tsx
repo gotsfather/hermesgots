@@ -42,8 +42,14 @@ const LEGACY = [
 
 const lineupHub = () => import("@/screens/lineup-hub")
 const LineupScreen = lazy(() => lineupHub().then((m) => ({ default: m.LineupScreen })))
-// A device that opens on Lineup asks for it as the app starts, not once its bots are read.
-if (layoutNow() === "lineup") void lineupHub().catch(() => undefined)
+// A device that opens on Lineup asks for it as soon as it is known to have bots to line up, rather
+// than once the screen that needs it draws. One with a single bot stays in Spotlight and never does.
+if (layoutNow() === "lineup")
+  void db.profiles
+    .filter((bot) => !bot.disabled)
+    .count()
+    .then((bots) => (bots > 1 ? lineupHub() : undefined))
+    .catch(() => undefined)
 
 /**
  * Once setup is done: each bot's hub at its own address, Lineup's pages under `/all`, and anything
