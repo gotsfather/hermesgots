@@ -188,6 +188,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "The chat list is this device's rows, merged with each host's list when one answers; the merged copy stands when none does.",
   },
   {
+    item: "src/lib/continuous-talk-api.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "A voice call requires its selected host. Unknown background status is not a completion, and already admitted work remains on the host.",
+  },
+  {
     item: "src/lib/dictations-host.ts",
     kind: "host-read",
     contract: "cached",

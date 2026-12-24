@@ -672,6 +672,12 @@ _Avoid_: media link, token URL, blob URL, download link
 What this device keeps of the media it has drawn — a photo's bytes, and the first frame of a clip, since a clip is never played in the thread — so a photo drawn once draws again with no **Signed URL** and with the host away, and a clip's cell takes its frame without touching the clip. Bounded, oldest first, and read before the host is asked anything at all.
 _Avoid_: thumbnail cache, offline cache, image store, prefetch
 
+**Continuous Talk**:
+A live voice conversation pinned to a selected bot. In the phone layout it is fullscreen or compact;
+at tablet width and above it is a medium floating card or compact. Requests can become independent
+Code sessions, chats or research missions on that bot's host. Hanging up stops the conversation,
+not the work it started.
+
 ## Speech-to-text
 
 **Speech-to-text**:

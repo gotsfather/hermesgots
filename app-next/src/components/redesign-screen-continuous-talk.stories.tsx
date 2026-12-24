@@ -11,7 +11,7 @@ type Story = StoryObj<typeof meta>
 
 export const Listening: Story = {
   name: "Listening",
-  tags: ["needs-plugin-work"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ContinuousTalkPreview start="listening" />
@@ -20,7 +20,7 @@ export const Listening: Story = {
 }
 export const Speaking: Story = {
   name: "Speaking with captions",
-  tags: ["needs-plugin-work"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ContinuousTalkPreview start="speaking" />
@@ -29,7 +29,7 @@ export const Speaking: Story = {
 }
 export const Compact: Story = {
   name: "Compact call",
-  tags: ["needs-plugin-work"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ContinuousTalkPreview start="compact" />
@@ -38,7 +38,7 @@ export const Compact: Story = {
 }
 export const Transcript: Story = {
   name: "Transcript",
-  tags: ["needs-plugin-work"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ContinuousTalkPreview start="transcript" />
@@ -47,7 +47,7 @@ export const Transcript: Story = {
 }
 export const Activity: Story = {
   name: "Background work",
-  tags: ["needs-plugin-work"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ContinuousTalkPreview start="activity" />
@@ -56,7 +56,7 @@ export const Activity: Story = {
 }
 export const Needs: Story = {
   name: "Needs you",
-  tags: ["needs-plugin-work"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ContinuousTalkPreview start="needs" />
@@ -65,7 +65,7 @@ export const Needs: Story = {
 }
 export const Muted: Story = {
   name: "Microphone muted",
-  tags: ["needs-plugin-work"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ContinuousTalkPreview start="muted" />
@@ -74,7 +74,7 @@ export const Muted: Story = {
 }
 export const Reconnecting: Story = {
   name: "Reconnecting",
-  tags: ["needs-plugin-work"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ContinuousTalkPreview start="reconnecting" />
@@ -83,7 +83,7 @@ export const Reconnecting: Story = {
 }
 export const Ended: Story = {
   name: "Call ended",
-  tags: ["needs-plugin-work"],
+  tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ContinuousTalkPreview start="ended" />

@@ -33,6 +33,7 @@ Web app · Android · needs a Hermes host on 0.22.5 or newer
 - **Research.** A mission reads the web and cites what it read. Anything without a source gets flagged rather than quietly believed.
 - **Canvases.** Ask for a tracker, a dashboard or a checklist: your bot builds it as a small app, keeps it with your chats and updates it when you ask. Turn on backups and a canvas lands on your host as markdown you can edit and own.
 - **Bots and rooms.** Every Hermes profile you link becomes a bot with its own model, key and character. Seat several in one room and each answers in its own voice.
+- **Continuous Talk.** Start a voice conversation with a bot from its Main chat, admit independent Code sessions, chats and research missions, and keep talking while they work. Hanging up leaves their work running.
 - **Dictation.** Talk instead of typing — in Gots, or from any app on Android — and your own bot hears the take and tidies it up.
 
 ## Getting Started

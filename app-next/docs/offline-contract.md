@@ -61,6 +61,7 @@ with no row fails the gates.
 | `src/lib/canvas-host.ts` | cached | The list, a version and a build keep their last answer; a change is a write and is refused with the host away (step 7). |
 | `src/lib/widget-source.ts` | cached | Widget source and relevant documents are kept per credential; local rendering uses the saved snapshot when the host is away and marks unavailable or partial data honestly. |
 | `src/lib/chat-sync.ts` | local | The chat list is this device's rows, merged with each host's list when one answers; the merged copy stands when none does. |
+| `src/lib/continuous-talk-api.ts` | online-only | A voice call requires its selected host. Unknown background status is not a completion, and already admitted work remains on the host. |
 | `src/lib/dictations-host.ts` | cached | History's rows keep their last answer, so the page opens with the host away (step 5). |
 | `src/lib/host-agents.ts` | cached | Peers, external agents and the mention roster keep their last answer (step 5). |
 | `src/lib/host-config.ts` | cached | A settings tab keeps the block its host last answered, and writes are refused rather than queued (step 5). |

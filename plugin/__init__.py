@@ -58,6 +58,7 @@ from . import (
     community,
     compactions,
     context,
+    continuous_talk,
     delegation,
     device_keys,
     dictation,
@@ -624,6 +625,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     asks = clarify.wire(adapter)
     # Wire agent_list, agent_ask, and (when configured) Hermes's a2a toolset on API-server runs.
     agents.wire(adapter)
+    continuous_talk.wire(adapter)
     # Hermes defers todo_list behind tool_search, where the agent can't always find it; see todos.py.
     todo_tool = todos.wire(adapter)
     # The agent ships its own work; see ship.py.
@@ -1056,6 +1058,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     *vault_features,
                     *answers_features,
                     "dictation",
+                    "continuous_talk",
                     # A bot's dictation log: the durable copy of the words a take landed, with the
                     # totals its Dictation screen counts (dictations.py, ADR 0060).
                     "dictations",
@@ -4322,6 +4325,13 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # fact spelled once, so a bump cannot move one and leave the other behind.
     app.router.add_get(f"{PREFIX}/talk", get_talk)
     app.router.add_post(f"{PREFIX}/talk/v{talk.VERSION}/turn", talk_turn)
+    async def continuous_talk_bot(request):
+        ids = await asyncio.to_thread(_talk_bot_ids, profile_home())
+        return _talk_bot(web, request, ids)
+
+    continuous_talk.register_routes(
+        app, PREFIX, adapter, unauthorized, store_path, continuous_talk_bot, _request_profile
+    )
     app.router.add_post(f"{PREFIX}/speak", speak_block)
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/label", label_session)
     app.router.add_get(f"{PREFIX}/sessions/{{session_id}}/context", session_context)
@@ -7159,6 +7169,7 @@ def register(ctx) -> None:
     webbridge_tools.register(ctx)
     browse_tools.register(ctx)
     agents.register(ctx)
+    continuous_talk.register(ctx)
     research.register(ctx)
     canvases.register(ctx)
     hermes_media.register(ctx)
