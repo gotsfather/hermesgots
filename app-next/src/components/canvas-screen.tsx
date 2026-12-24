@@ -8,7 +8,11 @@
 import { useEffect, useRef, useState } from "react"
 import { FrameIcon, LayoutGridIcon, PlusIcon } from "lucide-react"
 
-import { WIDGET_DEFAULT_REFRESH_MINUTES, WIDGET_DEFAULT_SIZE } from "@/lib/canvas-widget"
+import {
+  ADD_WIDGET_ASK,
+  WIDGET_DEFAULT_REFRESH_MINUTES,
+  WIDGET_DEFAULT_SIZE,
+} from "@/lib/canvas-widget"
 import type { CanvasMode } from "@/lib/canvas-document"
 import { orderKey, setCanvasOrder, toFront, useCanvasOrder } from "@/lib/canvas-order"
 import { canvasLines, notePlaceCanvases, type PlaceCanvases } from "@/lib/place-canvases"
@@ -614,7 +618,7 @@ export function CanvasScreen({
           onWidget={phone ? () => setSheet("widget") : undefined}
           onAddWidget={() => {
             setSheet("")
-            setChange("Add a home-screen widget to this canvas that shows: ")
+            setChange(ADD_WIDGET_ASK)
             setChanges(true)
           }}
           face={Boolean(faceOf(current.id))}

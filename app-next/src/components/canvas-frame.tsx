@@ -67,6 +67,7 @@ export function CanvasFrame({
   onConsent,
   onScroll,
   onDrawn,
+  away,
   className,
 }: {
   host: HostConnection
@@ -80,6 +81,8 @@ export function CanvasFrame({
   onScroll?: (at: number) => void
   /** The page has loaded in its frame, or can't be drawn at all. */
   onDrawn?: () => void
+  /** Loading out of sight, so out of reach of a tap, Tab and a screen reader too. */
+  away?: boolean
   className?: string
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -229,6 +232,8 @@ export function CanvasFrame({
       doc={drawn}
       className={cn("size-full min-h-0 bg-background", className)}
       onLoad={() => onDrawn?.()}
+      inert={away}
+      aria-hidden={away || undefined}
       data-canvas-frame
     />
   )
@@ -276,6 +281,7 @@ export function CanvasPage({
         onPoint={onPoint}
         onScroll={next ? undefined : onScroll}
         onDrawn={next ? () => setHeld(undefined) : undefined}
+        away={next}
         className={cn(className, next && "pointer-events-none absolute inset-0 opacity-0")}
       />,
     ]
