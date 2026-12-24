@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { FloatingFoot, FootFade, useHeight } from "./floating-foot"
 import { FloatingHeader } from "./floating-header"
+import { HidingDock } from "./hiding-dock"
 import { HubScope } from "./hub-scope"
 import { AWAY, PLACE_LINES, TODAY, type PlaceLine } from "./menu-data"
 import { type PlaceId } from "./places"
@@ -283,6 +284,7 @@ function PhoneHub({
 }: HubProps & { chrome: PlacesChrome }) {
   const [top, headHeight] = useHeight()
   const [foot, footHeight] = useHeight()
+  const [page, setPage] = useState<HTMLElement | null>(null)
   return (
     <HubScope
       bot={bot}
@@ -333,6 +335,7 @@ function PhoneHub({
         </div>
       )}
       <main
+        ref={setPage}
         className={cn(
           "m-page min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto px-4",
           head
@@ -356,8 +359,10 @@ function PhoneHub({
       <div ref={foot} className="m-foot pointer-events-none absolute inset-x-0 bottom-0 z-10">
         <div className="pointer-events-auto relative">
           {dock && (
-            <div className="pb-2" inert={chrome.phoneOpen}>
-              {dock}
+            <div inert={chrome.phoneOpen}>
+              <HidingDock scroller={page} className="pb-2">
+                {dock}
+              </HidingDock>
             </div>
           )}
           {/* The places are bare icons, so the page fades out behind them; the box above needs nothing. */}
@@ -523,6 +528,8 @@ export function WideColumn({
 }) {
   const [top, headHeight] = useHeight()
   const [foot, footHeight] = useHeight()
+  const [page, setPage] = useState<HTMLElement | null>(null)
+  const device = useDevice()
   // The head and the foot float over the page, which scrolls under both and still clears them.
   const under = {
     ...(head && { paddingTop: headHeight + 8, scrollPaddingTop: headHeight }),
@@ -555,6 +562,7 @@ export function WideColumn({
       )}
       {wide ? (
         <main
+          ref={setPage}
           className={cn(
             "m-page min-h-0 flex-1 [scrollbar-gutter:stable]",
             wide === "fill" ? "flex flex-col overflow-hidden" : "overflow-y-auto",
@@ -565,6 +573,7 @@ export function WideColumn({
         </main>
       ) : (
         <main
+          ref={setPage}
           className="m-page min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto px-6 pt-6 pb-4"
           style={under}
         >
@@ -573,7 +582,13 @@ export function WideColumn({
       )}
       {dock && (
         <FloatingFoot ref={foot}>
-          <div className={cn(PAGE, "relative pb-4")}>{dock}</div>
+          <HidingDock
+            scroller={page}
+            off={device === "desktop"}
+            className={cn(PAGE, "relative pb-4")}
+          >
+            {dock}
+          </HidingDock>
         </FloatingFoot>
       )}
     </div>
