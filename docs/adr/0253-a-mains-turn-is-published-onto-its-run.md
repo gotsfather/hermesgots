@@ -50,11 +50,14 @@ ever queued. Three things were missing.
   generation off the live session, which holds neither on any Hermes release, so it never published a
   prompt; the tests' stand-in had both fields, so they passed. It reads the authority's own fence
   now (`SessionAuthority.executing`), and the stand-in holds only what Hermes's class holds.
-- **A run has a viewer for as long as it lasts.** Hermes declines a delivered turn's question, and a
+- **A running turn always has a viewer who can answer.** Hermes declines a delivered turn's question, and a
   scheduled job's card, at once when no attached viewer could answer it (`session:respond`,
   `session:approve`), and an observer is not a viewer. The projection attaches one as the session's
-  owner and detaches it when the run ends. A turn's start wakes the sweep (`pre_llm_call`), so the
-  viewer is there before the model can ask.
+  owner while the turn runs, and only where no other viewer could answer. A turn's start wakes the
+  sweep (`pre_llm_call`), so the viewer is there before the model can ask. Hermes also reads a viewer
+  as somebody watching, which this one is not: it is marked parked (`live.parked`), so an archived
+  chat's background results stay notes, and a close its attach called off (`pending_closes`,
+  `orphan_closes`) is handed back when it detaches.
 - **A steer is settled in process too.** `POST /v1/runs/{id}/steer` answers `409` for a delivered
   turn, so the queue took every one back. `outbox.steer` hands Main's to
   `gateway.session_busy_controls.correct`, the step the Desktop's own steer takes. Words the turn ends

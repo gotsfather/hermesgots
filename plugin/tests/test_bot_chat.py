@@ -94,6 +94,8 @@ class Live:
     def __init__(self) -> None:
         self.controls = Controls()
         self.event_stream = Events()
+        self.subscribers: dict = {}
+        self.parked: set = set()
         # The owner a local session belongs to, which is the subject an answer acts as.
         self.source = mock.Mock(user_id="uid:1000")
 
@@ -108,17 +110,30 @@ class Authority:
         self.executing = {session_id: 3}
         self.answered: list = []
         self.attached: list = []
-        self.viewers: dict = {}
+        self.live = live
+        self.viewers = live.subscribers
+        self.pending_closes: dict = {}
+        self.orphan_closes: dict = {}
+        self.closed: list = []
 
     async def attach(self, actor, ref, history=True):
         self.attached.append((actor, ref))
         self.actor = actor
         subscription = f"sub-{len(self.attached)}"
         self.viewers[subscription] = actor
+        # Hermes calls off a waiting close, and a vanished viewer's timer, for whoever attaches.
+        self.pending_closes.pop(ref.session_id, None)
+        self.orphan_closes.pop(ref.session_id, None)
         return mock.Mock(subscription_id=subscription)
 
-    async def detach(self, actor, subscription_id):
+    async def detach(self, actor, subscription_id, **ending):
         assert self.viewers.pop(subscription_id) == actor
+        if not self.viewers and ending:
+            self.closed.append(ending)
+
+    def desktop(self, subscription: str = "desktop"):
+        """A viewer of the reader's own, attached beside whatever the plugin has."""
+        self.viewers[subscription] = mock.Mock(capabilities=bc.ANSWERS, transport_id="ws-1")
 
     def answerable(self, capability: str) -> bool:
         """Whether Hermes would ask now: a prompt with no viewer to answer it is declined unasked."""
@@ -421,6 +436,64 @@ class ProjectionTest(unittest.TestCase):
         self.assertEqual(attached, 1, "one viewer for the run, however often it is swept")
         self.assertEqual(self.authority.viewers, {}, "a run that ended leaves nobody attached")
         self.assertEqual(self.authority.actor.subject, "uid:1000", "it attaches as the chat's owner")
+
+    def attend(self) -> None:
+        async def body():
+            bc.sweep(self.adapter)
+            await bc._attend()
+
+        asyncio.run(body())
+
+    def test_the_viewer_leaves_with_the_turn(self) -> None:
+        self.attend()
+        self.authority.executing.clear()
+        self.attend()
+        self.assertEqual(self.authority.viewers, {}, "the run is still listed, its turn is over")
+        self.assertEqual(self.authority.closed, [], "leaving closes nothing nobody asked to close")
+
+    def test_the_viewer_makes_way_for_one_who_can_answer(self) -> None:
+        # The last viewer's close is what ends a chat, so the plugin's must not outlast it.
+        self.attend()
+        self.authority.desktop()
+        self.attend()
+        self.assertEqual(list(self.authority.viewers), ["desktop"])
+        self.attend()
+        self.assertEqual(list(self.authority.viewers), ["desktop"])
+
+    def test_a_close_waiting_for_the_turn_still_happens(self) -> None:
+        for close, ending in (
+            (mock.Mock(reason="tui_close", reset_to=None), {"end_reason": "tui_close"}),
+            (mock.Mock(reason="tui_close", reset_to="s_2"),
+             {"end_reason": "tui_close", "reset_to": "s_2"}),
+        ):
+            with self.subTest(ending=ending):
+                self.authority.closed.clear()
+                self.authority.executing["s_1"] = 3
+                self.authority.pending_closes["s_1"] = close
+                self.attend()
+                self.assertTrue(self.authority.answerable("session:respond"))
+                self.authority.executing.clear()
+                self.attend()
+                self.assertEqual(self.authority.closed, [ending])
+
+    def test_a_vanished_viewers_timer_is_started_again(self) -> None:
+        self.authority.orphan_closes["s_1"] = object()
+        self.attend()
+        self.authority.executing.clear()
+        self.attend()
+        self.assertEqual(self.authority.closed, [{"orphaned": True}])
+
+    def test_the_viewer_is_nobody_watching(self) -> None:
+        # Hermes runs a background result as a billed turn in an archived chat somebody watches.
+        self.attend()
+        self.assertEqual(self.live.parked, set(self.authority.viewers))
+
+    def test_an_answer_being_posted_does_not_send_the_viewer_away(self) -> None:
+        self.attend()
+        self.authority.viewers["answer"] = mock.Mock(
+            capabilities=bc.ANSWERS, transport_id=bc.CONTROL + "1")
+        self.attend()
+        self.assertEqual(len(self.authority.viewers), 2)
 
     def test_a_viewer_a_host_refuses_is_tried_again(self) -> None:
         attach = self.authority.attach

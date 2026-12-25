@@ -24,7 +24,7 @@ answer through ``approvals.resolve``.
 Reading is not enough for a prompt to be asked at all. Hermes declines a question, and a scheduled
 job's card, the moment a delivered turn raises it while no attached viewer could answer
 (``LocalSessionAdapter._unanswerable_clarify``, ``approval/context.is_unwatched_local_turn``). The app
-is that viewer, so a projection attaches one to the session for as long as its run lasts.
+is that viewer, so a projection attaches one while its turn runs and nobody else can answer.
 
 A steer has the same gap as an answer: ``POST /v1/runs/{id}/steer`` looks for an agent on the request,
 and a delivered turn's agent is the session's. ``steer`` hands the words to the session instead.
@@ -67,6 +67,10 @@ CHOICES = frozenset({"once", "session", "always", "deny"})
 # holds ``session:respond``, and raises its job card only while someone holds ``session:approve``.
 ANSWERS = frozenset({"session:read", "session:approve", "session:respond"})
 STEERS = frozenset({"session:read", "session:control"})
+# The transport each of this module's actors names itself by: the viewer a turn is asked in front of,
+# and the momentary ones that post an answer or a steer.
+VIEWER = "gots-viewer:"
+CONTROL = "gots-control:"
 
 
 class Projection:
@@ -92,8 +96,9 @@ class Projection:
         # (another device's card reads "Approved once", not "No longer waiting").
         self.given: Dict[str, Any] = {}
         self.observer = None
-        # The viewer attached for this run, as ``(actor, subscription id)``; see ``_attend``.
-        self.viewer: Optional[Tuple[Any, str]] = None
+        # The viewer attached for this run, as ``(actor, subscription id, how its detach ends the
+        # session)``; see ``_attend``.
+        self.viewer: Optional[Tuple[Any, str, Dict[str, Any]]] = None
         self.stopped = False
 
     def adapter_status(self) -> Optional[str]:
@@ -248,31 +253,80 @@ def executing(authority: Any, session_id: str) -> Optional[int]:
 
 
 async def _attend() -> None:
-    """Attaches a viewer to every run projected, and detaches the ones whose run is over.
+    """Keeps an answering viewer on each session whose projected turn has nobody else to answer it.
 
-    One viewer per run rather than per session: it holds nothing but its subscription, and a run that
-    ends then never takes away the viewer another still needs.
+    Only while a turn runs, and never beside a viewer who can answer already: Hermes ends a chat when
+    its last viewer closes it, and a viewer of the plugin's own left in the way would lose that.
     """
     with _lock:
-        waiting = [one for one in _live.values() if one.viewer is None]
+        held = list(_live.values())
         leaving, _leaving[:] = list(_leaving), []
     for projection in leaving:
-        viewer, projection.viewer = projection.viewer, None
-        if viewer is not None:
-            await _detach(projection.authority, projection.session_id, *viewer)
-    for projection in waiting:
-        try:
-            actor, ref = _acting(
-                projection.authority, projection.live, projection.session_id, ANSWERS)
-            snapshot = await projection.authority.attach(actor, ref, history=False)
-            projection.viewer = (actor, snapshot.subscription_id)
-        except Exception as error:
-            _note_failure(projection.run_id, error)
+        await _leave(projection)
+    for projection in held:
+        if projection.viewer is not None and projection.viewer[1] not in _subscribers(projection):
+            # Hermes ended the subscription itself, so there is none to give back.
+            projection.viewer = None
+        needed = (executing(projection.authority, projection.session_id) is not None
+                  and not _watched_by_another(projection))
+        if needed and projection.viewer is None:
+            try:
+                await _join(projection)
+            except Exception as error:
+                _note_failure(projection.run_id, error)
+        elif not needed and projection.viewer is not None:
+            await _leave(projection)
 
 
-async def _detach(authority: Any, session_id: str, actor: Any, subscription_id: str) -> None:
+def _subscribers(projection: Projection) -> Dict[str, Any]:
+    found = getattr(projection.live, "subscribers", None)
+    return dict(found) if isinstance(found, dict) else {}
+
+
+def _watched_by_another(projection: Projection) -> bool:
+    """Whether someone else attached can answer: a Desktop, a TUI, or another run's viewer here. The
+    plugin's own momentary attach to post an answer (``_respond``) is nobody watching."""
+    mine = projection.viewer[1] if projection.viewer is not None else None
+    return any(ANSWERS <= actor.capabilities and not str(actor.transport_id).startswith(CONTROL)
+               for subscription, actor in _subscribers(projection).items() if subscription != mine)
+
+
+async def _join(projection: Projection) -> None:
+    """Attaches the viewer, keeping hold of what attaching undoes.
+
+    Any attach calls off a close waiting for the turn to end, and the timer that ends a chat whose
+    viewer vanished. This viewer is nobody coming back, so ``_leave`` puts either one back.
+    """
+    authority, session_id = projection.authority, projection.session_id
+    actor, ref = _acting(authority, projection.live, session_id, ANSWERS, VIEWER)
+    close = getattr(authority, "pending_closes", {}).get(session_id)
+    ending: Dict[str, Any] = {}
+    if close is not None:
+        ending["end_reason"] = close.reason
+        if getattr(close, "reset_to", None):
+            ending["reset_to"] = close.reset_to
+    elif session_id in getattr(authority, "orphan_closes", {}):
+        ending["orphaned"] = True
+    snapshot = await authority.attach(actor, ref, history=False)
+    projection.viewer = (actor, snapshot.subscription_id, ending)
+    parked = getattr(projection.live, "parked", None)
+    if isinstance(parked, set):
+        # Hermes's own mark for a client attached but not watching: a background result in a chat the
+        # reader archived stays a note rather than a turn they pay for.
+        parked.add(snapshot.subscription_id)
+
+
+async def _leave(projection: Projection) -> None:
+    viewer, projection.viewer = projection.viewer, None
+    if viewer is not None:
+        actor, subscription_id, ending = viewer
+        await _detach(projection.authority, projection.session_id, actor, subscription_id, **ending)
+
+
+async def _detach(authority: Any, session_id: str, actor: Any, subscription_id: str,
+                  **ending: Any) -> None:
     try:
-        await authority.detach(actor, subscription_id)
+        await authority.detach(actor, subscription_id, **ending)
     except Exception:
         logger.debug("gots: couldn't detach from %s", session_id, exc_info=True)
 
@@ -756,7 +810,7 @@ SKIPPED = "\x00skipped"
 
 
 def _acting(authority: Any, live: Any, session_id: str,
-            capabilities: FrozenSet[str]) -> Tuple[Any, Any]:
+            capabilities: FrozenSet[str], transport: str = CONTROL) -> Tuple[Any, Any]:
     """The session's own owner, holding *capabilities*, and the session's reference.
 
     A Bot Chat is a **local** session, and the authority refuses every write into one from a subject
@@ -771,7 +825,7 @@ def _acting(authority: Any, live: Any, session_id: str,
     if owner is None:
         capabilities = capabilities | {"session:operator"}
     actor = SessionActor(owner or "api", authority.profile_id, frozenset(capabilities),
-                         "gots-control:" + uuid.uuid4().hex)
+                         transport + uuid.uuid4().hex)
     return actor, SessionRef(authority.profile_id, session_id)
 
 

@@ -93,6 +93,9 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], Union[str, Tuple[str, ...]]], ...] = (
     (("gateway/session_authority.py",), "self.executing = {}"),
     (("gateway/session_authority.py",), "async def attach"),
     (("gateway/session_authority.py",), "async def detach"),
+    # The close and the vanished-viewer timer an attach calls off, which the plugin hands back.
+    (("gateway/session_authority.py",), "self.pending_closes = {}"),
+    (("gateway/session_viewer_close.py",), "authority.orphan_closes[session_id]"),
     (("gateway/session_local.py",), "'session:respond' in member.capabilities"),
     (("gateway/session_busy_controls.py",), "async def correct("),
     # How a prompt's wait ends and until when it runs, as `plugin/waits.py` reads them: the hook that
