@@ -36,11 +36,18 @@ test("found words are lit where they stand, side by side as one phrase", () => {
   assert.deepEqual(lit("İstanbul heat", "heat"), ["heat"], "folding a letter never moves the rest")
 })
 
-test("a host that hasn't answered gives its names and nothing from inside", () => {
-  const asked = lookThrough("heat pump", { answers: { hermes: "asking", ledger: "away" } })
+test("a host that hasn't answered gives its names, and this device what it keeps", () => {
+  const asked = lookThrough("heat pump", {
+    answers: { hermes: "asking", ledger: "away", scout: "old" },
+  })
   const from = (bot: string) => hitsOf(asked).filter((h) => h.thing.bot.id === bot)
   assert.ok(from("hermes").length && from("hermes").every((h) => h.by === "name"))
-  assert.ok(from("ledger").length && from("ledger").every((h) => h.by === "name"))
+  assert.deepEqual(
+    from("ledger").map((h) => h.thing.id),
+    ["subsidy", "december", "house"],
+    "a chat kept here and a room are looked through while the host is away",
+  )
+  assert.ok(from("scout").length && from("scout").every((h) => h.by === "name"))
   assert.ok(from("homelab").some((h) => h.count > 0))
   assert.equal(
     new Set(hitsOf(lookThrough("heat pump")).map((h) => h.thing.id)).size,
@@ -114,6 +121,46 @@ test("typing starts over at the first row, with names before any host answers", 
     assert.deepEqual(options(), ["found-porto"])
     assert.equal(standing(), "found-porto")
     assert.ok(find('[aria-label="Scout, still looking"]'))
+  })
+})
+
+test("a later host adds rows under the ones shown, and the row stood on stays the same thing", async () => {
+  const wait = (ms: number) => act(async () => new Promise((done) => setTimeout(done, ms)))
+  await mount(screen("found", "desktop"), async () => {
+    await type("the")
+    await wait(500)
+    const first = options()
+    await press("ArrowUp")
+    const stood = standing()
+    assert.equal(stood, first.at(-1))
+    await wait(600)
+    assert.ok(options().length > first.length, "the laptop had more")
+    assert.deepEqual(options().slice(0, first.length), first)
+    assert.equal(standing(), stood)
+  })
+})
+
+test("the field names a list only while there is one", async () => {
+  for (const [start, drawn] of [
+    ["before", false],
+    ["none", false],
+    ["found", true],
+  ] as const)
+    await mount(screen(start, "desktop"), async () => {
+      assert.equal(field().getAttribute("aria-expanded"), String(drawn), start)
+      assert.equal(field().hasAttribute("aria-controls"), drawn, start)
+      assert.equal(Boolean(find("#search-found")), drawn, start)
+    })
+})
+
+test("offline, a face counts what this device kept, and one with nothing says so when picked", async () => {
+  await mount(screen("all-away", "phone"), async () => {
+    assert.ok(options().includes("found-december"))
+    assert.ok(find('[aria-label="Ledger, offline, 3 found"]'))
+  })
+  await mount(screen("kind", "phone"), async () => {
+    await click(find('[aria-label="Scout, 0 found"]'))
+    assert.match(document.body.textContent ?? "", /Nothing for “heat pump” in Chats with Scout/)
   })
 })
 

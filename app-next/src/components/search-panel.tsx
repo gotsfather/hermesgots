@@ -50,6 +50,7 @@ import {
   Unheard,
 } from "./search-parts"
 import { Skeleton } from "./skeleton"
+import { useSteady } from "./use-steady"
 
 /** How many rows a group draws: past it the words typed say too little to be worth scrolling. */
 const MOST = 40
@@ -161,7 +162,7 @@ export function Search({
   const picked = Boolean(narrowing.bot || narrowing.kind)
   const go = picked ? [] : found.go
   const named = narrowed(found.named, narrowing)
-  const inside = narrowed(found.inside, narrowing)
+  const inside = narrowed(useSteady(found.inside, words.join(" ")), narrowing)
   const hits = [...named.slice(0, MOST), ...inside.slice(0, MOST)]
   const looking = bots.some(
     (b) => answers[b.id] === "asking" && (!narrowing.bot || narrowing.bot === b.id),
@@ -171,6 +172,7 @@ export function Search({
   const ids = [...go.map((d) => d.id), ...hits.map((h) => h.thing.id)]
   const stood = row.query === query ? (row.id ? ids.indexOf(row.id) : (row.at ?? 0)) : 0
   const at = Math.max(0, Math.min(stood, ids.length - 1))
+  const listed = words.length > 0 && (ids.length > 0 || looking)
   // A finger needs no lit row; the keys do.
   const active = desktop && words.length ? ids[at] : undefined
   const looked = hits.find((h) => h.thing.id === active)
@@ -216,7 +218,7 @@ export function Search({
       label={faces ? "Search or go anywhere" : `Search ${bots[0].name}`}
       onKeyDown={onKeyDown}
       autoFocus
-      finds={{ id: LIST, active: active && rowId(active) }}
+      finds={{ id: LIST, open: listed, active: active && rowId(active) }}
       className={
         phone
           ? "h-12 bg-background shadow-sm dark:bg-background"
@@ -251,7 +253,7 @@ export function Search({
       onOpen={(thing) => onOpen(thing, false)}
       onWords={onQuery}
     />
-  ) : !ids.length && !looking ? (
+  ) : !listed ? (
     <>
       <Nothing
         query={query.trim()}

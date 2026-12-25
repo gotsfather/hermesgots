@@ -15,7 +15,12 @@ import {
 import { botById, type Bot } from "./bots"
 import { HUB_PLACES } from "./places"
 
-type MadeUp = Omit<Findable, "at" | "to"> & { said?: Said[] }
+interface Words {
+  said?: Said[]
+  /** A chat opened on this device, whose words it keeps for when the host is away. */
+  kept?: boolean
+}
+type MadeUp = Omit<Findable, "at" | "to"> & Words
 
 /** The bots the stories search: three on the home server, two on the laptop. */
 export const SEARCHED = ["hermes", "scout", "ledger", "homelab", "courier"].map(botById)
@@ -28,6 +33,7 @@ const MADE_UP: MadeUp[] = [
     title: "Heat pump quotes",
     line: "Three installers answered. The middle one can start in February.",
     when: "14:06",
+    kept: true,
     said: [
       {
         mine: true,
@@ -104,6 +110,7 @@ const MADE_UP: MadeUp[] = [
     title: "December budget",
     line: "You’re 4% under.",
     when: "Sun",
+    kept: true,
     said: [
       { mine: true, text: "What’s left this month?" },
       { by: "Ledger", text: "€610, after setting aside €4,000 for the heat pump deposit." },
@@ -161,6 +168,7 @@ const MADE_UP: MadeUp[] = [
     title: "Move DNS off the router",
     line: "Step 3 of 5",
     when: "11:20",
+    kept: true,
     said: [
       {
         by: "Homelab",
@@ -175,6 +183,7 @@ const MADE_UP: MadeUp[] = [
     title: "Porto in March",
     line: "Two flights under €90 are left.",
     when: "Yesterday",
+    kept: true,
     said: [{ by: "Scout", text: "The 10:40 lands before the museum closes. Shall I hold it?" }],
   },
   {
@@ -205,7 +214,7 @@ const MADE_UP: MadeUp[] = [
 ]
 
 /** Newest first, as the device orders its own. */
-export const THINGS: (Findable & { said?: Said[] })[] = MADE_UP.map((thing, i) => ({
+export const THINGS: (Findable & Words)[] = MADE_UP.map((thing, i) => ({
   ...thing,
   at: MADE_UP.length - i,
   to: "",
@@ -224,7 +233,14 @@ const DESTINATIONS: Destination[] = [
   { id: "hosts", name: "Hosts", what: "Setting" },
 ]
 
-/** What a query finds, given how each host stands. Inside hits come only from hosts that answered. */
+/**
+ * Whether a thing's words can be looked through now: by its host once that answers, or by this
+ * device, which holds every room it has opened and, while a host is away, the chats it kept.
+ */
+const readable = (thing: Findable & Words, answer: Answer = "in") =>
+  answer === "in" || thing.kind === "room" || (answer === "away" && Boolean(thing.kept))
+
+/** What a query finds, given how each host stands. */
 export function lookThrough(
   query: string,
   { answers = {}, bots = SEARCHED }: { answers?: Record<string, Answer>; bots?: Bot[] } = {},
@@ -236,7 +252,7 @@ export function lookThrough(
     go: DESTINATIONS.filter((to) => !to.bot || ids.has(to.bot.id)),
     things,
     inside: things.flatMap((thing) =>
-      (answers[thing.bot.id] ?? "in") === "in"
+      readable(thing, answers[thing.bot.id])
         ? (insideOf(thing, thing.said ?? [], words) ?? [])
         : [],
     ),

@@ -203,14 +203,7 @@ function Opened({
       lineup
       noRow
       head={
-        <ThreadBar
-          bot={bot}
-          title={thing.title}
-          backTo="Search"
-          onBack={onBack}
-          onMenu={() => {}}
-          phone={phone}
-        />
+        <ThreadBar bot={bot} title={thing.title} backTo="Search" onBack={onBack} phone={phone} />
       }
       dock={
         <div className="flex flex-col gap-2">

@@ -139,7 +139,7 @@ export function BotPicks({
   onChange,
 }: PickProps & { bots: Bot[]; answers: Record<string, Answer> }) {
   const hits = hitsOf(found)
-  // Each side counts what the other leaves, so no pick leads to an empty list.
+  // Each side counts what the other leaves. A face left with none can still be picked, and says so.
   const ofBot = (id: string) => narrowed(hits, { bot: id, kind: value.kind }).length
   const shown =
     bots.length > 6
