@@ -190,7 +190,7 @@ function pile(canvas: HTMLCanvasElement, t: number, level: number) {
     const au = Math.abs(u)
     const wobble = 1 + 0.16 * Math.sin(i * 0.5 + t * 2.2) * Math.sin(i * 0.23 - t * 1.4)
     const top = au < 1 ? (h * 0.86 * Math.max(0.12, level) * (1 - au) ** 1.15 * wobble) / ch : 0
-    const floor = 0.84 * (1 - Math.min(1, au / 1.6) ** 4)
+    const floor = 0.84 * (1 - Math.min(1, au / 1.5) ** 5)
     for (let j = 0; j <= Math.ceil(top); j++) {
       const v = Math.max(Math.min(1, (top - j + 0.45) / 1.6), j === 0 ? floor : 0)
       if (v <= 0.02) continue

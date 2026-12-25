@@ -65,7 +65,7 @@ const features = [
         {
           sizes.map(({ id, name, icon: Icon }, i) => (
             <button type="button" data-to={id} aria-pressed={i === 0}>
-              <Icon size={17} strokeWidth={2} aria-hidden="true" />
+              <Icon className={`g-icon-${id}`} size={17} strokeWidth={2} aria-hidden="true" />
               <span>{name}</span>
             </button>
           ))
