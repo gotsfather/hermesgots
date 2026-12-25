@@ -29,6 +29,7 @@ import { MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { ModeBadge } from "./mode-badge"
 import { Layer, Presence } from "./presence"
 import { keyboardClick } from "@/lib/keyboard-click"
+import { play } from "@/lib/sounds"
 
 interface ComposerProps {
   botName: string
@@ -39,7 +40,8 @@ interface ComposerProps {
   onCaret?: (start: number, end: number) => void
   /** A key in the words field before the box acts on it: the menu's arrows, Tab, Enter and Escape. */
   onFieldKey?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
-  onSend?: () => void
+  /** `false` when the words were kept, so nothing sounds as sent. */
+  onSend?: () => unknown
   onStop?: () => void
   onPlus?: () => void
   /** What + is called, where it adds less than a photo, file or skill: a room's files. */
@@ -195,7 +197,8 @@ export function PromptForm({
    * which is how an open menu has the arrows, Tab, Enter and Escape.
    */
   onFieldKey?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
-  onSend?: () => void
+  /** `false` when the words were kept, so nothing sounds as sent. */
+  onSend?: () => unknown
   /**
    * Escape in a box with no words, told whether a file is staged. Escape with words typed is the
    * form's own: twice in quick succession clears them.
@@ -235,6 +238,10 @@ export function PromptForm({
   marks?: FieldMark[]
 }) {
   const typed = value.trim().length > 0 || Boolean(ready)
+  // The words leave on the press, so that is when they sound; a caller that kept them says so.
+  const sendIt = () => {
+    if (onSend && onSend() !== false) play("send")
+  }
   const compact = !before
   const box = useRef<HTMLTextAreaElement>(null)
   const mirror = useRef<HTMLDivElement>(null)
@@ -316,7 +323,7 @@ export function PromptForm({
         className={cn(twoRow ? "flex flex-col" : COMPOSER_SINGLE_ROW, className)}
         onSubmit={(e) => {
           e.preventDefault()
-          if (typed) onSend?.()
+          if (typed) sendIt()
         }}
       >
         <div
@@ -363,7 +370,7 @@ export function PromptForm({
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !enterSends())
                   return
                 e.preventDefault()
-                if (typed) onSend?.()
+                if (typed) sendIt()
               }}
               placeholder={label}
               aria-label={ariaLabel ?? label}
@@ -412,7 +419,7 @@ export function PromptForm({
       className={className}
       onSubmit={(e) => {
         e.preventDefault()
-        if (typed) onSend?.()
+        if (typed) sendIt()
       }}
     >
       {before}
@@ -547,6 +554,7 @@ export function Composer({
   const micButton = (
     <button
       type="button"
+      data-sound={micOff ? undefined : "none"}
       aria-label={micOff ? "Talk, not available yet" : listening ? "Stop listening" : "Talk"}
       aria-pressed={listening ?? undefined}
       data-setup-anchor={micGuideAnchor}
@@ -655,6 +663,7 @@ export function Composer({
                   // there is, and the same press either way.
                   <button
                     type="submit"
+                    data-sound="none"
                     aria-label={busy ? (steer ? "Send now" : "Send next") : "Send"}
                     disabled={!typed}
                     className={cn(

@@ -56,6 +56,7 @@ export function ThreadRow(props: ThreadRowProps) {
       type="button"
       aria-label={label}
       aria-pressed={selecting ? !!picked : undefined}
+      data-sound={selecting ? "check" : undefined}
       data-pick={onHold ? "" : undefined}
       {...hold}
       onPointerDown={(e) => {

@@ -1,10 +1,13 @@
 /**
  * Settings › Appearance: the colour mode as three preview cards, and the theme as two cards that
  * draw each palette's own look. The mode stays on this device through next-themes; the theme is the
- * store in `lib/theme.ts`, which the account carries between devices.
+ * store in `lib/theme.ts`, which the account carries between devices. `SoundSettings` is the page's
+ * last part: whether this device makes the app's sounds.
  */
+import { Volume2Icon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useSyncExternalStore, type ReactNode } from "react"
+import { useMuted } from "tonette"
 
 import {
   THEMES,
@@ -17,6 +20,7 @@ import {
 } from "@/lib/theme"
 import { syncNow } from "@/lib/sync"
 import { cn } from "@/lib/utils"
+import { SettingsRow, SettingsSection } from "./profile-parts"
 
 type ModeValue = "light" | "dark" | "system"
 
@@ -67,6 +71,21 @@ export function AppearanceSettings() {
   )
 }
 
+/** The app's own sounds, on until this device turns them off. */
+export function SoundSettings() {
+  const [muted, setMuted] = useMuted()
+  return (
+    <SettingsSection title="Sound">
+      <SettingsRow
+        icon={Volume2Icon}
+        title="Interface sounds"
+        checked={!muted}
+        onCheckedChange={(on) => setMuted(!on)}
+      />
+    </SettingsSection>
+  )
+}
+
 function isMode(value: string | undefined): value is ModeValue {
   return value === "light" || value === "dark" || value === "system"
 }
@@ -86,6 +105,7 @@ export function PickerCard({
     <button
       type="button"
       aria-pressed={pressed}
+      data-sound="select"
       onClick={onPress}
       className={cn(
         "flex flex-col gap-2 rounded-[20px] bg-card p-2 text-left focus-visible:outline-none",

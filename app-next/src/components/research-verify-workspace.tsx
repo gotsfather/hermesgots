@@ -452,6 +452,7 @@ export function VerifyWorkspace({
                       type="button"
                       key={p.id}
                       aria-pressed={partId === p.id}
+                      data-sound="select"
                       onClick={() => setPartId(p.id)}
                       className={cn(
                         "min-h-11 rounded-full px-3 text-sm font-semibold whitespace-nowrap",

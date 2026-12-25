@@ -131,6 +131,7 @@ export function CodeFrame({
           size="icon-sm"
           className={PAINT[surface].button}
           aria-label={copied ? "Copied" : "Copy code"}
+          data-sound="none"
           onClick={() => void copyText(code, noteCopied)}
         >
           {copied ? <CheckIcon /> : <CopyIcon />}

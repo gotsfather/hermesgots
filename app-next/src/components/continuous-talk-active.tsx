@@ -10,6 +10,7 @@ import { useWide } from "@/lib/media"
 import { syncChats } from "@/lib/chat-sync"
 import { tell } from "@/lib/tell"
 import { stopSpeaking } from "@/lib/host-speak"
+import { useMicSounds } from "@/lib/sounds"
 
 // oxlint-disable-next-line react/only-export-components
 export function makeTalkController(host: HostConnection, botId: string) {
@@ -29,6 +30,12 @@ export function ActiveTalk({
   const full = !useWide()
   const navigate = useNavigate()
   const snapshot = useSyncExternalStore(call.controller.subscribe, call.controller.get)
+  const { signal } = snapshot
+  useMicSounds(
+    signal !== "connecting" && signal !== "ended" && signal !== "error",
+    "connect",
+    "hangup",
+  )
   useEffect(() => {
     const root = document.getElementById("root")
     if (!root || !full || compact) return

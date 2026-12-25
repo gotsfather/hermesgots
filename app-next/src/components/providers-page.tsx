@@ -41,6 +41,7 @@ import {
 } from "@/lib/stt-host"
 import { sttProviderOf, sttProviderRows, type SttProviderRow } from "@/lib/stt-providers"
 import { tell } from "@/lib/tell"
+import { play } from "@/lib/sounds"
 
 const GuideTip = lazy(() =>
   import("@/components/setup-guide-tip").then((m) => ({ default: m.GuideTip })),
@@ -315,6 +316,7 @@ export function KeySheet({
     setBusy(true)
     try {
       await onSave(keyReady ? key.trim() : "", urlChanged ? url.trim() : undefined)
+      play("success")
     } catch (error) {
       tell.error(words(error, "Couldn’t save that."))
       setBusy(false)

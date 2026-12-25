@@ -47,6 +47,7 @@ import { Switch } from "@/components/ui/switch"
 import { agentKindAllowed } from "@/lib/developer-settings"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
+import { play } from "@/lib/sounds"
 
 export type ExternalAgentKind = "anthropic" | "openai" | "a2a" | "mcp"
 
@@ -598,11 +599,13 @@ export function ExternalAgentEditor({
     try {
       const token = await onMintToken(name.trim() || agent?.name || "agent")
       setGeneratedToken(token)
+      play("success")
       setHasToken(true)
       setCopiedToken(true)
       void navigator.clipboard?.writeText(token).catch(() => {})
     } catch (err) {
       setMintError(err instanceof Error ? err.message : "Couldn’t generate token")
+      play("failure")
     } finally {
       setMinting(false)
     }
@@ -613,12 +616,15 @@ export function ExternalAgentEditor({
     if (onTestConnection) {
       setTesting(true)
       try {
-        setTestResult(await onTestConnection({ url: url.trim(), kind }))
+        const result = await onTestConnection({ url: url.trim(), kind })
+        setTestResult(result)
+        play(result.ok ? "connect" : "failure")
       } catch (err) {
         setTestResult({
           ok: false,
           message: err instanceof Error ? err.message : "Couldn’t reach endpoint",
         })
+        play("failure")
       } finally {
         setTesting(false)
       }
@@ -629,7 +635,10 @@ export function ExternalAgentEditor({
 
   const copyText = (value: string, mark: (on: boolean) => void) => {
     mark(true)
-    void navigator.clipboard?.writeText(value).catch(() => {})
+    void navigator.clipboard?.writeText(value).then(
+      () => play("copy"),
+      () => play("failure"),
+    )
     window.setTimeout(() => mark(false), 1800)
   }
 
@@ -810,6 +819,7 @@ export function ExternalAgentEditor({
                 <button
                   type="button"
                   aria-label="Copy MCP URL"
+                  data-sound="none"
                   onClick={() => copyText(mcpUrl, setCopiedUrl)}
                   className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
                 >
@@ -834,6 +844,7 @@ export function ExternalAgentEditor({
                   <button
                     type="button"
                     aria-label="Copy bearer token"
+                    data-sound="none"
                     onClick={() => copyText(generatedToken, setCopiedToken)}
                     className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
                   >
@@ -909,6 +920,7 @@ export function ExternalAgentEditor({
             title="Regenerate token?"
             body="The existing token stops working right away."
             yes="Regenerate"
+            sound="refresh"
             no="Cancel"
             onYes={() => {
               setAskRegenerate(false)

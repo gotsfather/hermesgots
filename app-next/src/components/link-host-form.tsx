@@ -7,6 +7,7 @@ import { useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { linkHostFromEntry } from "@/lib/link-host-runtime"
+import { play } from "@/lib/sounds"
 
 export function LinkHostForm({ onLinked }: { onLinked?: () => void }) {
   const [url, setUrl] = useState("")
@@ -20,11 +21,13 @@ export function LinkHostForm({ onLinked }: { onLinked?: () => void }) {
     setError(undefined)
     try {
       await linkHostFromEntry(url, key)
+      play("connect")
       setUrl("")
       setKey("")
       onLinked?.()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Couldn’t link the host.")
+      play("failure")
     } finally {
       setBusy(false)
     }

@@ -78,6 +78,7 @@ import { useMinute } from "@/lib/use-minute"
 import { useRoomsSelection } from "./rooms-selection"
 import { useVoiceTake } from "./use-voice-take"
 import { usePreviewer } from "./use-previewer"
+import { play } from "@/lib/sounds"
 
 const hostOf = (bot: Profile): HostConnection => ({ baseUrl: bot.baseUrl, apiKey: bot.apiKey })
 
@@ -296,6 +297,7 @@ export function useRoomsPlace(
         error instanceof Error && error.message
           ? error.message
           : "The message didn’t go. Try again.",
+        "failure",
       )
     } finally {
       setSending(false)
@@ -334,6 +336,7 @@ export function useRoomsPlace(
             <button
               type="button"
               aria-label={`Remove ${file.name}`}
+              data-sound="delete"
               onClick={() => setFiles(files.filter((_, i) => i !== at))}
               className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:bg-accent hover:text-foreground"
             >
@@ -355,8 +358,9 @@ export function useRoomsPlace(
         e.target.value = ""
         const left = ROOM_MAX_ATTACHMENTS - files.length
         if (picked.length > left)
-          tell(`A room’s message carries ${ROOM_MAX_ATTACHMENTS} files at most.`)
+          tell(`A room’s message carries ${ROOM_MAX_ATTACHMENTS} files at most.`, "warning")
         setFiles([...files, ...picked.slice(0, Math.max(0, left))])
+        if (picked.length && left > 0) play("add")
       }}
     />
   )
@@ -379,7 +383,10 @@ export function useRoomsPlace(
         void room
           .approve(approval, choice)
           .catch((error: unknown) =>
-            tell(error instanceof Error ? error.message : "Couldn’t answer it. Try again."),
+            tell(
+              error instanceof Error ? error.message : "Couldn’t answer it. Try again.",
+              "failure",
+            ),
           )
       }
     />
@@ -393,7 +400,10 @@ export function useRoomsPlace(
         void room
           .answer(asked, answers)
           .catch((error: unknown) =>
-            tell(error instanceof Error ? error.message : "Couldn’t answer it. Try again."),
+            tell(
+              error instanceof Error ? error.message : "Couldn’t answer it. Try again.",
+              "failure",
+            ),
           )
       }
     />
@@ -417,7 +427,10 @@ export function useRoomsPlace(
         void room
           .stop()
           .catch((error: unknown) =>
-            tell(error instanceof Error ? error.message : "Couldn’t stop the room. Try again."),
+            tell(
+              error instanceof Error ? error.message : "Couldn’t stop the room. Try again.",
+              "failure",
+            ),
           )
       }
       onSend={() => void sendWords(draft.get())}
@@ -521,7 +534,7 @@ export function useRoomsPlace(
         // leaves the room empty with the words back in its box (ADR 0125).
         await sendFirst(hostOf(maker), roomId, said).catch(() => {
           draftFor(roomId).set(said)
-          tell("The room is made, but the message didn’t go. Try again.")
+          tell("The room is made, but the message didn’t go. Try again.", "failure")
         })
       }
       onOpen(roomId, true)
@@ -664,7 +677,7 @@ export function useRoomsPlace(
             onClick={async () => {
               setMenu(false)
               const said = await togglePin(by, chat.id)
-              if (said) tell(said)
+              if (said) tell(said, "failure")
             }}
           />
           <SheetRow
@@ -673,7 +686,7 @@ export function useRoomsPlace(
             onClick={async () => {
               setMenu(false)
               const said = await archiveThreads(by, [chat.id], !chat.archived)
-              if (said) tell(said)
+              if (said) tell(said, "failure")
             }}
           />
           {canWrite && (
@@ -708,7 +721,7 @@ export function useRoomsPlace(
               onSave={async (name) => {
                 setRenaming(false)
                 const said = await renameThread(by, chat.id, name)
-                if (said) tell(said)
+                if (said) tell(said, "failure")
               }}
             />
           </Layer>
@@ -723,7 +736,7 @@ export function useRoomsPlace(
           onYes={async () => {
             setDisbanding(false)
             const said = await removeThreads(by, [chat.id])
-            if (said) tell(said)
+            if (said) tell(said, "failure")
             else onLeave()
           }}
           onNo={() => setDisbanding(false)}

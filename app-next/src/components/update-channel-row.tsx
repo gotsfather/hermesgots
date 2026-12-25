@@ -60,7 +60,7 @@ export function UpdateChannelRow({
     setChecking(true)
     check()
       .then(
-        (version) => !version && tell("Up to date"),
+        (version) => !version && tell("Up to date", "success"),
         () => tell.error("Couldn't check for updates"),
       )
       .finally(() => setChecking(false))
@@ -98,6 +98,7 @@ export function UpdateChannelRow({
             type="button"
             aria-label={checking ? "Checking for updates" : "Check for updates"}
             aria-busy={checking}
+            data-sound="refresh"
             onClick={checkNow}
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >

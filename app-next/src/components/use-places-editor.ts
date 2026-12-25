@@ -8,6 +8,7 @@ import {
 } from "@/lib/places-navigation"
 import { type PlaceId } from "./places"
 import { tell } from "@/lib/tell"
+import { play } from "@/lib/sounds"
 
 type Drop = { id?: PlaceId; pinnedSlot?: boolean }
 type Held = {
@@ -139,6 +140,7 @@ export function usePlacesEditor(
       if (!drag.active) {
         drag.active = true
         setDragging(drag.id)
+        play("lift")
       }
       if (e.cancelable) e.preventDefault()
       pointer = { x: e.clientX, y: e.clientY }
@@ -176,7 +178,7 @@ export function usePlacesEditor(
         if (drop.id) next = moveNavigationPlace(next, drag.id, Math.min(to, nextCount - 1))
       } else if (sourcePinned && !targetPinned) {
         if (nextCount === MIN_QUICK_PLACES) {
-          tell.error("Keep at least two pinned places.")
+          tell.error("Keep at least two pinned places.", "warning")
           return
         }
         const unpinned = unpinNavigationPlace(next, drag.id, nextCount)
@@ -188,6 +190,7 @@ export function usePlacesEditor(
         next = moveNavigationPlace(next, drag.id, to)
       }
       state.onOrder(next, nextCount)
+      play("drop")
     }
     document.addEventListener("pointermove", move, { capture: true, passive: false })
     document.addEventListener("pointerup", finish, true)
@@ -251,7 +254,7 @@ export function usePlacesEditor(
       if (performance.now() < ignoreUntil.current) return
       const pinned = order.indexOf(id) < count
       if (pinned && count === MIN_QUICK_PLACES) {
-        tell.error("Keep at least two pinned places.")
+        tell.error("Keep at least two pinned places.", "warning")
         return
       }
       const next = pinned

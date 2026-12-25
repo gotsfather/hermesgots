@@ -16,6 +16,7 @@ export function CodeArchiveConfirm({
       title={count === 1 ? "Archive session?" : `Archive ${count} sessions?`}
       body="Closes open pull requests, deletes pushed branches and removes clean project copies. Keeps the conversation and copies with uncommitted or unpushed work."
       yes="Archive"
+      sound="tap"
       danger={false}
       no="Cancel"
       onYes={onArchive}

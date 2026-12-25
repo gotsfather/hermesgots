@@ -60,6 +60,7 @@ import { BackButton, HeadAction, PillButton, SendButton } from "./page-frame"
 import { ComposerBox, PromptForm } from "./composer"
 import { useDevice } from "./responsive"
 import { StageList, WorkSpinner } from "./work-marks"
+import { play } from "@/lib/sounds"
 
 /** A bot's face, as a tile or card draws it. */
 type Coin = { face: Face; name?: string }
@@ -498,6 +499,7 @@ export function CanvasGrid({
     liftedNow.current = key
     lastOver.current = undefined
     setLifted(key)
+    play("lift")
     if (grid.current) capture(grid.current, pointer)
   }
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -540,6 +542,7 @@ export function CanvasGrid({
     if (liftedNow.current) swallow.current = true
     if (held.current?.timer) clearTimeout(held.current.timer)
     held.current = undefined
+    if (liftedNow.current) play("drop")
     liftedNow.current = undefined
     lastOver.current = undefined
     setLifted(undefined)
@@ -713,6 +716,7 @@ export function CanvasCard({
       <div ref={rz.box} className="absolute" style={rz.boxStyle}>
         <button
           type="button"
+          data-sound={editing ? "none" : undefined}
           aria-label={editing ? `${canvas.title}, ${sizeWords(size)}` : undefined}
           onClick={editing ? undefined : onOpen}
           className={cn(

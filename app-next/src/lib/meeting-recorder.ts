@@ -10,6 +10,7 @@ import { canRecord, micError, RECORD_TYPES } from "@/chat-next/take"
 import { db, dropRecordings, recordingChunks, type MeetingRecording } from "@/lib/db"
 import { randomId } from "@/lib/utils"
 import { dateWords, timeWords } from "./format.ts"
+import { useMicSounds } from "@/lib/sounds"
 
 /** The host's limit on one meeting. */
 export const MAX_RECORDING_MS = 3 * 60 * 60 * 1000
@@ -113,6 +114,7 @@ export function useMeetingRecorder(onScreen: boolean, onEnded?: (recorded: Recor
   const [state, setState] = useState<RecorderState>("idle")
   const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState<string>()
+  useMicSounds(state === "recording")
   const live = useRef<Live>(undefined)
   const ended = useRef(onEnded)
   useEffect(() => {

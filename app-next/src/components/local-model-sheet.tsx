@@ -98,6 +98,7 @@ function LocalModelChoices({
                   <button
                     type="button"
                     aria-pressed={chosen}
+                    data-sound="select"
                     aria-label={`Choose ${model.title}`}
                     disabled={closing}
                     onClick={() => {
@@ -173,6 +174,7 @@ function LocalModelChoices({
             <button
               type="button"
               aria-pressed={cleanup === "normal"}
+              data-sound="select"
               aria-label="Choose Normal"
               disabled={closing}
               onClick={() => {
@@ -203,6 +205,7 @@ function LocalModelChoices({
                   <button
                     type="button"
                     aria-pressed={smartChosen}
+                    data-sound="select"
                     aria-label="Choose Smart"
                     disabled={closing}
                     onClick={() => {

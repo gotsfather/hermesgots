@@ -261,6 +261,7 @@ export function WebBrowserPage({
             title="Use your own Chrome?"
             body={`${name} will act in your Chrome, signed in as you.`}
             yes="Use Chrome"
+            sound="tap"
             no="Cancel"
             onYes={() => {
               setAsking(undefined)

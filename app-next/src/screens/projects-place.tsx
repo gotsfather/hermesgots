@@ -329,7 +329,10 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
       await run()
       return true
     } catch (error) {
-      tell(error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`)
+      tell(
+        error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`,
+        "failure",
+      )
       return false
     } finally {
       setBusy(false)

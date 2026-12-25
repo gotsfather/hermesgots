@@ -331,6 +331,7 @@ function Market({
           : item.kind === "canvas"
             ? `Added to ${named(batch.done)}. It runs locked down until you trust it.`
             : `Added to ${named(batch.done)}`,
+        "add",
       )
     return true
   }
@@ -497,7 +498,7 @@ function Market({
       ),
     )
     const good = to.filter((_, i) => done[i])
-    if (good.length) tell(`Added to ${named(good)}`)
+    if (good.length) tell(`Added to ${named(good)}`, "add")
   }
   const addOwn = async (server: TypedServer, to: Bot[]) => {
     setBusy(true)
@@ -533,14 +534,14 @@ function Market({
         by: "",
       }
       for (const bot of done) show({ on: "signin", item, bot, server: server.name })
-    } else tell(`Added to ${named(done)}`)
+    } else tell(`Added to ${named(done)}`, "add")
   }
 
   /** A canvas file brought in on each of these bots, read once. */
   const importer = useRef<HTMLInputElement>(null)
   const [importTo, setImportTo] = useState<Bot[]>([])
   const importFile = async (file: File, to: Bot[]) => {
-    if (file.size > IMPORT_MAX_BYTES) return tell.error("A canvas file can be at most 9 MB.")
+    if (file.size > IMPORT_MAX_BYTES) return tell.error("A canvas file can be at most 9 MB.", "warning")
     let pkg: unknown
     try {
       pkg = JSON.parse(await file.text())
@@ -569,6 +570,7 @@ function Market({
       lacks.length
         ? `Imported. ${lacks.join(" ")}`
         : `Imported${several ? ` to ${named(done)}` : ""}. It runs locked down until you trust it.`,
+      lacks.length ? "warning" : "add",
     )
   }
   const pickFile = (to: Bot[]) => {
@@ -910,7 +912,7 @@ function SignIn({
       onSignedIn={() => {
         onClose()
         void readAdded(mate.host)
-        tell(`Signed in to ${item.name}`)
+        tell(`Signed in to ${item.name}`, "unlock")
       }}
     />
   )

@@ -33,6 +33,7 @@ import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
 import { useRead } from "@/lib/use-read"
+import { play } from "@/lib/sounds"
 
 const McpSignIn = lazy(() => import("./mcp-sign-in").then((m) => ({ default: m.McpSignIn })))
 
@@ -425,6 +426,7 @@ function AddSheet({
         fields.flatMap((f) => (valueOf(f).trim() ? [[f.name, valueOf(f).trim()]] : [])),
       )
       onAdded(await installMcpServer(host, entry, sent))
+      play("add")
     } catch (error) {
       tell.error(words(error, "Couldn’t add it."))
       setBusy(false)

@@ -120,6 +120,7 @@ function Stepper({
       <button
         type="button"
         aria-label={`Less: ${label}`}
+        data-sound="step"
         disabled={value <= min}
         onClick={() => onChange(Math.max(min, value - step))}
         className={button}
@@ -130,6 +131,7 @@ function Stepper({
       <button
         type="button"
         aria-label={`More: ${label}`}
+        data-sound="step"
         disabled={value >= max}
         onClick={() => onChange(Math.min(max, value + step))}
         className={button}
