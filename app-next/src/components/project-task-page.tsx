@@ -545,7 +545,7 @@ function LaneLines({
   failed?: boolean
 }) {
   return (
-    <ul className="flex flex-col gap-3 px-3 pt-1 pb-3.5">
+    <ul className="flex flex-col gap-3 px-3 pt-2.5 pb-3.5">
       {checks.map((c) => (
         <li key={c.id} className="flex items-start gap-3 text-[15px] leading-5">
           <Dot state={told.met[c.id] ? "pass" : failed && c.id === "ci" ? "fail" : "skip"} />
