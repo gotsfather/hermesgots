@@ -6,6 +6,7 @@ import { readLocal, writeLocal } from "@/lib/local"
 import { isDesktop, onDesktopLink } from "@/lib/desktop"
 import { closeTopOverlay } from "@/lib/overlay-back"
 import { isNative } from "@/lib/platform"
+import { play } from "@/lib/sounds"
 import { tell } from "@/lib/tell"
 
 /**
@@ -163,13 +164,40 @@ export function setBackGuard(guard: () => boolean) {
   }
 }
 
+// Only a system-initiated traversal owns this cue. Header clicks already sound through Tonette;
+// ordinary popstate also fires for Forward and for the history entry a closing sheet releases.
+let cancelBackCue: (() => void) | undefined
+
+function stepHistoryBack(from: number) {
+  cancelBackCue?.()
+  const clear = () => {
+    window.removeEventListener("popstate", landed, true)
+    window.clearTimeout(timer)
+    cancelBackCue = undefined
+  }
+  const landed = () => {
+    clear()
+    if (historyDepth() < from) play("tap")
+  }
+  // history.back() has no failure callback; don't let a refused traversal sound on a later move.
+  const timer = window.setTimeout(clear, 1000)
+  cancelBackCue = clear
+  window.addEventListener("popstate", landed, { capture: true, once: true })
+  window.history.back()
+}
+
 /** Closes one overlay if any is open; otherwise steps the history back or leaves the press to the exit. */
 export function pressBack(): Exclude<BackPress, "armed" | "leave"> | "app" {
-  if (closeTopOverlay()) return "popup"
+  if (closeTopOverlay()) {
+    play("tap")
+    return "popup"
+  }
+  // Tonette already hears the Escape sent to a dialog outside the shared overlay stack.
   if (closeTopDialogByEscape()) return "popup"
   if (backGuard?.()) return "screen"
-  if (historyDepth() > 0) {
-    window.history.back()
+  const depth = historyDepth()
+  if (depth > 0) {
+    stepHistoryBack(depth)
     return "history"
   }
   return "app"

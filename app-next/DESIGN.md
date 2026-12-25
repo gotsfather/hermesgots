@@ -890,6 +890,7 @@ makes buttons, switches, tabs, menus and sheets sound by themselves, and everyth
 
 | Moment | Sound |
 |---|---|
+| Android Back returns to a page or dismisses a registered overlay | `tap`, like the header Back button; a canceled gesture is silent |
 | Copied | `copy` |
 | Saved, or a request that worked | `success` |
 | Couldn't: a request, a copy, a reply that broke | `failure` |
