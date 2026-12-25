@@ -35,8 +35,9 @@ const DEFAULT_FEATURES = [
   "read_sync",
   "draft_text",
   "projects",
+  "closes",
 ]
-const SECONDARY_FEATURES = ["chats", "read_sync", "draft_text", "projects"]
+const SECONDARY_FEATURES = ["chats", "read_sync", "draft_text", "projects", "closes"]
 
 export interface CreateAppOptions {
   store: HostStore
@@ -943,6 +944,80 @@ export function createApp(options: CreateAppOptions): Hono {
   app.get(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/workspace`, (c) =>
     handleGetWorkspace(c, c.req.param("profile"), c.req.param("id")),
   )
+
+  // Worktree mode and safe session closing
+  const handleSetMode = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      validateSessionId(sessionId)
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      const updated = await ps.setMode(profileName, sessionId, body.mode)
+      if (!updated) {
+        return errorJson(c, "No workspace exists for this session.", 404, { code: "not_found" })
+      }
+      return c.json(updated)
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleStartClose = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      validateSessionId(sessionId)
+      return c.json(await ps.startClose(profileName, sessionId), 202)
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleReadClose = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      validateSessionId(sessionId)
+      return c.json(await ps.readClose(profileName, sessionId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleReadCloses = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      return c.json(await ps.readCloses(profileName))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.post(`${PLUGIN_PREFIX}/sessions/:id/mode`, (c) =>
+    handleSetMode(c, "default", c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/mode`, (c) =>
+    handleSetMode(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/sessions/:id/closes`, (c) =>
+    handleStartClose(c, "default", c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/closes`, (c) =>
+    handleStartClose(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/sessions/:id/closes`, (c) =>
+    handleReadClose(c, "default", c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/closes`, (c) =>
+    handleReadClose(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/closes`, (c) => handleReadCloses(c, "default"))
+  app.get(`${PLUGIN_PREFIX}/p/:profile/closes`, (c) => handleReadCloses(c, c.req.param("profile")))
 
   return app
 }

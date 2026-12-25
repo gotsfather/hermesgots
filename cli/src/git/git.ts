@@ -114,3 +114,59 @@ export async function createWorktree(
   }
   await runGit(repoRoot, args)
 }
+
+async function refExists(repoRoot: string, ref: string): Promise<boolean> {
+  try {
+    await runGit(repoRoot, ["show-ref", "--verify", "--quiet", ref])
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function checkWorktreeClean(
+  worktreePath: string,
+  baseBranch?: string | null,
+): Promise<{ clean: boolean; reason?: string }> {
+  const status = await runGit(worktreePath, ["status", "--porcelain"])
+  if (status.length > 0) {
+    return { clean: false, reason: "Uncommitted changes in worktree." }
+  }
+  try {
+    const ahead = Number(await runGit(worktreePath, ["rev-list", "--count", "@{u}..HEAD"]))
+    if (!Number.isFinite(ahead) || ahead > 0) {
+      return { clean: false, reason: "Unpushed commits in worktree." }
+    }
+    return { clean: true }
+  } catch {
+    // No upstream configured on the session branch; fall back to origin/<base> or <base>.
+  }
+  if (baseBranch) {
+    const remoteRef = `refs/remotes/origin/${baseBranch}`
+    const localRef = `refs/heads/${baseBranch}`
+    const compareRef = (await refExists(worktreePath, remoteRef))
+      ? `origin/${baseBranch}`
+      : (await refExists(worktreePath, localRef))
+        ? baseBranch
+        : null
+    if (compareRef) {
+      try {
+        const ahead = Number(
+          await runGit(worktreePath, ["rev-list", "--count", `${compareRef}..HEAD`]),
+        )
+        if (!Number.isFinite(ahead) || ahead > 0) {
+          return { clean: false, reason: "Unpushed commits in worktree." }
+        }
+        return { clean: true }
+      } catch {
+        return { clean: false, reason: "Unable to verify commits are pushed." }
+      }
+    }
+  }
+  return { clean: false, reason: "Unable to verify commits are pushed." }
+}
+
+/** Removes a git worktree without `--force`, so git itself also refuses dirty trees. */
+export async function removeWorktree(repoRoot: string, worktreePath: string): Promise<void> {
+  await runGit(repoRoot, ["worktree", "remove", worktreePath])
+}

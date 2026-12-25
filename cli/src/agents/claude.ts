@@ -88,6 +88,52 @@ export function classifyClaudeError(err: unknown): string {
   return raw.trim() || "Claude Code failed unexpectedly."
 }
 
+const PLAN_DENIED_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"])
+const READ_ONLY_COMMANDS = new Set([
+  "ls",
+  "pwd",
+  "cat",
+  "head",
+  "tail",
+  "wc",
+  "file",
+  "stat",
+  "which",
+  "echo",
+  "rg",
+  "grep",
+  "find",
+])
+const READ_ONLY_GIT_SUBCOMMANDS = new Set([
+  "status",
+  "log",
+  "diff",
+  "show",
+  "branch",
+  "rev-parse",
+  "ls-files",
+  "grep",
+  "blame",
+  "tag",
+])
+
+export function isReadOnlyShellCommand(command: string): boolean {
+  const trimmed = command.trim()
+  if (!trimmed) return false
+  if (/[><|;&`\n\r]|\$\(/.test(trimmed)) return false
+  const tokens = trimmed.split(/\s+/)
+  const bin = tokens[0]
+  if (bin === "git") {
+    const sub = tokens[1]
+    return typeof sub === "string" && READ_ONLY_GIT_SUBCOMMANDS.has(sub)
+  }
+  if (!READ_ONLY_COMMANDS.has(bin)) return false
+  if (bin === "find" && tokens.some((tok) => tok === "-delete" || tok.startsWith("-exec"))) {
+    return false
+  }
+  return true
+}
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value)
 }
@@ -476,6 +522,18 @@ export class ClaudeAgent implements Agent {
         return {
           behavior: "allow",
           updatedInput: { ...input, questions: rawQuestions, answers },
+        }
+      }
+
+      if (session.mode === "plan") {
+        if (PLAN_DENIED_TOOLS.has(toolName)) {
+          return { behavior: "deny", message: "Plan mode does not allow modifying files." }
+        }
+        if (toolName === "Bash") {
+          const cmd = typeof input.command === "string" ? input.command : ""
+          if (!isReadOnlyShellCommand(cmd)) {
+            return { behavior: "deny", message: "Plan mode only allows read-only commands." }
+          }
         }
       }
 

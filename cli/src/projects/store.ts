@@ -4,17 +4,19 @@ import { realpath, stat } from "node:fs/promises"
 import path from "node:path"
 import type { PermissionMode } from "../agents/types.ts"
 import {
+  checkWorktreeClean,
   createWorktree,
   detectBaseBranch,
   detectOriginRepo,
   isGitRepo,
   pickUniqueBranch,
+  removeWorktree,
   slugify,
 } from "../git/git.ts"
 import type { Clock } from "../model/runs.ts"
 import { SCHEMA_VERSION } from "../model/types.ts"
 import { ensurePrivateDir, readSchemaJson, writeJsonAtomic, WriteQueue } from "../store/fs.ts"
-import { projectsPath, workspacesPath, worktreePath } from "../store/paths.ts"
+import { closesPath, projectsPath, workspacesPath, worktreePath } from "../store/paths.ts"
 
 export type WorkspaceMode = "plan" | "accept_edits" | "auto"
 
@@ -470,5 +472,261 @@ export class ProjectStore {
       additionalDirectories: record.repos.slice(1).map((r) => r.path),
       mode: record.mode,
     }
+  }
+
+  async setMode(profile: string, sessionId: string, rawMode: unknown) {
+    if (typeof rawMode !== "string" || !VALID_MODES.has(rawMode as WorkspaceMode)) {
+      throw new ProjectError("Mode must be plan, accept_edits, or auto.", 400, "invalid_request")
+    }
+    const wsFilePath = workspacesPath(this.home, profile)
+    const updated = await this.#queue.run(wsFilePath, async () => {
+      const file = await readWorkspacesFile(this.home, profile)
+      const record = file.workspaces[sessionId]
+      if (!record) return null
+      record.mode = rawMode as WorkspaceMode
+      record.plan_pending = false
+      await writeJsonAtomic(wsFilePath, file)
+      return record
+    })
+    if (!updated) return null
+    return {
+      object: "gots.workspace",
+      workspace: updated,
+      instructions: this.#instructionsFor(updated),
+      blocked: await this.#blockedReason(profile, updated),
+    }
+  }
+
+  #runningCloses = new Map<string, Promise<void>>()
+
+  async #readClosesFile(profile: string): Promise<ClosesFile> {
+    return (
+      (await readSchemaJson<ClosesFile>(closesPath(this.home, profile), SCHEMA_VERSION)) ?? {
+        schema: SCHEMA_VERSION,
+        closes: {},
+      }
+    )
+  }
+
+  async #writeCloseRecord(profile: string, row: CloseRecord): Promise<void> {
+    const target = closesPath(this.home, profile)
+    await this.#queue.run(target, async () => {
+      const file = await this.#readClosesFile(profile)
+      file.closes[row.session_id] = row
+      const entries = Object.values(file.closes)
+      if (entries.length > 200) {
+        const keep = entries
+          .sort((a, b) => (b.ended_at ?? b.started_at) - (a.ended_at ?? a.started_at))
+          .slice(0, 200)
+        file.closes = Object.fromEntries(keep.map((entry) => [entry.session_id, entry]))
+      }
+      await writeJsonAtomic(target, file)
+    })
+  }
+
+  #spawnClose(profile: string, sessionId: string, repos: WorkspaceRepoRecord[]): void {
+    const key = `${profile}\0${sessionId}`
+    if (this.#runningCloses.has(key)) return
+    const task = this.#runClose(profile, sessionId, repos).finally(() => {
+      this.#runningCloses.delete(key)
+    })
+    this.#runningCloses.set(key, task)
+  }
+
+  async #runClose(profile: string, sessionId: string, repos: WorkspaceRepoRecord[]): Promise<void> {
+    const kept: CloseKeptItem[] = []
+    const results: CloseResultItem[] = []
+    let error: string | null = null
+
+    try {
+      for (const repo of repos) {
+        if (!existsSync(repo.path)) {
+          results.push({ name: repo.name, removed: true })
+          continue
+        }
+        const baseBranch = existsSync(repo.repo_root)
+          ? await detectBaseBranch(repo.repo_root)
+          : null
+        let check: { clean: boolean; reason?: string }
+        try {
+          check = await checkWorktreeClean(repo.path, baseBranch)
+        } catch (err) {
+          check = {
+            clean: false,
+            reason: err instanceof Error ? err.message : "Could not inspect worktree state.",
+          }
+        }
+        if (!check.clean) {
+          const reason = check.reason ?? "Worktree has uncommitted or unpushed work."
+          kept.push({ name: repo.name, path: repo.path, reason })
+          results.push({ name: repo.name, removed: false, reason })
+          continue
+        }
+        try {
+          await removeWorktree(repo.repo_root, repo.path)
+          results.push({ name: repo.name, removed: true })
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : "Could not remove worktree."
+          kept.push({ name: repo.name, path: repo.path, reason })
+          results.push({ name: repo.name, removed: false, reason })
+        }
+      }
+
+      if (kept.length === 0) {
+        const wsFilePath = workspacesPath(this.home, profile)
+        await this.#queue.run(wsFilePath, async () => {
+          const file = await readWorkspacesFile(this.home, profile)
+          if (file.workspaces[sessionId]) {
+            delete file.workspaces[sessionId]
+            await writeJsonAtomic(wsFilePath, file)
+          }
+        })
+      }
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err)
+    }
+
+    const existing = (await this.#readClosesFile(profile)).closes[sessionId]
+    const finished: CloseRecord = {
+      session_id: sessionId,
+      project_id: existing?.project_id ?? null,
+      state: "done",
+      started_at: existing?.started_at ?? this.#clock.now(),
+      ended_at: this.#clock.now(),
+      repos: existing?.repos ?? repos,
+      removed: kept.length === 0 && error === null,
+      kept,
+      results,
+      error,
+    }
+    await this.#writeCloseRecord(profile, finished)
+  }
+
+  async startClose(profile: string, sessionId: string) {
+    const file = await this.#readClosesFile(profile)
+    const existing = file.closes[sessionId]
+    const wsFile = await readWorkspacesFile(this.home, profile)
+    const workspace = wsFile.workspaces[sessionId]
+
+    if (existing && existing.state === "closing") {
+      this.#spawnClose(profile, sessionId, workspace?.repos ?? existing.repos)
+      return publicClose(existing)
+    }
+
+    const now = this.#clock.now()
+    if (!workspace) {
+      const doneRow: CloseRecord = {
+        session_id: sessionId,
+        project_id: existing?.project_id ?? null,
+        state: "done",
+        started_at: now,
+        ended_at: now,
+        repos: existing?.repos ?? [],
+        removed: true,
+        kept: [],
+        results: [],
+        error: null,
+      }
+      await this.#writeCloseRecord(profile, doneRow)
+      return publicClose(doneRow)
+    }
+
+    const closingRow: CloseRecord = {
+      session_id: sessionId,
+      project_id: workspace.project_id,
+      state: "closing",
+      started_at: now,
+      ended_at: null,
+      repos: [...workspace.repos],
+      removed: false,
+      kept: [],
+      results: [],
+      error: null,
+    }
+    await this.#writeCloseRecord(profile, closingRow)
+    this.#spawnClose(profile, sessionId, closingRow.repos)
+    return publicClose(closingRow)
+  }
+
+  async readClose(profile: string, sessionId: string) {
+    const file = await this.#readClosesFile(profile)
+    const row = file.closes[sessionId]
+    if (!row) {
+      return { object: "gots.closing", session_id: sessionId, state: "none" }
+    }
+    return publicClose(row)
+  }
+
+  async readCloses(profile: string, limit = 20) {
+    const file = await this.#readClosesFile(profile)
+    const rows = Object.values(file.closes)
+      .filter((row) => row.state === "done")
+      .sort((a, b) => (b.ended_at ?? 0) - (a.ended_at ?? 0))
+      .slice(0, limit)
+    return { object: "gots.closes", closes: rows.map(publicClose) }
+  }
+
+  async resumeCloses(profiles: string[]): Promise<void> {
+    for (const profile of profiles) {
+      const file = await this.#readClosesFile(profile)
+      const wsFile = await readWorkspacesFile(this.home, profile)
+      for (const row of Object.values(file.closes)) {
+        if (row.state === "closing") {
+          const repos = wsFile.workspaces[row.session_id]?.repos ?? row.repos
+          this.#spawnClose(profile, row.session_id, repos)
+        }
+      }
+    }
+  }
+
+  async waitForCloses(): Promise<void> {
+    while (this.#runningCloses.size > 0) {
+      await Promise.allSettled([...this.#runningCloses.values()])
+    }
+  }
+}
+
+export interface CloseKeptItem {
+  name: string
+  path: string
+  reason: string
+}
+
+export interface CloseResultItem {
+  name: string
+  removed: boolean
+  reason?: string
+}
+
+export interface CloseRecord {
+  session_id: string
+  project_id: string | null
+  state: "closing" | "done" | "failed"
+  started_at: number
+  ended_at: number | null
+  repos: WorkspaceRepoRecord[]
+  removed: boolean
+  kept: CloseKeptItem[]
+  results: CloseResultItem[]
+  error: string | null
+}
+
+interface ClosesFile {
+  schema: number
+  closes: Record<string, CloseRecord>
+}
+
+function publicClose(row: CloseRecord) {
+  return {
+    object: "gots.closing",
+    session_id: row.session_id,
+    state: row.state,
+    started_at: row.started_at,
+    ended_at: row.ended_at,
+    repos: row.repos.map((r) => r.name),
+    removed: row.removed,
+    kept: row.kept,
+    results: row.results,
+    error: row.error,
   }
 }

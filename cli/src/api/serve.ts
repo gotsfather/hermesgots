@@ -41,6 +41,9 @@ export async function startServer(options: {
 
   try {
     await supervisor.recoverOnStartup()
+    const cfg = await options.store.readConfig()
+    const profiles = cfg && cfg.profiles.length > 0 ? cfg.profiles.map((p) => p.name) : ["default"]
+    await projectStore.resumeCloses(profiles)
   } catch (err) {
     await releaseLock()
     throw err
@@ -69,6 +72,7 @@ export async function startServer(options: {
     })
   } catch (err) {
     await supervisor.shutdown()
+    await projectStore.waitForCloses()
     await releaseLock()
     throw err
   }
@@ -85,6 +89,7 @@ export async function startServer(options: {
       if (closed) return
       closed = true
       await supervisor.shutdown()
+      await projectStore.waitForCloses()
       await new Promise<void>((resolve) => {
         httpServer.close(() => resolve())
       })
