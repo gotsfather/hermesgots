@@ -5,7 +5,7 @@ import { GuidesCard, GuidesBotPicker } from "./settings-guides"
 const meta = {
   title: "Redesign/Molecules/Settings guides",
   component: GuidesCard,
-  args: { onHostStt: fn() },
+  args: { onHostStt: fn(), onTalk: fn() },
   decorators: [
     (Story) => (
       <main className="mx-auto w-full max-w-[600px] p-4">

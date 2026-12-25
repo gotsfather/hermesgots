@@ -1,4 +1,4 @@
-/** Shared live/Storybook Continuous Talk surface. The host owns the conversation and jobs. */
+/** Shared live/Storybook call surface (Calls). The host owns the conversation and jobs. */
 import {
   AudioLinesIcon,
   ChevronDownIcon,
@@ -65,6 +65,8 @@ export interface TalkSurfaceProps {
   initialView?: TalkView
   levels?: number[]
   meter?: TalkMeter
+  /** The local rehearsal observes the real controls; normal calls do not render guide anchors. */
+  onPracticeView?: (view: TalkView) => void
 }
 
 const HEIGHTS = [
@@ -110,9 +112,15 @@ export function ContinuousTalkSurface({
   initialView = "call",
   levels,
   meter,
+  onPracticeView,
 }: TalkSurfaceProps) {
   const full = !useWide()
-  const [view, setView] = useState<TalkView>(initialView)
+  const [view, setShownView] = useState<TalkView>(initialView)
+  const setView = (next: TalkView) => {
+    setShownView(next)
+    onPracticeView?.(next)
+  }
+  const anchor = (name: string) => (onPracticeView ? `talk-guide-${name}` : undefined)
   const live = signal !== "ended" && signal !== "error"
   const waiting = jobs.find((job) => waitingWork(job.status))
   const active = jobs.filter((job) => activeWork(job.status)).length
@@ -126,13 +134,15 @@ export function ContinuousTalkSurface({
   if (compact && live)
     return (
       <div
-        aria-label="Continuous Talk minimized"
+        aria-label="Call minimized"
+        data-setup-anchor={anchor("panel")}
         data-talk-compact
         className="pointer-events-auto absolute right-3 bottom-[calc(164px+var(--safe-bottom,0px))] z-50 flex h-[60px] max-w-[calc(100%-24px)] items-center gap-1 rounded-full border border-border bg-popover p-1.5 shadow-xl lg:right-5 lg:bottom-[160px]"
       >
         <button
           type="button"
           className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full px-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          data-setup-anchor={anchor("expand")}
           aria-label="Expand call"
           onClick={() => onCompact(false)}
         >
@@ -149,7 +159,7 @@ export function ContinuousTalkSurface({
                   : "text-success-ink",
               )}
             >
-              {STATUS[signal]}
+              {onPracticeView ? `Practice · ${STATUS[signal]}` : STATUS[signal]}
             </span>
           </span>
           <Maximize2Icon className="ml-1 size-4 shrink-0 text-muted-foreground" />
@@ -162,7 +172,8 @@ export function ContinuousTalkSurface({
     )
   return (
     <section
-      aria-label="Continuous Talk"
+      aria-label="Call"
+      data-setup-anchor={anchor("panel")}
       data-talk-panel={full ? "fullscreen" : "medium"}
       style={hubStyle(bot.face.hue)}
       className={cn(
@@ -181,7 +192,10 @@ export function ContinuousTalkSurface({
       >
         <div className="min-w-0 flex-1">
           <div className="truncate text-[17px] font-semibold">{bot.name}</div>
-          <div className="font-mono text-xs text-muted-foreground tabular-nums">{elapsed}</div>
+          <div className="font-mono text-xs text-muted-foreground tabular-nums">
+            {onPracticeView && "Practice · "}
+            {elapsed}
+          </div>
         </div>
         {live ? (
           <Button
@@ -225,6 +239,7 @@ export function ContinuousTalkSurface({
                     onInterrupt={signal === "speaking" ? onInterrupt : undefined}
                   />
                   <div
+                    data-setup-anchor={anchor("status")}
                     role="status"
                     className={cn("mt-4 text-center font-semibold", full ? "text-2xl" : "text-lg")}
                   >
@@ -253,6 +268,7 @@ export function ContinuousTalkSurface({
                     <Button
                       variant="ghost"
                       className="size-11"
+                      data-setup-anchor={anchor("back")}
                       aria-label="Back to call"
                       onClick={() => setView("call")}
                     >
@@ -287,7 +303,7 @@ export function ContinuousTalkSurface({
                       )}
                     </ol>
                   ) : (
-                    <div className="space-y-1">
+                    <div className="space-y-1" data-setup-anchor={anchor("jobs")}>
                       {jobs.map((job) => (
                         <WorkRow key={job.id} job={job} onClick={() => open(job)} />
                       ))}
@@ -309,6 +325,7 @@ export function ContinuousTalkSurface({
                   <button
                     type="button"
                     className="flex w-full items-center gap-3 rounded-2xl border border-border/70 bg-muted/40 p-3 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                    data-setup-anchor={anchor("work")}
                     onClick={() => setView("activity")}
                   >
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-background">
@@ -346,10 +363,10 @@ export function ContinuousTalkSurface({
                 </CallButton>
               </Control>
             )}
-            <Control label={signal === "muted" ? "Unmute" : "Mute"}>
+            <Control anchor={anchor("mute")} label={signal === "muted" ? "Unmute" : "Mute"}>
               <MuteButton signal={signal} onMute={onMute} />
             </Control>
-            <Control label="Transcript">
+            <Control anchor={anchor("transcript")} label="Transcript">
               <CallButton
                 label="Show transcript"
                 pressed={view === "transcript"}
@@ -358,7 +375,7 @@ export function ContinuousTalkSurface({
                 <MessageCircleIcon />
               </CallButton>
             </Control>
-            <Control label="End">
+            <Control anchor={anchor("end")} label="End">
               <CallButton end label="End call" onClick={onEnd}>
                 <PhoneOffIcon />
               </CallButton>
@@ -537,10 +554,18 @@ function CallButton({
     </Button>
   )
 }
-function Control({ label, children }: { label: string; children: ReactNode }) {
+function Control({
+  label,
+  anchor,
+  children,
+}: {
+  label: string
+  anchor?: string
+  children: ReactNode
+}) {
   return (
     <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
-      <span>{children}</span>
+      <span data-setup-anchor={anchor}>{children}</span>
       <span className="text-xs whitespace-nowrap text-muted-foreground">{label}</span>
     </div>
   )

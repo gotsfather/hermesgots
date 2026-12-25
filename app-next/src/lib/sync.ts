@@ -19,7 +19,7 @@ import { syncDocuments } from "@/lib/sync-engine"
 import { hostDocs } from "@/lib/sync-server"
 import { forgetResearchReferences } from "@/lib/research-references"
 import { onLocalRecordChange } from "@/lib/local-record"
-import { syncPlaceOrders } from "@/lib/place-order-sync"
+import { syncAppSettings } from "@/lib/place-order-sync"
 import { syncThemeDocument } from "@/lib/theme-sync"
 
 /**
@@ -120,7 +120,7 @@ export function syncNow(): Promise<boolean> {
           bots: botsSync(bots),
           appearance: syncThemeDocument,
           settings: (transport: ReturnType<typeof hostDocs>) =>
-            syncPlaceOrders(
+            syncAppSettings(
               transport,
               () => readSyncServer()?.group === server.group,
               server.group,
@@ -161,34 +161,34 @@ export async function forgetDevice() {
 }
 
 let started = false
-let placesPolling = false
+let smallDocumentsPolling = false
 
 /** How long after the reader last arranged Canvas this device sends the layout. */
 const LAYOUT_SEND_MS = 1500
 
-/** The other open device can adopt a Places edit or a Canvas layout without waiting for a
+/** The other open device can adopt an app settings edit or a Canvas layout without waiting for a
  * visibility change. Keep this limited to the two small documents, rather than rerunning host
  * discovery. */
 async function pollSmallDocuments() {
   const server = readSyncServer()
-  if (!server || placesPolling || document.visibilityState !== "visible") return
+  if (!server || smallDocumentsPolling || document.visibilityState !== "visible") return
   // A pass under way may have read this device's records already, so it runs once more.
   if (running) {
     again = true
     return
   }
-  placesPolling = true
+  smallDocumentsPolling = true
   try {
     const host = hostDocs(server)
     await Promise.all([
-      syncPlaceOrders(host, () => readSyncServer()?.group === server.group, server.group),
+      syncAppSettings(host, () => readSyncServer()?.group === server.group, server.group),
       // Canvas's layout is in the appearance document, as small as this one.
       syncThemeDocument(host),
     ])
   } catch {
     // An offline device still keeps its local preference; the next pass retries.
   } finally {
-    placesPolling = false
+    smallDocumentsPolling = false
   }
 }
 
