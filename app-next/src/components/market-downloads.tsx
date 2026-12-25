@@ -1,4 +1,4 @@
-import { ArrowDownToLineIcon, CheckIcon, RotateCwIcon } from "lucide-react"
+import { ArrowDownToLineIcon, CheckIcon, LoaderCircleIcon, RotateCwIcon } from "lucide-react"
 
 import { formatBytes } from "@/lib/attachment-caps"
 import type { MarketJob } from "@/lib/market-host"
@@ -74,12 +74,14 @@ function Download({ row }: { row: DownloadRow }) {
     unavailable && active
       ? "Status unavailable"
       : active
-        ? PHASE_WORDS[data?.phase ?? "downloading"]
+        ? data
+          ? PHASE_WORDS[data.phase]
+          : "Installing…"
         : failed
           ? job.reason || "Download failed"
           : "Installed"
   return (
-    <div className="flex items-start gap-3 py-3">
+    <li className="flex min-w-0 items-start gap-3 border-b border-border py-3 @min-[560px]:rounded-3xl @min-[560px]:border @min-[560px]:bg-card @min-[560px]:p-4">
       <ItemIcon item={item} size={44} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
@@ -87,7 +89,7 @@ function Download({ row }: { row: DownloadRow }) {
             {item.name}
           </div>
           {active && percent !== undefined && !unavailable && (
-            <span className="text-sm font-medium tabular-nums">{percent}%</span>
+            <span className="shrink-0 text-sm font-medium tabular-nums">{percent}%</span>
           )}
           {!active && !failed && (
             <CheckIcon aria-label="Installed" className="size-4.5 shrink-0 text-success" />
@@ -95,30 +97,34 @@ function Download({ row }: { row: DownloadRow }) {
         </div>
         <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
           <CoinFace coin={bot} size={18} cue={false} />
-          <span className="truncate">{bot.name}</span>
-          {active && data?.total !== undefined && data.received !== undefined && !unavailable && (
+          <span className="min-w-0 truncate" title={bot.name}>
+            {bot.name}
+          </span>
+          {active && measured && !unavailable && (
             <span className="ml-auto shrink-0 tabular-nums">
-              {formatBytes(data.received)} / {formatBytes(data.total)}
+              {formatBytes(data.received!)} / {formatBytes(data.total!)}
             </span>
           )}
         </div>
-        {active && (
+        {active && percent !== undefined && !unavailable && (
           <div
             role="progressbar"
-            aria-label={`Downloading ${item.name}`}
-            {...(percent !== undefined && !unavailable ? { "aria-valuenow": percent } : {})}
-            aria-valuetext={label}
+            aria-label={`Downloading ${item.name} for ${bot.name}`}
+            aria-valuenow={percent}
             className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"
           >
             <div
-              className={`h-full rounded-full bg-(--hub) transition-[width] motion-reduce:transition-none ${percent === undefined && !unavailable ? "motion-safe:animate-pulse" : ""}`}
-              style={{ width: unavailable ? "0%" : percent === undefined ? "100%" : `${percent}%` }}
+              className="h-full rounded-full bg-(--hub) transition-[width] motion-reduce:transition-none"
+              style={{ width: `${percent}%` }}
             />
           </div>
         )}
         <p
-          className={`mt-1.5 text-xs break-words ${failed ? "text-destructive" : "text-muted-foreground"}`}
+          className={`mt-1.5 flex items-center gap-1.5 text-xs wrap-anywhere ${failed ? "text-destructive" : "text-muted-foreground"}`}
         >
+          {active && percent === undefined && !unavailable && (
+            <LoaderCircleIcon aria-hidden className="size-3 shrink-0 motion-safe:animate-spin" />
+          )}
           {label}
         </p>
       </div>
@@ -134,7 +140,7 @@ function Download({ row }: { row: DownloadRow }) {
           <RotateCwIcon />
         </Button>
       )}
-    </div>
+    </li>
   )
 }
 
@@ -149,21 +155,26 @@ export function DownloadList({
 }) {
   const active = rows.filter(({ job }) => job.state === "adding")
   const failed = rows.filter(({ job }) => job.state === "failed")
-  const added = rows.filter(({ job }) => job.state === "added")
+  const added = rows
+    .filter(({ job }) => job.state === "added")
+    .toSorted((a, b) => (b.job.at ?? 0) - (a.job.at ?? 0))
   const section = (title: string, entries: DownloadRow[]) =>
     entries.length > 0 && (
-      <section className="space-y-1">
-        <h2 className="text-lg font-semibold">
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold @min-[560px]:px-4">
           {title}{" "}
           <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">
             {entries.length}
           </span>
         </h2>
-        <div className="divide-y divide-border">
+        <ul
+          aria-label={title}
+          className="grid grid-cols-1 @min-[560px]:grid-cols-2 @min-[560px]:gap-3 @min-[880px]:grid-cols-3"
+        >
           {entries.map((row) => (
             <Download key={row.key} row={row} />
           ))}
-        </div>
+        </ul>
       </section>
     )
   return (

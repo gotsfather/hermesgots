@@ -165,7 +165,9 @@ export function useMarketView(props: MarketViewProps) {
     />
   )
   const downloads = props.downloads ?? []
-  const active = downloads.filter(({ job }) => job.state === "adding").length
+  const active = downloads.filter(
+    ({ job, unavailable }) => job.state === "adding" && !unavailable,
+  ).length
   const failed = downloads.filter(({ job }) => job.state === "failed").length
   const downloadButton = props.onDownloads && (
     <DownloadsButton active={active} failed={failed} onOpen={props.onDownloads} />
@@ -336,7 +338,7 @@ export function useMarketView(props: MarketViewProps) {
 
   // A page read as a column stays one; a page of rows takes the width there is.
   const width =
-    page.on === "yours" || page.on === "downloads" || (page.on === "item" && phone)
+    page.on === "yours" || (page.on === "item" && phone)
       ? "max-w-[672px]"
       : page.on === "item"
         ? "max-w-[960px]"

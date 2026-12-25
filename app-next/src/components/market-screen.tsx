@@ -221,33 +221,47 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
     job: { id: item.id, state, findings: [], asks: [], restart: false, download: facts, reason },
     retry: state === "failed" ? () => setToast("Retry requested") : undefined,
   })
+  const canvas = (id: string, name: string, canvasMark: string): MarketItem => ({
+    id: `canvas:${id}`,
+    name,
+    canvasMark,
+    kind: "canvas",
+    does: "",
+    by: "Gots Gallery",
+  })
   const downloads =
     start === "downloads" || start === "download-active"
       ? [
-          sample(M.habits, bots[0], "adding", {
+          sample(canvas("roam", "Roam", "🌍"), bots[0], "adding", {
             phase: "downloading",
             total: 8 * 1024 * 1024,
             received: 5 * 1024 * 1024,
           }),
-          sample(M.pocket, bots.at(-1)!, "adding", {
+          sample(canvas("kitchen-studio", "Kitchen Studio", "🍋"), bots.at(-1)!, "adding", {
             phase: "verifying",
-            total: 2 * 1024 * 1024,
-            received: 2 * 1024 * 1024,
           }),
           ...(start === "downloads"
             ? [
+                sample(canvas("recall", "Recall", "⚡"), scout, "adding", {
+                  phase: "downloading",
+                  total: 4 * 1024 * 1024,
+                  received: 1024 * 1024,
+                }),
                 sample(
-                  M.habits,
+                  canvas("time-capsule", "Time Capsule", "⌛"),
                   scout,
                   "failed",
-                  { phase: "downloading", total: 8 * 1024 * 1024, received: 1024 },
+                  undefined,
                   "The Gallery couldn’t be reached.",
                 ),
-                sample(M.pocket, scout, "added", {
-                  phase: "installing",
-                  total: 2 * 1024 * 1024,
-                  received: 2 * 1024 * 1024,
-                }),
+                sample(M.habits, bots[0], "added", undefined),
+                sample(canvas("balloon-pop", "Balloon Pop", "🎈"), scout, "added", undefined),
+                sample(
+                  canvas("bubble-orchestra", "Bubble Orchestra", "🫧"),
+                  courier,
+                  "added",
+                  undefined,
+                ),
               ]
             : []),
         ]

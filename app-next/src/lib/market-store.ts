@@ -5,7 +5,8 @@
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react"
 
 import type { MarketItem, MarketTab, Shelf } from "@/components/market-item"
-import type { MarketAdded, MarketHome } from "@/lib/market-host"
+import type { MarketAdded, MarketHome, MarketJob } from "@/lib/market-host"
+import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 
 export interface MarketHeld {
@@ -15,6 +16,10 @@ export interface MarketHeld {
   pages: Record<string, MarketItem>
   found: Record<string, MarketItem[]>
   added?: MarketAdded
+  /** In-flight Canvas starts stay reserved until their own POST has answered. */
+  starting?: readonly string[]
+  jobsAt?: number
+  itemsAt?: number
   /** Why what the bot has couldn't be read. */
   missed?: string
   /** Whether a live jobs read failed, leaving only last known progress. */
@@ -24,7 +29,10 @@ export interface MarketHeld {
 }
 
 const EMPTY: MarketHeld = { homes: {}, shelves: {}, pages: {}, found: {} }
-/** A host's address names its bot too, so one bot's marketplace is never drawn as another's. */
+/** Never reuse one credential's installed items/jobs when the same URL is relinked. In memory only. */
+export const marketKey = (host: HostConnection) => JSON.stringify([host.baseUrl, host.apiKey])
+let sequence = 0
+export const nextMarketRead = () => ++sequence
 let byHost: ReadonlyMap<string, MarketHeld> = new Map()
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
@@ -40,6 +48,35 @@ export function keepMarket(host: string, change: (was: MarketHeld) => Partial<Ma
   const was = marketHeld(host)
   byHost = new Map(byHost).set(host, { ...was, ...change(was) })
   for (const listener of listeners) listener()
+}
+
+/** A wake, poll or write can answer out of order. An inventory and a jobs read refresh different
+ * things; neither may roll a newer answer back, or clear a start whose POST is still in flight. */
+export function marketSnapshot(
+  was: MarketHeld,
+  at: number,
+  jobs: MarketJob[],
+  items?: MarketAdded["items"],
+): Partial<MarketHeld> {
+  const freshJobs = at >= (was.jobsAt ?? 0)
+  const freshItems = items !== undefined && at >= (was.itemsAt ?? 0)
+  const pending = was.starting ?? []
+  const before = was.added?.jobs ?? []
+  return {
+    added: {
+      items: freshItems ? items : (was.added?.items ?? []),
+      jobs: !freshJobs
+        ? before
+        : !pending.length
+          ? jobs
+          : [
+              ...before.filter((job) => pending.includes(job.id)),
+              ...jobs.filter((job) => !pending.includes(job.id)),
+            ],
+    },
+    ...(freshJobs && { jobsAt: at, jobsMissed: false }),
+    ...(freshItems && { itemsAt: at, missed: undefined }),
+  }
 }
 
 /** What each host's marketplace has answered, by its address. */

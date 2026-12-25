@@ -14,6 +14,9 @@ import { BOTS } from "@/components/bots"
 import { Coins } from "@/components/market-parts"
 import { db, type Profile } from "@/lib/db"
 import { MARKET_JOB_MS } from "@/lib/freshness"
+import { setLayout } from "@/lib/layout-choice"
+import { LineupScreen } from "@/screens/lineup-hub"
+import { marketHeld, marketKey, marketSnapshot } from "@/lib/market-store"
 import { marketAt } from "@/lib/market-features"
 import { marketItem, marketJobs } from "@/lib/market-host"
 import { deliverSignIn, handedOver, handoffFor, returnOf, startSignIn } from "@/lib/mcp-access"
@@ -535,6 +538,8 @@ test("a canvas's page shows its screenshots, each asked of the host in the app's
   URL.createObjectURL = (() => "blob:screen") as typeof URL.createObjectURL
   try {
     for (const theme of ["light", "dark"] as const) {
+      // These are two different installations. Let the previous hub release its shared profile query.
+      await settle()
       const before = at.of("/market/screen").length
       await place(
         `item?id=${encodeURIComponent(CANVAS.id)}`,
@@ -670,7 +675,9 @@ test("Downloads reopens running host jobs and retries only the failed bot", asyn
         { id: CANVAS.id, values: {}, anyway: false, profile_id: "p2" },
       ])
       await until(
-        () => says("Preparing") || document.querySelectorAll('[role="progressbar"]').length === 2,
+        () =>
+          document.querySelector('ul[aria-label="Downloading"]')?.children.length === 2 &&
+          !button("Retry Pocket for Scout"),
         "retry is tracked",
       )
     },
@@ -727,6 +734,94 @@ test("the actual Marketplace opens Downloads, follows bytes and sees the host fi
       },
     )
   } finally {
+    await db.profiles.clear()
+  }
+})
+
+test("older inventory cannot erase a newer jobs response; pending starts cannot be replayed", () => {
+  const key = marketKey({ baseUrl: "https://fixture.invalid", apiKey: "one" })
+  assert.notEqual(key, marketKey({ baseUrl: "https://fixture.invalid", apiKey: "two" }))
+  const [active] = marketJobs([{ id: CANVAS.id, state: "adding", download: { phase: "checking" } }])
+  const [failed] = marketJobs([{ id: CANVAS.id, state: "failed" }])
+  const held = {
+    ...marketHeld(key),
+    jobsAt: 2,
+    starting: [active.id],
+    added: { items: [], jobs: [active] },
+  }
+  assert.deepEqual(marketSnapshot(held, 1, [], []).added?.jobs, [active])
+  assert.deepEqual(marketSnapshot(held, 3, [failed]).added?.jobs, [active])
+  assert.deepEqual(marketSnapshot({ ...held, starting: [] }, 3, [failed]).added?.jobs, [failed])
+})
+
+test("a lost Canvas start response reconciles with the host without reporting failure or starting it again", async () => {
+  const at = host({}, CANVAS_HOST)
+  at.giveJob({ id: CANVAS.id, state: "failed", reason: "Offline" })
+  const served = globalThis.fetch
+  let release!: () => void
+  const pause = new Promise<void>((go) => {
+    release = go
+  })
+  globalThis.fetch = async (input, init) => {
+    const response = await served(input, init)
+    if (String(input).endsWith("/market/add")) {
+      await pause
+      throw new TypeError("Lost start response")
+    }
+    return response
+  }
+  await place("downloads", async () => {
+    await until(() => Boolean(button("Retry Pocket for Hermes")), "initial failure")
+    const retry = button("Retry Pocket for Hermes")!
+    await act(async () => {
+      retry.click()
+      retry.click()
+    })
+    await until(() => says("Preparing"), "the slow start stays reserved")
+    assert.equal(at.of("/market/add").length, 1)
+    await act(async () => release())
+    await until(() => says("Installing…"), "the host confirms the older plugin's active job")
+    assert.ok(!says("Lost start response"))
+    assert.ok(!document.querySelector('[role="progressbar"]'), "no made-up percentage")
+    assert.ok(!button("Retry Pocket for Hermes"))
+  })
+})
+
+test("Lineup's Marketplace opens Downloads for all bots and retries only the owner", async () => {
+  const at = host({}, CANVAS_HOST)
+  at.giveJob({ id: CANVAS.id, state: "failed", reason: "Offline" }, "p2")
+  at.giveJob({
+    id: "canvas:roam",
+    state: "adding",
+    download: { phase: "downloading", title: "Roam", total: 100, received: 42 },
+  })
+  await db.profiles.bulkPut([
+    profile("downloadslineup"),
+    profile("downloadslineup-p2", "p2", "Scout"),
+  ])
+  setLayout("lineup")
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/all/market?tab=canvases"]}>
+        <Routes>
+          <Route path="/all/*" element={<LineupScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(button("Downloads, 1 active")), "Lineup's Downloads action")
+        await click(button("Downloads, 1 active"))
+        await until(
+          () => says("42%") && Boolean(button("Retry Pocket for Scout")),
+          "one feed, two owners",
+        )
+        await click(button("Retry Pocket for Scout"))
+        assert.deepEqual(at.of("/market/add"), [
+          { id: CANVAS.id, values: {}, anyway: false, profile_id: "p2" },
+        ])
+      },
+    )
+  } finally {
+    setLayout("spotlight")
     await db.profiles.clear()
   }
 })

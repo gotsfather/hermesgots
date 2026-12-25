@@ -58,6 +58,7 @@ export interface MarketJob {
   server?: string
   /** A plugin the bot loads the next time Hermes starts. */
   restart: boolean
+  at?: number
   download?: CanvasDownload
 }
 
@@ -217,6 +218,7 @@ export function marketJobs(value: unknown): MarketJob[] {
         findings: raws(raw.findings).map((f) => ({ what: text(f.what), where: text(f.where) })),
         asks: texts(raw.asks),
         restart: raw.restart === true,
+        ...(typeof raw.at === "number" && Number.isFinite(raw.at) ? { at: raw.at } : {}),
         ...(id.startsWith("canvas:") && raw.download
           ? { download: canvasDownload(raw.download) }
           : {}),
