@@ -936,6 +936,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   onOpenMedia={openFile}
                   onOpenRoutine={openRoutine}
                   onOpenBrowserTab={options.onBrowserTab}
+                  session={openSession}
                   host={host}
                   calm={calm}
                   onOpenActivity={setActivity}

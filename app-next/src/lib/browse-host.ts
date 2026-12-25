@@ -12,6 +12,7 @@ import {
 } from "@/lib/browse"
 import {
   BROWSE_FRAME_MS,
+  BROWSE_OPENING_MS,
   BROWSE_RETRY_MS,
   BROWSE_TABS_MS,
   READ_TIMEOUT_MS,
@@ -84,12 +85,16 @@ export function useBrowse(host: HostConnection | undefined, on: boolean, name: s
   }
 }
 
+/** A tab by its number, or the one a chat is at work in, which the host keeps (plugin 0.178+). */
+export type FrameOf = { tab: number } | { chat: string }
+
 /**
  * One tab as it looks now. The next picture is asked for once the last has landed, so a slow link
  * draws fewer of them rather than queueing them up, and none are asked for while the app is hidden.
  */
-export function useBrowseFrame(host: HostConnection | undefined, tab: number | undefined) {
-  const key = tab === undefined ? "" : `${keyOf(host)}\n${tab}`
+export function useBrowseFrame(host: HostConnection | undefined, of: FrameOf | undefined) {
+  const where = !of ? "" : "tab" in of ? `tab=${of.tab}` : `chat=${encodeURIComponent(of.chat)}`
+  const key = where && `${keyOf(host)}\n${where}`
   const [state, setState] = useState<{
     key: string
     frame?: BrowseFrame
@@ -99,12 +104,13 @@ export function useBrowseFrame(host: HostConnection | undefined, tab: number | u
   const mine = state?.key === key ? state : undefined
   const wake = useRef<() => void>(() => undefined)
   useEffect(() => {
-    if (!host || tab === undefined) return
+    if (!host || !where) return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     let reading = false
     let asked = false
     let frame: BrowseFrame | undefined
+    const byTab = where.startsWith("tab=")
     const later = (ms: number) => {
       clearTimeout(timer)
       timer = setTimeout(() => void read(), ms)
@@ -120,7 +126,7 @@ export function useBrowseFrame(host: HostConnection | undefined, tab: number | u
       try {
         const seen = frame ? `&seen=${frame.frame}` : ""
         const found = browseFrame(
-          await pluginCall(host, `/browse/frame?tab=${tab}${seen}`, {
+          await pluginCall(host, `/browse/frame?${where}${seen}`, {
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
           }),
         )
@@ -132,8 +138,9 @@ export function useBrowseFrame(host: HostConnection | undefined, tab: number | u
         if (controller.signal.aborted) return
         const gone = error instanceof PluginRefused && error.code === "no_tab"
         setState({ key, frame, gone, failed: words(error, "The page couldn’t be drawn.") })
-        if (gone) return
-        next = BROWSE_RETRY_MS
+        // A tab by its number is gone for good; a chat may yet open one.
+        if (gone && byTab) return
+        next = gone ? BROWSE_OPENING_MS : BROWSE_RETRY_MS
       } finally {
         reading = false
       }
