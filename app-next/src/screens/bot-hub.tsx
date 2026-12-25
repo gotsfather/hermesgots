@@ -694,6 +694,11 @@ function BotHubFor({
   const useProfileRun = () => useProfilePlace(bot, bots, {
     onScreen: !passing && page === "profile",
     tab: profileTab,
+    replayHostStt: !thread && location.state?.replayGuide === "host-stt",
+    onReplayHandled: () => navigate(location.pathname, {
+      replace: true,
+      state: { ...location.state, replayGuide: undefined },
+    }),
     counts: todayCounts(threads.rows, threads.later),
     jobs: threads.jobs,
     // A tab is a place on the same page, so the address follows it without a step back to undo.
@@ -1259,6 +1264,11 @@ function BotHubFor({
           section={section}
           backTo={backTo}
           hostUrl={hostKey}
+          activeBotId={bot.id}
+          onHostStt={(id) => turnPage(
+            () => navigate(botPath(id, "profile"), { state: { replayGuide: "host-stt" } }),
+            "forward",
+          )}
           onOpen={openSettings}
           onOpenHost={openHost}
           onBack={leaveSettings}
