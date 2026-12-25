@@ -16,7 +16,15 @@ const CELL = 77
 const GAP = 16
 const STEP = CELL + GAP
 const SIDE = 4 * CELL + 3 * GAP
-const BOX = SIDE + GAP
+/**
+ * The home screen drawn round it is 6×6 with the widget one cell in from the top left, so even at
+ * 4×4 it stands among free cells on every side, as a widget on a home screen does, and its top and
+ * left brackets have room to be dragged.
+ */
+const CELLS = 6
+const BOX = CELLS * STEP
+/** Where the widget's own cell starts: one cell in, past half a gap. */
+const AT = STEP + GAP / 2
 
 /** The smallest size that reaches a cell, counted from 1 at the top left. */
 const reaching = (col: number, row: number): WidgetSize =>
@@ -142,7 +150,7 @@ export function WidgetResizeGrid({
               fill="none"
               stroke="currentColor"
             />
-            {[1, 2, 3].map((i) => (
+            {Array.from({ length: CELLS - 1 }, (_, n) => n + 1).map((i) => (
               <g key={i} stroke="currentColor">
                 <line x1={i * STEP} x2={i * STEP} y1={0} y2={BOX} />
                 <line y1={i * STEP} y2={i * STEP} x1={0} x2={BOX} />
@@ -165,8 +173,8 @@ export function WidgetResizeGrid({
                 }}
                 className="absolute"
                 style={{
-                  left: c * STEP,
-                  top: r * STEP,
+                  left: (c + 1) * STEP,
+                  top: (r + 1) * STEP,
                   width: STEP,
                   height: STEP,
                 }}
@@ -176,14 +184,14 @@ export function WidgetResizeGrid({
           <div
             data-widget-size={live}
             className={cn(
-              "pointer-events-none absolute top-2 left-2 overflow-hidden rounded-[26px]",
+              "pointer-events-none absolute overflow-hidden rounded-[26px]",
               // While dragged the box itself is the widget growing; what it shows is the nearest size.
               drag
                 ? "bg-card ring-1 ring-border"
                 : "transition-[width,height,opacity] duration-200 motion-reduce:transition-none",
               missing && "opacity-60",
             )}
-            style={{ width: drag?.w ?? px(cols), height: drag?.h ?? px(rows) }}
+            style={{ left: AT, top: AT, width: drag?.w ?? px(cols), height: drag?.h ?? px(rows) }}
           >
             {children(live)}
           </div>
@@ -191,10 +199,10 @@ export function WidgetResizeGrid({
             <span
               aria-hidden
               className={cn(
-                "pointer-events-none absolute top-2 left-2 rounded-[26px] border-2 border-dashed border-muted-foreground/60",
+                "pointer-events-none absolute rounded-[26px] border-2 border-dashed border-muted-foreground/60",
                 !drag && "transition-[width,height] duration-200 motion-reduce:transition-none",
               )}
-              style={{ width: drag?.w ?? px(cols), height: drag?.h ?? px(rows) }}
+              style={{ left: AT, top: AT, width: drag?.w ?? px(cols), height: drag?.h ?? px(rows) }}
             />
           )}
         </div>
@@ -204,8 +212,8 @@ export function WidgetResizeGrid({
             !drag && "transition-[width,height] duration-200 motion-reduce:transition-none",
           )}
           style={{
-            left: 8 * scale,
-            top: 8 * scale,
+            left: AT * scale,
+            top: AT * scale,
             width: (drag?.w ?? px(cols)) * scale,
             height: (drag?.h ?? px(rows)) * scale,
           }}
