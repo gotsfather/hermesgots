@@ -35,6 +35,8 @@ import type { GeneralSettings } from "@/lib/general-settings"
 import { BOTS, type Bot } from "./bots"
 import { OpenTabs } from "./browse-parts"
 import { BrowseScreen } from "./browse-screen"
+import { PhoneCard } from "./phone-page"
+import { PhoneScreen } from "./phone-screen"
 import { FaceMaker } from "./face-maker"
 import { HubScope } from "./hub-scope"
 import {
@@ -68,6 +70,10 @@ export type ProfileStart =
   | "tabs"
   | "tab"
   | "taken"
+  | "phone"
+  | "phonepair"
+  | "phonestuck"
+  | "phonetaken"
   | "file"
   | SettingsStart
 
@@ -210,6 +216,8 @@ export function ProfileScreen({
   const bot = given ?? BOTS[0]
   if (start === "advanced") return <AdvancedPage bot={bot} />
   if (start === "tab" || start === "taken") return <TabPage bot={bot} taken={start === "taken"} />
+  if (start === "phonestuck" || start === "phonetaken")
+    return <PhonePage bot={bot} taken={start === "phonetaken"} />
   if (SETTINGS_STARTS.includes(start))
     return <SettingsPage start={start as SettingsStart} bot={bot} />
   return <ProfileBody start={start} bot={bot} guideDemo={guideDemo} />
@@ -227,7 +235,11 @@ function ProfileBody({
   const [tab, setTab] = useState<ProfileTab>(
     start === "upcoming" || start === "upcomingreading"
       ? "upcoming"
-      : start === "browser" || start === "nobrowser" || start === "tabs"
+      : start === "browser" ||
+          start === "nobrowser" ||
+          start === "tabs" ||
+          start === "phone" ||
+          start === "phonepair"
         ? "browser"
         : "profile",
   )
@@ -401,6 +413,25 @@ function ProfileBody({
                 ))}
               </div>
             ))}
+          {tab === "browser" && (start === "phone" || start === "phonepair") && (
+            <PhoneCard
+              record={
+                start === "phone"
+                  ? { status: "ready", model: "Pixel 4", held: false, waiting: PHONE_WAITING }
+                  : {
+                      status: "pairing",
+                      held: false,
+                      pairing: {
+                        code: "KQ4M-7TXB-2WPA",
+                        url: "https://droidpod.example/oauth/device",
+                      },
+                    }
+              }
+              onOpen={() => undefined}
+              onPair={async () => true}
+              onCancel={() => undefined}
+            />
+          )}
           {tab === "browser" && start === "tabs" && (
             <OpenTabs
               name={name}
@@ -481,6 +512,62 @@ function ProfileBody({
         />
       )}
       {toast && <Toast>{toast}</Toast>}
+    </HubScope>
+  )
+}
+
+const PHONE_WAITING = { message: "Unlock the banking app with your fingerprint.", session: "s1" }
+
+/** A phone's home screen drawn for the story, at DroidPod's picture size. */
+function phoneHome() {
+  const apps = [
+    "#e8453c",
+    "#4285f4",
+    "#34a853",
+    "#fbbc05",
+    "#7e57c2",
+    "#00897b",
+    "#f06292",
+    "#5d4037",
+  ]
+  const icons = apps
+    .map((fill, i) => {
+      const x = 42 + (i % 4) * 76
+      const y = 520 + Math.floor(i / 4) * 92
+      return `<rect x="${x}" y="${y}" width="56" height="56" rx="16" fill="${fill}"/>`
+    })
+    .join("")
+  return `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="780" font-family="sans-serif">
+<rect width="360" height="780" fill="#1d2733"/><text x="180" y="190" font-size="64" fill="#fff" text-anchor="middle">9:41</text>
+<text x="180" y="226" font-size="16" fill="#c9d1db" text-anchor="middle">Friday, 25 December</text>${icons}
+<rect x="36" y="712" width="288" height="44" rx="22" fill="#2c3846"/></svg>`,
+  )}`
+}
+
+/** The bot's phone over the whole app, with the bot stuck on a step only you can do. */
+function PhonePage({ bot, taken }: { bot: Bot; taken: boolean }) {
+  const [held, setHeld] = useState(taken)
+  return (
+    <HubScope bot={bot} className="relative flex size-full flex-col bg-background text-foreground">
+      <PhoneScreen
+        name={bot.name}
+        frame={{
+          held,
+          waiting: held ? undefined : PHONE_WAITING,
+          frame: "1",
+          image: phoneHome(),
+          width: 360,
+          height: 780,
+          screenWidth: 1080,
+          screenHeight: 2340,
+        }}
+        onHold={setHeld}
+        onAct={() => Promise.resolve(true)}
+        onOwner={() => undefined}
+        onUnpair={() => undefined}
+        onClose={() => undefined}
+      />
     </HubScope>
   )
 }

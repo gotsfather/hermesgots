@@ -190,6 +190,16 @@ export const BROWSE_RETRY_MS = 2_000
 /** How often a chat at work in your Chrome is asked for its tab before it has opened one. */
 export const BROWSE_OPENING_MS = 1_000
 
+/** A bot's phone, read while it is shown; each read asks the phone how it is, at most every ten seconds. */
+export const PHONE_STATE_MS = 10_000
+
+/**
+ * The rest between two pictures of the phone, and after one that didn't come (also how often a
+ * pairing is checked). Each picture is a round trip over Tailscale, so it is slower than a tab's.
+ */
+export const PHONE_FRAME_MS = 250
+export const PHONE_RETRY_MS = 2_000
+
 /**
  * How long a bot's WebBridge settings are trusted after its host answered them: the browser page
  * draws the kept answer at once without asking the host again inside this window, and a retry
