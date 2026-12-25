@@ -35,6 +35,7 @@ import {
 import { ActivityReveal, type ActivityWork } from "@/components/activity-rail"
 import { AskedCard } from "@/components/asked-card"
 import { StuckCard } from "@/components/browse-parts"
+import { BrowseLive } from "@/components/browse-live"
 import { receiptOf } from "@/lib/clarify-receipt"
 import { lightWords } from "@/components/lit-words"
 import { StartEmpty } from "@/components/start-empty"
@@ -116,6 +117,7 @@ export function ChatLog({
   onOpenMedia,
   onOpenRoutine,
   onOpenBrowserTab,
+  session,
   host,
   cards,
   onOpenThread,
@@ -150,8 +152,10 @@ export function ChatLog({
   onOpenMedia?: (path: string) => void
   /** Opens a routine's run, else the routine's own page. */
   onOpenRoutine?: (target: { runId?: string; jobId?: string }) => void
-  /** Opens the tab of your Chrome a stuck bot asked you to take over. */
+  /** Opens the tab of your Chrome a stuck bot asked you to take over, or one it is at work in. */
   onOpenBrowserTab?: (tab: number) => void
+  /** The chat's session on the host, which names the tab of your Chrome its work is drawn from. */
+  session?: string
   /** The bot's host, which signs the files a reply names. */
   host?: HostConnection
   /** Side threads started from Main chat, each a card under the message that started it. */
@@ -696,6 +700,16 @@ export function ChatLog({
         const model = receiptOf(row.call)
         return model ? <AskedCard bot={bot} model={model} /> : null
       }
+      case "browsing":
+        return (
+          <BrowseLive
+            name={bot.name}
+            host={host}
+            chat={session}
+            live={row.live}
+            onOpen={onOpenBrowserTab}
+          />
+        )
       case "stuck":
         return (
           <StuckCard
