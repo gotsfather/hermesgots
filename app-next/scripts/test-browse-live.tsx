@@ -88,10 +88,12 @@ test("the chat's own tab is drawn live, says Done a beat after, then folds away"
       assert.equal(find("[data-browse-live]")?.getAttribute("data-browse-live"), "live")
       assert.match(find("[data-browse-live]")?.textContent ?? "", /Live.*books\.example/)
       await redraw(false)
+      const asked = host.asked.length
       assert.equal(find("[data-browse-live]")?.getAttribute("data-browse-live"), "done")
       assert.equal(find("[data-browse-live]")?.hasAttribute("data-leaving"), false)
       await act(async () => new Promise((resolve) => setTimeout(resolve, LINGER_MS + 50)))
       assert.ok(find("[data-browse-live][data-leaving]"), "it folds up into the work row")
+      assert.equal(host.asked.length, asked, "nothing more is asked for once the work is over")
       await act(async () => new Promise((resolve) => setTimeout(resolve, FOLD_MS + 50)))
       assert.equal(find("[data-browse-live]"), null)
     })
