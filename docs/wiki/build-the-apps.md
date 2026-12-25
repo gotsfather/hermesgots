@@ -26,7 +26,7 @@ cd android
 The app is now at `app-next/android/app/build/outputs/apk/debug/app-debug.apk`. Copy it to your phone and open it. Or plug the phone in, run `pnpm exec cap open android` from `app-next`, and press **Run** in Android Studio.
 
 > [!NOTE]
-> An app you built can't update over one from the testers' list, since they're signed by different people. Remove the old one first. Your bots and chats stay on your host.
+> An app you built can't update over one you downloaded, since they're signed by different people. Remove the old one first. Your bots and chats stay on your host.
 
 ### Notifications
 

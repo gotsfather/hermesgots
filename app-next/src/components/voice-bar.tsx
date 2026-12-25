@@ -18,6 +18,7 @@ const ROUND = "inline-flex size-11 shrink-0 items-center justify-center rounded-
 
 export function VoiceBar({
   state,
+  ariaLabel = "Talking to the bot",
   levels,
   startedAt,
   failure,
@@ -29,6 +30,7 @@ export function VoiceBar({
   retryGuideAnchor,
   onRetry,
 }: {
+  ariaLabel?: string
   state: VoiceState
   levels?: number[]
   startedAt?: number
@@ -67,7 +69,7 @@ export function VoiceBar({
   return (
     <div
       role="group"
-      aria-label="Talking to the bot"
+      aria-label={ariaLabel}
       data-slot="voice-bar"
       onPointerDownCapture={() => (pressed.current = true)}
       className="flex flex-col"

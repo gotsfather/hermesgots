@@ -59,6 +59,7 @@ export interface HoldCardProps {
   cleanupName?: string
   /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup row. */
   smartCleanup?: boolean
+  preparingAI?: boolean
   busy?: boolean
   onToggle: (on: boolean) => void
   onAllow: (which: HoldPermission) => void
@@ -87,6 +88,7 @@ function Row({
   value,
   label,
   first,
+  anchor,
   onClick,
 }: {
   title: string
@@ -94,12 +96,14 @@ function Row({
   value: string
   label: string
   first?: boolean
+  anchor?: string
   onClick: () => void
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      data-setup-anchor={anchor}
       onClick={onClick}
       className={cn(
         "flex min-h-[60px] items-center gap-3 bg-transparent p-0 text-left",
@@ -125,6 +129,7 @@ export function HoldCard({
   modelName = "Not selected",
   cleanupName = "Normal",
   smartCleanup = false,
+  preparingAI = false,
   busy = false,
   onToggle,
   onAllow,
@@ -146,7 +151,10 @@ export function HoldCard({
   const missing = PERMISSIONS.filter((one) => permissions && !permissions[one.id])
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border">
+      <div
+        data-setup-anchor="ai-dictation-card"
+        className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border"
+      >
         <div className="flex items-center gap-3.5">
           <CardDisc>
             <AudioWaveformIcon className="size-6" />
@@ -169,21 +177,23 @@ export function HoldCard({
           {!problem && (
             <div className="flex min-h-[60px] items-center gap-3">
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[15px]">Local Transcription</span>
+                <span className="text-[15px]">AI Dictation</span>
                 <span className="text-[13px] leading-[1.4] text-muted-foreground">
-                  Transcribe your recordings locally.
+                  Transcribe your recordings on this device.
                 </span>
               </span>
               <CardSwitch
-                label="Local Transcription"
+                guideAnchor="ai-dictation-toggle"
+                label="AI Dictation"
                 checked={local}
                 disabled={busy}
                 onChange={() => onLocalTranscription?.(!local)}
               />
             </div>
           )}
-          {local ? (
+          {(local || preparingAI) && !problem ? (
             <Row
+              anchor="ai-dictation-model"
               title="Model"
               sub="Local model for transcription"
               value={modelName}
@@ -200,7 +210,7 @@ export function HoldCard({
               onClick={() => onPickBot?.()}
             />
           )}
-          {local && smartCleanup && (
+          {(local || preparingAI) && !problem && smartCleanup && (
             <Row
               title="Cleanup"
               sub="How your recordings are cleaned up"

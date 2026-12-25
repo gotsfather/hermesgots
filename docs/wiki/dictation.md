@@ -39,9 +39,9 @@ You can choose another key there.
 | Way | Where it happens | Choose it when |
 | --- | --- | --- |
 | **Your bot's host** | On your host, or with the speech service it uses | You want nothing to download |
-| **Local Transcription** | On your phone or Mac | You want it private, or to work without a connection |
+| **AI Dictation** | On your phone or Mac | You want it private, or to work without a connection |
 
-For the second, turn on **Local Transcription** and pick a model. **Pro** (1.2 GB) is more accurate. **Lite** (0.7 GB) is faster. On macOS 26 you can also use Apple's own.
+For the second, turn on **AI Dictation** and pick a model. **Pro** (1.2 GB) is more accurate. **Lite** (0.7 GB) is faster. On macOS 26 you can also use Apple's own. **Settings › Guides › AI Dictation** walks you through it, with a practice recording.
 
 For the first, open the bot's [profile](bot-profile.md) and look for **Speech to text**. **Settings › Guides › Speech-to-text** walks you through it.
 

@@ -9,8 +9,8 @@ Gots hasn't had its first numbered release yet. Until it does, you get test vers
 | Where | How to get it today |
 | --- | --- |
 | **Web** | [Open the test site](https://candidate--hermesgots.netlify.app). Its address is `candidate--hermesgots.netlify.app`, with two dashes. |
-| **Mac** | Download [the latest test build](https://github.com/gotsfather/hermesgots/releases/tag/latest). |
-| **Android** | Invited testers get it through Firebase App Tester. Anyone else can [build it](build-the-apps.md). Join the waiting list on [hermesgots.dev](https://hermesgots.dev). |
+| **Mac** | Download [the latest test build](https://github.com/gotsfather/hermesgots/releases/tag/latest), the file that ends in `macos.dmg`. |
+| **Android** | Download [the latest test build](https://github.com/gotsfather/hermesgots/releases/tag/latest), the file that ends in `android.apk`. |
 | **iPhone and iPad** | There's no app yet. Use the web version. |
 
 > [!IMPORTANT]
@@ -42,11 +42,13 @@ Needs Android 7 or newer. The Android app can do a few things a browser can't:
 - Put a [canvas](canvas.md) on your home screen.
 - Receive links and files you share from other apps.
 
-If your phone blocks an app from outside the Play Store, it offers a setting to allow it for the app you downloaded with.
+To install it, open the page above on your phone and tap the file that ends in `android.apk`. Your phone may block an app from outside the Play Store. It then offers a setting to allow it for the browser you used.
+
+To update, download the newest one and open it. It installs over the old one. Testers invited to Firebase App Tester get the same build there.
 
 ## Mac
 
-1. Download `Gots_latest_universal.dmg` from the test build page. It works on both Apple and Intel Macs.
+1. Download the file that ends in `macos.dmg` from the test build page. It works on both Apple and Intel Macs.
 2. Open it, and drag Gots to **Applications**.
 3. The first time, right-click Gots and choose **Open**, then **Open** again. macOS asks because Apple hasn't checked this app. On newer versions, you may need **System Settings › Privacy & Security › Open Anyway**.
 

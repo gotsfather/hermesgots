@@ -7,7 +7,7 @@ For maintainers, and for anyone wondering when a change reaches them.
 | Step | What happens | Who gets it |
 | --- | --- | --- |
 | A pull request opens | Tests run | Nobody |
-| It's merged into `main` | A test version of the web app is published. If the change affects them, new Android and Mac test builds follow. | Testers |
+| It's merged into `main` | A test version of the web app is published. If the change affects them, new Android and Mac test builds replace the ones on [the latest build page](https://github.com/gotsfather/hermesgots/releases/tag/latest). | Anyone who wants the newest |
 | A release is cut | The web app, the Android app and the Mac app are published | Everyone |
 
 The website is the exception: merging a change to it, or to this wiki, publishes it at once.

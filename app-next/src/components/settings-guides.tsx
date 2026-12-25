@@ -1,4 +1,4 @@
-import { AudioLinesIcon, MicIcon } from "lucide-react"
+import { AudioLinesIcon, AudioWaveformIcon, MicIcon } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { useTalkContext } from "./continuous-talk-provider"
@@ -6,6 +6,10 @@ import { BotCoin } from "@/components/bot-coin"
 import { Presence } from "@/components/presence"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
 import { BottomSheet, SheetRow } from "@/components/sheets"
+import { bubbleAvailable } from "@/lib/bubble"
+import { isDesktop } from "@/lib/desktop"
+import { liveHoldBridge } from "@/lib/desktop-dictation"
+import { localModelAvailable } from "@/lib/local-model-bridge"
 import { hostLabel } from "@/lib/bots"
 import type { Profile } from "@/lib/db"
 import { faceOf } from "@/lib/face"
@@ -16,7 +20,8 @@ type Props = {
   profiles: Profile[] | undefined
   activeBotId?: string
   onHostStt: (botId: string) => void
-  /** Device and app guides can add a row here without using the host picker. */
+  /** Device guide goes straight to the Dictation page, never a bot. */
+  onAIDictation?: () => void
   children?: ReactNode
 }
 
@@ -25,6 +30,7 @@ export function GuidesCard({
   description,
   notice,
   disabled,
+  onAIDictation,
   onTalk,
   talkBusy,
   onHostStt,
@@ -33,6 +39,7 @@ export function GuidesCard({
   description?: string
   notice?: string
   disabled?: boolean
+  onAIDictation?: () => void
   onTalk?: () => void
   talkBusy?: boolean
   onHostStt: () => void
@@ -41,6 +48,14 @@ export function GuidesCard({
   return (
     <SettingsSection title="Guides" note={notice} noteRole="status">
       {/* Keep the guides ordered by their displayed titles. */}
+      {onAIDictation && (
+        <SettingsRow
+          icon={AudioWaveformIcon}
+          title="AI Dictation"
+          sub="Set up or try it on this device"
+          onClick={onAIDictation}
+        />
+      )}
       {onTalk && (
         <SettingsRow
           icon={AudioLinesIcon}
@@ -63,7 +78,30 @@ export function GuidesCard({
 }
 
 /** Replay from Settings is a deliberate action, independent of every first-run marker. */
-export function SettingsGuides({ profiles, activeBotId, onHostStt, children }: Props) {
+export function SettingsGuides({
+  profiles,
+  activeBotId,
+  onHostStt,
+  onAIDictation,
+  children,
+}: Props) {
+  // The Android card needs both plugins; on macOS, the shell alone does not
+  // guarantee that the hardware supports a local speech model.
+  const [desktopAI, setDesktopAI] = useState(false)
+  useEffect(() => {
+    if (!isDesktop()) return
+    let live = true
+    void liveHoldBridge.availability().then(
+      (state) => {
+        if (live) setDesktopAI(state.available === true)
+      },
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  const deviceAI = isDesktop() ? desktopAI : bubbleAvailable() && localModelAvailable()
   const talk = useTalkContext()
   const available = profiles?.filter((p) => !p.disabled)
   const target = activeBotId
@@ -101,6 +139,7 @@ export function SettingsGuides({ profiles, activeBotId, onHostStt, children }: P
   return (
     <>
       <GuidesCard
+        onAIDictation={deviceAI ? onAIDictation : undefined}
         onTalk={talk?.replay}
         talkBusy={!talk?.available}
         description={

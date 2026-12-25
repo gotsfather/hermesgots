@@ -24,6 +24,7 @@ is [lineup.md](../lineup.md).
 | Host STT practice | [host-stt-practice.md](host-stt-practice.md) | `Redesign/Screens/Host STT practice` |
 | Dictation | [dictation.md](dictation.md) | `Redesign/Screens/Dictation` |
 | Hosts and agents | [hosts.md](hosts.md) | `Redesign/Screens/Hosts and agents` |
+| AI Dictation setup | [ai-dictation-setup.md](ai-dictation-setup.md) | `Redesign/Screens/AI Dictation setup` |
 | Rooms | [rooms.md](rooms.md) | `Redesign/Screens/Rooms` |
 | Search | [search.md](search.md) | `Redesign/Screens/Search` |
 | Marketplace | [marketplace.md](marketplace.md) | `Redesign/Screens/Marketplace` |
