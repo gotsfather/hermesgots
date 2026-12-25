@@ -25,7 +25,7 @@ import {
 import type { Bot } from "@/components/bots"
 import { InSlot, type Slots } from "@/components/lineup-gather"
 import type { MarketItem, MarketTab, Need } from "@/components/market-item"
-import { MarketPictures, type PictureOf } from "@/components/market-picture"
+import { MarketPictures, type PictureOf, type ScreenOf } from "@/components/market-picture"
 import type { AddedRow, Side, Step, WaitingRow } from "@/components/market-pages"
 import {
   AsksSheet,
@@ -48,6 +48,7 @@ import {
   addOwnServer,
   allowInMarket,
   marketPicture,
+  marketScreen,
   readMarketAdded,
   readMarketHome,
   readMarketItem,
@@ -294,7 +295,7 @@ function Market({
     }
     return undefined
   }
-  const pictureOf = usePictures((id) =>
+  const { pictureOf, screenOf } = usePictures((id) =>
     isOwn(id)
       ? ready.find((mate) => mate.held.added?.items.some((item) => item.id === id))?.host
       : readerOf(tabOfId(id), () => false).host,
@@ -708,7 +709,7 @@ function Market({
   const who = (to: Bot[]) => (several ? `For ${named(to)}` : undefined)
 
   return (
-    <MarketPictures value={pictureOf}>
+    <MarketPictures value={pictureOf} screens={screenOf}>
       <span ref={mark} hidden />
       {ready
         .filter((mate) => mate.held.added?.jobs.some((job) => job.state === "adding"))
@@ -951,10 +952,13 @@ function useSettled(typed: string) {
 }
 
 /**
- * The listings' pictures, a few at a time so a shelf of them never holds up what is being read, each
- * asked for once and let go with the place.
+ * The listings' pictures and a canvas's screenshots, a few at a time so a shelf of them never holds
+ * up what is being read, each asked for once and let go with the place.
  */
-function usePictures(hostFor: (id: string) => HostConnection | undefined): PictureOf {
+function usePictures(hostFor: (id: string) => HostConnection | undefined): {
+  pictureOf: PictureOf
+  screenOf: ScreenOf
+} {
   const askedOf = useRef(hostFor)
   useLayoutEffect(() => {
     askedOf.current = hostFor
@@ -968,29 +972,43 @@ function usePictures(hostFor: (id: string) => HostConnection | undefined): Pictu
     }
   }, [])
   const queueRef = useRef({ running: 0, waiting: [] as (() => void)[] })
-  return useCallback((id, cover) => {
-    const key = `${cover ? "cover" : "icon"} ${id}`
-    const before = kept.current.get(key)
-    if (before) return before
-    const queue = queueRef.current
-    const read = async () => {
-      if (queue.running >= PICTURES_AT_ONCE) await new Promise<void>((go) => queue.waiting.push(go))
-      queue.running += 1
-      try {
-        const host = askedOf.current(id)
-        return host && URL.createObjectURL(await marketPicture(host, id, cover))
-      } catch {
-        // No picture, or a host that couldn't get it: the listing keeps its glyph.
-        return undefined
-      } finally {
-        queue.running -= 1
-        queue.waiting.shift()?.()
+  const held = useCallback(
+    (key: string, id: string, load: (host: HostConnection) => Promise<Blob>) => {
+      const before = kept.current.get(key)
+      if (before) return before
+      const queue = queueRef.current
+      const read = async () => {
+        if (queue.running >= PICTURES_AT_ONCE)
+          await new Promise<void>((go) => queue.waiting.push(go))
+        queue.running += 1
+        try {
+          const host = askedOf.current(id)
+          return host && URL.createObjectURL(await load(host))
+        } catch {
+          // No picture, or a host that couldn't get it: the listing keeps its glyph.
+          return undefined
+        } finally {
+          queue.running -= 1
+          queue.waiting.shift()?.()
+        }
       }
-    }
-    const picture = read()
-    kept.current.set(key, picture)
-    return picture
-  }, [])
+      const picture = read()
+      kept.current.set(key, picture)
+      return picture
+    },
+    [],
+  )
+  return useMemo(
+    () => ({
+      pictureOf: (id, cover) =>
+        held(`${cover ? "cover" : "icon"} ${id}`, id, (host) => marketPicture(host, id, cover)),
+      screenOf: (id, number, theme) =>
+        held(`screen ${number} ${theme} ${id}`, id, (host) =>
+          marketScreen(host, id, number, theme),
+        ),
+    }),
+    [held],
+  )
 }
 
 /**

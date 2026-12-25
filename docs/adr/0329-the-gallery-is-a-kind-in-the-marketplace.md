@@ -3,6 +3,10 @@
 **Amends [ADR 0180](0180-the-gallery-installs-what-its-index-pins.md) and
 [ADR 0318](0318-the-marketplace-is-read-and-added-from-on-the-host.md)** (2026-12-24).
 
+**Amended by [ADR 0335](0335-gallery-canvases-are-shelved-by-category-with-screenshots.md)** (2026-12-25):
+Canvases has a shelf for each of the store's categories in place of one Gallery shelf, and a
+canvas's page shows its screenshots.
+
 Canvas had a Gallery of its own: a button beside its title that opened a sheet of the store's
 canvases, each with an Install, and a row that imported a canvas file. The Marketplace already did
 the same job for skills, MCP servers and plugins, with search, a page for each listing, Lineup's
