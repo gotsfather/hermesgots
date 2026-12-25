@@ -6,6 +6,7 @@
  */
 import { browsesChrome, HANDOFF_TOOL, handOffOf } from "../lib/browse.ts"
 import type { ToolEvent, Unsent } from "../lib/db.ts"
+import { usesPhone } from "../lib/phone.ts"
 import { formatThoughtSpan, thinkingLabel, type ReasoningRun } from "../lib/thinking.ts"
 import { activityOf, kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
 import { fileNameOf } from "../lib/media-kind.ts"
@@ -98,6 +99,8 @@ export type ChatRow =
    * The view shows only to a reader who watched it live; a chat opened later draws nothing here.
    */
   | { k: "browsing"; id: string; live: boolean }
+  /** The bot's phone, which the work row above it used, drawn live as `browsing` draws a tab. */
+  | { k: "phoning"; id: string; live: boolean }
   /** The bot asked you to take a tab of your Chrome over; `open` until the chat has moved on. */
   | { k: "stuck"; id: string; tab: number; message: string; open: boolean }
   /** The host compacted the conversation here; the rows above are summarised in what follows. */
@@ -309,6 +312,8 @@ export function chatRows({
       rows.push(work)
       if (block.browses && work.k === "work")
         rows.push({ k: "browsing", id: `${block.id}-browsing`, live: !work.done })
+      if (block.phones && work.k === "work")
+        rows.push({ k: "phoning", id: `${block.id}-phoning`, live: !work.done })
       return block
     }
     turn.parts.forEach((part, index) => {
@@ -352,6 +357,7 @@ export function chatRows({
             ...(call.endedAt !== undefined ? { end: call.endedAt } : {}),
           })
           if (browsesChrome(call.name) && open.block) open.block.browses = true
+          if (usesPhone(call.name) && open.block) open.block.phones = true
           if (call.name === "clarify" && call.result) {
             const block = flush()
             if (block) rows.push({ k: "asked", id: `${block.id}-asked-${call.id}`, call })
@@ -451,7 +457,9 @@ function routineLineOf(
       when: routineWhen(hit.run.at, now),
     }
   }
-  const runs = jobId ? (lookup?.runs?.[jobId] ?? lookup?.all?.find((job) => job.id === jobId)?.runs) : undefined
+  const runs = jobId
+    ? (lookup?.runs?.[jobId] ?? lookup?.all?.find((job) => job.id === jobId)?.runs)
+    : undefined
   const run = runs && turn.at !== undefined ? routineRunFor(runs, turn.at) : undefined
   const at = run?.at ?? turn.at
   return {
@@ -552,6 +560,8 @@ interface Block {
   stopped: boolean
   /** It used your Chrome, so the tab it was in is drawn under it while it works. */
   browses?: boolean
+  /** It used the bot's phone, drawn under it the same way. */
+  phones?: boolean
 }
 
 /** Reads and searches this many in a row fold into one step, so the commands and edits stand out. */
@@ -565,7 +575,7 @@ const quiet = (entry: Entry) =>
 /** The block's steps, each run of reads and searches folded into one that lists what they read. */
 function foldSteps(entries: Entry[]): Step[] {
   const steps: Step[] = []
-  for (let at = 0; at < entries.length; ) {
+  for (let at = 0; at < entries.length;) {
     let end = at
     while (end < entries.length && quiet(entries[end])) end++
     if (end - at >= FOLD_AT) {
@@ -622,11 +632,12 @@ function workRow({ id, entries, stopped }: Block, working: boolean): ChatRow {
   const n = entries.length
   // A simple chat's pill says what it did before it says how long: "Read 2 files · 9s".
   const did = titleOf(tools)
-  const summary = done && worked !== undefined && tools.length
-    ? `${did} · ${formatThoughtSpan(worked)}`
-    : tools.length
-      ? did
-      : undefined
+  const summary =
+    done && worked !== undefined && tools.length
+      ? `${did} · ${formatThoughtSpan(worked)}`
+      : tools.length
+        ? did
+        : undefined
   const sub = [
     ...(tools.length ? [`${n} ${n === 1 ? "step" : "steps"}`] : []),
     ...(failed ? [`${failed} failed`] : []),
@@ -676,7 +687,7 @@ export function withWork(rows: ChatRow[]) {
     }
     shown.push(row.k === "bot" ? { row, work: pending } : { row })
     // The live tab stands under its work, which is still the next reply's.
-    if (row.k !== "browsing") pending = undefined
+    if (row.k !== "browsing" && row.k !== "phoning") pending = undefined
   }
   return shown
 }

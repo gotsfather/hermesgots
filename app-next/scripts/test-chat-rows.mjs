@@ -260,7 +260,12 @@ test("a helper's card names its model and status when its child is known", () =>
         {
           goal: "Heat pump quotes",
           status: "failed",
-          agent: { id: "c1", goal: "Heat pump quotes", model: "opencode-go/deepseek-v4.1-flash", status: "failed" },
+          agent: {
+            id: "c1",
+            goal: "Heat pump quotes",
+            model: "opencode-go/deepseek-v4.1-flash",
+            status: "failed",
+          },
         },
       ],
     ],
@@ -535,7 +540,12 @@ test("todo calls draw no step of their own; the list lives in the work panel", (
               call(
                 "4",
                 "tool_call",
-                { calls: [{ name: "todo_list", arguments: "{}" }, { name: "todo", arguments: "{}" }] },
+                {
+                  calls: [
+                    { name: "todo_list", arguments: "{}" },
+                    { name: "todo", arguments: "{}" },
+                  ],
+                },
                 { revision: 3, todos: [] },
               ),
             ],
@@ -563,14 +573,7 @@ test("a stretch of only todo calls leaves no work block", () => {
         parts: [
           {
             kind: "tools",
-            calls: [
-              call(
-                "1",
-                "todo_list",
-                { todos: [] },
-                { revision: 1, todos: [] },
-              ),
-            ],
+            calls: [call("1", "todo_list", { todos: [] }, { revision: 1, todos: [] })],
           },
           { kind: "text", text: "Planned." },
         ],
@@ -812,7 +815,9 @@ test("each answered clarify ends its work block and draws its receipt", () => {
       "clarify",
       { questions: [{ question, choices }] },
       {
-        responses: [{ question, choices_offered: choices, status: "answered", user_response: answer }],
+        responses: [
+          { question, choices_offered: choices, status: "answered", user_response: answer },
+        ],
         outcome: "submitted",
       },
     )
@@ -853,14 +858,31 @@ test("each answered clarify ends its work block and draws its receipt", () => {
 
 test("a hand-off is open until the chat moves on, and only the newest one is", () => {
   const stuck = (id, tab) =>
-    call(id, "browse_handoff", { tab, message: "Sign in." }, { waiting: true, tab, message: "Sign in." })
+    call(
+      id,
+      "browse_handoff",
+      { tab, message: "Sign in." },
+      { waiting: true, tab, message: "Sign in." },
+    )
   const asking = (user, id, tab) =>
-    turn({ user, parts: [{ kind: "tools", calls: [stuck(id, tab)] }, { kind: "text", text: "Over to you." }] })
+    turn({
+      user,
+      parts: [
+        { kind: "tools", calls: [stuck(id, tab)] },
+        { kind: "text", text: "Over to you." },
+      ],
+    })
   const open = (rows) => rows.filter((row) => row.k === "stuck").map((row) => [row.tab, row.open])
   const turns = [asking("Buy it", "h1", 7), asking("I’m done", "h2", 8)]
-  assert.deepEqual(open(chatRows({ turns })), [[7, false], [8, true]])
+  assert.deepEqual(open(chatRows({ turns })), [
+    [7, false],
+    [8, true],
+  ])
   const queued = [{ id: "q1", text: "I’m done in “Shop”. Carry on." }]
-  assert.deepEqual(open(chatRows({ turns, queued })), [[7, false], [8, false]])
+  assert.deepEqual(open(chatRows({ turns, queued })), [
+    [7, false],
+    [8, false],
+  ])
   const refused = call("h3", "browse_handoff", {}, { error: "Gone.", code: "no_tab" })
   assert.deepEqual(
     open(chatRows({ turns: [turn({ user: "Hi", parts: [{ kind: "tools", calls: [refused] }] })] })),
@@ -872,7 +894,9 @@ test("work in your Chrome draws its tab under it, live only while that work goes
   const look = { id: "b1", name: "browse_snapshot", arguments: '{"tab":7}', result: "- link" }
   const kinds = (rows) => rows.map((row) => (row.k === "browsing" ? `browsing:${row.live}` : row.k))
   const working = chatRows({
-    turns: [turn({ user: "Find my parcel", done: false, parts: [{ kind: "tools", calls: [look] }] })],
+    turns: [
+      turn({ user: "Find my parcel", done: false, parts: [{ kind: "tools", calls: [look] }] }),
+    ],
     running: true,
   })
   assert.deepEqual(kinds(working), ["me", "work", "browsing:true"])
@@ -883,13 +907,40 @@ test("work in your Chrome draws its tab under it, live only while that work goes
         parts: [
           { kind: "tools", calls: [look] },
           { kind: "text", text: "It comes today." },
-          { kind: "tools", calls: [{ id: "t1", name: "terminal", arguments: '{"command":"ls"}', result: "{}" }] },
+          {
+            kind: "tools",
+            calls: [{ id: "t1", name: "terminal", arguments: '{"command":"ls"}', result: "{}" }],
+          },
         ],
       }),
     ],
   })
   assert.deepEqual(kinds(said), ["me", "work", "browsing:false", "bot", "work"])
   // A simple chat keeps the work for the reply it made, with the tab standing between them.
+  const reply = withWork(said).find(({ row }) => row.k === "bot")
+  assert.equal(reply.work.k, "work")
+})
+
+test("work on the bot's phone draws the phone under it, live only while that work goes on", () => {
+  const tap = { id: "p1", name: "phone_click", arguments: '{"x":10,"y":20}', result: "{}" }
+  const kinds = (rows) => rows.map((row) => (row.k === "phoning" ? `phoning:${row.live}` : row.k))
+  const working = chatRows({
+    turns: [turn({ user: "Mute my phone", done: false, parts: [{ kind: "tools", calls: [tap] }] })],
+    running: true,
+  })
+  assert.deepEqual(kinds(working), ["me", "work", "phoning:true"])
+  const said = chatRows({
+    turns: [
+      turn({
+        user: "Mute my phone",
+        parts: [
+          { kind: "tools", calls: [tap] },
+          { kind: "text", text: "It's on Do Not Disturb." },
+        ],
+      }),
+    ],
+  })
+  assert.deepEqual(kinds(said), ["me", "work", "phoning:false", "bot"])
   const reply = withWork(said).find(({ row }) => row.k === "bot")
   assert.equal(reply.work.k, "work")
 })
@@ -997,7 +1048,11 @@ test("a routine turn's bot row carries its line, matched to the run that started
     bot?.routine?.when,
     new Date(runAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
   )
-  assert.equal(rows.some((row) => row.k === "me"), false, "a routine note draws no bubble of yours")
+  assert.equal(
+    rows.some((row) => row.k === "me"),
+    false,
+    "a routine note draws no bubble of yours",
+  )
 })
 
 test("a marked routine row with no job finds its routine and run by time", () => {

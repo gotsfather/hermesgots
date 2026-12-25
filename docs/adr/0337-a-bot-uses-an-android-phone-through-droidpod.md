@@ -27,6 +27,11 @@ sends taps, swipes, keys and text through `POST phone/input` only while the read
 While held, every `phone_*` tool is refused `phone_held`; handing back resumes the chats waiting on it,
 through the same outbox as browse.
 
+**A chat draws the phone live under the work that uses it**, as ADR 0338 draws a tab of your Chrome:
+the same frame, narrowed to the phone, with Take over and Full screen, folding into the work row four
+seconds after the work is over. A bot has one phone, so the chat needs no note of which one it used:
+the view reads `phone/frame` as the full screen does.
+
 **DroidPod's own Take Control page stays DroidPod's.** `/take` refuses to be framed, checks its Origin
 and needs a passkey bound to the phone's host, by its author's security rules, and it is the only way
 past what DroidPod refuses every token: protected apps, its own screens and the lock screen. Gots opens

@@ -5,6 +5,9 @@
  */
 export const PHONE_FEATURE = "phone"
 
+/** Whether a call is one of the bot's on its phone, which its chat draws live while it works. */
+export const usesPhone = (tool: string) => tool.startsWith("phone_")
+
 /** What DroidPod is, in its maker's words. */
 export const DROIDPOD_URL = "https://github.com/HyunSeob/droidpod"
 

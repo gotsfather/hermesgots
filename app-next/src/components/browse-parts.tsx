@@ -135,6 +135,7 @@ export function LiveTab({
   busy,
   onOpen,
   onHold,
+  tall,
 }: {
   /** The bot's name, for what a reader hears the picture is. */
   name: string
@@ -154,6 +155,8 @@ export function LiveTab({
   onOpen?: () => void
   /** Takes the tab over, or hands it back. */
   onHold?: (held: boolean) => void
+  /** A phone's screen: the frame narrows to it and draws it whole, rather than a page's top. */
+  tall?: boolean
 }) {
   const page = tabName(frame)
   const site = siteOf(frame.url)
@@ -164,7 +167,11 @@ export function LiveTab({
       alt=""
       draggable={false}
       style={{ aspectRatio: `${frame.width || 16} / ${frame.height || 10}` }}
-      className="block max-h-80 w-full object-cover object-top"
+      className={
+        tall
+          ? "mx-auto block h-96 w-auto max-w-full object-contain"
+          : "block max-h-80 w-full object-cover object-top"
+      }
     />
   )
   return (
@@ -172,7 +179,7 @@ export function LiveTab({
       data-browse-live={live ? "live" : "done"}
       data-leaving={leaving ? "" : undefined}
       inert={leaving ? true : undefined}
-      className="browse-live w-full max-w-[520px] self-start"
+      className={cn("browse-live w-full self-start", tall ? "max-w-[280px]" : "max-w-[520px]")}
     >
       <div className="browse-live-inner">
         {/* A border rather than a ring: the fold clips whatever is drawn outside the card. */}

@@ -8,7 +8,12 @@ import { receiptOf, type Receipt } from "@/lib/clarify-receipt"
 
 export type ChatItem =
   | { k: "day"; t: string; news?: boolean }
-  | { k: "me"; t: string; st?: SendState; /** How long before the board is drawn you sent it, in ms. */ ago?: number }
+  | {
+      k: "me"
+      t: string
+      st?: SendState
+      /** How long before the board is drawn you sent it, in ms. */ ago?: number
+    }
   | {
       k: "bot"
       t: string
@@ -36,7 +41,12 @@ export type ChatItem =
   | { k: "asked"; model: Receipt }
   | { k: "stuck"; t: string }
   /** The tab of your Chrome the work row above it is at work in, live. */
-  | { k: "browsing"; frame: { image: string; width: number; height: number; title: string; url: string } }
+  | {
+      k: "browsing"
+      frame: { image: string; width: number; height: number; title: string; url: string }
+    }
+  /** The bot's phone, which the work row above it is using, live. */
+  | { k: "phoning"; frame: { image: string; width: number; height: number } }
   | { k: "compaction" }
   | {
       /** A turn the host gave up on: its words, and a classified provider failure's typed fields. */
@@ -63,6 +73,7 @@ export type ChatStart =
   | "askedwork"
   | "stuck"
   | "browsing"
+  | "phoning"
   | "busytype"
   | "plus"
   | "failed"
@@ -335,6 +346,25 @@ const ORDERS_PAGE = `data:image/svg+xml,${encodeURIComponent(
 </svg>`,
 )}`
 
+/** The phone's Do Not Disturb settings, as a picture of the screen the bot is on. */
+const DND_SCREEN = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="780" font-family="sans-serif">
+  <rect width="360" height="780" fill="#f6f8fc"/>
+  <text x="24" y="34" font-size="14" fill="#1f1f1f">9:41</text>
+  <text x="24" y="120" font-size="30" fill="#1f1f1f">Do Not Disturb</text>
+  <rect x="16" y="150" width="328" height="64" rx="32" fill="#d3e3fd"/>
+  <text x="40" y="188" font-size="17" fill="#041e49">Use Do Not Disturb</text>
+  <rect x="272" y="168" width="52" height="28" rx="14" fill="#0b57d0"/>
+  <circle cx="310" cy="182" r="10" fill="#fff"/>
+  <g font-size="16" fill="#1f1f1f">
+    <text x="24" y="270">People</text><text x="24" y="294" font-size="13" fill="#5f6368">Starred contacts can reach you</text>
+    <text x="24" y="350">Apps</text><text x="24" y="374" font-size="13" fill="#5f6368">2 apps can interrupt</text>
+    <text x="24" y="430">Duration</text><text x="24" y="454" font-size="13" fill="#0b57d0">Until 18:00</text>
+  </g>
+  <rect x="120" y="752" width="120" height="4" rx="2" fill="#1f1f1f"/>
+</svg>`,
+)}`
+
 export function chatSeed(start: ChatStart, name: string): ChatSeed {
   switch (start) {
     case "empty":
@@ -488,7 +518,11 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
             k: "work",
             title: "Browsing",
             steps: [
-              { kind: "web", t: "Opened books.example/orders", input: "https://books.example/orders" },
+              {
+                kind: "web",
+                t: "Opened books.example/orders",
+                input: "https://books.example/orders",
+              },
               { kind: "web", t: "Reading the page", running: true },
             ],
           },
@@ -506,6 +540,26 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
         busy: true,
         word: "Squinting",
         doing: "Reading the page",
+        look: { state: "working", variant: "gyro" },
+      }
+    case "phoning":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Put my phone on Do Not Disturb until six." },
+          {
+            k: "work",
+            title: "Using the phone",
+            steps: [
+              { kind: "web", t: "Opened Settings" },
+              { kind: "web", t: "Tapped Until 18:00", running: true },
+            ],
+          },
+          { k: "phoning", frame: { image: DND_SCREEN, width: 360, height: 780 } },
+        ],
+        busy: true,
+        word: "Tapping",
+        doing: "Tapped Until 18:00",
         look: { state: "working", variant: "gyro" },
       }
     case "stuck":
