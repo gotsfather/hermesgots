@@ -12,7 +12,8 @@ particular to this screen.
 
 - **The width picks the layout.** A phone shows a list. A tablet and a desktop show a board. There is no view to choose.
 - **No tabs.** The page is its tasks. Pills filter a list everywhere in the app, so they don’t switch pages here.
-- **The chat opens beside the work.** It is a pane next to the board on a tablet and a desktop, and a sheet over the list on a phone, from the button beside the box. The box goes with it, so there is only ever one.
+- **The chat opens beside the work.** It is a pane next to the board on a tablet and a desktop, and a sheet over the list on a phone, from the button beside the box.
+- **You ask in the chat.** On a tablet and a desktop the chat holds the only box, so none sits under the board. The chat starts open on a desktop, and closed on a tablet, where the board needs the room. A phone keeps a box at the foot, since its chat covers the list.
 - **The bot’s face is the state.** Each task starts with the face of the bot on it. The ring round it fills as the task meets its lane’s checks, as a coding session’s ring does with its steps. It turns blue when the task waits on you.
 - **One line a task.** Its number, source and changed lines are on its own page.
 - **Blue means you, green means at work.** As everywhere in the app.
@@ -39,7 +40,7 @@ unlike its line here fails the tests.
 - **Its tasks** · `tasks` · Needs plugin work · tablet
   The same tasks as a board: three of the app’s lanes, each card its title, its face and its pull request. Backlog and Done stand folded at the end.
 - **Its tasks** · `tasks` · Needs plugin work · desktop
-  The same board on a desktop.
+  The same board with the chat beside it, which holds the only box.
 - **Backlog, opened** · `backlog` · Needs plugin work · phone
   A folded group opens where it stands.
 - **Backlog, opened** · `backlog` · Needs plugin work · desktop
@@ -55,8 +56,8 @@ unlike its line here fails the tests.
   A sheet over the list, from the button beside the box. The tasks it made are drawn as the same lines, each as it stands now.
 - **The chat, opened** · `chat` · Needs plugin work · tablet
   A pane beside the board, which scrolls sideways when it runs out of room.
-- **The chat, opened** · `chat` · Needs plugin work · desktop
-  The same pane on a desktop. Its cross closes it, and Chat in the header opens it again.
+- **The chat, closed** · `closed` · Needs plugin work · desktop
+  The board takes the whole width. Chat in the header opens the pane again.
 - **A task** · `task` · Needs plugin work · phone
   The bot on it and what it is doing float at the top, as in an open thread. Under them its title, its state and pull request, its checks folded to a ring, and the talk.
 - **A task** · `task` · Needs plugin work · desktop

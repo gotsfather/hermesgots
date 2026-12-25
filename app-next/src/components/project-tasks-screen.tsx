@@ -65,7 +65,7 @@ import { ThreadBar } from "./thread-bar"
 import { FlowPill, GREEN_FILL, GREEN_TEXT, LeadParts, LetterCoin } from "./work-marks"
 
 interface Begin {
-  /** The project’s chat, open. */
+  /** The project’s chat, open or closed. Left out, it starts open on a desktop alone. */
   chat?: boolean
   health?: boolean
   /** Lanes put away that stand open. */
@@ -78,9 +78,10 @@ interface Begin {
 
 const BEGIN = {
   tasks: {},
-  backlog: { shown: ["backlog"] },
+  backlog: { shown: ["backlog"], chat: false },
   made: { made: true },
   chat: { chat: true },
+  closed: { chat: false },
   task: { task: "keep" },
   checks: { task: "keep", checks: true },
   ready: { task: "read" },
@@ -113,7 +114,9 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
   const begin: Begin = BEGIN[start]
   const device = useDevice()
   const phone = device === "phone"
-  const [chat, setChat] = useState(!!begin.chat)
+  // A desktop has room for the chat beside every lane, so it starts open there.
+  const [chatOpen, setChat] = useState(begin.chat)
+  const chat = chatOpen ?? device === "desktop"
   const [health, setHealth] = useState(!!begin.health)
   const [open, setOpen] = useState(begin.task ?? "")
   const [sheet, setSheet] = useState(begin.sheet ?? "")
@@ -275,7 +278,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       </span>
     </header>
   )
-  // The box goes with the chat: at the page's foot while the chat is closed, at the chat's own when open.
+  // You ask in the chat. A phone keeps a box at the foot, since its chat covers the list.
   const talking = chat && !task && !health
   const talk = (
     <ProjectChat
@@ -294,12 +297,15 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       {phone ? list : board}
     </div>
   )
-  let foot: ReactNode = (phone || !talking) && (
+  let foot: ReactNode = (phone || made > 0) && (
     <>
       {made > 0 && (
         <p
           role="status"
-          className="pointer-events-auto mx-auto flex h-11 w-max items-center gap-1 rounded-full bg-foreground pr-1.5 pl-4 text-sm text-background shadow-lg"
+          className={cn(
+            "pointer-events-auto mx-auto flex h-11 w-max items-center gap-1 rounded-full bg-foreground pr-1.5 pl-4 text-sm text-background shadow-lg",
+            !phone && "mb-5",
+          )}
         >
           Hermes made {made} {made === 1 ? "task" : "tasks"}
           <button type="button" onClick={undo} className="h-11 px-3 font-semibold">
@@ -307,7 +313,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
           </button>
         </p>
       )}
-      {phone ? (
+      {phone && (
         <div data-foot-slot className="flex items-end">
           <FloatButton
             aria-label="Open the chat"
@@ -319,8 +325,6 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
           </FloatButton>
           <ProjectBox onSend={send} className="min-w-0 flex-1 pl-2" />
         </div>
-      ) : (
-        <ProjectBox onSend={send} />
       )}
     </>
   )
