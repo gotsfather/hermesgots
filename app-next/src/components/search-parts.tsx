@@ -91,7 +91,7 @@ function BotFilter({
     answer === "asking"
       ? "still looking"
       : answer === "away"
-        ? `offline, ${count} by name`
+        ? `offline, ${count} found`
         : `${count} found`
   return (
     <button
@@ -139,7 +139,7 @@ export function BotPicks({
   onChange,
 }: PickProps & { bots: Bot[]; answers: Record<string, Answer> }) {
   const hits = hitsOf(found)
-  // Each side counts what the other leaves, so no pick leads to an empty list.
+  // Each side counts what the other leaves. A face left with none can still be picked, and says so.
   const ofBot = (id: string) => narrowed(hits, { bot: id, kind: value.kind }).length
   const shown =
     bots.length > 6
@@ -492,7 +492,7 @@ export function Unheard({ bots, answers }: { bots: Bot[]; answers: Record<string
             </span>
             <span className="min-w-0 flex-1">
               {h.why === "away"
-                ? `${h.host} is offline. Only names from ${names(h.bots)}.`
+                ? `${h.host} is offline. Only what this device kept from ${names(h.bots)}.`
                 : `${h.host} needs a newer Gots plugin. Only names from ${names(h.bots)}.`}
             </span>
           </p>

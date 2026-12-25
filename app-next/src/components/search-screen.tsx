@@ -67,6 +67,7 @@ import { Skeleton } from "./skeleton"
 import { ThreadBar } from "./thread-bar"
 import { ThreadRow } from "./thread-row"
 import { THREADS } from "./threads-data"
+import { useSteady } from "./use-steady"
 
 export type SearchStart =
   | "closed"
@@ -274,34 +275,39 @@ function Search({
   const found = useMemo(() => look(query, { answers, bots }), [query, answers, bots])
   const list = useRef<HTMLDivElement>(null)
   const [foot, footHeight] = useHeight()
-  const [row, setRow] = useState<{ query: string; at: number }>({ query, at: seed.row ?? 0 })
+  const [row, setRow] = useState<{ query: string; at?: number; id?: string }>({
+    query,
+    at: seed.row,
+  })
 
   const picked = Boolean(narrowing.bot || narrowing.kind)
   const go = picked ? [] : found.go
   const named = narrowed(found.named, narrowing)
-  const inside = narrowed(found.inside, narrowing)
+  const inside = narrowed(useSteady(found.inside, words.join(" ")), narrowing)
   const hits = [...named, ...inside]
   const looking = bots.some(
     (b) => answers[b.id] === "asking" && (!narrowing.bot || narrowing.bot === b.id),
   )
-  // What the arrow keys walk, top to bottom. The first row is stood on whenever the words change.
+  // What the arrow keys walk, top to bottom. The first row is stood on whenever the words change; the
+  // one stood on is held by its name, so nothing landing above it moves the reader.
   const ids = [...go.map((d) => d.id), ...hits.map((h) => h.thing.id)]
-  const at = row.query === query ? Math.min(row.at, ids.length - 1) : 0
+  const stood = row.query === query ? (row.id ? ids.indexOf(row.id) : (row.at ?? 0)) : 0
+  const at = Math.max(0, Math.min(stood, ids.length - 1))
+  const listed = words.length > 0 && (ids.length > 0 || looking)
   // A finger needs no lit row; the keys do.
   const active = desktop && words.length ? ids[at] : undefined
   const looked = hits.find((h) => h.thing.id === active)
   const stand = (index: number) => {
-    setRow({ query, at: index })
+    setRow({ query, id: ids[index] })
     list.current?.querySelector(`#${rowId(ids[index])}`)?.scrollIntoView?.({ block: "nearest" })
   }
   const over = desktop
     ? (id: string) => {
-        const index = ids.indexOf(id)
-        if (index !== at) setRow({ query, at: index })
+        if (id !== ids[at]) setRow({ query, id })
       }
     : undefined
   const enter = () => {
-    const id = ids[Math.max(0, at)]
+    const id = ids[at]
     const to = go.find((d) => d.id === id)
     if (to) return onGo(to)
     const hit = hits.find((h) => h.thing.id === id)
@@ -333,7 +339,7 @@ function Search({
       label={faces ? "Search or go anywhere" : `Search ${bots[0].name}`}
       onKeyDown={onKeyDown}
       autoFocus
-      finds={{ id: LIST, active: active && rowId(active) }}
+      finds={{ id: LIST, open: listed, active: active && rowId(active) }}
       className={
         phone
           ? "h-12 bg-background shadow-sm dark:bg-background"
@@ -359,7 +365,7 @@ function Search({
     ))
   const results = !words.length ? (
     <Before faces={faces} bots={bots} onOpen={(id) => onOpen(thingById(id))} onWords={onQuery} />
-  ) : !ids.length && !looking ? (
+  ) : !listed ? (
     <>
       <Nothing
         query={query.trim()}
@@ -509,14 +515,7 @@ function Opened({
       lineup
       noRow
       head={
-        <ThreadBar
-          bot={bot}
-          title={thing.title}
-          backTo="Search"
-          onBack={onBack}
-          onMenu={() => {}}
-          phone={phone}
-        />
+        <ThreadBar bot={bot} title={thing.title} backTo="Search" onBack={onBack} phone={phone} />
       }
       dock={
         <div className="flex flex-col gap-2">

@@ -72,7 +72,7 @@ named, tagged or started unlike its line here fails the tests.
 ### While hosts look
 
 - **Hosts still looking** · `names` · Needs plugin work · phone
-  Names are already there. Every face’s ring turns and Inside holds its place with a skeleton, so nothing found moves the rows above it.
+  Names are already there. Every face’s ring turns. Inside has the rooms, which this device looks through itself, and a skeleton in place of the rest.
 - **Hosts still looking** · `names` · Needs plugin work · desktop
   The look shows what the device holds of a thing until its host answers.
 - **One host answered** · `partial` · Needs plugin work · phone
@@ -87,9 +87,9 @@ named, tagged or started unlike its line here fails the tests.
 - **Nothing found** · `none` · Needs plugin work · desktop
   The card shrinks to the line and its button.
 - **Nothing in what’s picked** · `none-narrowed` · Needs plugin work · phone
-  Search everything drops the picks.
+  A bot with nothing left in what’s picked keeps its faded face, and pressing it says so. Search everything drops the picks.
 - **A host is offline** · `host-away` · Needs plugin work · phone
-  Its bots’ faces go grey and still give names, from the lists this device keeps. One line at the end says what wasn’t looked through.
+  Its bots’ faces go grey and still give names, from the lists this device keeps, and the words of chats it has opened. One line at the end says so.
 - **A host is offline** · `host-away` · Needs plugin work · desktop
   The line stands at the end of the list, never over it.
 - **You’re offline** · `all-away` · New in the app · phone
@@ -103,6 +103,9 @@ named, tagged or started unlike its line here fails the tests.
 
 - One field for everything: things, places, bots and settings. It covers every bot in Lineup and
   the open bot in Spotlight.
+- It is a bar of its own, not DESIGN.md's field. In the card it is 64 px tall, square and unfilled with
+  18 px words, since the card is its frame. On a phone it is the 48 px pill in the page's colour, since
+  it floats over the list.
 - It lies over the page rather than replacing it. Back, Escape and a press outside close it, and
   Back from something it opened returns to it with its words and picks kept.
 - A phone's fills the screen, with the field at the foot. A tablet's is a 640 px card, a desktop's a
@@ -116,14 +119,18 @@ named, tagged or started unlike its line here fails the tests.
   “Heat pump” and “Heating pumps”. The host's index is asked `"heat"* AND "pu"*`, every word a prefix,
   so a row never leaves once its host answers. A hyphen or a dot splits words, for both.
 - It matches words, not meaning. Asking a bot is the way to look by meaning.
-- Names come first and never move once shown. Hosts only add under them.
+- A row already shown never moves. Names come first, and each host that answers adds its rows under
+  those before it, so the row the arrow keys stand on stays the same thing.
 - One thing is one row, however many places in it were found.
 
 ### Narrowing
 
 - Bots, then kinds, in an order that never changes with the counts. One of each at most. A phone has
   them in one row over the field; wider, the faces stand in the field's row and the kinds under it.
-- Each side counts what the other leaves, so no pick leads to an empty list.
+- Each side counts what the other leaves. A kind left with nothing has no chip. A bot left with nothing
+  keeps its face, faded and with no number, since a face that came and went would move the others;
+  picking it says nothing was found and offers to search everything. With more than six bots, those
+  with nothing leave the row.
 - A turning ring on a face means its host is still looking, grey means it is offline.
 
 ### Where each thing is found, and what it needs

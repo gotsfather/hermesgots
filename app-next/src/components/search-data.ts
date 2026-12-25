@@ -18,7 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import { botById, hostKeyOf, type Bot } from "./bots"
+import { BOTS, botById, hostKeyOf, type Bot } from "./bots"
 import { HUB_PLACES } from "./places"
 
 export type SearchKind =
@@ -57,6 +57,8 @@ export interface Findable {
   day: number
   when: string
   said?: Said[]
+  /** A chat opened on this device, whose words it keeps for when the host is away. */
+  kept?: boolean
   /** A canvas's bars, for the look at it. */
   bars?: number[]
 }
@@ -73,6 +75,7 @@ export const THINGS: Findable[] = [
     line: "Three installers answered. The middle one can start in February.",
     day: 0,
     when: "14:06",
+    kept: true,
     said: [
       {
         by: "me",
@@ -150,6 +153,7 @@ export const THINGS: Findable[] = [
     line: "You’re 4% under.",
     day: 4,
     when: "Sun",
+    kept: true,
     said: [
       { by: "me", text: "What’s left this month?" },
       { by: "ledger", text: "€610, after setting aside €4,000 for the heat pump deposit." },
@@ -212,6 +216,7 @@ export const THINGS: Findable[] = [
     line: "Step 3 of 5",
     day: 0,
     when: "11:20",
+    kept: true,
     said: [
       {
         by: "homelab",
@@ -227,6 +232,7 @@ export const THINGS: Findable[] = [
     line: "Two flights under €90 are left.",
     day: 1,
     when: "Yesterday",
+    kept: true,
     said: [{ by: "scout", text: "The 10:40 lands before the museum closes. Shall I hold it?" }],
   },
   {
@@ -335,7 +341,14 @@ export interface Found {
   inside: Hit[]
 }
 
-/** What a query finds, given how each host stands. Inside hits come only from hosts that answered. */
+/**
+ * Whether a thing's words can be looked through now: by its host once that answers, or by this
+ * device, which holds every room it has opened and, while a host is away, the chats it kept.
+ */
+const readable = (thing: Findable, answer: Answer = "in") =>
+  answer === "in" || thing.kind === "room" || (answer === "away" && Boolean(thing.kept))
+
+/** What a query finds, given how each host stands. */
 export function look(
   query: string,
   { answers = {}, bots = SEARCHED }: { answers?: Record<string, Answer>; bots?: Bot[] } = {},
@@ -350,10 +363,9 @@ export function look(
   }
   for (const thing of THINGS) {
     if (!ids.has(thing.bot)) continue
-    const lines =
-      (answers[thing.bot] ?? "in") === "in"
-        ? (thing.said ?? []).filter((s) => matches(s.text, words))
-        : []
+    const lines = readable(thing, answers[thing.bot])
+      ? (thing.said ?? []).filter((s) => matches(s.text, words))
+      : []
     if (matches(thing.title, words)) found.named.push({ thing, by: "name", count: lines.length })
     else if (lines.length)
       found.inside.push({ thing, by: "inside", said: lines[0], count: lines.length })
@@ -379,7 +391,11 @@ export const lineOf = (hit: Hit) => hit.said?.text ?? hit.thing.line
 
 /** Who said a line or where in the thing it stands, as a row writes it before the words. */
 export const sayer = (said?: Said) =>
-  said?.by === "me" ? "You" : said?.by ? botById(said.by).name : said?.at
+  said?.by === "me"
+    ? "You"
+    : said?.by
+      ? (BOTS.find((b) => b.id === said.by)?.name ?? said.by)
+      : said?.at
 
 /** The hosts that couldn't look inside, with the bots on each, in the order the coins stand. */
 export function unheard(bots: Bot[], answers: Record<string, Answer>) {

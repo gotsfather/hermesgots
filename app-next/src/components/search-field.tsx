@@ -41,8 +41,8 @@ export function SearchField({
   className?: string
   /** What the words are looked for in, picked at the field's end. */
   end?: ReactNode
-  /** The list of what was found, and the row in it the arrow keys stand on. */
-  finds?: { id: string; active?: string }
+  /** The list of what was found, whether it is drawn, and the row in it the arrow keys stand on. */
+  finds?: { id: string; open: boolean; active?: string }
 }) {
   return (
     <InputGroup className={cn("h-11 rounded-full bg-background dark:bg-input/30", className)}>
@@ -61,8 +61,8 @@ export function SearchField({
         autoComplete="off"
         autoFocus={autoFocus}
         role={finds && "combobox"}
-        aria-expanded={finds && true}
-        aria-controls={finds?.id}
+        aria-expanded={finds?.open}
+        aria-controls={finds?.open ? finds.id : undefined}
         aria-activedescendant={finds?.active}
         className="[&::-webkit-search-cancel-button]:hidden"
       />
