@@ -11,11 +11,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// The words a cleanup is about to send, and whether the pass changed them.
+/// The words a cleanup is about to send: a line break in them is a shape the pass wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prepared {
     pub text: String,
-    pub changed: bool,
 }
 
 const PUNCT: &[(&str, &str)] = &[
@@ -555,8 +554,7 @@ pub fn prepare(said: &str) -> Prepared {
             .collect::<Vec<_>>()
             .join("\n")
     });
-    let changed = text != original;
-    Prepared { text, changed }
+    Prepared { text }
 }
 
 fn word_set(text: &str) -> HashSet<String> {
@@ -723,7 +721,7 @@ mod tests {
 
     #[test]
     fn a_list_without_two_items_stays_prose() {
-        assert!(!prepare("Grocery list. Milk.").changed);
+        assert_eq!(prepare("Grocery list. Milk.").text, "Grocery list. Milk.");
     }
 
     #[test]

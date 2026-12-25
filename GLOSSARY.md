@@ -760,11 +760,11 @@ How much Cleanup may change in one bot's takes: **None**, **Light**, **Medium** 
 _Avoid_: cleanup tier, style, strength, aggressiveness, mode, preset
 
 **Developer settings**:
-This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default, and, on a phone while it is on, the **Smart model** row. The unlock, each switch and the Smart model stay on the device and never sync (ADR 0279, ADR 0318).
+This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default, and, on a phone or in the Mac app while it is on, the **Smart model** row. The unlock, each switch and the Smart model stay on the device and never sync (ADR 0279, ADR 0318).
 _Avoid_: labs, experiments, feature toggles
 
 **Smart Cleanup**:
-The local model that tidies a local take's words on the phone. It is shown and runs only while Developer settings' **Smart Cleanup** switch is on — off, the Cleanup row and the Model sheet's Cleanup section (Normal and Smart) are hidden, local takes skip the Smart step, and the phone's Bubble refuses it; the stored choice and a downloaded model stay untouched. A dictation already logged keeps its **Cleaned up** block and its Smart level when the switch is off.
+The local model that tidies a local take's words on the phone or the Mac. It is shown and runs only while Developer settings' **Smart Cleanup** switch is on — off, the Cleanup row and the Model sheet's Cleanup section (Normal and Smart) are hidden, local takes skip the Smart step, and the phone's Bubble refuses it; the stored choice and a downloaded model stay untouched. A dictation already logged keeps its **Cleaned up** block and its Smart level when the switch is off.
 _Avoid_: Smart mode, AI cleanup, local cleaning
 
 **Smart model**:

@@ -213,7 +213,6 @@ def _named_list(text: str) -> str | None:
 
 class Prepared(NamedTuple):
     text: str
-    changed: bool
 
 
 def _is_command(text: str, match: re.Match[str]) -> bool:
@@ -299,18 +298,17 @@ def _bulleted(text: str) -> str | None:
 
 
 def prepare(said: str) -> Prepared:
-    original = " ".join(said.split())
-    text = original
+    text = " ".join(said.split())
     numbered = _numbered_list(text)
     if numbered:
-        return Prepared(numbered, numbered != original)
+        return Prepared(numbered)
     shaped = _bulleted(text) or _named_list(text)
     if shaped:
-        return Prepared(shaped, shaped != original)
+        return Prepared(shaped)
     text = _break_lines(_punctuate(_restate(_smooth(text) or text)))
     if not LONG_NUMBER.search(text):
         text = "\n".join(_number_words(line) for line in text.split("\n"))
-    return Prepared(text, text != original)
+    return Prepared(text)
 
 
 def _sane(prepared: str, reply: str) -> str | None:

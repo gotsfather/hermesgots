@@ -72,7 +72,7 @@ object LocalSmartEngine {
     }
 
     /**
-     * Tidies `words` with Coot Scribe, and the pass around it. Returns the tidied words, or `null`
+     * Tidies `words` with the engine Developer picked, and the pass around it. Returns the tidied words, or `null`
      * when the model cannot answer or answers nothing. Every `null` says why in the log as it is
      * taken: a take types its heard words either way, and a cleanup that went missing with no line
      * written is the one failure nobody can see.

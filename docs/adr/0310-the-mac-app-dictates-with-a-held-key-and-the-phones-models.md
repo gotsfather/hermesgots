@@ -2,6 +2,10 @@
 status: accepted
 ---
 
+**Superseded on the one-model rule by [ADR 0341](0341-mac-and-android-dictation-stay-in-sync.md)**
+(2026-12-25): both models stay loaded where the Mac has room, and Smart runs any of the phone's four
+engines, Muesli Cleanup by default, rather than Coot Scribe alone.
+
 # The Mac app dictates with a held key and the phone's models
 
 The phone dictates into any app through the Bubble: a bot over the keyboard, the Fluid Speech Pro

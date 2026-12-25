@@ -348,7 +348,7 @@ object BubbleConfig {
 
     /**
      * Which model stands behind Smart (Developer › Smart model), mirrored from the page like the
-     * switch above; an unknown or unset one is Coot Scribe.
+     * switch above; an unknown or unset one is Muesli Cleanup.
      */
     fun smartEngine(context: Context): LocalSttModels.SmartEngine =
         LocalSttModels.smartEngine(prefs(context).getString(SMART_ENGINE, null))

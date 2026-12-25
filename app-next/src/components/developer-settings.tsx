@@ -1,7 +1,7 @@
 /**
  * Settings › Developer: this device's app-side feature flags. Its Dictation group holds the Smart
- * Cleanup switch (ADR 0279) and, on a phone with Smart Cleanup on, the Smart model row that picks
- * which model stands behind Smart (ADR 0318), its Composer group holds the Model selector switch
+ * Cleanup switch (ADR 0279) and, on a phone or in the Mac app with Smart Cleanup on, the Smart model
+ * row that picks which model stands behind Smart (ADR 0318), its Composer group holds the Model selector switch
  * (ADR 0299), its External agents group holds the OpenAI & Anthropic agents switch (ADR 0298), and
  * its Browser group holds the Kimi WebBridge switch (ADR 0306), and its Models group opens the
  * provider Speed test (ADR 0330).

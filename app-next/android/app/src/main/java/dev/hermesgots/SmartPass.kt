@@ -12,14 +12,14 @@ package dev.hermesgots
  * point". A bare comma list in ordinary speech stays a sentence, because bulleting every one of them
  * turned prose into a list.
  *
- * `prepare` runs before Coot Scribe and `settle` after it. Coot keeps a list it is given and never
+ * `prepare` runs before the Smart model and `settle` after it. Coot keeps a list it is given and never
  * makes one from prose, and it writes a counted run back to words, so the shape goes in first and the
  * digits come out last.
  */
 object SmartPass {
 
-    /** The words a cleanup is about to send, and whether the pass changed them. */
-    data class Prepared(val text: String, val changed: Boolean)
+    /** The words a cleanup is about to send: a line break in them is a shape the pass wrote. */
+    data class Prepared(val text: String)
 
     private val PUNCT: Map<String, String> =
         linkedMapOf(
@@ -359,14 +359,12 @@ object SmartPass {
 
     fun prepare(said: String): Prepared {
         val original = said.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
-        (numberedList(original) ?: bulleted(original) ?: namedList(original))?.let {
-            return Prepared(it, it != original)
-        }
+        (numberedList(original) ?: bulleted(original) ?: namedList(original))?.let { return Prepared(it) }
         var text = breakLines(punctuate(restate(smooth(original).ifEmpty { original })))
         if (!LONG_NUMBER.containsMatchIn(text)) {
             text = text.split("\n").joinToString("\n") { numberWords(it) }
         }
-        return Prepared(text, text != original)
+        return Prepared(text)
     }
 
     /** The model's reply as the pass accepts it, or null when it is not this take's own words. */
