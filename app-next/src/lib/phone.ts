@@ -21,8 +21,6 @@ export interface PhoneWaiting {
 
 export interface PhoneRecord {
   status: PhoneStatus
-  /** The phone's https origin, once an address was given. */
-  origin?: string
   /** While the owner approves on the phone: the code to match and the page to approve it on. */
   pairing?: { code: string; url: string }
   /** Why the last pairing ended without a phone. */
@@ -86,7 +84,6 @@ export function phoneRecord(body: unknown): PhoneRecord {
   const pairing = object(raw.pairing)
   return {
     status: STATUSES.find((one) => one === raw.status) ?? "unknown",
-    ...(text(raw.origin) ? { origin: text(raw.origin) } : {}),
     ...(text(pairing.user_code) && text(pairing.verify_url)
       ? { pairing: { code: text(pairing.user_code), url: text(pairing.verify_url) } }
       : {}),

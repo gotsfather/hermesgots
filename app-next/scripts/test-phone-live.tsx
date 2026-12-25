@@ -79,6 +79,9 @@ test("the phone is drawn live, says Done a beat after, then folds away", async (
         "the phone is drawn once its picture lands",
       )
       assert.match(find("[data-browse-live]")?.textContent ?? "", /Live.*Phone/)
+      const figure = find("[data-browse-live] figure")
+      assert.match(figure?.getAttribute("aria-label") ?? "", / on its phone$/)
+      assert.ok(figure?.querySelector('button[aria-label="Open the phone full screen"]'))
       const touch = find<HTMLElement>("[data-phone-touch]")
       assert.equal(touch?.style.top, "90%", "the bot's last touch is marked where it was")
       await redraw(false)

@@ -12,7 +12,6 @@ test("an answer nobody can read is a phone not checked yet", () => {
 test("a pairing shows its code and the phone's own page", () => {
   const record = phoneRecord({
     status: "pairing",
-    origin: "https://pod.tail.ts.net",
     pairing: { user_code: "ABCD", verify_url: "https://pod.tail.ts.net/oauth/device?c=1" },
   })
   assert.deepEqual(record.pairing, {

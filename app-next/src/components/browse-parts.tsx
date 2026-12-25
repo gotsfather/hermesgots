@@ -220,7 +220,7 @@ export function LiveTab({
       <div className="browse-live-inner">
         {/* A border rather than a ring: the fold clips whatever is drawn outside the card. */}
         <figure
-          aria-label={`${name} in ${page}`}
+          aria-label={pan ? `${name} on its phone` : `${name} in ${page}`}
           className="m-0 flex flex-col overflow-hidden rounded-[20px] border border-border bg-card"
         >
           <header className="flex h-11 items-center gap-2 border-b border-border px-3.5">
@@ -246,7 +246,7 @@ export function LiveTab({
           {onOpen ? (
             <button
               type="button"
-              aria-label={`Open ${page} full screen`}
+              aria-label={`Open ${pan ? "the phone" : page} full screen`}
               onClick={onOpen}
               className="block w-full bg-background"
             >

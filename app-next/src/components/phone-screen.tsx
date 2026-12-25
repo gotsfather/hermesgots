@@ -2,7 +2,7 @@
  * A bot's phone over the whole app: one bar, what the bot needs, then the phone's screen, whole. The
  * bar says who is driving. While you hold the phone a tap, a hold or a swipe on the picture goes to
  * the phone, and Back, Home, Recents and typing stand under it. Apps the owner keeps from bots stay
- * blank here: … opens DroidPod's own Take Control for those.
+ * blank here: More → Open in DroidPod opens its own Take Control for those.
  */
 import {
   ArrowRightIcon,
