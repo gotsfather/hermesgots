@@ -142,7 +142,11 @@ export function LevelSheet({ onClose }: { onClose: () => void }) {
   const [level, setLevel] = useState<Level>("build")
   return (
     <PageSheet title="Autopilot" sub="How far tasks go alone" onClose={onClose}>
-      <div role="radiogroup" aria-label="How far tasks go alone" className="flex flex-col gap-2.5">
+      <div
+        role="radiogroup"
+        aria-label="How far tasks go alone"
+        className="flex flex-col gap-2.5 p-0.5"
+      >
         {LEVELS.map((l) => (
           <button
             key={l.id}
@@ -252,7 +256,11 @@ export function AddCheckSheet({
   const [words, setWords] = useState("Every button is easy to press on a phone")
   return (
     <PageSheet title="Add a check" sub="In progress" onClose={onClose}>
-      <div role="radiogroup" aria-label="Who says it’s met" className="grid grid-cols-3 gap-2">
+      <div
+        role="radiogroup"
+        aria-label="Who says it’s met"
+        className="grid grid-cols-3 gap-2 p-0.5"
+      >
         {KINDS.map(({ id, name, line, icon: Icon }) => (
           <button
             key={id}

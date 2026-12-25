@@ -238,6 +238,13 @@ export const TASKS: Task[] = [
   },
 ]
 
+/** The drawer's check failed again after its last try, so it stops and asks. */
+export const STUCK_TASKS = TASKS.map((t): Task =>
+  t.id === "drawer"
+    ? { ...t, line: "Stuck after 2 tries", tone: "info", spin: false, needs: true }
+    : t,
+)
+
 /** Before lanes check anything, a failed check is yours to look at, and nobody reads the code first. */
 const FIRST: Record<string, Partial<Task>> = {
   drawer: { line: "A check failed", tone: "danger", spin: false, needs: true },

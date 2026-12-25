@@ -375,7 +375,7 @@ function LaneRule({
   )
 }
 
-const LANE_BY_HAND: LaneId[] = ["backlog"]
+const SELF_MOVING: LaneId[] = ["todo", "progress"]
 
 /** One lane: its name and count, what moves a card on, and its cards. */
 export function BoardLane({
@@ -401,10 +401,7 @@ export function BoardLane({
   children?: ReactNode
 }) {
   const look = LANE_LOOK[l.id]
-  const self =
-    !hand &&
-    !LANE_BY_HAND.includes(l.id) &&
-    (checks ? true : l.id === "todo" || l.id === "progress")
+  const self = !hand && SELF_MOVING.includes(l.id)
   return (
     <section
       aria-label={l.name}
