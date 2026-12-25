@@ -569,13 +569,13 @@ function RunningPage({ onStop }: { onStop: () => void }) {
           <span className="block text-[26px] leading-tight font-semibold tracking-tight">
             Checking 48 sessions
           </span>
-          <span className="block text-[15px] text-muted-foreground">It stays on your server</span>
+          <span className="block text-[15px] text-muted-foreground">Judged by Scout</span>
         </span>
       </div>
       <StageList
         steps={[
           { t: "Collect the sessions", done: true, now: false },
-          { t: "Score each one", sub: "31 of 48, judged by Scout", done: false, now: true },
+          { t: "Score each one", sub: "31 of 48", done: false, now: true },
           { t: "Find what fails most", done: false, now: false },
           { t: "Write the fixes", done: false, now: false },
         ]}

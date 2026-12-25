@@ -278,7 +278,10 @@ export function TaskRow({
         <WhoFace id={t.who} size={28} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-medium">{t.title}</span>
-          <TaskLine task={t} className="max-w-full" />
+          <span className="flex min-w-0 items-center gap-2">
+            <SourceMark source={t.source}>{t.no}</SourceMark>
+            <TaskLine task={t} />
+          </span>
         </span>
         {t.pr && <PrMark pr={t.pr} />}
       </button>
