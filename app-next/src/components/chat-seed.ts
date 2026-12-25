@@ -8,12 +8,7 @@ import { receiptOf, type Receipt } from "@/lib/clarify-receipt"
 
 export type ChatItem =
   | { k: "day"; t: string; news?: boolean }
-  | {
-      k: "me"
-      t: string
-      st?: SendState
-      /** How long before the board is drawn you sent it, in ms. */ ago?: number
-    }
+  | { k: "me"; t: string; st?: SendState; /** How long before the board is drawn you sent it, in ms. */ ago?: number }
   | {
       k: "bot"
       t: string
@@ -41,10 +36,7 @@ export type ChatItem =
   | { k: "asked"; model: Receipt }
   | { k: "stuck"; t: string }
   /** The tab of your Chrome the work row above it is at work in, live. */
-  | {
-      k: "browsing"
-      frame: { image: string; width: number; height: number; title: string; url: string }
-    }
+  | { k: "browsing"; frame: { image: string; width: number; height: number; title: string; url: string } }
   /** The bot's phone, which the work row above it is using, live. */
   | {
       k: "phoning"
@@ -522,11 +514,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
             k: "work",
             title: "Browsing",
             steps: [
-              {
-                kind: "web",
-                t: "Opened books.example/orders",
-                input: "https://books.example/orders",
-              },
+              { kind: "web", t: "Opened books.example/orders", input: "https://books.example/orders" },
               { kind: "web", t: "Reading the page", running: true },
             ],
           },
