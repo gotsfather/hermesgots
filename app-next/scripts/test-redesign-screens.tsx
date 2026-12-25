@@ -47,6 +47,7 @@ import { CanvasBuildBoard } from "@/components/canvas-build-board"
 import { PreviewerScreen } from "@/components/previewer-screen"
 import { ShelfScreen } from "@/components/shelf-screen"
 import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
+import { AIDictationSetupPreview } from "@/components/ai-dictation-setup-preview"
 import { RoutinesScreen } from "@/components/routines-screen"
 import { RoomsScreen } from "@/components/rooms-screen"
 import { MarketScreen } from "@/components/market-screen"
@@ -84,6 +85,7 @@ import * as shelfStories from "@/components/redesign-screen-shelf.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
 import * as roomsStories from "@/components/redesign-screen-rooms.stories"
 import * as marketStories from "@/components/redesign-screen-marketplace.stories"
+import * as aiDictationStories from "@/components/redesign-screen-ai-dictation-setup.stories"
 import * as searchStories from "@/components/redesign-screen-search.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
@@ -142,6 +144,11 @@ const BOARDS: Board[] = [
   ),
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
   board("hosts", (start) => <HostsScreen start={start} />, hostsStories),
+  board(
+    "ai-dictation-setup",
+    (start) => <AIDictationSetupPreview start={start} />,
+    aiDictationStories,
+  ),
   board("rooms", (start) => <RoomsScreen start={start} />, roomsStories),
   board("search", (start) => <SearchScreen start={start} />, searchStories),
   board("marketplace", (start) => <MarketScreen start={start} />, marketStories),

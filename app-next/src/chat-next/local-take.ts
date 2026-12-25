@@ -282,6 +282,7 @@ export class LocalTake {
     } catch {
       // A settings or model read that fails leaves the words as heard rather than losing the take.
     }
+    if (this.cancelled) return NO_TAKE
     const heardRow = {
       heard,
       ms,
@@ -294,6 +295,7 @@ export class LocalTake {
     this.onStage?.("cleaning")
     try {
       const answer = await this.bridge.clean(heard)
+      if (this.cancelled) return NO_TAKE
       const cleaned = typeof answer?.text === "string" ? answer.text : ""
       return {
         text: cleaned || heard,
@@ -302,7 +304,7 @@ export class LocalTake {
         smart: answer?.smart === true,
       }
     } catch {
-      return { text: heard, ...heardRow }
+      return this.cancelled ? NO_TAKE : { text: heard, ...heardRow }
     }
   }
 

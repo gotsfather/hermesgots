@@ -704,6 +704,9 @@ _Avoid_: overlay, floating widget, floating button, mic button, dictate anywhere
 The strip that holds the composer's place during speech-to-text: how long it has been going, how loud the room is, and Stop, Send and Cancel.
 _Avoid_: recorder, overlay, dictation sheet, mic sheet
 
+**AI Dictation**:
+The native Android or Mac device’s own speech-to-text model, configured in Settings › Dictation, formerly labelled Local Transcription. Audio is transcribed on that device, without a host or cloud key, after the model is downloaded. It takes precedence over the bot’s hosted speech model when turned on.
+
 **Take**:
 One speech-to-text run: from the tap that starts it to the answer that lands its words, one at a time per bot. The app names it with a **Take id** when the recording starts, so the host can hold its **Pieces**, hear each as it arrives and answer for the whole of it at the **Confirm**.
 _Avoid_: session, stream, job, recording

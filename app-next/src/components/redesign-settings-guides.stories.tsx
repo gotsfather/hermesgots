@@ -17,6 +17,10 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const Available: Story = {}
+export const NativeDevice: Story = { args: { onAIDictation: fn() } }
+export const NativeDeviceWithoutBot: Story = {
+  args: { onAIDictation: fn(), disabled: true, description: "Link a bot to use this guide" },
+}
 export const NoLinkedBot: Story = {
   args: { disabled: true, description: "Link a bot to use this guide" },
 }
