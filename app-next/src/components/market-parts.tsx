@@ -291,11 +291,15 @@ export function MarketRow({
 }
 
 /** Rows in as many columns as their own width holds: one on a phone, two, then three. */
-export function RowGrid({ children }: { children: ReactNode }) {
+export function RowGrid({ children, label }: { children: ReactNode; label?: string }) {
+  const Rows = label ? "ul" : "div"
   return (
-    <div className="grid grid-cols-1 gap-x-8 gap-y-0.5 @min-[640px]:grid-cols-2 @min-[1000px]:grid-cols-3">
+    <Rows
+      aria-label={label}
+      className="grid grid-cols-1 gap-x-8 gap-y-0.5 @min-[640px]:grid-cols-2 @min-[1000px]:grid-cols-3"
+    >
       {children}
-    </div>
+    </Rows>
   )
 }
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import threading
 import unittest
@@ -15,6 +16,7 @@ from plugin.tests import test_canvases as base
 ROOT = "https://store.test/raw"
 COMMIT = "a" * 40
 VERSION = "9.9.9"
+REAL_GET = gallery._get
 
 
 def package(**over) -> dict:
@@ -60,11 +62,14 @@ class GalleryTest(unittest.TestCase):
         rooted.start()
         self.addCleanup(rooted.stop)
 
-    def get(self, url: str, cap: int, timeout: float = 0) -> bytes:
+    def get(self, url: str, cap: int, timeout: float = 0, *, received=None) -> bytes:
         self.asked.append(url)
         if url not in self.files:
             raise canvases.CanvasError("The Gallery doesn't have that file any more.", 404)
-        return self.files[url]
+        raw = self.files[url]
+        if received is not None:
+            received(len(raw))
+        return raw
 
     def publish(self, raw: bytes, **over) -> dict:
         row = entry(raw, **over)
@@ -73,6 +78,28 @@ class GalleryTest(unittest.TestCase):
         ).encode()
         self.files[f"{ROOT}/{COMMIT}/{row['path']}"] = raw
         return row
+
+    def test_package_reads_in_bounded_chunks_and_reports_actual_bytes(self):
+        raw = b"x" * (64 * 1024 + 17)
+        totals = []
+        with mock.patch.object(gallery.urllib.request, "urlopen", return_value=io.BytesIO(raw)):
+            self.assertEqual(REAL_GET("https://store.test/package", len(raw), received=totals.append), raw)
+        self.assertEqual(totals, [64 * 1024, len(raw)])
+        with mock.patch.object(gallery.urllib.request, "urlopen", return_value=io.BytesIO(raw)):
+            with self.assertRaises(canvases.CanvasError):
+                REAL_GET("https://store.test/package", 20, received=totals.append)
+
+    def test_install_reports_bytes_then_verifies_before_import(self):
+        raw = json.dumps(package()).encode()
+        self.publish(raw)
+        events = []
+        gallery.install(self.path, bot_id="bot-1", slug="habit-tracker", plugin_version=VERSION,
+                        progress=lambda phase, **facts: events.append((phase, facts)))
+        self.assertEqual([phase for phase, _ in events],
+                         ["checking", "downloading", "downloading", "verifying", "installing"])
+        self.assertEqual(events[0][1]["total"], len(raw))
+        self.assertEqual(events[1][1]["received"], 0)
+        self.assertEqual(events[2][1]["received"], len(raw))
 
     def test_the_index_keeps_only_entries_whose_path_hash_and_size_it_can_trust(self) -> None:
         good = entry(b"{}")

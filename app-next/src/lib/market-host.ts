@@ -39,6 +39,14 @@ export interface AddedItem extends MarketItem {
   access?: boolean
 }
 
+export interface CanvasDownload {
+  phase: "checking" | "downloading" | "verifying" | "installing"
+  title?: string
+  mark?: string
+  total?: number
+  received?: number
+}
+
 export interface MarketJob {
   id: string
   state: "adding" | "added" | "failed" | "scan" | "refused" | "signin" | "asks"
@@ -50,6 +58,8 @@ export interface MarketJob {
   server?: string
   /** A plugin the bot loads the next time Hermes starts. */
   restart: boolean
+  at?: number
+  download?: CanvasDownload
 }
 
 export interface MarketAdded {
@@ -178,6 +188,24 @@ export function marketAdded(body: unknown): MarketAdded {
 
 const JOBS = new Set<string>(["adding", "added", "failed", "scan", "refused", "signin", "asks"])
 
+function canvasDownload(value: unknown): CanvasDownload | undefined {
+  if (!value || typeof value !== "object") return
+  const raw = value as Raw
+  const phase = text(raw.phase)
+  if (!["checking", "downloading", "verifying", "installing"].includes(phase)) return
+  const count = (v: unknown) =>
+    typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : undefined
+  const total = count(raw.total)
+  const received = count(raw.received)
+  return {
+    phase: phase as CanvasDownload["phase"],
+    title: text(raw.title) || undefined,
+    mark: text(raw.mark) || undefined,
+    total: total && total > 0 ? total : undefined,
+    received: total && received !== undefined ? Math.min(received, total) : undefined,
+  }
+}
+
 export function marketJobs(value: unknown): MarketJob[] {
   return raws(value).flatMap((raw) => {
     const id = text(raw.id)
@@ -190,6 +218,10 @@ export function marketJobs(value: unknown): MarketJob[] {
         findings: raws(raw.findings).map((f) => ({ what: text(f.what), where: text(f.where) })),
         asks: texts(raw.asks),
         restart: raw.restart === true,
+        ...(typeof raw.at === "number" && Number.isFinite(raw.at) ? { at: raw.at } : {}),
+        ...(id.startsWith("canvas:") && raw.download
+          ? { download: canvasDownload(raw.download) }
+          : {}),
         ...(text(raw.reason) ? { reason: text(raw.reason) } : {}),
         ...(text(raw.server) ? { server: text(raw.server) } : {}),
       },

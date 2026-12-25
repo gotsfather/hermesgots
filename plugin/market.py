@@ -730,7 +730,19 @@ def jobs(profile: Optional[str]) -> List[Dict[str, Any]]:
 
 def _settle(profile: Optional[str], listing_id: str, state: str, **more: Any) -> None:
     with _jobs_lock:
-        _jobs[(profile or "", listing_id)] = {"id": listing_id, "state": state, "at": time.time(), **more}
+        key = (profile or "", listing_id)
+        download = _jobs.get(key, {}).get("download")
+        _jobs[key] = {"id": listing_id, "state": state, "at": time.time(), **more}
+        if download is not None:
+            _jobs[key]["download"] = download
+
+
+def _download_progress(profile: Optional[str], listing_id: str, phase: str, **facts: Any) -> None:
+    with _jobs_lock:
+        job = _jobs.get((profile or "", listing_id))
+        if job is not None and job["state"] == "adding":
+            # Replace rather than mutate the object returned by jobs().
+            job["download"] = {**job.get("download", {}), "phase": phase, **facts}
 
 
 def add(
@@ -758,6 +770,8 @@ def add(
             return dict(held)
         warned = bool(held and held["state"] == "scan")
         _jobs[slot] = {"id": name, "state": "adding", "at": time.time()}
+        if kind == "canvas":
+            _jobs[slot]["download"] = {"phase": "checking"}
         job = dict(_jobs[slot])
     work = {"skill": _add_skill, "mcp": _add_server, "plugin": _add_plugin,
             "canvas": lambda *args: _add_canvas(*args, bot_id=bot_id)}[kind]
@@ -921,7 +935,8 @@ def _add_canvas(
     try:
         with _scope(profile):
             made = gallery.install(
-                store.current_path(), bot_id=bot_id, slug=key, plugin_version=_plugin_version()
+                store.current_path(), bot_id=bot_id, slug=key, plugin_version=_plugin_version(),
+                progress=lambda phase, **facts: _download_progress(profile, f"canvas:{key}", phase, **facts),
             )
     except CanvasError as error:
         raise MarketError(str(error), error.status) from error

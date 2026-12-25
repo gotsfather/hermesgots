@@ -28,7 +28,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import canvas_transfer, canvases, credentials, github
 from .canvases import CanvasError, check_image, check_mark
@@ -90,13 +90,25 @@ def screen_path(slug: str, number: int, theme: str) -> str:
     return f"canvases/{slug}/screens/{number}-{theme}.webp"
 
 
-def _get(url: str, cap: int, timeout: float = TIMEOUT_S) -> bytes:
+def _get(
+    url: str, cap: int, timeout: float = TIMEOUT_S, *, received: Optional[Callable[[int], None]] = None
+) -> bytes:
     """One file of the store, at most ``cap`` bytes, or a CanvasError in words a sheet can show."""
     request = urllib.request.Request(url, headers={"User-Agent": "Gots gallery"})
     try:
         with github.outbound(min(timeout, github.READ_TIMEOUT_S)):
             with urllib.request.urlopen(request, timeout=timeout) as response:
-                raw = response.read(cap + 1)
+                if received is None:
+                    raw = response.read(cap + 1)
+                else:
+                    chunks = bytearray()
+                    while len(chunks) <= cap:
+                        chunk = response.read(min(64 * 1024, cap + 1 - len(chunks)))
+                        if not chunk:
+                            break
+                        chunks.extend(chunk)
+                        received(len(chunks))
+                    raw = bytes(chunks)
     except github.GitHubBusy as busy:
         raise CanvasError(str(busy), busy.status) from None
     except urllib.error.HTTPError as error:
@@ -347,11 +359,19 @@ def _refuse_newer(entry: Dict[str, Any], plugin_version: str) -> None:
         )
 
 
-def _package(held: Dict[str, Any], entry: Dict[str, Any]) -> Any:
+def _package(
+    held: Dict[str, Any], entry: Dict[str, Any], progress: Optional[Callable[..., None]] = None
+) -> Any:
     slug = entry["slug"]
-    raw = _get(
-        f"{held['base']}/{held['commit']}/{package_path(slug)}", canvas_transfer.MAX_IMPORT_BYTES
-    )
+    url = f"{held['base']}/{held['commit']}/{package_path(slug)}"
+    if progress is None:
+        raw = _get(url, canvas_transfer.MAX_IMPORT_BYTES)
+    else:
+        size = entry["size"]
+        progress("downloading", received=0)
+        raw = _get(url, canvas_transfer.MAX_IMPORT_BYTES,
+                   received=lambda count: progress("downloading", received=min(count, size)))
+        progress("verifying")
     return package_of(entry, held["pins"][slug], raw)
 
 
@@ -364,7 +384,10 @@ def _source(held: Dict[str, Any], entry: Dict[str, Any]) -> canvases.GallerySour
     }
 
 
-def install(path: Path, *, bot_id: Optional[str], slug: Any, plugin_version: str) -> Dict[str, Any]:
+def install(
+    path: Path, *, bot_id: Optional[str], slug: Any, plugin_version: str,
+    progress: Optional[Callable[..., None]] = None,
+) -> Dict[str, Any]:
     """Installs one Gallery canvas as a foreign canvas of this bot's, from its pinned bytes.
 
     The index is read afresh, so an install is at most two fetches and a slug the store has added
@@ -377,10 +400,15 @@ def install(path: Path, *, bot_id: Optional[str], slug: Any, plugin_version: str
     if entry is None:
         raise CanvasError("The Gallery has no canvas by that name.", 404)
     _refuse_newer(entry, plugin_version)
+    if progress is not None:
+        progress("checking", title=entry["title"], mark=entry["mark"], total=entry["size"])
+    package = _package(held, entry, progress)
+    if progress is not None:
+        progress("installing")
     return canvas_transfer.import_(
         path,
         bot_id=bot_id,
-        package=_package(held, entry),
+        package=package,
         plugin_version=plugin_version,
         source=_source(held, entry),
         summary=canvas_transfer.INSTALLED,

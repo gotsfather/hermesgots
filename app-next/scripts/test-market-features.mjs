@@ -21,6 +21,7 @@ test("an address names one page, and one that lacks what its page needs names no
     shelf: "creative",
   })
   assert.deepEqual(marketAt("added", ""), { on: "yours" })
+  assert.deepEqual(marketAt("downloads", ""), { on: "downloads" })
   for (const [under, search] of [
     ["item", ""],
     ["shelf", "?tab=skills"],
