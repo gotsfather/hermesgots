@@ -45,6 +45,7 @@ import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
 import { BrowseTabPage, OpenTabsHere } from "@/components/browse-page"
+import { PhoneHere, PhonePage } from "@/components/phone-page"
 import { Presence } from "@/components/presence"
 import { Previewer } from "@/components/previewer"
 import {
@@ -68,6 +69,7 @@ import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { renameBot } from "@/lib/bots"
 import { BROWSE_FEATURE, SETUP_PROMPT } from "@/lib/browse"
+import { PHONE_FEATURE } from "@/lib/phone"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import {
   db,
@@ -569,9 +571,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const fileHeld = fileOpen ? shownFiles?.find((f) => f.id === fileOpen.id) : undefined
 
   const parent = page ? subpageBack(page) : undefined
-  // A tab of your Chrome covers the whole app, so it is drawn over the hub rather than in its page.
+  // A tab of your Chrome, or the phone, covers the whole app, so it is drawn over the hub rather than in its page.
   const body =
-    page === "browserTab" ? null : page ? (
+    page === "browserTab" || page === "phone" ? null : page ? (
       <ProfileFrame
         name={name}
         back={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
@@ -848,6 +850,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               </>
             ))}
           {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
+          {tab === "browser" && host && has(PHONE_FEATURE) && (
+            <PhoneHere key={bot.id} name={name} host={host} onOpen={() => onSettings("phone")} />
+          )}
           {tab === "browser" &&
             (host && has(BROWSE_FEATURE) ? (
               <OpenTabsHere
@@ -876,6 +881,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const close = () => setSheet(undefined)
   const over = (
     <>
+      {page === "phone" && (
+        <PhonePage key={bot.id} name={name} host={host!} onClose={() => onSettings(undefined)} />
+      )}
       {page === "browserTab" && (
         <BrowseTabPage
           key={`${bot.id}:${options.browserTab}`}

@@ -386,6 +386,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "The tabs open in your Chrome and a picture of one: both are only true now, and driving a page needs the host.",
   },
   {
+    item: "src/lib/phone-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "A bot's phone and a picture of its screen: both are only true now, and pairing or driving the phone needs the host.",
+  },
+  {
     item: "src/lib/mcp-access.ts",
     kind: "host-read",
     contract: "online-only",

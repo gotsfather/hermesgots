@@ -217,6 +217,46 @@ export const Taken: Story = {
   ),
 }
 
+export const Phone: Story = {
+  name: "Its phone",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="phone" />
+    </Screen>
+  ),
+}
+
+export const PhonePair: Story = {
+  name: "Pairing a phone",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="phonepair" />
+    </Screen>
+  ),
+}
+
+export const PhoneStuck: Story = {
+  name: "Its phone, stuck",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="phonestuck" />
+    </Screen>
+  ),
+}
+
+export const PhoneTaken: Story = {
+  name: "The phone you took over",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ProfileScreen start="phonetaken" />
+    </Screen>
+  ),
+}
+
 export const Nobrowser: Story = {
   name: "No browser on this host",
   tags: ["works-today"],

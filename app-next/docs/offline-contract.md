@@ -94,6 +94,7 @@ with no row fails the gates.
 | `src/lib/sync-server.ts` | local | The six documents are merged into rows this device keeps; a pass that cannot reach the server leaves them as they are. |
 | `src/lib/thread-marks.ts` | local | A pin, mute, rename, archive or delete is written here first and travels to the host afterwards. |
 | `src/lib/browse-host.ts` | online-only | The tabs open in your Chrome and a picture of one: both are only true now, and driving a page needs the host. |
+| `src/lib/phone-host.ts` | online-only | A bot's phone and a picture of its screen: both are only true now, and pairing or driving the phone needs the host. |
 | `src/lib/mcp-access.ts` | online-only | Signing a bot in to a tool server is an exchange between the host, the server's own page and this app; there is nothing to keep. |
 | `src/lib/market-host.ts` | online-only | The marketplace's shelves, listings and pictures come from the bot's host, which reads the sources; adding, switching off and removing are writes and are refused with it away. |
 | `src/lib/webbridge-host.ts` | cached | The WebBridge setting keeps the host's last answer in place of the separate local-storage copy it kept before (step 5). |
