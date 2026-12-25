@@ -145,7 +145,7 @@ export const TASKS: Task[] = [
     title: "Keep unsent messages on the phone",
     lane: "progress",
     who: "hermes",
-    line: "Writing the tests",
+    line: "Taking screenshots",
     tone: "green",
     spin: true,
     request: REQUEST,

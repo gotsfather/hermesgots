@@ -758,7 +758,7 @@ function BoardHome({
                   {p.needs ? (
                     <TonePill tone="info">
                       <HandIcon aria-hidden className="size-3.5" />
-                      {p.needs} need you
+                      {p.needs} {p.needs === 1 ? "needs" : "need"} you
                     </TonePill>
                   ) : (
                     <span className="text-[13px] text-muted-foreground">Nothing needs you</span>
