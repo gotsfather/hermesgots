@@ -45,6 +45,8 @@ export interface PhoneFrame {
   height: number
   screenWidth: number
   screenHeight: number
+  /** Where the bot last touched, as fractions of the screen: what a small view keeps in sight. */
+  focus?: { x: number; y: number }
   /** Why the newest picture didn't come, over the last one that did: an app the phone keeps from bots. */
   blocked?: string
 }
@@ -109,7 +111,30 @@ export function phoneFrame(body: unknown): PhoneFrame | undefined {
     screenWidth: size(raw.screen_width),
     screenHeight: size(raw.screen_height),
     ...(text(raw.blocked) ? { blocked: text(raw.blocked) } : {}),
+    ...focusOf(raw.focus),
   }
+}
+
+const fraction = (value: unknown) =>
+  typeof value === "number" && value >= 0 && value <= 1 ? value : undefined
+
+function focusOf(value: unknown): { focus?: { x: number; y: number } } {
+  const raw = object(value)
+  const x = fraction(raw.x)
+  const y = fraction(raw.y)
+  return x === undefined || y === undefined ? {} : { focus: { x, y } }
+}
+
+/**
+ * How far up a phone's screen moves in a frame of `box` (height over width) so the point `y` (a
+ * fraction of the screen) stands in its middle, kept from showing past either end: a share of the
+ * screen's own height, as a CSS translate takes it.
+ */
+export function panOf(y: number, screen: { width: number; height: number }, box: number) {
+  const tall = screen.width > 0 ? screen.height / screen.width : 0
+  if (tall <= box) return 0
+  const top = Math.min(Math.max(y * tall - box / 2, 0), tall - box)
+  return top / tall
 }
 
 /** The host refuses a point without both sizes, so every point carries them. */

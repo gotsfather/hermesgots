@@ -31,7 +31,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
-from . import phone
+from . import phone, phone_focus
 from .tools_common import register_tools, tool_schema, trim_tools, wire_switched
 
 logger = logging.getLogger(__name__)
@@ -210,7 +210,9 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
     if name not in SCHEMAS:
         raise phone.Refused(f"{name} isn't a phone tool.", "bad_request")
     sent = {key: value for key, value in args.items() if key not in DROPPED_INPUTS}
+    phone_focus.aim(path, name, sent)
     found = phone.call(path, home, name, sent)
+    phone_focus.seen(path, found.data, found.text)
     answer: Dict[str, Any] = dict(found.data)
     if found.image is not None:
         answer["path"] = _keep_capture(home, found.image)

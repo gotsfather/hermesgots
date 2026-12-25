@@ -323,6 +323,9 @@ def unpair(path: Path, home: Path) -> Dict[str, Any]:
         set_env(home, key, "")
     _save(path, None)
     _forget_session(path)
+    from . import phone_focus
+
+    phone_focus.forget(path)
     give_back(path)
     return state_of(path)
 

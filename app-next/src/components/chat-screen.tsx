@@ -159,7 +159,7 @@ export function ChatLog({
               <LiveTab
                 key={i}
                 name={bot.name}
-                tall
+                pan={{ focus: x.focus }}
                 frame={{ ...x.frame, title: "Phone", url: "" }}
                 live
                 onOpen={noop}

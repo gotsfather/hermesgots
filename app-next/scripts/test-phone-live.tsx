@@ -37,6 +37,7 @@ function relay() {
           height: 780,
           screen_width: 1080,
           screen_height: 2340,
+          focus: { x: 0.5, y: 0.9, at: 1 },
         })
       : json({ error: { message: "No phone is paired.", code: "not_paired" } }, 409)
   }) as typeof fetch
@@ -78,6 +79,8 @@ test("the phone is drawn live, says Done a beat after, then folds away", async (
         "the phone is drawn once its picture lands",
       )
       assert.match(find("[data-browse-live]")?.textContent ?? "", /Live.*Phone/)
+      const touch = find<HTMLElement>("[data-phone-touch]")
+      assert.equal(touch?.style.top, "90%", "the bot's last touch is marked where it was")
       await redraw(false)
       assert.equal(find("[data-browse-live]")?.getAttribute("data-browse-live"), "done")
       await act(async () => new Promise((resolve) => setTimeout(resolve, LINGER_MS + 50)))

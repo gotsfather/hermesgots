@@ -79,3 +79,14 @@ test("a finger lands in the picture drawn to fit, and off it lands nowhere", () 
     y: 390,
   })
 })
+
+test("a panned phone keeps the touch in the middle of its frame, never past an end", async () => {
+  const { panOf } = await import("../src/lib/phone.ts")
+  const screen = { width: 360, height: 780 }
+  const box = 10 / 16
+  assert.equal(panOf(0, screen, box), 0)
+  assert.equal(panOf(1, screen, box), (780 / 360 - box) / (780 / 360))
+  const middle = panOf(0.5, screen, box)
+  assert.ok(Math.abs(middle * (780 / 360) + box / 2 - 0.5 * (780 / 360)) < 1e-9)
+  assert.equal(panOf(0.5, { width: 1280, height: 800 }, box), 0)
+})

@@ -46,7 +46,11 @@ export type ChatItem =
       frame: { image: string; width: number; height: number; title: string; url: string }
     }
   /** The bot's phone, which the work row above it is using, live. */
-  | { k: "phoning"; frame: { image: string; width: number; height: number } }
+  | {
+      k: "phoning"
+      frame: { image: string; width: number; height: number }
+      focus?: { x: number; y: number }
+    }
   | { k: "compaction" }
   | {
       /** A turn the host gave up on: its words, and a classified provider failure's typed fields. */
@@ -555,7 +559,11 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
               { kind: "web", t: "Tapped Until 18:00", running: true },
             ],
           },
-          { k: "phoning", frame: { image: DND_SCREEN, width: 360, height: 780 } },
+          {
+            k: "phoning",
+            frame: { image: DND_SCREEN, width: 360, height: 780 },
+            focus: { x: 0.14, y: 0.575 },
+          },
         ],
         busy: true,
         word: "Tapping",

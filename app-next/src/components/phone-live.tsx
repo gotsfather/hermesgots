@@ -63,7 +63,7 @@ export function PhoneLive({
   return (
     <LiveTab
       name={name}
-      tall
+      pan={{ focus: frame.focus }}
       frame={{ ...frame, image: frame.image, title: "Phone", url: "" }}
       live={phase === "live"}
       leaving={phase === "leaving"}

@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from . import phone
+from . import phone, phone_focus
 from .hold import BOT, HUMAN
 
 logger = logging.getLogger(__name__)
@@ -127,6 +127,7 @@ def frame(path: Path, home: Path, seen: Optional[str] = None) -> Dict[str, Any]:
                     raise phone.Refused(str(shot.data.get("hint") or "The phone sent no picture."), code)
             else:
                 size = shot.data
+                phone_focus.seen(path, size, shot.text)
                 kept.drawn = {
                     "id": hashlib.sha1(shot.image.encode()).hexdigest()[:16],
                     "image": shot.image,
@@ -141,7 +142,7 @@ def frame(path: Path, home: Path, seen: Optional[str] = None) -> Dict[str, Any]:
         drawn = dict(kept.drawn)
     if seen == drawn["id"]:
         drawn["image"] = None
-    return {"object": "gots.phone.frame", **phone.shown(path), **drawn}
+    return {"object": "gots.phone.frame", **phone.shown(path), **drawn, "focus": phone_focus.focus(path)}
 
 
 def _number(action: Dict[str, Any], key: str) -> float:

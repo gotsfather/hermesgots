@@ -22,6 +22,7 @@ import {
   type BrowseStatus,
   type BrowseTab,
 } from "@/lib/browse"
+import { panOf } from "@/lib/phone"
 import { openLink } from "@/lib/open-link"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
@@ -122,6 +123,9 @@ export function BrowseStatusCard({
   )
 }
 
+/** A panned phone's frame, height over width: a page's 16:10. */
+const PAN_BOX = 10 / 16
+
 /**
  * The tab of your Chrome the bot is at work in, drawn live under its work row in a small browser
  * frame: what it is on above the page, and below it the two ways in, taking the tab over and the full
@@ -135,7 +139,7 @@ export function LiveTab({
   busy,
   onOpen,
   onHold,
-  tall,
+  pan,
 }: {
   /** The bot's name, for what a reader hears the picture is. */
   name: string
@@ -155,23 +159,43 @@ export function LiveTab({
   onOpen?: () => void
   /** Takes the tab over, or hands it back. */
   onHold?: (held: boolean) => void
-  /** A phone's screen: the frame narrows to it and draws it whole, rather than a page's top. */
-  tall?: boolean
+  /**
+   * A phone's screen in a page's frame: the strip of it around where the bot last touched, `focus`
+   * as fractions of the screen, marked; with no touch yet, its top.
+   */
+  pan?: { focus?: { x: number; y: number } }
 }) {
   const page = tabName(frame)
   const site = siteOf(frame.url)
   const held = Boolean(frame.held)
-  const picture = (
+  const focus = pan?.focus
+  const picture = pan ? (
+    <div className="relative aspect-[16/10] w-full overflow-hidden">
+      <div
+        className="absolute inset-x-0 top-0 motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-(--ease-emphasized-decelerate)"
+        style={{
+          aspectRatio: `${frame.width || 9} / ${frame.height || 19.5}`,
+          transform: `translateY(-${panOf(focus?.y ?? 0, frame, PAN_BOX) * 100}%)`,
+        }}
+      >
+        <img src={frame.image} alt="" draggable={false} className="block size-full" />
+        {focus && (
+          <span
+            aria-hidden
+            data-phone-touch=""
+            className="absolute size-8 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-(--hub) bg-(--hub)/25 motion-safe:transition-[left,top] motion-safe:duration-500"
+            style={{ left: `${focus.x * 100}%`, top: `${focus.y * 100}%` }}
+          />
+        )}
+      </div>
+    </div>
+  ) : (
     <img
       src={frame.image}
       alt=""
       draggable={false}
       style={{ aspectRatio: `${frame.width || 16} / ${frame.height || 10}` }}
-      className={
-        tall
-          ? "mx-auto block h-96 w-auto max-w-full object-contain"
-          : "block max-h-80 w-full object-cover object-top"
-      }
+      className="block max-h-80 w-full object-cover object-top"
     />
   )
   return (
@@ -179,7 +203,7 @@ export function LiveTab({
       data-browse-live={live ? "live" : "done"}
       data-leaving={leaving ? "" : undefined}
       inert={leaving ? true : undefined}
-      className={cn("browse-live w-full self-start", tall ? "max-w-[280px]" : "max-w-[520px]")}
+      className="browse-live w-full max-w-[520px] self-start"
     >
       <div className="browse-live-inner">
         {/* A border rather than a ring: the fold clips whatever is drawn outside the card. */}

@@ -16,7 +16,7 @@ import urllib.parse
 from typing import Any, Dict, List
 from unittest import mock
 
-from plugin import outbox, phone, phone_tools, phone_view, push
+from plugin import outbox, phone, phone_focus, phone_tools, phone_view, push
 from plugin.host_env import read_env
 from plugin.store import db_path
 from plugin.tests._helpers import make_fake_agent, temp_hermes_home
@@ -126,7 +126,9 @@ class DroidPod:
             return {"content": [{"type": "text", "text": json.dumps(body)}]}
         if name == "phone_request_control":
             return {"content": [{"type": "text", "text": json.dumps({"url": f"{self.origin}/take?i=1"})}]}
-        return {"content": [{"type": "text", "text": json.dumps({"outcome": "sent"}) + "\n[1] Button \"7\""}]}
+        return {"content": [{"type": "text", "text": json.dumps({"outcome": "sent"})
+                             + "\n[1] Button \"7\" #digit_7 clickable [0,1200,360,1400]"
+                             + "\n[2] EditText \"Search\" editable [40,100,1040,200]"}]}
 
     def sent(self, name: str) -> List[Dict[str, Any]]:
         return [one["arguments"] for one in self.calls if one.get("tool") == name]
@@ -146,6 +148,10 @@ class PhoneCase(unittest.TestCase):
             (phone, "SCHEMES", ("https", "http")),
             (phone, "_sessions", {}),
             (phone_view, "_frames", {}),
+            (phone_focus, "_trees", {}),
+            (phone_focus, "_shots", {}),
+            (phone_focus, "_screens", {}),
+            (phone_focus, "_points", {}),
             (phone_view, "_status", {}),
             (phone_view, "FRAME_KEEP_S", -1),
             (push, "_gots_chat", lambda _path, session: str(session).startswith("gots-")),
@@ -331,6 +337,26 @@ class ViewTest(PhoneCase):
                          [{"x": 540, "y": 1170, "long_click": False, "return_tree": False}])
         phone_view.act(self.path, self.home, {"type": "nav", "action": "home"})
         self.assertEqual(self.pod.sent("phone_global_action"), [{"action": "home", "return_tree": False}])
+
+    def test_a_frame_says_where_the_bot_last_touched(self) -> None:
+        self.assertIsNone(phone_view.frame(self.path, self.home)["focus"])
+        self.tool("phone_click", x=540, y=1170)
+        focus = phone_view.frame(self.path, self.home)["focus"]
+        self.assertEqual((focus["x"], focus["y"]), (0.5, 0.5))
+        # A node of the screen it was sent last, by its id or by what it says.
+        self.tool("phone_click", node_id=1)
+        self.assertEqual(phone_view.frame(self.path, self.home)["focus"]["y"], round(1300 / 2340, 4))
+        self.tool("phone_type", target={"text": "Search"}, text="pizza")
+        self.assertEqual(phone_view.frame(self.path, self.home)["focus"]["x"], 0.5)
+        # A point in a screenshot's own pixels is scaled to the screen it was taken of.
+        self.tool("phone_click", x=90, y=195, coord_space="screenshot", screenshot_id="shot-1")
+        focus = phone_view.frame(self.path, self.home)["focus"]
+        self.assertEqual((focus["x"], focus["y"]), (0.25, 0.25))
+        # A call that names no place keeps the last one.
+        self.tool("phone_key", key="back")
+        self.assertEqual(phone_view.frame(self.path, self.home)["focus"]["x"], 0.25)
+        phone.unpair(self.path, self.home)
+        self.assertIsNone(phone_focus.focus(self.path))
 
     def test_take_control_is_the_phones_own_page(self) -> None:
         self.assertEqual(phone_view.owner(self.path, self.home)["url"], f"{self.pod.origin}/take?i=1")
