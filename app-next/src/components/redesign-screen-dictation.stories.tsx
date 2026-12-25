@@ -46,6 +46,16 @@ export const On: Story = {
   ),
 }
 
+export const Resize: Story = {
+  name: "Bubble, Resize",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="resize" />
+    </Screen>
+  ),
+}
+
 export const Pick: Story = {
   name: "Bot for the Bubble",
   tags: ["works-today"],

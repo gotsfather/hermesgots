@@ -4,6 +4,7 @@
  */
 import {
   bubbleAvailable,
+  bubbleFrame,
   bubbleState,
   disableBubble,
   enableBubble,
@@ -13,8 +14,10 @@ import {
   openBubbleBattery,
   openBubbleOverlay,
   requestBubbleMicrophone,
+  setBubbleFrame,
   setBubbleLocalTranscription,
 } from "@/lib/bubble"
+import type { BubbleFrame } from "@/lib/bubble-frame"
 import type { BubbleState } from "@/lib/bubble-setup"
 import { db } from "@/lib/db"
 import { setBubbleProfile } from "@/lib/device-settings"
@@ -23,6 +26,9 @@ export interface BubbleBridge {
   available: () => boolean
   state: () => Promise<BubbleState | undefined>
   setLocalTranscription: (on: boolean) => Promise<void>
+  /** The Bubble's size and transparency, or none where the phone can't say. */
+  frame: () => Promise<BubbleFrame | undefined>
+  setFrame: (frame: BubbleFrame) => Promise<void>
   requestMicrophone: () => Promise<boolean>
   enable: () => Promise<{ started: boolean; reason?: string }>
   disable: () => Promise<void>
@@ -37,6 +43,8 @@ export const liveBubbleBridge: BubbleBridge = {
   available: bubbleAvailable,
   state: bubbleState,
   setLocalTranscription: setBubbleLocalTranscription,
+  frame: bubbleFrame,
+  setFrame: setBubbleFrame,
   requestMicrophone: requestBubbleMicrophone,
   enable: enableBubble,
   disable: disableBubble,
