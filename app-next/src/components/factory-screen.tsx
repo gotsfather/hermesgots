@@ -246,7 +246,7 @@ export function FactoryScreen({ start = "line" }: { start?: FactoryStart }) {
     : paused
       ? [{ t: "Paused", tone: "danger" }, { t: `. ${building} still finishing.` }]
       : start === "blocked"
-        ? [{ t: "Can’t reach GitHub", tone: "danger" }]
+        ? [{ t: "Stopped", tone: "danger" }]
         : limited
           ? [{ t: "At your usage limit", tone: "info" }]
           : start === "quiet"

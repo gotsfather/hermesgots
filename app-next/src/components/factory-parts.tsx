@@ -346,7 +346,7 @@ export function ItemLine({
               aria-hidden
               className={cn(
                 "relative z-10 inline-flex size-6 items-center justify-center rounded-full ring-4 ring-background",
-                past ? FILL.green : here ? FILL[tone] : "bg-border",
+                past ? FILL.green : here ? FILL[tone] : "border-[3px] border-border bg-background",
               )}
             >
               {past && <CheckIcon className="size-3.5" strokeWidth={3} />}

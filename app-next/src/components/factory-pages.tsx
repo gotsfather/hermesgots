@@ -450,7 +450,7 @@ function Choices({
   onChange: (id: string) => void
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex flex-col gap-2.5">
+    <div role="radiogroup" aria-label={label} className="flex flex-col gap-2.5 p-0.5">
       {rows.map((r) => {
         const on = r.id === value
         return (

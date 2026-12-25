@@ -628,7 +628,7 @@ export interface Suggestion {
 export const INBOX: Suggestion[] = [
   {
     id: "s1",
-    ref: "#418",
+    ref: "#421",
     source: "github",
     project: "gots",
     title: "Search ignores accents",
