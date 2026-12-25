@@ -1,4 +1,4 @@
-/** Interactive fixture-only stories for the live Continuous Talk surface. */
+/** Interactive fixture-only stories for the live call surface. */
 import { useState } from "react"
 import { useWide } from "@/lib/media"
 import { BOTS } from "./bots"
@@ -13,8 +13,9 @@ import {
   type TalkSignal,
 } from "./continuous-talk"
 import { Button } from "./ui/button"
+import { TalkOnboarding, type TourMoment } from "./continuous-talk-onboarding"
 
-export type TalkStart =
+type CallStart =
   | "listening"
   | "speaking"
   | "compact"
@@ -25,6 +26,15 @@ export type TalkStart =
   | "muted"
   | "ended"
   | "earpiece"
+const TOUR_STARTS = {
+  "onboarding-welcome": "welcome",
+  "onboarding-practice": "practice",
+  "onboarding-controls": "controls",
+  "onboarding-work": "work",
+  "onboarding-compact": "compact",
+  "onboarding-complete": "complete",
+} as const
+export type TalkStart = CallStart | keyof typeof TOUR_STARTS
 const bot = BOTS[0]
 const lines: TalkLine[] = [
   { who: "You", text: "Start a code session for the Storybook redesign." },
@@ -58,6 +68,40 @@ const jobs: TalkJob[] = [
   },
 ]
 export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkStart }) {
+  if (Object.hasOwn(TOUR_STARTS, start))
+    return <TourPreview start={TOUR_STARTS[start as keyof typeof TOUR_STARTS]} />
+  return <CallPreview start={start as CallStart} />
+}
+function TourPreview({ start }: { start: TourMoment }) {
+  const [open, setOpen] = useState(true)
+  const [shot, setShot] = useState(start)
+  return (
+    <div className="relative size-full overflow-hidden bg-background" data-talk-preview>
+      <CodeScreen start="home" />
+      {open ? (
+        <TalkOnboarding
+          inline
+          start={shot}
+          bot={bot}
+          capability={{ ready: true, mode: "gpt-live" }}
+          canStartCall
+          onAction={() => setOpen(false)}
+        />
+      ) : (
+        <Button
+          className="absolute right-4 bottom-20 h-11 lg:bottom-4"
+          onClick={() => {
+            setShot("welcome")
+            setOpen(true)
+          }}
+        >
+          Replay onboarding
+        </Button>
+      )}
+    </div>
+  )
+}
+function CallPreview({ start }: { start: CallStart }) {
   const full = !useWide()
   const [signal, setSignal] = useState<TalkSignal>(
     start === "ended"
@@ -110,7 +154,7 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
           className="absolute right-4 bottom-20 z-50 h-11 shadow-lg lg:bottom-4"
           onClick={reset}
         >
-          Continuous Talk
+          Start a call
         </Button>
       ) : (
         <ContinuousTalkSurface

@@ -72,7 +72,7 @@ An opt-in walkthrough with an opening app dialog and nonmodal coaching tips of a
 
 ## Replay from Settings
 
-- **Works today:** open Settings → Guides → Host STT. The standard card is
+- **Works today:** open Settings → Guides → Speech-to-text. The standard card is
   identical in Spotlight and Lineup. Spotlight targets the active bot; in Lineup the user
   chooses a linked, enabled bot by name and host. An unreachable or outdated host has an
   explanation; no setup toggle, saved key, or provider is changed by opening the guide.

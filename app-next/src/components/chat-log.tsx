@@ -36,6 +36,7 @@ import { ActivityReveal, type ActivityWork } from "@/components/activity-rail"
 import { AskedCard } from "@/components/asked-card"
 import { StuckCard } from "@/components/browse-parts"
 import { BrowseLive } from "@/components/browse-live"
+import { PhoneLive } from "@/components/phone-live"
 import { receiptOf } from "@/lib/clarify-receipt"
 import { lightWords } from "@/components/lit-words"
 import { StartEmpty } from "@/components/start-empty"
@@ -126,6 +127,7 @@ export function ChatLog({
   onOpenMedia,
   onOpenRoutine,
   onOpenBrowserTab,
+  onOpenPhone,
   session,
   host,
   cards,
@@ -163,6 +165,8 @@ export function ChatLog({
   onOpenRoutine?: (target: { runId?: string; jobId?: string }) => void
   /** Opens the tab of your Chrome a stuck bot asked you to take over, or one it is at work in. */
   onOpenBrowserTab?: (tab: number) => void
+  /** Opens the bot's phone full screen. */
+  onOpenPhone?: () => void
   /** The chat's session on the host, which names the tab of your Chrome its work is drawn from. */
   session?: string
   /** The bot's host, which signs the files a reply names. */
@@ -202,7 +206,9 @@ export function ChatLog({
   const routineJobs = useMemo(
     () =>
       Array.from(
-        new Set(turns.flatMap((turn) => (turn.routine && turn.routineJobId ? [turn.routineJobId] : []))),
+        new Set(
+          turns.flatMap((turn) => (turn.routine && turn.routineJobId ? [turn.routineJobId] : [])),
+        ),
       ).sort(),
     [turns],
   )
@@ -727,6 +733,8 @@ export function ChatLog({
             onOpen={onOpenBrowserTab}
           />
         )
+      case "phoning":
+        return <PhoneLive name={bot.name} host={host} live={row.live} onOpen={onOpenPhone} />
       case "stuck":
         return (
           <StuckCard

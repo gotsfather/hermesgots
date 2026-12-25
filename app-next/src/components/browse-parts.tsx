@@ -22,6 +22,7 @@ import {
   type BrowseStatus,
   type BrowseTab,
 } from "@/lib/browse"
+import { panOf } from "@/lib/phone"
 import { openLink } from "@/lib/open-link"
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
@@ -122,6 +123,9 @@ export function BrowseStatusCard({
   )
 }
 
+/** A panned phone's frame, height over width: a page's 16:10. */
+const PAN_BOX = 10 / 16
+
 /**
  * The tab of your Chrome the bot is at work in, drawn live under its work row in a small browser
  * frame: what it is on above the page, and below it the two ways in, taking the tab over and the full
@@ -135,6 +139,7 @@ export function LiveTab({
   busy,
   onOpen,
   onHold,
+  pan,
 }: {
   /** The bot's name, for what a reader hears the picture is. */
   name: string
@@ -154,11 +159,49 @@ export function LiveTab({
   onOpen?: () => void
   /** Takes the tab over, or hands it back. */
   onHold?: (held: boolean) => void
+  /**
+   * A phone's screen in a page's frame: the strip of it around where the bot last touched, `focus`
+   * as fractions of the screen, marked; with no touch yet, its top.
+   */
+  pan?: { focus?: { x: number; y: number } }
 }) {
   const page = tabName(frame)
   const site = siteOf(frame.url)
   const held = Boolean(frame.held)
-  const picture = (
+  const focus = pan?.focus
+  const picture = pan ? (
+    <div className="relative aspect-[16/10] w-full overflow-hidden">
+      <div
+        className="absolute inset-x-0 top-0 motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-(--ease-emphasized-decelerate)"
+        style={{
+          aspectRatio: `${frame.width || 9} / ${frame.height || 19.5}`,
+          transform: `translateY(-${panOf(focus?.y ?? 0, frame, PAN_BOX) * 100}%)`,
+        }}
+      >
+        <img src={frame.image} alt="" draggable={false} className="block size-full" />
+        {focus && (
+          // The bot's cursor, DroidPod's arrow drawn as a hollow outline in the bot's colour with a
+          // neon glow, its tip on the touch. The light theme's colour in both themes: it stands on the
+          // phone's screen, not on the app. DroidPod is MIT licensed: plugin/phone_contract/LICENSE.
+          <svg
+            aria-hidden
+            data-phone-touch=""
+            viewBox="-3 -3 26 26"
+            className="absolute size-8 -translate-x-[4px] -translate-y-[4px] overflow-visible text-(--hub-l,var(--hub)) [filter:drop-shadow(0_0_2px_currentColor)_drop-shadow(0_0_7px_currentColor)] motion-safe:transition-[left,top] motion-safe:duration-500 motion-safe:ease-(--ease-emphasized-decelerate)"
+            style={{ left: `${focus.x * 100}%`, top: `${focus.y * 100}%` }}
+          >
+            <path
+              d="M0 0 5.6 18.4 8.8 8.8 18.4 5.6Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
+      </div>
+    </div>
+  ) : (
     <img
       src={frame.image}
       alt=""
@@ -177,7 +220,7 @@ export function LiveTab({
       <div className="browse-live-inner">
         {/* A border rather than a ring: the fold clips whatever is drawn outside the card. */}
         <figure
-          aria-label={`${name} in ${page}`}
+          aria-label={pan ? `${name} on its phone` : `${name} in ${page}`}
           className="m-0 flex flex-col overflow-hidden rounded-[20px] border border-border bg-card"
         >
           <header className="flex h-11 items-center gap-2 border-b border-border px-3.5">
@@ -203,7 +246,7 @@ export function LiveTab({
           {onOpen ? (
             <button
               type="button"
-              aria-label={`Open ${page} full screen`}
+              aria-label={`Open ${pan ? "the phone" : page} full screen`}
               onClick={onOpen}
               className="block w-full bg-background"
             >

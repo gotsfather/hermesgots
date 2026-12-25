@@ -1,6 +1,7 @@
-import { MicIcon } from "lucide-react"
+import { AudioLinesIcon, MicIcon } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
+import { useTalkContext } from "./continuous-talk-provider"
 import { BotCoin } from "@/components/bot-coin"
 import { Presence } from "@/components/presence"
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
@@ -24,20 +25,34 @@ export function GuidesCard({
   description,
   notice,
   disabled,
+  onTalk,
+  talkBusy,
   onHostStt,
   children,
 }: {
   description?: string
   notice?: string
   disabled?: boolean
+  onTalk?: () => void
+  talkBusy?: boolean
   onHostStt: () => void
   children?: ReactNode
 }) {
   return (
     <SettingsSection title="Guides" note={notice} noteRole="status">
+      {/* Keep the guides ordered by their displayed titles. */}
+      {onTalk && (
+        <SettingsRow
+          icon={AudioLinesIcon}
+          title="Calls"
+          sub="Try a practice call"
+          onClick={onTalk}
+          disabled={talkBusy}
+        />
+      )}
       <SettingsRow
         icon={MicIcon}
-        title="Host STT"
+        title="Speech-to-text"
         sub={description ?? "Set up or try it in a thread"}
         disabled={disabled}
         onClick={onHostStt}
@@ -49,6 +64,7 @@ export function GuidesCard({
 
 /** Replay from Settings is a deliberate action, independent of every first-run marker. */
 export function SettingsGuides({ profiles, activeBotId, onHostStt, children }: Props) {
+  const talk = useTalkContext()
   const available = profiles?.filter((p) => !p.disabled)
   const target = activeBotId
     ? available?.find((p) => p.id === activeBotId)
@@ -85,6 +101,8 @@ export function SettingsGuides({ profiles, activeBotId, onHostStt, children }: P
   return (
     <>
       <GuidesCard
+        onTalk={talk?.replay}
+        talkBusy={!talk?.available}
         description={
           checking
             ? "Checking the host…"

@@ -16,21 +16,17 @@ the user holds any tab.
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
-import time
-import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from . import browse
+from . import browse, captures
 from .browser_gots import BROWSER_TOOLS as BUILTIN_TOOLS
 from .tools_common import register_tools, tool_schema as _schema, trim_tools, wire_switched
 
 logger = logging.getLogger(__name__)
 
-CAPTURE_KEEP_S = 7 * 24 * 3600
 MCP_PREFIXES = ("mcp_browse_", "mcp__browse__")
 
 _REAL = (
@@ -210,27 +206,6 @@ def web_address(value: Any) -> str:
     return url
 
 
-def _keep_capture(raw: str) -> str:
-    try:
-        blob = base64.b64decode(raw, validate=True)
-    except ValueError:
-        blob = b""
-    if not blob.startswith(b"\xff\xd8"):
-        raise browse.Refused("Chrome sent no picture of the page.", "bad_capture")
-    folder = _home() / "plugin-data" / "gots" / "browse"
-    folder.mkdir(parents=True, exist_ok=True)
-    cutoff = time.time() - CAPTURE_KEEP_S
-    for old in folder.glob("*.jpg"):
-        try:
-            if old.stat().st_mtime < cutoff:
-                old.unlink()
-        except OSError:
-            continue
-    where = folder / f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}.jpg"
-    where.write_bytes(blob)
-    return str(where)
-
-
 def _relay(name: str, args: Dict[str, Any], tab: int) -> Dict[str, Any]:
     """The relay's tool and arguments for one of ours."""
     at = {"tab": tab}
@@ -362,7 +337,10 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
             "tab": number, "format": "jpeg", "quality": 80, **_where(args),
             "fullPage": args.get("full_page") is True,
         })
-        answer: Any = {"path": _keep_capture(browse.image_of(shot))}
+        kept = captures.keep(home, "browse", browse.image_of(shot))
+        if kept is None:
+            raise browse.Refused("Chrome sent no picture of the page.", "bad_capture")
+        answer: Any = {"path": kept}
     else:
         said = browse.call(**_relay(name, args, number))
         answer = browse.data_of(said) or browse.text_of(said)

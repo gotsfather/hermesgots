@@ -161,6 +161,8 @@ export interface ChatPlaceOptions {
   onRoutine?: (target: { runId?: string; jobId?: string }) => void
   /** Opens the tab of your Chrome a stuck bot asked you to take over. */
   onBrowserTab?: (tab: number) => void
+  /** Opens the bot's phone full screen. */
+  onPhone?: () => void
   /**
    * Opens a sub-agent somewhere other than the chat's own sheet, such as a coding session's work
    * panel. Answers true when it did.
@@ -948,6 +950,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   onOpenMedia={openFile}
                   onOpenRoutine={openRoutine}
                   onOpenBrowserTab={options.onBrowserTab}
+                  onOpenPhone={options.onPhone}
                   session={openSession}
                   host={host}
                   calm={calm}

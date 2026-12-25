@@ -642,6 +642,7 @@ export function AskOnce({
   onNo,
   danger = true,
   neutral = false,
+  busy = false,
   onDismiss,
 }: {
   title: string
@@ -654,6 +655,7 @@ export function AskOnce({
   danger?: boolean
   /** Neutral onboarding confirmations use the ordinary app buttons. */
   neutral?: boolean
+  busy?: boolean
   onDismiss?: () => void
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null)
@@ -688,10 +690,10 @@ export function AskOnce({
               <p className="mt-1 text-sm text-muted-foreground">{body}</p>
               {neutral ? (
                 <div className="mt-5 grid grid-cols-2 gap-2">
-                  <Button variant="outline" size="lg" className="h-11" onClick={onNo}>
+                  <Button variant="outline" size="lg" className="h-11" disabled={busy} onClick={onNo}>
                     {no}
                   </Button>
-                  <Button variant="secondary" size="lg" className="h-11" onClick={onYes}>
+                  <Button variant="secondary" size="lg" className="h-11" disabled={busy} onClick={onYes}>
                     {yes}
                   </Button>
                 </div>

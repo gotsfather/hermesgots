@@ -6,6 +6,7 @@
  */
 import { browsesChrome, HANDOFF_TOOL, handOffOf } from "../lib/browse.ts"
 import type { ToolEvent, Unsent } from "../lib/db.ts"
+import { usesPhone } from "../lib/phone.ts"
 import { formatThoughtSpan, thinkingLabel, type ReasoningRun } from "../lib/thinking.ts"
 import { activityOf, kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
 import { fileNameOf } from "../lib/media-kind.ts"
@@ -98,6 +99,8 @@ export type ChatRow =
    * The view shows only to a reader who watched it live; a chat opened later draws nothing here.
    */
   | { k: "browsing"; id: string; live: boolean }
+  /** The bot's phone, which the work row above it used, drawn live as `browsing` draws a tab. */
+  | { k: "phoning"; id: string; live: boolean }
   /** The bot asked you to take a tab of your Chrome over; `open` until the chat has moved on. */
   | { k: "stuck"; id: string; tab: number; message: string; open: boolean }
   /** The host compacted the conversation here; the rows above are summarised in what follows. */
@@ -309,6 +312,8 @@ export function chatRows({
       rows.push(work)
       if (block.browses && work.k === "work")
         rows.push({ k: "browsing", id: `${block.id}-browsing`, live: !work.done })
+      if (block.phones && work.k === "work")
+        rows.push({ k: "phoning", id: `${block.id}-phoning`, live: !work.done })
       return block
     }
     turn.parts.forEach((part, index) => {
@@ -352,6 +357,7 @@ export function chatRows({
             ...(call.endedAt !== undefined ? { end: call.endedAt } : {}),
           })
           if (browsesChrome(call.name) && open.block) open.block.browses = true
+          if (usesPhone(call.name) && open.block) open.block.phones = true
           if (call.name === "clarify" && call.result) {
             const block = flush()
             if (block) rows.push({ k: "asked", id: `${block.id}-asked-${call.id}`, call })
@@ -552,6 +558,8 @@ interface Block {
   stopped: boolean
   /** It used your Chrome, so the tab it was in is drawn under it while it works. */
   browses?: boolean
+  /** It used the bot's phone, drawn under it the same way. */
+  phones?: boolean
 }
 
 /** Reads and searches this many in a row fold into one step, so the commands and edits stand out. */
@@ -718,7 +726,7 @@ export function withWork(rows: ChatRow[]) {
     }
     shown.push(row.k === "bot" ? { row, work: pending } : { row })
     // The live tab stands under its work, which is still the next reply's.
-    if (row.k !== "browsing") pending = undefined
+    if (row.k !== "browsing" && row.k !== "phoning") pending = undefined
   }
   return shown
 }

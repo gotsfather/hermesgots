@@ -901,6 +901,30 @@ test("work in your Chrome draws its tab under it, live only while that work goes
   assert.equal(reply.work.k, "work")
 })
 
+test("work on the bot's phone draws the phone under it, live only while that work goes on", () => {
+  const tap = { id: "p1", name: "phone_click", arguments: '{"x":10,"y":20}', result: "{}" }
+  const kinds = (rows) => rows.map((row) => (row.k === "phoning" ? `phoning:${row.live}` : row.k))
+  const working = chatRows({
+    turns: [turn({ user: "Mute my phone", done: false, parts: [{ kind: "tools", calls: [tap] }] })],
+    running: true,
+  })
+  assert.deepEqual(kinds(working), ["me", "work", "phoning:true"])
+  const said = chatRows({
+    turns: [
+      turn({
+        user: "Mute my phone",
+        parts: [
+          { kind: "tools", calls: [tap] },
+          { kind: "text", text: "It's on Do Not Disturb." },
+        ],
+      }),
+    ],
+  })
+  assert.deepEqual(kinds(said), ["me", "work", "phoning:false", "bot"])
+  const reply = withWork(said).find(({ row }) => row.k === "bot")
+  assert.equal(reply.work.k, "work")
+})
+
 test("a clarify call with no result yet draws no asked row", () => {
   const rows = chatRows({
     turns: [

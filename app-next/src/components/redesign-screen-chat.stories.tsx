@@ -146,6 +146,16 @@ export const Browsing: Story = {
   ),
 }
 
+export const Phoning: Story = {
+  name: "Watching it use the phone",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="phoning" />
+    </Screen>
+  ),
+}
+
 export const Busytype: Story = {
   name: "Talking while it works",
   tags: ["works-today"],
