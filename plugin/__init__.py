@@ -5675,7 +5675,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         ``after`` is the last id the caller holds — the keyset every page here is cut on — and
         ``limit`` the page's size: ``PAGE_ROWS`` documents when the caller names none, clamped to
         ``PAGE_MAX`` past it, and refused where it is not a whole number of documents (``_limit``,
-        canvases.py). A page past the collection's end is an empty one with ``next`` null.
+        canvases.py). A page past the collection's end is an empty one with ``next`` null. ``id``
+        asks for that one document instead, in the same shape.
         """
         return await canvas_answer(
             request,
@@ -5683,6 +5684,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             request.match_info["collection"],
             request.query.get("after") or None,
             request.query.get("limit") or None,
+            request.query.get("id") or None,
             kind="gots.canvas.documents",
             key=None,
         )

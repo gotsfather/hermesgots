@@ -416,12 +416,18 @@ export async function dataPage(
 ): Promise<{ docs: CanvasDoc[]; next: string | null; count: number }> {
   const query = new URLSearchParams({ limit: String(limit) })
   if (after) query.set("after", after)
-  const body = object(
+  return documentsOf(
     await pluginCall(host, root(id, `/data/${encodeURIComponent(collection)}?${query}`), {
       signal,
     }),
+    collection,
   )
-  const docs = Array.isArray(body?.documents)
+}
+
+/** The documents route's one answer: a page of a collection, or one document of it. */
+function documentsOf(raw: unknown, collection: string) {
+  const body = object(raw)
+  const docs: CanvasDoc[] = Array.isArray(body?.documents)
     ? body.documents.flatMap((d) => {
         const o = object(d)
         return o && text(o.id)
@@ -437,6 +443,24 @@ export async function dataPage(
       })
     : []
   return { docs, next: text(body?.next) || null, count: num(body?.count) }
+}
+
+/** One document of the canvas's own data, off a host whose catalogue weighs each collection. */
+export async function dataDoc(
+  host: HostConnection,
+  id: string,
+  collection: string,
+  docId: string,
+  signal?: AbortSignal,
+): Promise<CanvasDoc | undefined> {
+  const query = new URLSearchParams({ id: docId })
+  const { docs } = documentsOf(
+    await pluginCall(host, root(id, `/data/${encodeURIComponent(collection)}?${query}`), {
+      signal,
+    }),
+    collection,
+  )
+  return docs.find((d) => d.id === docId)
 }
 
 /** What the Gallery holds past an installed canvas: a newer version, the plugin it needs, or that the store no longer lists it. */
