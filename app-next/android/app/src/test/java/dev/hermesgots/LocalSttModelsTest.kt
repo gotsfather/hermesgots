@@ -95,7 +95,7 @@ class LocalSttModelsTest {
 
     @Test
     fun staleFilesFromAnOlderSmartModelArePruned() {
-        val smart = LocalSttModels.model("smart")!!
+        val smart = LocalSttModels.smartModel(LocalSttModels.smartEngine("coot"))
         assertEquals(
             listOf("Qwen3.5-0.8B_mixed48_h1024.litertlm", "orphan.bin"),
             LocalSttModels.staleModelFiles(
@@ -160,7 +160,7 @@ class LocalSttModelsTest {
             "https://huggingface.co/litert-community/fluid-speech-pro/resolve/main/fluid_speech_pro_encoder_20s_i8.tflite",
             LocalSttModels.url(encoder),
         )
-        val smart = LocalSttModels.model("smart")!!.files.single()
+        val smart = LocalSttModels.smartModel(LocalSttModels.smartEngine("coot")).files.single()
         assertEquals(
             "https://huggingface.co/Coot-AI/coot-scribe-0.8b/resolve/main/coot-scribe-0.8b-Q4_K_M.gguf",
             LocalSttModels.url(smart),
