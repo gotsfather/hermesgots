@@ -9,8 +9,7 @@ import { useState } from "react"
 
 import { BotCoin } from "@/components/bot-coin"
 import { HoldWallpaper } from "@/components/hold-wallpaper"
-import { ResizeCorners } from "@/components/resize-corners"
-import { StepSlider } from "@/components/step-slider"
+import { ResizeCorners, TransparencySlider } from "@/components/resize-corners"
 import {
   BUBBLE_MARK,
   MAX_BUBBLE_SIZE,
@@ -23,12 +22,11 @@ import type { Face } from "@/lib/face"
 
 /** Room round the largest mark for its corners' 44 px targets. */
 const ROOM = 40
-const TRANSPARENCY_STEP = 0.1
 /** How much of the disc shows over another app at rest, before any transparency: the phone's 0xC6. */
 const DISC_ALPHA = 0xc6 / 0xff
 /** The coin and the waveform inside the 52 dp disc, as the phone lays them out. */
 const COIN = 40
-const WAVE = 24
+const WAVE = 34
 const CARD = { width: BUBBLE_MARK, height: BUBBLE_MARK, radius: BUBBLE_MARK / 2 }
 
 const percent = (part: number) => `${Math.round(part * 100)}%`
@@ -49,7 +47,7 @@ export function BubbleResize({
   const [faded, setFaded] = useState<number | null>(null)
   const size = held ?? frame.size
   const mark = BUBBLE_MARK * size
-  const transparency = faded === null ? frame.transparency : faded * TRANSPARENCY_STEP
+  const transparency = faded ?? frame.transparency
 
   const resize = (next: number) => {
     const rounded = Math.round(heldBubbleSize(next) * 100) / 100
@@ -105,19 +103,12 @@ export function BubbleResize({
           onZoom={resize}
         />
       </div>
-      <div className="flex flex-col gap-1">
-        <StepSlider
-          label="Transparency"
-          step={Math.round(frame.transparency / TRANSPARENCY_STEP)}
-          last={Math.round(MAX_BUBBLE_TRANSPARENCY / TRANSPARENCY_STEP)}
-          words={(step) => percent(step * TRANSPARENCY_STEP)}
-          onHeld={setFaded}
-          onStep={(step) => {
-            const next = Math.round(step * TRANSPARENCY_STEP * 10) / 10
-            if (next !== frame.transparency) onFrame({ ...frame, transparency: next })
-          }}
-        />
-      </div>
+      <TransparencySlider
+        value={frame.transparency}
+        max={MAX_BUBBLE_TRANSPARENCY}
+        onHeld={setFaded}
+        onChange={(transparency) => onFrame({ ...frame, transparency })}
+      />
     </div>
   )
 }

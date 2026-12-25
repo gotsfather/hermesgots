@@ -15,10 +15,9 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import { useState, type ReactNode } from "react"
+import { lazy, Suspense, useState, type ReactNode } from "react"
 
 import { BotCoin } from "@/components/bot-coin"
-import { BubbleResize } from "@/components/bubble-resize"
 import { ResizeToggle } from "@/components/resize-corners"
 import { BottomSheet } from "@/components/sheets"
 import type { BubbleFrame } from "@/lib/bubble-frame"
@@ -72,6 +71,11 @@ export interface BubbleCardProps {
   /** Starts with Resize open, for its story. */
   resizing?: boolean
 }
+
+/** Drawn only while Resize is open, so it loads when Resize is pressed. */
+const BubbleResize = lazy(() =>
+  import("@/components/bubble-resize").then((module) => ({ default: module.BubbleResize })),
+)
 
 const FALLBACK_BOT: BubbleBotView = { name: "Bubble", face: readyFace(4) }
 
@@ -284,12 +288,14 @@ export function BubbleCard({
                 >
                   <ResizeToggle open={resize} onOpen={setResize} />
                   {resize && (
-                    <BubbleResize
-                      frame={frame}
-                      onFrame={(next) => onFrame?.(next)}
-                      bot={bot}
-                      local={state.localTranscription}
-                    />
+                    <Suspense fallback={null}>
+                      <BubbleResize
+                        frame={frame}
+                        onFrame={(next) => onFrame?.(next)}
+                        bot={bot}
+                        local={state.localTranscription}
+                      />
+                    </Suspense>
                   )}
                 </div>
               )}

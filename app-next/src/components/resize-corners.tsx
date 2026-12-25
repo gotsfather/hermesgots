@@ -7,6 +7,7 @@
 import { ScalingIcon } from "lucide-react"
 import { useState, type KeyboardEvent, type PointerEvent } from "react"
 
+import { StepSlider } from "@/components/step-slider"
 import { cn } from "@/lib/utils"
 
 /** A corner's target, how far it reaches in over the card, and the gap to the bracket drawn in it. */
@@ -180,5 +181,42 @@ export function ResizeToggle({ open, onOpen }: { open: boolean; onOpen: (open: b
       {!open && <ScalingIcon aria-hidden className="size-[18px]" />}
       {open ? "Done" : "Resize"}
     </button>
+  )
+}
+
+/** How far one step of the Transparency slider fades a card. */
+const TRANSPARENCY_STEP = 0.1
+
+/**
+ * A Resize preview's Transparency slider, in tenths from solid to `max`. `onHeld` reports the
+ * transparency under the finger, or null once it lets go, so the preview fades while it is dragged;
+ * `onChange` is the transparency to save.
+ */
+export function TransparencySlider({
+  value,
+  max,
+  onHeld,
+  onChange,
+}: {
+  value: number
+  max: number
+  onHeld: (transparency: number | null) => void
+  onChange: (transparency: number) => void
+}) {
+  const percent = (step: number) => `${Math.round(step * TRANSPARENCY_STEP * 100)}%`
+  return (
+    <div className="flex flex-col gap-1">
+      <StepSlider
+        label="Transparency"
+        step={Math.round(value / TRANSPARENCY_STEP)}
+        last={Math.round(max / TRANSPARENCY_STEP)}
+        words={percent}
+        onHeld={(step) => onHeld(step === null ? null : step * TRANSPARENCY_STEP)}
+        onStep={(step) => {
+          const next = Math.round(step * TRANSPARENCY_STEP * 10) / 10
+          if (next !== value) onChange(next)
+        }}
+      />
+    </div>
   )
 }

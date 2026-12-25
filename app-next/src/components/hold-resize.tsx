@@ -7,8 +7,7 @@ import { useLayoutEffect, useRef, useState } from "react"
 
 import { HoldOverlayView } from "@/components/hold-overlay-view"
 import { HoldWallpaper } from "@/components/hold-wallpaper"
-import { ResizeCorners } from "@/components/resize-corners"
-import { StepSlider } from "@/components/step-slider"
+import { ResizeCorners, TransparencySlider } from "@/components/resize-corners"
 import type { HoldLook } from "@/lib/desktop-dictation"
 import {
   heldZoom,
@@ -24,8 +23,6 @@ const PAGE_HEIGHT = 240
 const PAGE_INSET = 16
 /** Room round the largest card for its corners' 44 px targets. */
 const ROOM = 40
-
-const TRANSPARENCY_STEP = 0.1
 
 const WORDS = "This is how your words look while you talk.".split(" ")
 const LEVELS = [
@@ -64,7 +61,7 @@ export function HoldResize({
   const zoom = held ?? frame.zoom
   const scale = zoom * fit
   const card = HOLD_CARD[look]
-  const transparency = faded === null ? frame.transparency : faded * TRANSPARENCY_STEP
+  const transparency = faded ?? frame.transparency
 
   const resize = (next: number) => {
     const rounded = Math.round(heldZoom(next) * 1000) / 1000
@@ -113,19 +110,12 @@ export function HoldResize({
           onZoom={resize}
         />
       </div>
-      <div className="flex flex-col gap-1">
-        <StepSlider
-          label="Transparency"
-          step={Math.round(frame.transparency / TRANSPARENCY_STEP)}
-          last={Math.round(MAX_TRANSPARENCY / TRANSPARENCY_STEP)}
-          words={(step) => percent(step * TRANSPARENCY_STEP)}
-          onHeld={setFaded}
-          onStep={(step) => {
-            const next = Math.round(step * TRANSPARENCY_STEP * 10) / 10
-            if (next !== frame.transparency) onFrame({ ...frame, transparency: next })
-          }}
-        />
-      </div>
+      <TransparencySlider
+        value={frame.transparency}
+        max={MAX_TRANSPARENCY}
+        onHeld={setFaded}
+        onChange={(transparency) => onFrame({ ...frame, transparency })}
+      />
     </div>
   )
 }
