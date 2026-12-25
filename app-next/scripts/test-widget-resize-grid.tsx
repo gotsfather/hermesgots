@@ -1,6 +1,6 @@
 /**
- * The widget sheet's grid: a tap on a cell sizes the widget to reach it, the corner's arrow keys
- * step through the sizes, and a size the widget isn't made for is framed dashed. The drag itself
+ * The widget sheet's grid: a tap on a cell of the 4×4 the widget can take sizes it to reach that
+ * cell, the corner's arrow keys step through the sizes, and a size the widget isn't made for is framed dashed. The drag itself
  * is geometry, which jsdom can't measure.
  */
 import assert from "node:assert/strict"

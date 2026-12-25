@@ -835,6 +835,11 @@ Entering motion uses a decelerate curve and leaving motion an accelerate curve. 
   `--dur-medium2` with `--ease-emphasized-decelerate`, fading and blurring as the panel's track
   closes. The header stays put while the chevron turns. The motion is `.work-fold` in
   `src/index.css`; reduced motion snaps it.
+- **A live tab folds into its work row.** The page a bot works in grows out of its work row as the
+  first picture lands (`--dur-medium2`, decelerate). Four seconds after the work is over it folds up
+  into the row over `--dur-medium4` with `--ease-emphasized-accelerate`: the track and the log's gap
+  above it close while the picture shrinks toward the row's head and fades. The motion is
+  `.browse-live` in `src/index.css`; reduced motion only fades it in (ADR 0338).
 - **The bot's face grows into its profile.** Opening the profile from the face is Material's
   container transform (`morphFace` in `src/lib/motion.ts`): the face is the one element that
   persists, growing from the header to its 104 px place over `--dur-medium2` on the standard curve

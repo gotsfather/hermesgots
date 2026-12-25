@@ -7,6 +7,7 @@ import { BROWSE_FEATURE } from "@/lib/browse"
 import { CONFIG_TAB_IDS, CONFIG_TABS, configTabAt, type ConfigTab } from "@/lib/host-config"
 import { LLM_PROVIDERS } from "@/lib/llm-providers"
 import { MCP_FEATURES } from "@/lib/mcp-host"
+import { PHONE_FEATURE } from "@/lib/phone"
 import { SKILL_FEATURES } from "@/lib/skills-host"
 import { STT_KEYS } from "@/lib/stt-providers"
 import { WEBBRIDGE_FEATURE } from "@/lib/webbridge"
@@ -19,6 +20,7 @@ const OWN_PAGES = {
   tools: { segment: "tools", title: "Tools", feature: MCP_FEATURES.list },
   webBrowser: { segment: "web-browser", title: "Browser", feature: WEBBRIDGE_FEATURE },
   browserTab: { segment: "browser-tab", title: "Your Chrome", feature: BROWSE_FEATURE },
+  phone: { segment: "phone", title: "Phone", feature: PHONE_FEATURE },
   providers: { segment: "providers", title: "Providers", feature: LLM_PROVIDERS },
   ntfy: { segment: "ntfy", title: "ntfy", feature: NTFY_FEATURE },
 } as const

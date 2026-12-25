@@ -2,6 +2,7 @@
 import { Button } from "@/components/ui/button"
 import { GuideTip } from "@/components/setup-guide-tip"
 import { AskOnce } from "@/components/sheets"
+import type { HostGuideEntry } from "@/lib/host-stt-guide"
 
 export type HostGuideStep =
   "offer" | "route" | "add-provider" | "providers" | "return" | "model" | "enable" | "practice"
@@ -14,6 +15,9 @@ export function HostSttGuide({
   local,
   cloud,
   readyCloud,
+  configured,
+  onUseCurrent,
+  entry,
   onAccept,
   onDecline,
   onRoute,
@@ -22,12 +26,14 @@ export function HostSttGuide({
   onClose,
 }: {
   step: HostGuideStep
-  entry?: string
+  entry?: HostGuideEntry
   route?: HostGuideRoute
   name: string
   local: boolean
   cloud: boolean
   readyCloud: boolean
+  configured?: boolean
+  onUseCurrent?: () => void
   onAccept: () => void
   onDecline: () => void
   onRoute: (route: HostGuideRoute) => void
@@ -39,14 +45,18 @@ export function HostSttGuide({
   if (step === "offer")
     return (
       <AskOnce
-        title="Set up Host STT?"
-        body="Want a little help setting up speech to text for this bot? We’ll show you where to go."
-        yes="Guide me"
-        no="Set up myself"
+        title={configured ? "Try speech-to-text?" : "Set up speech-to-text?"}
+        body={
+          configured
+            ? `Speech-to-text is already on for ${name}. Try its current setup, or walk through the settings.`
+            : "Want a little help setting up speech-to-text for this bot? We’ll show you where to go."
+        }
+        yes={configured ? "Use current setup" : "Guide me"}
+        no={configured ? "Review setup" : entry === "settings-guides" ? "Not now" : "Set up myself"}
         danger={false}
         neutral
-        onYes={onAccept}
-        onNo={onDecline}
+        onYes={configured && onUseCurrent ? onUseCurrent : onAccept}
+        onNo={configured ? onAccept : onDecline}
         onDismiss={onClose}
       />
     )
@@ -144,6 +154,34 @@ export function HostSttGuide({
             {practiceBusy ? "Checking…" : "Try in new thread"}
           </Button>
         </>
+      }
+    />
+  )
+}
+
+/** Replaying a guide reads existing settings before offering the next step. */
+export function HostSttSetupCheck({
+  failed,
+  onClose,
+  onRetry,
+}: {
+  failed?: boolean
+  onClose: () => void
+  onRetry: () => void
+}) {
+  return (
+    <GuideTip
+      anchor="host-stt-enable"
+      alignAnchor="host-stt-dictation-card"
+      title={failed ? "Couldn’t read this bot’s setup" : "Checking this bot’s setup"}
+      body="Your existing dictation settings stay as they are."
+      onClose={onClose}
+      actions={
+        failed && (
+          <Button size="lg" variant="secondary" onClick={onRetry}>
+            Retry
+          </Button>
+        )
       }
     />
   )

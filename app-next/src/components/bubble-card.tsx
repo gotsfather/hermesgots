@@ -15,10 +15,12 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import type { ReactNode } from "react"
+import { lazy, Suspense, useState, type ReactNode } from "react"
 
 import { BotCoin } from "@/components/bot-coin"
+import { ResizeToggle } from "@/components/resize-corners"
 import { BottomSheet } from "@/components/sheets"
+import type { BubbleFrame } from "@/lib/bubble-frame"
 import {
   BUBBLE_GRANTS,
   allGranted,
@@ -53,6 +55,8 @@ export interface BubbleCardProps {
   cleanupName?: string
   /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup row. */
   smartCleanup?: boolean
+  /** Reveal native model controls while setting up, without switching actual dictation on. */
+  preparingAI?: boolean
   /** The grant the setup is asking for now, or null when the card is not walking the grants. */
   asking?: BubbleGrant | null
   busy?: boolean
@@ -63,7 +67,17 @@ export interface BubbleCardProps {
   onGrant: (grant: BubbleGrant) => void
   onNotNow: () => void
   onPickBot: () => void
+  /** The Bubble's size and transparency; none until the phone answers, and then no Resize. */
+  frame?: BubbleFrame
+  onFrame?: (frame: BubbleFrame) => void
+  /** Starts with Resize open, for its story. */
+  resizing?: boolean
 }
+
+/** Drawn only while Resize is open, so it loads when Resize is pressed. */
+const BubbleResize = lazy(() =>
+  import("@/components/bubble-resize").then((module) => ({ default: module.BubbleResize })),
+)
 
 const FALLBACK_BOT: BubbleBotView = { name: "Bubble", face: readyFace(4) }
 
@@ -73,6 +87,7 @@ export function BubbleCard({
   modelName = "Fluid Speech Pro",
   cleanupName = "Normal",
   smartCleanup = false,
+  preparingAI = false,
   asking = null,
   busy = false,
   onToggle,
@@ -82,13 +97,20 @@ export function BubbleCard({
   onGrant,
   onNotNow,
   onPickBot,
+  frame,
+  onFrame,
+  resizing = false,
 }: BubbleCardProps) {
+  const [resize, setResize] = useState(resizing)
   const on = state.enabled
   const lit = on || asking !== null
   const step = asking ? bubbleStep(asking) : null
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border">
+      <div
+        data-setup-anchor="ai-dictation-card"
+        className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border"
+      >
         <div className="flex items-center gap-3.5">
           <CardDisc>
             {state.localTranscription ? (
@@ -111,6 +133,7 @@ export function BubbleCard({
             </span>
           </span>
           <CardSwitch
+            guideAnchor="ai-dictation-bubble"
             label="Bubble"
             checked={on}
             lit={lit}
@@ -123,13 +146,14 @@ export function BubbleCard({
           {allGranted(state) && (
             <div className="flex min-h-[60px] items-center gap-3 border-t border-border">
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[15px]">Local Transcription</span>
+                <span className="text-[15px]">AI Dictation</span>
                 <span className="text-[13px] leading-[1.4] text-muted-foreground">
-                  Transcribe your recordings locally.
+                  Transcribe your recordings on this device.
                 </span>
               </span>
               <CardSwitch
-                label="Local Transcription"
+                guideAnchor="ai-dictation-toggle"
+                label="AI Dictation"
                 checked={state.localTranscription}
                 disabled={busy}
                 onChange={() => onLocalTranscription(!state.localTranscription)}
@@ -137,7 +161,7 @@ export function BubbleCard({
             </div>
           )}
 
-          {!on && step && (
+          {step && (
             <div data-bubble-setup className="flex flex-col gap-3 border-t border-border pt-3.5">
               <div className="flex items-center gap-1.5">
                 {stepDots(step.grant).map((dot) => (
@@ -211,12 +235,13 @@ export function BubbleCard({
             </div>
           )}
 
-          {on && (
+          {(on || preparingAI) && (
             <div className="flex flex-col border-t border-border">
-              {state.localTranscription && (
+              {(state.localTranscription || preparingAI) && (
                 <>
                   <button
                     type="button"
+                    data-setup-anchor="ai-dictation-model"
                     aria-label={`Model, ${modelName}. Change model`}
                     onClick={onPickModel}
                     className="flex min-h-[60px] items-center gap-3 border-0 bg-transparent p-0 text-left"
@@ -249,7 +274,7 @@ export function BubbleCard({
                   )}
                 </>
               )}
-              {!state.localTranscription && (
+              {on && !state.localTranscription && !preparingAI && (
                 <button
                   type="button"
                   aria-label={`Bot, ${bot.name}. Change bot`}
@@ -263,6 +288,25 @@ export function BubbleCard({
                   <span className="text-[15px] text-muted-foreground">{bot.name}</span>
                   <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
                 </button>
+              )}
+              {frame && (
+                <div
+                  role="group"
+                  aria-label="Bubble size"
+                  className="flex flex-col gap-2 border-t border-border pb-1"
+                >
+                  <ResizeToggle open={resize} onOpen={setResize} />
+                  {resize && (
+                    <Suspense fallback={null}>
+                      <BubbleResize
+                        frame={frame}
+                        onFrame={(next) => onFrame?.(next)}
+                        bot={bot}
+                        local={state.localTranscription}
+                      />
+                    </Suspense>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -301,12 +345,14 @@ export function CardDisc({ children }: { children: ReactNode }) {
  * track. `lit` greens the track while a setup is under way, before the switch is on.
  */
 export function CardSwitch({
+  guideAnchor,
   label,
   checked,
   lit = checked,
   disabled,
   onChange,
 }: {
+  guideAnchor?: string
   label: string
   checked: boolean
   lit?: boolean
@@ -317,6 +363,7 @@ export function CardSwitch({
     <button
       type="button"
       role="switch"
+      data-setup-anchor={guideAnchor}
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}

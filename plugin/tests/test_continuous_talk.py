@@ -30,6 +30,7 @@ class ContinuousTalkTest(unittest.TestCase):
 
     def test_chat_creation_idempotent_and_work_outlives_call(self):
         self.assertEqual(talk.open_call(self.path, self.bot, self.call_id), self.call)
+        self.assertEqual(chats.one(self.path, self.call_id)["value"]["title"], "Call")
         args = {"action":"start_chat","title":"Plan a launch","message":"Summarize launch ideas"}
         item = talk.dispatch(self.path,self.session,args)["work"][0]
         self.assertEqual(item["status"],"queued")

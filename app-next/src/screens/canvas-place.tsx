@@ -9,7 +9,7 @@
  * and hands the launcher's picker each bot's canvases (`lib/canvas-widget-native.ts`).
  */
 import { notePlaceCanvases } from "@/lib/place-canvases"
-import { FrameIcon, LayoutGridIcon, PlusIcon, RotateCcwIcon } from "lucide-react"
+import { FrameIcon, LayoutGridIcon, PlusIcon, RotateCcwIcon, ShapesIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
 
@@ -72,7 +72,14 @@ import { StartBox, StartSend, useStartChoice } from "@/components/start-box"
 import { EmptyState } from "@/components/work-marks"
 import { stage, type Staged } from "@/chat-next/attach"
 import { sameTile, setBoard, syncBoard, useBoard } from "@/lib/canvas-board"
-import { orderKey, setCanvasOrder, toFront, useCanvasOrder } from "@/lib/canvas-order"
+import {
+  orderKey,
+  setCanvasOrder,
+  setCardSmall,
+  toFront,
+  useCanvasOrder,
+  useSmallCards,
+} from "@/lib/canvas-order"
 import {
   CANVAS_READS,
   grantAction,
@@ -232,6 +239,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   })
   const board = useBoard()
   const order = useCanvasOrder()
+  const smallCards = useSmallCards()
   const { resolvedTheme } = useTheme()
   const theme: CanvasMode = resolvedTheme === "dark" ? "dark" : "light"
 
@@ -608,7 +616,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     info === null ? (
       <p className="text-[15px] text-muted-foreground">Couldn’t reach {bot.host}</p>
     ) : info && !offered ? (
-      <EmptyState icon={<FrameIcon aria-hidden className="size-8" />}>
+      <EmptyState icon={<ShapesIcon aria-hidden className="size-8" />}>
         {bot.name}’s host doesn’t have Canvas yet. Update its Gots plugin to have it make pages and
         widgets for you.
       </EmptyState>
@@ -653,6 +661,8 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         canvas={c}
         face={lineup}
         coin={bot}
+        small={smallCards.includes(orderKey({ bot: bot.id, id: c.id }))}
+        onResize={(at) => setCardSmall(orderKey({ bot: bot.id, id: c.id }), at === "2x2")}
         art={
           h?.image ? (
             <img alt="" src={h.image} className="absolute inset-0 size-full object-cover" />

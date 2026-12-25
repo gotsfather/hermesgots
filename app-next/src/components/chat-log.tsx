@@ -35,7 +35,10 @@ import {
 import { ActivityReveal, type ActivityWork } from "@/components/activity-rail"
 import { AskedCard } from "@/components/asked-card"
 import { StuckCard } from "@/components/browse-parts"
+import { BrowseLive } from "@/components/browse-live"
+import { PhoneLive } from "@/components/phone-live"
 import { receiptOf } from "@/lib/clarify-receipt"
+import { lightWords } from "@/components/lit-words"
 import { StartEmpty } from "@/components/start-empty"
 import { ChatSkeleton } from "@/components/chat-skeleton"
 import { Button } from "@/components/ui/button"
@@ -44,11 +47,21 @@ import { cardsOf } from "@/chat-next/agents"
 import type { ChatDriver, ChatSnapshot } from "@/chat-next/driver"
 import type { SentFile } from "@/chat-next/fold"
 import { loaderLook } from "@/chat-next/loader"
-import { chatRows, heldIn, withWork, type ChatRow, type HeldRow } from "@/chat-next/rows"
+import {
+  chatRows,
+  doingNow,
+  heldIn,
+  withWork,
+  type ChatRow,
+  type Doing,
+  type HeldRow,
+} from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
+import { equal } from "@/lib/equal"
 import { afterPageMoves } from "@/lib/motion"
 import type { HostConnection } from "@/lib/plugin-info"
 import type { PickNames } from "@/lib/remark-picks"
+import { matches } from "@/lib/search"
 import { useSkillNames } from "@/lib/skill-list"
 import { cn } from "@/lib/utils"
 import { useRoutineRuns } from "./use-routine-runs"
@@ -85,6 +98,17 @@ export function LiveChatLog({
 /** A `/` that begins a word and is followed by one: a skill a message may name. */
 const SLASH_WORD = /(^|\s)\/[^\s/@]/
 
+/** Words looked for in the log: the messages that hold them are lit, and one is stood on. */
+export interface Finding {
+  words: readonly string[]
+  /** Which of them, counted back from the newest, so older ones read in above don't move it. */
+  back: number
+  /** How many there are, and whether older messages are still being read. */
+  onFound: (found: { of: number; looking: boolean }) => void
+}
+
+const NO_PLACES: string[] = []
+
 export function ChatLog({
   bot,
   chat,
@@ -103,6 +127,8 @@ export function ChatLog({
   onOpenMedia,
   onOpenRoutine,
   onOpenBrowserTab,
+  onOpenPhone,
+  session,
   host,
   cards,
   onOpenThread,
@@ -110,6 +136,7 @@ export function ChatLog({
   seams = true,
   onOpenActivity,
   onWorking,
+  finding,
 }: {
   bot: Bot
   /** What tells one chat from the next where the log stays up between them. */
@@ -136,8 +163,12 @@ export function ChatLog({
   onOpenMedia?: (path: string) => void
   /** Opens a routine's run, else the routine's own page. */
   onOpenRoutine?: (target: { runId?: string; jobId?: string }) => void
-  /** Opens the tab of your Chrome a stuck bot asked you to take over. */
+  /** Opens the tab of your Chrome a stuck bot asked you to take over, or one it is at work in. */
   onOpenBrowserTab?: (tab: number) => void
+  /** Opens the bot's phone full screen. */
+  onOpenPhone?: () => void
+  /** The chat's session on the host, which names the tab of your Chrome its work is drawn from. */
+  session?: string
   /** The bot's host, which signs the files a reply names. */
   host?: HostConnection
   /** Side threads started from Main chat, each a card under the message that started it. */
@@ -150,8 +181,10 @@ export function ChatLog({
   seams?: boolean
   /** Opens one stretch of work in the activity rail. */
   onOpenActivity?: (work: ActivityWork) => void
-  /** What the bot is doing now, for the pill and the live activity; undefined once it stops. */
-  onWorking?: (work: ActivityWork | undefined) => void
+  /** What the bot is doing now, for the pill and the live activity. */
+  onWorking?: (doing: Doing) => void
+  /** The words Search opened this chat at. */
+  finding?: Finding
 }) {
   const { thread, turns, busy, working, stopped, origin } = snap
   const openMediaRef = useRef(onOpenMedia)
@@ -173,7 +206,9 @@ export function ChatLog({
   const routineJobs = useMemo(
     () =>
       Array.from(
-        new Set(turns.flatMap((turn) => (turn.routine && turn.routineJobId ? [turn.routineJobId] : []))),
+        new Set(
+          turns.flatMap((turn) => (turn.routine && turn.routineJobId ? [turn.routineJobId] : [])),
+        ),
       ).sort(),
     [turns],
   )
@@ -498,14 +533,62 @@ export function ChatLog({
     older()
   }, [drawn, partial, snap.older, held])
 
-  // What the bot is doing now: the stretch of work still at it, in its own words. A simple chat
-  // wears it on the pill under its coin, so a reader can see it without the stream filling up.
-  const doing = rows.findLast((row) => row.k === "work" && !row.done)
-  const doingWork = doing?.k === "work" ? doing : undefined
-  const tellWorking = useEffectEvent(onWorking ?? (() => undefined))
+  // Search opened this chat at some words: the messages that hold them are lit and one is brought to
+  // the middle, once its row is drawn. Nothing newer holding them, the archive is read for them too.
+  const words = finding?.words
+  const places = useMemo(
+    () =>
+      words?.length
+        ? rows.flatMap((row) =>
+            (row.k === "me" || row.k === "bot") && matches(row.t, words) ? [row.id] : [],
+          )
+        : NO_PLACES,
+    [rows, words],
+  )
+  const looking = partial || snap.older || snap.earlier === "reading"
+  const tellFound = useEffectEvent(finding?.onFound ?? (() => undefined))
+  const finds = Boolean(words?.length)
   useEffect(() => {
-    tellWorking(doingWork)
-  }, [doingWork])
+    if (finds) tellFound({ of: places.length, looking })
+  }, [finds, places.length, looking])
+  const archiveAsked = useRef<readonly string[]>(undefined)
+  useEffect(() => {
+    if (!words?.length || places.length || !archive || archiveAsked.current === words) return
+    archiveAsked.current = words
+    earlier()
+  }, [words, places.length, archive])
+  const place = finding && places[places.length - 1 - finding.back]
+  const stood = useRef<{ words: readonly string[]; back: number }>(undefined)
+  useEffect(() => {
+    const box = log.current
+    if (!box || !words?.length || !finding) return
+    const now = drawnRows().find((row) => row.getAttribute("data-row") === place)
+    const { back } = finding
+    if (now?.firstElementChild && (stood.current?.words !== words || stood.current.back !== back)) {
+      stood.current = { words, back }
+      pinned.current = false
+      now.firstElementChild.scrollIntoView?.({ block: "center" })
+      fromBottom.current = logEnd() ?? fromBottom.current
+    }
+    return lightWords(box, words, now)
+  }, [words, finding, place, rows, room])
+
+  // What the bot is doing now, in its own words. A simple chat wears it on the pill under its coin,
+  // so a reader can see it without the stream filling up. The rows are new objects for every word of
+  // a reply, so it is told only when it says something new, and again for each chat this log draws.
+  const doing = doingNow(rows, {
+    working,
+    turn: `t${origin + turns.length - 1}`,
+    last: turns.at(-1),
+  })
+  const tellWorking = useEffectEvent(onWorking ?? (() => undefined))
+  const told = useRef<{ chat?: object; now: Doing }>(undefined)
+  useEffect(() => {
+    const now = { line: doing.line, work: doing.work }
+    if (told.current?.chat === chat && equal(told.current?.now, now)) return
+    told.current = { chat, now }
+    tellWorking(now)
+  }, [chat, doing.line, doing.work])
 
   // The open sub-agent's sheet follows its card, so its status, and whether it still reads, stay true.
   const live = openAgent
@@ -640,6 +723,18 @@ export function ChatLog({
         const model = receiptOf(row.call)
         return model ? <AskedCard bot={bot} model={model} /> : null
       }
+      case "browsing":
+        return (
+          <BrowseLive
+            name={bot.name}
+            host={host}
+            chat={session}
+            live={row.live}
+            onOpen={onOpenBrowserTab}
+          />
+        )
+      case "phoning":
+        return <PhoneLive name={bot.name} host={host} live={row.live} onOpen={onOpenPhone} />
       case "stuck":
         return (
           <StuckCard

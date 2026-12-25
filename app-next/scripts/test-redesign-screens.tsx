@@ -46,9 +46,11 @@ import { CanvasBuildBoard } from "@/components/canvas-build-board"
 import { PreviewerScreen } from "@/components/previewer-screen"
 import { ShelfScreen } from "@/components/shelf-screen"
 import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
+import { AIDictationSetupPreview } from "@/components/ai-dictation-setup-preview"
 import { RoutinesScreen } from "@/components/routines-screen"
 import { RoomsScreen } from "@/components/rooms-screen"
 import { MarketScreen } from "@/components/market-screen"
+import { SearchScreen } from "@/components/search-screen"
 import { Screen } from "@/components/screen-story"
 import { ThreadsScreen } from "@/components/threads-screen"
 import { BOTS } from "@/components/bots"
@@ -77,6 +79,8 @@ import * as shelfStories from "@/components/redesign-screen-shelf.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
 import * as roomsStories from "@/components/redesign-screen-rooms.stories"
 import * as marketStories from "@/components/redesign-screen-marketplace.stories"
+import * as aiDictationStories from "@/components/redesign-screen-ai-dictation-setup.stories"
+import * as searchStories from "@/components/redesign-screen-search.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
 import { absent, click, leave as playedOut, missing, mount, pressDown } from "./component-kit.tsx"
@@ -127,7 +131,13 @@ const BOARDS: Board[] = [
   ),
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
   board("hosts", (start) => <HostsScreen start={start} />, hostsStories),
+  board(
+    "ai-dictation-setup",
+    (start) => <AIDictationSetupPreview start={start} />,
+    aiDictationStories,
+  ),
   board("rooms", (start) => <RoomsScreen start={start} />, roomsStories),
+  board("search", (start) => <SearchScreen start={start} />, searchStories),
   board("marketplace", (start) => <MarketScreen start={start} />, marketStories),
 ]
 
@@ -270,6 +280,20 @@ const SAYS = new Map<string, Record<string, string>>([
       reading: "It shows up on your shelf when it’s ready.",
       failed: "Use your Chrome",
       empty: "Save it once. Your bots read it and can answer from it.",
+    },
+  ],
+  [
+    "search",
+    {
+      before: "Last open",
+      found: "away from the neighbour’s window",
+      go: "Place",
+      opened: "4 of 4",
+      none: "Nothing for “solar tiles”",
+      "none-narrowed": "Search everything",
+      "host-away": "Laptop is offline. Only what this device kept from Scout and Courier.",
+      "all-away": "You’re offline.",
+      "old-plugin": "Laptop needs a newer Gots plugin.",
     },
   ],
   [
@@ -449,6 +473,15 @@ const button = (name: string) =>
 
 const says = (words: string) => (document.body.textContent ?? "").includes(words)
 
+/** Presses a tile while the grid is arranged, which puts the resize corners on it. */
+const press = async (key: string) => {
+  const el = document.querySelector(`[data-tile="${key}"] button`)!
+  await act(async () => {
+    for (const type of ["pointerdown", "pointerup", "click"])
+      el.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+  })
+}
+
 test("Canvas's widget sheet offers the home screen in the Android app alone", async () => {
   await mount(at("phone", <CanvasScreen start="widget" />), async () => {
     assert.ok(button("Add to home screen"))
@@ -474,6 +507,9 @@ test("Canvas shows a canvas as its widget where chosen, and its card elsewhere",
 test("arranging the board: tiles open nothing, a face's handle steps its size, a tap outside ends it", async () => {
   await mount(at("tablet", <CanvasScreen start="arrange" />), async () => {
     assert.equal(button("Done"), null, "no Done button")
+    assert.ok(button("Make Energy use another size"), "the first face's corners show")
+    await press("hermes/plants")
+    assert.equal(button("Make Energy use another size"), null, "one tile's corners at a time")
     const handle = button("Make Plant care another size")
     assert.ok(handle)
     await click(handle)
@@ -490,6 +526,24 @@ test("arranging the board: tiles open nothing, a face's handle steps its size, a
     })
     assert.equal(button("Make Plant care another size"), null, "a tap outside ends it")
   })
+})
+
+test("arranging, a card's corner brackets step it to 2×2 and back", async () => {
+  localStorage.clear()
+  await mount(at("tablet", <CanvasScreen start="arrange" />), async () => {
+    const card = () => document.querySelector<HTMLElement>('[data-tile="hermes/spend"]')
+    assert.equal(card()?.dataset.card, "4x2", "a card starts at 4×2")
+    await press("hermes/spend")
+    const frame = card()?.querySelector("[data-resize]")
+    assert.ok(frame, "brackets mark it resizable")
+    assert.equal(frame?.querySelectorAll("[data-corner]").length, 4, "one at each corner")
+    await click(button("Make Spending another size")!)
+    assert.equal(card()?.dataset.card, "2x2", "made small")
+    assert.equal(card()?.style.gridColumn, "span 1")
+    await click(button("Make Spending another size")!)
+    assert.equal(card()?.dataset.card, "4x2", "and back")
+  })
+  localStorage.clear()
 })
 
 test("on a phone only the held tile is arranged, and a tap on another ends it and opens nothing", async () => {
@@ -512,9 +566,10 @@ test("on a phone only the held tile is arranged, and a tap on another ends it an
   })
   await mount(at("tablet", <CanvasScreen start="arrange" />), async () => {
     assert.ok(
-      document.querySelectorAll("[data-resize]").length > 1,
-      "wider, every face is arranged together",
+      document.querySelectorAll('[data-tile][class*="wiggle"]').length > 1,
+      "wider, every tile is arranged together",
     )
+    assert.equal(document.querySelectorAll("[data-resize]").length, 1, "one tile's corners")
   })
 })
 

@@ -14,6 +14,7 @@ import { BOTS } from "@/components/bots"
 import { MemoryRouter, Route, Routes } from "react-router"
 
 import { db, type Profile } from "@/lib/db"
+import { finishTalkOnboarding, TALK_ONBOARDING_KEY } from "@/lib/talk-onboarding-state"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -80,7 +81,11 @@ function LaunchTalkForTest() {
     <button
       aria-label="launch test call"
       onClick={() =>
-        talk?.launch({ ...BOTS[0], id: bot.id }, { baseUrl: bot.baseUrl, apiKey: bot.apiKey })
+        talk?.launch(
+          { ...BOTS[0], id: bot.id },
+          { baseUrl: bot.baseUrl, apiKey: bot.apiKey },
+          { ready: true, mode: "chained" },
+        )
       }
     >
       Launch
@@ -90,6 +95,7 @@ function LaunchTalkForTest() {
 
 test("live audio ticks draw the waveform, never the real hub or composer", async () => {
   await db.profiles.bulkPut([bot])
+  await finishTalkOnboarding()
   const original = TalkController.prototype.start
   let controller: TalkController | undefined
   TalkController.prototype.start = async function () {
@@ -135,6 +141,7 @@ test("live audio ticks draw the waveform, never the real hub or composer", async
     )
   } finally {
     TalkController.prototype.start = original
+    await db.settings.delete(TALK_ONBOARDING_KEY)
     await db.profiles.clear()
   }
 })

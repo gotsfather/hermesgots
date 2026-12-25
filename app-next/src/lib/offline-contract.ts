@@ -332,6 +332,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A bot's routines and their runs keep their last answer; a change to a routine is refused (step 5).",
   },
   {
+    item: "src/lib/search-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "What is inside a thing is the host's to look through; with it away, search finds names from the kept lists and the words of the rooms and chats this device keeps, and says so.",
+  },
+  {
     item: "src/lib/session-host.ts",
     kind: "host-read",
     contract: "cached",
@@ -384,6 +390,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     kind: "host-read",
     contract: "online-only",
     note: "The tabs open in your Chrome and a picture of one: both are only true now, and driving a page needs the host.",
+  },
+  {
+    item: "src/lib/phone-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "A bot's phone and a picture of its screen: both are only true now, and pairing or driving the phone needs the host.",
   },
   {
     item: "src/lib/mcp-access.ts",

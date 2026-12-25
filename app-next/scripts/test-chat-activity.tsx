@@ -186,6 +186,37 @@ test("a tap on the words inside the reply's markdown reveals the pill", async ()
   )
 })
 
+test("a tap anywhere outside a reply puts it back to normal", async () => {
+  await mount(
+    <>
+      <ActivityReveal work={work}>
+        <p data-first="">The first reply.</p>
+      </ActivityReveal>
+      <ActivityReveal work={work}>
+        <p data-second="">The second reply.</p>
+      </ActivityReveal>
+      <p data-outside="">Somewhere else</p>
+    </>,
+    async () => {
+      const open = () =>
+        [...document.querySelectorAll("[data-reveal]")].map((one) => one.hasAttribute("data-open"))
+      const pill = () =>
+        [...document.querySelectorAll("button")].find((one) =>
+          /Worked for/.test(one.textContent ?? ""),
+        ) ?? null
+      await click(find("[data-first]"))
+      assert.deepEqual(open(), [true, false])
+      await click(pill())
+      assert.deepEqual(open(), [true, false], "its own pill is part of it")
+      await click(find("[data-second]"))
+      assert.deepEqual(open(), [false, true], "a tap on another reply opens that one alone")
+      await click(find("[data-outside]"))
+      assert.deepEqual(open(), [false, false])
+      assert.equal(pill(), null, "and its pill goes")
+    },
+  )
+})
+
 test("the live status pill sits close to the coin and draws no loader of its own", async () => {
   let opened = 0
   await mount(<LiveActivityPill line="Running a command" onOpen={() => opened++} />, async () => {

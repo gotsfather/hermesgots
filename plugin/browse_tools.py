@@ -16,21 +16,17 @@ the user holds any tab.
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
-import time
-import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from . import browse
+from . import browse, captures
 from .browser_gots import BROWSER_TOOLS as BUILTIN_TOOLS
 from .tools_common import register_tools, tool_schema as _schema, trim_tools, wire_switched
 
 logger = logging.getLogger(__name__)
 
-CAPTURE_KEEP_S = 7 * 24 * 3600
 MCP_PREFIXES = ("mcp_browse_", "mcp__browse__")
 
 _REAL = (
@@ -210,27 +206,6 @@ def web_address(value: Any) -> str:
     return url
 
 
-def _keep_capture(raw: str) -> str:
-    try:
-        blob = base64.b64decode(raw, validate=True)
-    except ValueError:
-        blob = b""
-    if not blob.startswith(b"\xff\xd8"):
-        raise browse.Refused("Chrome sent no picture of the page.", "bad_capture")
-    folder = _home() / "plugin-data" / "gots" / "browse"
-    folder.mkdir(parents=True, exist_ok=True)
-    cutoff = time.time() - CAPTURE_KEEP_S
-    for old in folder.glob("*.jpg"):
-        try:
-            if old.stat().st_mtime < cutoff:
-                old.unlink()
-        except OSError:
-            continue
-    where = folder / f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}.jpg"
-    where.write_bytes(blob)
-    return str(where)
-
-
 def _relay(name: str, args: Dict[str, Any], tab: int) -> Dict[str, Any]:
     """The relay's tool and arguments for one of ours."""
     at = {"tab": tab}
@@ -318,6 +293,14 @@ def _visited(home: Path, session: Optional[str], page: Dict[str, Any]) -> None:
         )
 
 
+def _watch(path: Path, home: Path, session: Optional[str], tab: Any) -> None:
+    """Notes the tab as the one this chat is at work in, for its live view in the app."""
+    if isinstance(tab, int) and not isinstance(tab, bool):
+        chat = chat_of(path, home, session)
+        if chat:
+            browse.used(home, tab, chat)
+
+
 def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
     path, home = _path(), _home()
     if not browse.uses_chrome(browse.mode_of(path)):
@@ -331,6 +314,7 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
             "url": web_address(args.get("url")), "group": browse.group_for(home), "keepOpen": True,
         }))
         _visited(home, session, opened)
+        _watch(path, home, session, opened.get("tab"))
         return {key: opened.get(key) for key in ("tab", "url", "title", "status") if key in opened}
     tab = browse.find(home, args.get("tab"))
     number = tab["tab"]
@@ -339,6 +323,8 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
         if chat:
             browse.stopped(home, number, chat)
         raise browse.Refused(HELD, "browse_held")
+    # Before the call, so a phone watching the chat draws the tab while a slow page loads.
+    _watch(path, home, session, number)
     if name == "browse_handoff":
         return _handoff(path, home, tab, args, session)
     if name == "browse_tab_close":
@@ -351,7 +337,10 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
             "tab": number, "format": "jpeg", "quality": 80, **_where(args),
             "fullPage": args.get("full_page") is True,
         })
-        answer: Any = {"path": _keep_capture(browse.image_of(shot))}
+        kept = captures.keep(home, "browse", browse.image_of(shot))
+        if kept is None:
+            raise browse.Refused("Chrome sent no picture of the page.", "bad_capture")
+        answer: Any = {"path": kept}
     else:
         said = browse.call(**_relay(name, args, number))
         answer = browse.data_of(said) or browse.text_of(said)

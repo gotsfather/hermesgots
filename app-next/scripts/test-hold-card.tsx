@@ -114,7 +114,7 @@ test("the overlay looks are two pictures side by side, and a press picks one", a
   )
 })
 
-test("Local Transcription off: the Bot row stands where Model and Cleanup were", async () => {
+test("AI Dictation off: the Bot row stands where Model and Cleanup were", async () => {
   const switched: boolean[] = []
   let pickedBot = 0
   const card = (localTranscription: boolean, problem?: string) => (
@@ -140,7 +140,7 @@ test("Local Transcription off: the Bot row stands where Model and Cleanup were",
     assert.ok(find('[aria-label="Model, Apple Speech. Change model"]'))
     assert.ok(find('[aria-label^="Cleanup, "]'))
     assert.equal(find('[aria-label^="Bot, "]'), null)
-    await click(find('[role="switch"][aria-label="Local Transcription"]'))
+    await click(find('[role="switch"][aria-label="AI Dictation"]'))
     assert.deepEqual(switched, [false])
   })
   await mount(card(false), async () => {
@@ -153,7 +153,7 @@ test("Local Transcription off: the Bot row stands where Model and Cleanup were",
   })
   // A Mac that runs no model of its own: no switch, and a bot hears every take.
   await mount(card(true, "Local transcription isn’t available on this Mac."), async () => {
-    assert.equal(find('[role="switch"][aria-label="Local Transcription"]'), null)
+    assert.equal(find('[role="switch"][aria-label="AI Dictation"]'), null)
     assert.ok(find('[aria-label="Bot, Hermes. Change bot"]'))
     assert.ok(find('[role="switch"][aria-label="Hold to dictate"]'))
   })

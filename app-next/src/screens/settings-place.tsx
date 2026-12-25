@@ -32,7 +32,7 @@ import {
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings, SoundSettings } from "@/components/appearance-settings"
 import { AccountSettings, SignInSettings } from "@/components/account-settings"
@@ -41,6 +41,7 @@ import { DictationSection } from "@/components/bubble-settings"
 import { DeveloperSettings as DeveloperPanel } from "@/components/developer-settings"
 import { SpeedTestSettings } from "@/components/speed-test-settings"
 import { FloatButton } from "@/components/float-button"
+import { SettingsGuides } from "@/components/settings-guides"
 import { LayoutPicker } from "@/components/layout-picker"
 import { LinkHostForm } from "@/components/link-host-form"
 import { BackButton } from "@/components/page-frame"
@@ -122,12 +123,16 @@ function hostsLine(hosts: LinkedHostSummary[] | undefined): string {
   return `${plural(hosts.length, "host", "hosts")} · ${plural(bots, "bot", "bots")}`
 }
 
+type GuideLaunch = { activeBotId?: string; onHostStt?: (botId: string) => void }
+
 /** The rows of Settings, each opening its page: a card on a page. */
 export function SettingsList({
   onOpen,
+  activeBotId,
+  onHostStt,
   bubble = bubbleAvailable() || isDesktop(),
-}: {
-  onOpen: (id: SettingsSectionId) => void
+}: GuideLaunch & {
+  onOpen: (id: SettingsSectionId, replay?: "ai-dictation") => void
   /** Whether the Dictation row shows: Android's Bubble, or the Mac app's hold to dictate. */
   bubble?: boolean
 }) {
@@ -207,6 +212,15 @@ export function SettingsList({
           {deviceRows.map(row)}
           <UpdateChannelRow />
         </SettingsSection>
+        {onHostStt && (
+          <SettingsGuides
+            key={activeBotId ?? "lineup"}
+            profiles={profiles}
+            activeBotId={activeBotId}
+            onHostStt={onHostStt}
+            onAIDictation={() => onOpen("dictation", "ai-dictation")}
+          />
+        )}
         {accountRows.length > 0 && (
           <SettingsSection title="Account">{accountRows.map(row)}</SettingsSection>
         )}
@@ -252,13 +266,19 @@ export function SettingsPage({
   onOpen,
   onOpenHost,
   onBack,
-}: {
+  activeBotId,
+  onHostStt,
+  replayAI,
+  onReplayAIHandled,
+}: GuideLaunch & {
+  replayAI?: boolean
+  onReplayAIHandled?: () => void
   section?: SettingsSectionId
   /** The page the Back control names, from the history entry that opened this one. */
   backTo?: string
   /** The host open under `settings/hosts/<url>`, read from the route so Back and reload stay in step. */
   hostUrl?: string
-  onOpen: (id: SettingsSectionId) => void
+  onOpen: (id: SettingsSectionId, replay?: "ai-dictation") => void
   onOpenHost?: (url: string) => void
   onBack: () => void
 }) {
@@ -317,7 +337,7 @@ export function SettingsPage({
       ) : current === "community" ? (
         <CommunitySettings />
       ) : current === "dictation" ? (
-        <DictationSection />
+        <DictationEntry replay={replayAI} onHandled={onReplayAIHandled} onExit={onBack} />
       ) : current === "notification-categories" ? (
         <NotificationCategories />
       ) : current === "notifications" ? (
@@ -335,10 +355,20 @@ export function SettingsPage({
       ) : current === "speed-test" ? (
         <SpeedTestSettings />
       ) : (
-        <SettingsList onOpen={onOpen} />
+        <SettingsList onOpen={onOpen} activeBotId={activeBotId} onHostStt={onHostStt} />
       )}
     </div>
   )
+}
+
+/** Capture the replay intent for this visit, then remove it from the history
+ * entry so ordinary Settings visits, refresh and Forward don't relaunch it. */
+function DictationEntry({ replay, onHandled, onExit }: { replay?: boolean; onHandled?: () => void; onExit: () => void }) {
+  const [requested] = useState(replay === true)
+  useEffect(() => {
+    if (replay) onHandled?.()
+  }, [replay, onHandled])
+  return <DictationSection replay={requested} onReplayExit={requested ? onExit : undefined} />
 }
 
 /** The Developer page's stored settings, drawn by the presentational panel. */

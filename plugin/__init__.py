@@ -41,6 +41,9 @@ from . import (
     browse_view,
     browser_gots,
     browser_routes,
+    phone,
+    phone_tools,
+    phone_view,
     canvases,
     canvas_checks,
     canvas_transfer,
@@ -105,6 +108,7 @@ from . import (
     rooms,
     routines,
     routine_row,
+    search,
     speech,
     speech_probe,
     speed_test,
@@ -638,6 +642,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     webbridge_tools.wire(adapter)
     # The same Chrome through browse, tab by tab; see browse_tools.py.
     browse_tools.wire(adapter)
+    # A spare Android through DroidPod, where the bot has one paired; see phone_tools.py.
+    phone_tools.wire(adapter)
     # Research missions' researchers record their claims; see research.py.
     research.wire(adapter)
     # A canvas's session writes and reads its own page, and no other session does; see canvases.py.
@@ -989,6 +995,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # The user's own Chrome through browse: its open tabs, one drawn and driven, and
                     # `browse_handoff`, which asks the user to take one over (`browse`, browse_view.py).
                     browse.FEATURE,
+                    # A bot's Android phone through DroidPod: pairing, the phone drawn and driven
+                    # while the user holds it, and `phone_handoff` (`phone`, phone_view.py).
+                    phone.FEATURE,
                     # A project's ready tasks, read from its repositories' GitHub issues; see tasks.py.
                     "afk",
                     # Whether that project is left to work them: AFK's switch, the project's own
@@ -1111,6 +1120,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # (captions.py, ADR 0290).
                     "shelf",
                     "shelf_ask",
+                    # What was said inside a bot's chats, meetings, research and shelf, by the words in
+                    # it (`GET search`, search.py). An app on a plugin from before it finds names only.
+                    search.FEATURE,
                     *(["shelf_pdf"] if shelf.reads_pdf() else []),
                     *(["shelf_transcript"] if transcript_ready else []),
                     # A take spoken into the charm is filed on this host (takes.py), which must
@@ -4400,6 +4412,15 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         store=store_path,
         refuse=lambda message, status, code=None: _error(web, message, status, code),
     )
+    phone_view.register(
+        app,
+        prefix=PREFIX,
+        web=web,
+        unauthorized=unauthorized,
+        home=profile_home,
+        store=store_path,
+        refuse=lambda message, status, code=None: _error(web, message, status, code),
+    )
     app.router.add_get(f"{PREFIX}/info", info)
     app.router.add_get(f"{PREFIX}/chats", list_chats)
     app.router.add_post(f"{PREFIX}/chats", merge_chats)
@@ -6552,6 +6573,19 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(error), error.status)
         return web.json_response({"object": "gots.shelf.search", **found})
 
+    async def find_inside(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, home, shelved = store_path(), profile_home(), shelf_here()[0]
+        try:
+            found = await asyncio.to_thread(
+                search.search, path, home, shelved, request.query.get("q"), _request_profile()
+            )
+        except search.SearchError as error:
+            return _error(web, str(error), error.status)
+        return web.json_response({"object": "gots.search", **found})
+
     async def shelf_ask(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -6757,6 +6791,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/remove", remove_meeting)
     app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/done", mark_meeting_item)
     app.router.add_get(f"{PREFIX}/meetings/{{meeting_id}}/audio", meeting_audio)
+    # The words typed, found inside everything this bot holds; see search.py.
+    app.router.add_get(f"{PREFIX}/search", find_inside)
     # The host's shelf; see shelf.py. The fixed paths come before {item_id}.
     app.router.add_get(f"{PREFIX}/shelf", shelf_list)
     app.router.add_post(f"{PREFIX}/shelf", shelf_save)
@@ -7196,6 +7232,8 @@ def register(ctx) -> None:
             logger.debug("gots: this Hermes has no on_session_prompt hook", exc_info=True)
         # A prompt of a turn the Bot Chat's owner runs is published onto the run the app follows, so
         # a Main shows what it waits on; see bot_chat.py. Its own hook only makes that a tick faster.
+        # A turn's start is swept too, so the turn has its answering viewer before it can ask.
+        register_hook("pre_llm_call", bot_chat.on_turn)
         try:
             register_hook("on_session_prompt", bot_chat.on_prompt)
             register_hook("on_session_prompt_settled", bot_chat.on_prompt)
@@ -7241,6 +7279,8 @@ def register(ctx) -> None:
     register_hook("pre_tool_call", webbridge_tools.before_tool)
     # The same for browse, and browse's own MCP tools while the user holds a tab.
     register_hook("pre_tool_call", browse_tools.before_tool)
+    # A phone tool on a bot with no phone paired; see phone_tools.py.
+    register_hook("pre_tool_call", phone_tools.before_tool)
     register_cli = getattr(ctx, "register_cli_command", None)
     if register_cli is not None:
         register_cli(
@@ -7253,6 +7293,7 @@ def register(ctx) -> None:
     library.register(ctx)
     webbridge_tools.register(ctx)
     browse_tools.register(ctx)
+    phone_tools.register(ctx)
     agents.register(ctx)
     continuous_talk.register(ctx)
     research.register(ctx)

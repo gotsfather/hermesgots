@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -203,6 +204,29 @@ class OutboxTest(unittest.TestCase):
         self.assertEqual(steered["run_id"], "r1")
         self.assertEqual(outbox.read(self.path, "s1")["items"], [])
 
+    def test_mains_turn_is_steered_in_its_session(self) -> None:
+        """Main's run is a receipt for the session's turn, and Hermes's steer route refuses it."""
+        item = outbox.add(self.path, "s1", None, "and the logs", [], body("and the logs"))
+        self.adapter.run("r1", "running", 1, delivery_id="dlv-1")
+        with mock.patch.object(
+            outbox.bot_chat, "steer", mock.AsyncMock(return_value=None)
+        ) as taken:
+            steered, refusal = self.steer(item["id"])
+        self.assertIsNone(refusal)
+        self.assertEqual(steered["run_id"], "r1")
+        self.assertEqual(taken.await_args.args[2], "and the logs")
+        self.assertEqual(self.posted, [], "the run's own route is never asked")
+        self.assertEqual(outbox.read(self.path, "s1")["items"], [])
+
+    def test_a_steer_mains_turn_refuses_waits_its_turn(self) -> None:
+        item = outbox.add(self.path, "s1", None, "and the logs", [], body("and the logs"))
+        self.adapter.run("r1", "running", 1, delivery_id="dlv-1")
+        with mock.patch.object(outbox.bot_chat, "steer", mock.AsyncMock(return_value="Not now.")):
+            steered, refusal = self.steer(item["id"])
+        self.assertIsNone(steered)
+        self.assertEqual(refusal, ("Not now.", 409))
+        self.assertEqual([one["id"] for one in outbox.read(self.path, "s1")["items"]], [item["id"]])
+
     def test_a_message_carrying_a_photo_waits_instead(self) -> None:
         """A photo's content rides in the message itself, and a steer is text alone."""
         item = outbox.add(
@@ -253,3 +277,150 @@ class OutboxTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ServedProfilesTest(unittest.TestCase):
+    """One dispatcher, in the launch profile's copy of the plugin, serves every profile's queue.
+
+    On a host that serves several profiles Hermes loads a copy of the plugin per profile, each with
+    its own module state, and only the launch profile's copy wires the API server and runs
+    ``outbox.run``. So a turn another profile's hook queues — a canvas check's report, a build
+    carried on — is named to a ``watch`` no dispatcher reads, and only the dispatcher's own read of
+    that profile's store finds it. These tests never call ``watch`` for such a turn for that reason.
+    """
+
+    def setUp(self) -> None:
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name) / "home"
+        self.other = self.root / "profiles" / "work"
+        for home in (self.root, self.other):
+            store.db_path(home).parent.mkdir(parents=True)
+        (self.other / ".env").write_text("API_SERVER_KEY=workkey\n", encoding="utf-8")
+        self.adapter = Adapter()
+        self.posted: list = []
+
+        async def post(adapter, profile, path, request, authorization=None, idempotency_key=None):
+            self.posted.append(
+                {
+                    "profile": profile,
+                    "path": path,
+                    "session_id": request.get("session_id"),
+                    "authorization": authorization,
+                    "idempotency_key": idempotency_key,
+                }
+            )
+            return {"run_id": f"run_{len(self.posted)}"}
+
+        for patch in (
+            mock.patch.object(outbox, "post", post),
+            mock.patch.object(outbox, "session_ids", mock.AsyncMock(side_effect=lambda _a, sid: {sid})),
+            mock.patch.object(outbox.link, "served_homes", lambda *_a, **_k: [self.root, self.other]),
+            mock.patch.object(outbox, "TICK_SECONDS", 0.02),
+            mock.patch.object(outbox, "RECONCILE_SECONDS", 0.05, create=True),
+            mock.patch.dict(outbox._watched, {}, clear=True),
+            mock.patch.dict(outbox._keys, {}, clear=True),
+            mock.patch.object(outbox, "_warned", {}, create=True),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def queue(self, home: Path, session_id: str, profile, text: str = "one") -> dict:
+        request = {**body(text), "session_id": session_id}
+        return outbox.add(store.db_path(home), session_id, profile, text, [], request)
+
+    def serve(self, until, seconds: float = 2.0, meanwhile=None) -> None:
+        """Runs the dispatcher as the gateway does, until ``until`` holds or ``seconds`` pass."""
+
+        async def main() -> None:
+            loop = asyncio.get_running_loop()
+            task = asyncio.ensure_future(outbox.run(self.adapter, self.root))
+            if meanwhile is not None:
+                await asyncio.sleep(0.1)
+                meanwhile()
+            deadline = loop.time() + seconds
+            while not until() and loop.time() < deadline:
+                await asyncio.sleep(0.02)
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+        asyncio.run(main())
+
+    def test_a_turn_another_profile_left_waiting_starts_after_a_restart(self) -> None:
+        item = self.queue(self.other, "canvas-b1", "work")
+        self.serve(lambda: self.posted)
+        self.assertEqual(len(self.posted), 1)
+        self.assertEqual(self.posted[0]["profile"], "work")
+        self.assertEqual(self.posted[0]["session_id"], "canvas-b1")
+        # No app request reached this profile, so its runs go with its own home's key.
+        self.assertEqual(self.posted[0]["authorization"], "Bearer workkey")
+        self.assertEqual(self.posted[0]["idempotency_key"], item["id"])
+        sent = outbox.read(store.db_path(self.other), "canvas-b1")
+        self.assertEqual(sent["items"], [])
+        self.assertEqual(sent["sent"][0]["run_id"], "run_1")
+        self.assertTrue(sent["sent"][0]["sent_at"])
+
+    def test_a_turn_another_profile_queues_while_running_starts_unwatched(self) -> None:
+        self.serve(
+            lambda: self.posted,
+            meanwhile=lambda: self.queue(self.other, "canvas-b1", "work"),
+        )
+        self.assertEqual([post["profile"] for post in self.posted], ["work"])
+
+    def test_a_row_filed_with_no_profile_goes_to_its_homes_profile(self) -> None:
+        self.queue(self.other, "s-other", None)
+        self.serve(lambda: self.posted)
+        self.assertEqual(self.posted[0]["profile"], "work")
+
+    def test_the_default_profiles_queue_still_starts(self) -> None:
+        self.queue(self.root, "s-default", None)
+        self.serve(lambda: self.posted)
+        self.assertEqual(self.posted[0]["profile"], None)
+        self.assertEqual(self.posted[0]["session_id"], "s-default")
+
+    def test_a_watch_and_a_sweep_start_one_turn_once(self) -> None:
+        self.queue(self.other, "canvas-b1", "work")
+        outbox.watch("canvas-b1", "work", store.db_path(self.other))
+        # Long enough for many ticks and several sweeps over the same row.
+        self.serve(lambda: False, seconds=0.5)
+        self.assertEqual(len(self.posted), 1)
+
+    def test_a_session_with_a_run_going_waits(self) -> None:
+        self.queue(self.other, "s1", "work")
+        self.adapter.run("r0", "running", 1)
+        self.serve(lambda: False, seconds=0.3)
+        self.assertEqual(self.posted, [])
+
+    def test_a_stopped_session_stays_paused(self) -> None:
+        self.queue(self.other, "s1", "work")
+        self.adapter.run("r0", "cancelled", time.time() + 60)
+        self.serve(lambda: False, seconds=0.3)
+        self.assertEqual(self.posted, [])
+
+    def test_a_turn_that_cant_start_warns_once_naming_it(self) -> None:
+        item = self.queue(self.other, "s1", "work")
+
+        async def refuse(*args, **kwargs):
+            raise outbox.StartError("The plugin doesn't have this bot's API key yet.", False)
+
+        with mock.patch.object(outbox, "post", refuse):
+            with self.assertLogs(outbox.logger, "WARNING") as logs:
+                self.serve(lambda: False, seconds=0.3)
+        self.assertEqual(len(logs.records), 1)
+        said = logs.output[0]
+        for part in (item["id"], "s1", "work", "API key"):
+            self.assertIn(part, said)
+
+    def test_a_turn_that_is_given_up_on_keeps_no_warning(self) -> None:
+        self.queue(self.other, "s1", "work")
+
+        async def refuse(*args, **kwargs):
+            raise outbox.StartError("bad model", True)
+
+        with mock.patch.object(outbox, "post", refuse):
+            with self.assertLogs(outbox.logger, "WARNING"):
+                self.serve(lambda: False, seconds=0.3)
+        self.assertEqual(outbox._warned, {})

@@ -24,8 +24,20 @@ import {
   type PendingModels,
 } from "@/lib/local-model"
 import { cn } from "@/lib/utils"
+import { useClosing } from "@/lib/motion"
 
-export function LocalModelSheet({
+type LocalModelSheetProps = Parameters<typeof LocalModelChoices>[0] & { onClose: () => void }
+
+export function LocalModelSheet({ onClose, ...props }: LocalModelSheetProps) {
+  return (
+    <BottomSheet label="Model" onClose={onClose}>
+      <p className="px-1 pb-2 text-lg font-semibold">Model</p>
+      <LocalModelChoices {...props} />
+    </BottomSheet>
+  )
+}
+
+function LocalModelChoices({
   state,
   pending,
   smartCleanup = false,
@@ -35,7 +47,6 @@ export function LocalModelSheet({
   onDownload,
   onDelete,
   onStop = onDelete,
-  onClose,
 }: {
   state?: LocalModelsState
   /** Choices made before their download landed, drawn as chosen. */
@@ -49,8 +60,10 @@ export function LocalModelSheet({
   onDelete: (id: LocalModelId) => void
   /** Stops a download in flight; its partial files go, as a delete's do. Unset, a delete stops it. */
   onStop?: (id: LocalModelId) => void
-  onClose: () => void
 }) {
+  // Presence keeps the exiting sheet mounted for its animation. Ignore any
+  // stale click on it; it no longer owns a model-choice intent.
+  const closing = useClosing()
   const selectedId = pending?.speech ?? chosenModelId(state)
   const cleanup = pending?.smart && smartCleanup ? "smart" : chosenCleanup(state, smartCleanup)
   const smart = smartModelFor(state)
@@ -58,80 +71,95 @@ export function LocalModelSheet({
   const smartChosen = cleanup === "smart"
   const anyDownloading = state?.models.some((one) => one.phase === "downloading") ?? false
   return (
-    <BottomSheet label="Model" onClose={onClose}>
-      <p className="px-1 pb-2 text-lg font-semibold">Model</p>
-      {speechModelsFor(state).map((model) => {
-        const id = model.id
-        const chosen = id === selectedId
-        const status = statusOf(state, id)
-        const downloading = status?.phase === "downloading"
-        const ready = selectableModel(state, id)
-        const words = (
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-[15px] font-medium">{model.title}</span>
-            <span className="text-[13px] text-muted-foreground">{pickerDetail(model)}</span>
-          </span>
-        )
-        return (
-          <div
-            key={id}
-            className={cn(
-              "flex min-h-[60px] items-center gap-2 rounded-[14px] pr-1",
-              chosen ? "bg-success/10" : "hover:bg-accent",
-            )}
-          >
-            {ready ? (
-              <>
-                <button
-                  type="button"
-                  aria-pressed={chosen}
-                  data-sound="select"
-                  aria-label={`Choose ${model.title}`}
-                  onClick={() => onPick(id)}
-                  className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
-                >
-                  {words}
-                  {chosen && (
-                    <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
-                  )}
-                </button>
-                {/* macOS keeps Apple's model, so there is nothing of ours to delete. */}
-                {id !== APPLE_MODEL.id && (
+    <>
+      <div data-setup-anchor="ai-dictation-picker">
+        {speechModelsFor(state).map((model) => {
+          const id = model.id
+          const chosen = id === selectedId
+          const status = statusOf(state, id)
+          const downloading = status?.phase === "downloading"
+          const ready = selectableModel(state, id)
+          const words = (
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-[15px] font-medium">{model.title}</span>
+              <span className="text-[13px] text-muted-foreground">{pickerDetail(model)}</span>
+            </span>
+          )
+          return (
+            <div
+              key={id}
+              className={cn(
+                "flex min-h-[60px] items-center gap-2 rounded-[14px] pr-1",
+                chosen ? "bg-success/10" : "hover:bg-accent",
+              )}
+            >
+              {ready ? (
+                <>
                   <button
                     type="button"
-                    aria-label={`Delete ${model.title}`}
-                    disabled={busy}
-                    onClick={() => onDelete(id)}
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
+                    aria-pressed={chosen}
+                    data-sound="select"
+                    aria-label={`Choose ${model.title}`}
+                    disabled={closing}
+                    onClick={() => {
+                      if (!closing) onPick(id)
+                    }}
+                    className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
                   >
-                    <Trash2Icon aria-hidden className="size-4" />
+                    {words}
+                    {chosen && (
+                      <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
+                    )}
                   </button>
-                )}
-              </>
-            ) : downloading ? (
-              <Downloading
-                title={model.title}
-                progress={status?.progress}
-                // macOS downloads Apple's model itself and offers no way to stop it.
-                onStop={id === APPLE_MODEL.id ? undefined : () => onStop(id)}
-              >
-                {words}
-              </Downloading>
-            ) : (
-              <button
-                type="button"
-                aria-label={`Download ${model.title}`}
-                disabled={busy || anyDownloading || !state}
-                onClick={() => onDownload(id)}
-                className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
-              >
-                {words}
-                <DownloadMark />
-              </button>
-            )}
-          </div>
-        )
-      })}
+                  {/* macOS keeps Apple's model, so there is nothing of ours to delete. */}
+                  {id !== APPLE_MODEL.id && (
+                    <button
+                      type="button"
+                      aria-label={`Delete ${model.title}`}
+                      disabled={busy}
+                      onClick={() => {
+                        if (!closing) onDelete(id)
+                      }}
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
+                    >
+                      <Trash2Icon aria-hidden className="size-4" />
+                    </button>
+                  )}
+                </>
+              ) : downloading ? (
+                <Downloading
+                  title={model.title}
+                  progress={status?.progress}
+                  // macOS downloads Apple's model itself and offers no way to stop it.
+                  onStop={
+                    id === APPLE_MODEL.id
+                      ? undefined
+                      : () => {
+                          if (!closing) onStop(id)
+                        }
+                  }
+                >
+                  {words}
+                </Downloading>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`Download ${model.title}`}
+                  disabled={busy || anyDownloading || !state}
+                  onClick={() => {
+                    if (!closing) onDownload(id)
+                  }}
+                  className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
+                >
+                  {words}
+                  <DownloadMark />
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <div data-setup-tip-slot="ai-dictation-picker" />
       {smartCleanup && (
         <>
           <p className="border-t border-border px-1 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
@@ -148,7 +176,10 @@ export function LocalModelSheet({
               aria-pressed={cleanup === "normal"}
               data-sound="select"
               aria-label="Choose Normal"
-              onClick={() => onCleanup("normal")}
+              disabled={closing}
+              onClick={() => {
+                if (!closing) onCleanup("normal")
+              }}
               className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
             >
               <span className="flex min-w-0 flex-1 flex-col">
@@ -176,7 +207,10 @@ export function LocalModelSheet({
                     aria-pressed={smartChosen}
                     data-sound="select"
                     aria-label="Choose Smart"
-                    onClick={() => onCleanup("smart")}
+                    disabled={closing}
+                    onClick={() => {
+                      if (!closing) onCleanup("smart")
+                    }}
                     className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
                   >
                     <span className="flex min-w-0 flex-1 flex-col">
@@ -193,7 +227,9 @@ export function LocalModelSheet({
                     type="button"
                     aria-label={`Delete ${smart.title}`}
                     disabled={busy}
-                    onClick={() => onDelete(SMART_MODEL_ID)}
+                    onClick={() => {
+                      if (!closing) onDelete(SMART_MODEL_ID)
+                    }}
                     className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
                   >
                     <Trash2Icon aria-hidden className="size-4" />
@@ -203,7 +239,9 @@ export function LocalModelSheet({
                 <Downloading
                   title={smart.title}
                   progress={smartStatus.progress}
-                  onStop={() => onStop(SMART_MODEL_ID)}
+                  onStop={() => {
+                    if (!closing) onStop(SMART_MODEL_ID)
+                  }}
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-[15px] font-medium">{smart.title}</span>
@@ -215,7 +253,9 @@ export function LocalModelSheet({
                   type="button"
                   aria-label={`Download ${smart.title}`}
                   disabled={busy || anyDownloading || !state}
-                  onClick={() => onDownload(SMART_MODEL_ID)}
+                  onClick={() => {
+                    if (!closing) onDownload(SMART_MODEL_ID)
+                  }}
                   className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
@@ -229,7 +269,7 @@ export function LocalModelSheet({
           )}
         </>
       )}
-    </BottomSheet>
+    </>
   )
 }
 

@@ -64,6 +64,7 @@ export const Empty: Story = {
 }
 /** Main chat with Calls enabled: the waveform opens a live conversation, while the mic remains dictation. */
 export const ContinuousTalk: Story = {
+  name: "Call",
   render: () => <Composer botName="Hermes" value="" onContinuousTalk={() => undefined} />,
 }
 /** The chip on the box's edge counts the files this chat has made (distinct from staged attachments inside the box). */

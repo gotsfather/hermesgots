@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
+import { act } from "react"
 
 import { BubbleSettings } from "@/components/bubble-settings"
 import { saveSettings } from "@/lib/device-settings"
@@ -14,6 +15,7 @@ import type { BubbleState } from "@/lib/bubble-setup"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
 import { SMART_ENGINES, smartEngine, smartModelFor, type LocalModelsState } from "@/lib/local-model"
 import { db } from "@/lib/db"
+import { useLocalModels } from "@/lib/use-local-models"
 import { click, find, leave, mount, settle, until } from "./component-kit"
 
 afterEach(async () => {
@@ -36,6 +38,8 @@ function fakeBubble(initial: BubbleState = ON) {
   const bridge: BubbleBridge = {
     available: () => true,
     state: async () => ({ ...state }),
+    frame: async () => undefined,
+    setFrame: async () => undefined,
     setLocalTranscription: async (on: boolean) => {
       state.localTranscription = on
     },
@@ -633,4 +637,162 @@ test("Smart stays one row whose size follows the engine the phone reports behind
   const emberon = smartModelFor({ ...base, smartEngine: "emberon" })
   assert.equal(emberon?.title, "Smart")
   assert.equal(emberon?.sizeLabel, "0.2 GB")
+})
+
+test("an older ready model is not guide-ready while downloads or selection are unsettled", async () => {
+  const state: LocalModelsState = {
+    ...MISSING,
+    selected: "lite",
+    models: MISSING.models.map((one) => (one.id === "lite" ? { id: "lite", phase: "ready" } : one)),
+  }
+  let releaseSelect: (() => void) | undefined
+  const calls: string[] = []
+  const models = fakeBridge(state)
+  models.bridge.state = async () => structuredClone(state)
+  models.bridge.download = async (id) => {
+    calls.push(`download:${id}`)
+    state.models = state.models.map((one) =>
+      one.id === id ? { id, phase: "downloading", progress: 10 } : one,
+    )
+  }
+  models.bridge.select = async (id) => {
+    calls.push(`select:${id}`)
+    await new Promise<void>((resolve) => {
+      releaseSelect = resolve
+    })
+    state.selected = id as LocalModelsState["selected"]
+  }
+  let latest!: ReturnType<typeof useLocalModels>
+  function Harness() {
+    latest = useLocalModels(models.bridge)
+    return null
+  }
+  await mount(<Harness />, async () => {
+    await until(() => Boolean(latest.state) && !latest.isBusy(), "model initialization")
+    await act(async () => latest.download("full"))
+    assert.equal(latest.isBusy(), false, "background download is not a native mutation")
+    assert.equal(latest.isSettling(), true, "previous model must not masquerade as the new choice")
+    assert.equal(latest.pending.speech, "full")
+    // Explicitly choosing a ready model while another downloads cancels its pending *choice*;
+    // the download itself continues.
+    await act(async () => {
+      void latest.choose("lite")
+      assert.equal(latest.isBusy(), true, "lock is acquired before React commits")
+      assert.equal(latest.isSettling(), true)
+      void latest.chooseCleanup("smart")
+    })
+    await until(() => Boolean(releaseSelect), "select is being applied")
+    assert.deepEqual(calls, ["download:full", "select:lite"])
+    await act(async () => releaseSelect?.())
+    await until(() => !latest.isSettling(), "native selection has finished")
+    assert.equal(latest.pending.speech, undefined)
+    assert.equal(latest.state?.selected, "lite")
+  })
+})
+
+test("resumed pending choice stays unsettled until ready model selection actually lands", async () => {
+  await saveSettings({ pendingModel: "full" })
+  const models = fakeBridge({
+    ...MISSING,
+    selected: "lite",
+    models: MISSING.models.map((one) =>
+      one.id === "lite" || one.id === "full" ? { id: one.id, phase: "ready" } : one,
+    ),
+  })
+  const select = models.bridge.select
+  let releaseSelect: (() => void) | undefined
+  models.bridge.select = async (id) => {
+    await new Promise<void>((resolve) => {
+      releaseSelect = resolve
+    })
+    await select(id)
+  }
+  let latest!: ReturnType<typeof useLocalModels>
+  function Harness() {
+    latest = useLocalModels(models.bridge)
+    return null
+  }
+  await mount(<Harness />, async () => {
+    await until(() => Boolean(releaseSelect), "saved pending choice is applied")
+    assert.equal(latest.isSettling(), true)
+    assert.equal(latest.isBusy(), true)
+    assert.equal(latest.state?.selected, "lite")
+    assert.equal(latest.pending.speech, "full")
+    await act(async () => releaseSelect?.())
+    await until(() => !latest.isSettling(), "pending choice has landed")
+    assert.equal(latest.state?.selected, "full")
+    assert.equal(latest.pending.speech, undefined)
+    assert.deepEqual(models.calls, ["select:full"])
+  })
+})
+
+test("Stop cancels a Mac-style download whose native command has not yet returned", async () => {
+  const state: LocalModelsState = {
+    ...MISSING,
+    models: structuredClone(MISSING.models),
+  }
+  const models = fakeBridge(state)
+  models.bridge.state = async () => structuredClone(state)
+  let finishDownload: (() => void) | undefined
+  models.bridge.download = async (id) => {
+    models.calls.push(`download:${id}`)
+    state.models = state.models.map((one) =>
+      one.id === id ? { id, phase: "downloading", progress: 5 } : one,
+    )
+    await new Promise<void>((resolve) => {
+      finishDownload = resolve
+    })
+    throw new Error("Download cancelled")
+  }
+  models.bridge.remove = async (id) => {
+    models.calls.push(`remove:${id}`)
+    state.models = state.models.map((one) => (one.id === id ? { id, phase: "missing" } : one))
+  }
+  let latest!: ReturnType<typeof useLocalModels>
+  function Harness() {
+    latest = useLocalModels(models.bridge)
+    return null
+  }
+  await mount(<Harness />, async () => {
+    await until(() => Boolean(latest.state) && !latest.isBusy(), "model initialization")
+    await act(async () => {
+      void latest.download("full")
+    })
+    await until(() => Boolean(finishDownload), "native download waits")
+    assert.equal(latest.isBusy(), false, "transfer must not block Stop or another ready choice")
+    assert.equal(latest.isSettling(), true)
+    await act(async () => latest.remove("full"))
+    assert.deepEqual(models.calls, ["download:full", "remove:full"])
+    assert.equal(latest.pending.speech, undefined)
+    assert.equal(latest.state?.models.find((one) => one.id === "full")?.phase, "missing")
+    await act(async () => finishDownload?.())
+    await settle()
+    assert.equal(latest.isBusy(), false)
+    assert.equal(latest.isSettling(), false)
+    assert.equal(latest.state?.models.find((one) => one.id === "full")?.phase, "missing")
+    assert.deepEqual(models.calls, ["download:full", "remove:full"])
+  })
+})
+
+test("reopening the picker immediately invalidates a late close from the retained old sheet", async () => {
+  const models = fakeBridge(MISSING)
+  let latest!: ReturnType<typeof useLocalModels>
+  function Harness() {
+    latest = useLocalModels(models.bridge)
+    return null
+  }
+  await mount(<Harness />, async () => {
+    await act(async () => latest.setPicking(true))
+    const previous = latest.pickerId
+    assert.ok(latest.picking)
+    await act(async () => {
+      latest.closePicker(previous)
+      latest.setPicking(true)
+      latest.closePicker(previous)
+    })
+    assert.ok(latest.picking, "late close must not dismiss the new picker")
+    assert.equal(latest.pickerId, previous + 1)
+    await act(async () => latest.closePicker(previous + 1))
+    assert.equal(latest.picking, false)
+  })
 })
