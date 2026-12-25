@@ -172,8 +172,8 @@ jobs:
       - name: Name the APK
         id: apk
         run: |
-          # Named as the Mac's dmg is (`Gots_<version>_universal.dmg`), so a release page reads as one set.
-          out="$RUNNER_TEMP/Gots_${{ steps.version.outputs.name }}_android.apk"
+          # `gots_<version>_<commit>_<platform>`, as every install file is named, the Mac's dmg included.
+          out="$RUNNER_TEMP/gots_${{ steps.version.outputs.name }}_$(git rev-parse --short=6 HEAD)_android.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$out"
           echo "path=$out" >> "$GITHUB_OUTPUT"
 

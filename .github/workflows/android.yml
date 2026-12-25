@@ -84,6 +84,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       latest: ${{ steps.latest.outputs.artifact-id }}
+      version: ${{ steps.version.outputs.version }}
     env:
       # Debug builds are signed with the release key when there is one, so each tester build
       # updates over the last. Fork PRs get no secrets and use the runner's own debug key.
@@ -149,10 +150,13 @@ jobs:
           VITE_SHARE_CANDIDATE_URL: ${{ vars.SHARE_CANDIDATE_URL }}
 
       - name: Version
+        id: version
         run: |
           sha="${COMMIT_REF::7}"
+          version=$(node -p 'require("./package.json").version')
           node "$GITHUB_WORKSPACE/.github/scripts/build-code.mjs"
-          echo "ANDROID_VERSION_NAME=$(node -p 'require("./package.json").version')-$sha" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_NAME=$version-$sha" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # One Gradle invocation for all of it: a daemon-less run pays its startup and configuration cost
       # each time, so the unit tests, the static check and the packaging build share one.
@@ -262,6 +266,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BUILT: ${{ runner.temp }}/built
+          VERSION: ${{ needs.apk.outputs.version }}
         run: |
           shopt -s nullglob
           apks=("$BUILT"/*.apk)
@@ -269,12 +274,19 @@ jobs:
             echo "::error::expected one APK from the build, found ${#apks[@]}"
             exit 1
           fi
-          out="$RUNNER_TEMP/Gots_latest_android.apk"
+          # `gots_<version>_<commit>_<platform>`, as every install file is named: the latest builds
+          # share a version, so the commit is what tells them apart.
+          apk="gots_${VERSION}_${GITHUB_SHA::6}_android.apk"
+          out="$RUNNER_TEMP/$apk"
           cp "${apks[0]}" "$out"
           gh release view latest > /dev/null 2>&1 || gh release create latest \
             --prerelease --latest=false --target "$GITHUB_SHA" --title "Latest build" \
             --notes "What main builds, for the Latest update channel (ADR 0311). Not a release."
           gh release upload latest "$out" --clobber
+          # The previous builds' APKs, so the page holds one per platform.
+          gh release view latest --json assets --jq '.assets[].name' \
+            | grep -E '^gots_.*_android\.apk$' | grep -vxF "$apk" \
+            | while read -r old; do gh release delete-asset latest "$old" --yes; done
 
   # Whether the phone draws a widget with the app closed is a fact about a WebView and a display, which
   # no JVM test holds (ADR 0317). It runs beside the installable build someone asked for, never as a
