@@ -1,42 +1,22 @@
 /**
- * A project as its tasks: one line each, one box to ask for more, and everything else a tap away.
- * It keeps Linear's simplicity and is drawn in the app's own pieces: bot faces, coloured headings,
- * soft cards and pill tabs. The three ways it can open (by state, as a board, or what needs you
- * first) are one choice to make; they draw the same tasks.
+ * A project as its tasks: one line each on a phone, a board on anything wider, with one box to ask
+ * for more and everything else a tap away. The screen's width picks the layout, so there is no view
+ * to choose. It keeps Linear's simplicity and is drawn in the app's own pieces: bot faces, coloured
+ * headings, soft cards and pill tabs.
  */
-import {
-  CheckIcon,
-  HandIcon,
-  InboxIcon,
-  GitMergeIcon,
-  KanbanIcon,
-  ListChecksIcon,
-  ListIcon,
-  MessageCircleQuestionIcon,
-  PauseIcon,
-  PlusIcon,
-  type LucideIcon,
-} from "lucide-react"
+import { InboxIcon, GitMergeIcon, ListChecksIcon, PauseIcon, PlusIcon } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { BotText, MyBubble } from "./chat-parts"
-import { NeedView } from "./code-parts"
 import { Toast } from "./hub"
 import { MoreButton, OptionsMenu } from "./options-menu"
-import {
-  BackButton,
-  FootSlot,
-  HeadAction,
-  PageFrame,
-  PageSheet,
-  PillButton,
-  SectionHead,
-} from "./page-frame"
+import { BackButton, FootSlot, PageFrame, PageSheet, PillButton, SectionHead } from "./page-frame"
 import { ProjectBox } from "./project-board-chat"
 import {
+  BOARD_LANES,
   GOTS_PROJECT,
   LANE_MARK,
   PROGRESS_CHECKS,
@@ -66,11 +46,11 @@ import { ThreadBar } from "./thread-bar"
 import { FilterChips, FlowPill, GREEN_FILL, GREEN_TEXT, LeadParts, LetterCoin } from "./work-marks"
 
 type Tab = "tasks" | "chat" | "health"
-type Look = "list" | "board" | "you"
 
 interface Begin {
   tab?: Tab
-  look?: Look
+  /** Lanes put away that stand open. */
+  shown?: LaneId[]
   task?: string
   checks?: boolean
   sheet?: "options" | "lane"
@@ -78,9 +58,8 @@ interface Begin {
 }
 
 const BEGIN = {
-  list: {},
-  board: { look: "board" },
-  you: { look: "you" },
+  tasks: {},
+  backlog: { shown: ["backlog"] },
   made: { made: true },
   chat: { tab: "chat" },
   task: { task: "keep" },
@@ -111,17 +90,15 @@ const JUST_MADE = [
 const OPEN_LANES: LaneId[] = ["review", "progress", "todo"]
 const FOLDED_LANES: LaneId[] = ["backlog", "done"]
 
-export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksStart }) {
+export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksStart }) {
   const begin: Begin = BEGIN[start]
   const phone = useDevice() === "phone"
   const [tab, setTab] = useState<Tab>(begin.tab ?? "tasks")
-  const [look, setLook] = useState<Look>(begin.look ?? "list")
   const [open, setOpen] = useState(begin.task ?? "")
   const [sheet, setSheet] = useState(begin.sheet ?? "")
   const [made, setMade] = useState(begin.made ? 4 : 0)
   const [tasks, setTasks] = useState(begin.made ? JUST_MADE : TASKS)
-  const [shown, setShown] = useState<LaneId[]>([])
-  const [all, setAll] = useState(false)
+  const [shown, setShown] = useState<LaneId[]>(begin.shown ?? [])
   const [toast, setToast] = useState("")
   const [paused, setPaused] = useState(false)
   const menuButton = useRef<HTMLElement>(null)
@@ -157,23 +134,22 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
       {inLane(id).map(row)}
     </TaskGroup>
   )
-  const folded = (id: LaneId) => {
-    const isOpen = shown.includes(id)
-    return (
-      <FoldRow
-        key={id}
-        lane={id}
-        name={laneOf(id).name}
-        count={inLane(id).length}
-        open={isOpen}
-        onOpen={() => setShown(isOpen ? shown.filter((s) => s !== id) : [...shown, id])}
-      >
-        {inLane(id).map(row)}
-      </FoldRow>
-    )
-  }
+  const fold = (id: LaneId) =>
+    setShown(shown.includes(id) ? shown.filter((s) => s !== id) : [...shown, id])
+  const folded = (id: LaneId) => (
+    <FoldRow
+      key={id}
+      lane={id}
+      name={laneOf(id).name}
+      count={inLane(id).length}
+      open={shown.includes(id)}
+      onOpen={() => fold(id)}
+    >
+      {inLane(id).map(row)}
+    </FoldRow>
+  )
 
-  /* ---------- Three ways to open ---------- */
+  /* ---------- A list on a phone, a board on anything wider ---------- */
 
   const list = (
     <div className="flex flex-col gap-6">
@@ -182,89 +158,53 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
     </div>
   )
 
+  const away = FOLDED_LANES.filter((id) => !shown.includes(id))
   const board = (
-    <div
-      className={cn(
-        "flex items-start gap-3",
-        phone &&
-          "-mx-4 snap-x snap-mandatory scroll-px-4 [scrollbar-width:none] overflow-x-auto px-4 pb-2",
-      )}
-    >
-      {[...OPEN_LANES].reverse().map((id) => (
-        <LaneColumn
-          key={id}
-          name={laneOf(id).name}
-          count={inLane(id).length}
-          {...LANE_MARK[id]}
-          className={phone ? "w-[calc(100%-2.25rem)] shrink-0 snap-start snap-always" : "flex-1"}
-        >
-          {inLane(id).map((t) => (
-            <QuietCard key={t.id} task={t} onOpen={() => setOpen(t.id)} />
-          ))}
-        </LaneColumn>
-      ))}
-      <div
-        className={cn(
-          "flex shrink-0 flex-col gap-3",
-          phone ? "w-[calc(100%-2.25rem)] snap-start snap-always" : "w-36",
-        )}
-      >
-        {FOLDED_LANES.map((id) => (
-          <button
+    <div className="-mx-7 flex [scrollbar-width:none] items-start gap-3 overflow-x-auto px-7 pb-2">
+      {BOARD_LANES.map((l) => l.id)
+        .filter((id) => !away.includes(id))
+        .map((id) => (
+          <LaneColumn
             key={id}
-            type="button"
-            aria-label={`Open ${laneOf(id).name}`}
-            onClick={() => {
-              setShown([...shown, id])
-              setLook("list")
-            }}
-            className="flex min-h-12 items-center rounded-[20px] bg-muted/60 px-4 hover:bg-accent"
+            name={laneOf(id).name}
+            count={inLane(id).length}
+            {...LANE_MARK[id]}
+            className="min-w-52 flex-1"
+            more={
+              FOLDED_LANES.includes(id) && (
+                <button
+                  type="button"
+                  onClick={() => fold(id)}
+                  className="h-11 rounded-full text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
+                >
+                  Put away
+                </button>
+              )
+            }
           >
-            <SectionHead name={laneOf(id).name} count={inLane(id).length} {...LANE_MARK[id]} />
-          </button>
+            {inLane(id).map((t) => (
+              <QuietCard key={t.id} task={t} fresh={fresh(t)} onOpen={() => setOpen(t.id)} />
+            ))}
+          </LaneColumn>
         ))}
-      </div>
+      {away.length > 0 && (
+        <div className="flex w-32 shrink-0 flex-col gap-3">
+          {away.map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-expanded={false}
+              onClick={() => fold(id)}
+              className="flex min-h-12 items-center rounded-[20px] bg-muted/60 px-4 hover:bg-accent"
+            >
+              <SectionHead name={laneOf(id).name} count={inLane(id).length} {...LANE_MARK[id]} />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
-
-  const moving = tasks.filter((t) => t.spin)
-  const rest = tasks.filter((t) => !["review", "progress"].includes(t.lane))
-  const you = (
-    <div className="flex flex-col gap-6">
-      <section aria-label="Needs you" className="flex flex-col gap-2.5">
-        <SectionHead name="Needs you" count={2} dot="bg-info" tone="info" className="px-4" />
-        <Waiting
-          task={taskOf("sync")}
-          icon={MessageCircleQuestionIcon}
-          why="Asks you"
-          q="Old phones still send the first sync format. Keep it?"
-          options={["Drop it", "Keep both"]}
-          onOpen={() => setOpen("sync")}
-        />
-        <Waiting
-          task={taskOf("read")}
-          icon={GitMergeIcon}
-          why="Ready to merge"
-          options={["Approve", "Look first"]}
-          onOpen={() => setOpen("read")}
-        />
-      </section>
-      <TaskGroup name="Working" lane="progress" count={moving.length}>
-        {moving.map(row)}
-      </TaskGroup>
-      <RowCard>
-        <FoldRow
-          name="Everything else"
-          lane="todo"
-          count={rest.length}
-          open={all}
-          onOpen={() => setAll(!all)}
-        >
-          {rest.map(row)}
-        </FoldRow>
-      </RowCard>
-    </div>
-  )
+  const working = tasks.filter((t) => t.spin).length
 
   /* ---------- The page ---------- */
 
@@ -291,21 +231,12 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
                 : [
                     { t: `${needs} ${needs === 1 ? "needs" : "need"} you`, tone: "info" },
                     { t: ", " },
-                    { t: `${moving.length} working`, tone: "green" },
+                    { t: `${working} working`, tone: "green" },
                   ]
             }
           />
         </p>
       </div>
-      {!phone && tab === "tasks" && (
-        <HeadAction
-          icon={look === "board" ? ListIcon : KanbanIcon}
-          label={look === "board" ? "Show as a list" : "Show as a board"}
-          onClick={() => setLook(look === "board" ? "list" : "board")}
-        >
-          {look === "board" ? "List" : "Board"}
-        </HeadAction>
-      )}
       {/* The menu hangs from its button, also in the moment that opens with it. */}
       <span
         className="contents"
@@ -313,12 +244,12 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
           menuButton.current = el?.querySelector("button") ?? null
         }}
       >
-        <MoreButton label="View and project settings" onOpen={() => setSheet("options")} />
+        <MoreButton label="Project options" onOpen={() => setSheet("options")} />
       </span>
     </header>
   )
   // Lines read best in a column; the board takes the width.
-  const column = !phone && !(tab === "tasks" && look === "board")
+  const column = !phone && tab !== "tasks"
   let content: ReactNode = (
     <div className={cn("flex flex-col gap-4", phone ? "px-4 pt-1 pb-6" : "px-7 pt-4 pb-8")}>
       {head}
@@ -333,7 +264,7 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
         ]}
       />
       <div className={cn("pt-1", column && "mx-auto w-full max-w-[720px]")}>
-        {tab === "tasks" && (look === "list" ? list : look === "board" ? board : you)}
+        {tab === "tasks" && (phone ? list : board)}
         {tab === "chat" && <Talk onOpen={setOpen} />}
         {tab === "health" && <Health />}
       </div>
@@ -382,25 +313,7 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
       over={
         <>
           {sheet === "options" && (
-            <OptionsMenu label="View and project settings" anchor={menuButton} onClose={close}>
-              {LOOKS.map(([id, words, Icon]) => (
-                <SheetRow
-                  key={id}
-                  icon={Icon}
-                  title={words}
-                  end={
-                    look === id ? (
-                      <CheckIcon aria-label="Shown now" className="mr-1 size-5" />
-                    ) : undefined
-                  }
-                  onClick={() => {
-                    setLook(id)
-                    setTab("tasks")
-                    close()
-                  }}
-                />
-              ))}
-              <div aria-hidden className="mx-2 my-2 border-t border-border" />
+            <OptionsMenu label="Project options" anchor={menuButton} onClose={close}>
               <SheetRow
                 icon={ListChecksIcon}
                 title="Lane checks"
@@ -456,49 +369,6 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
     >
       {content}
     </PageFrame>
-  )
-}
-
-const LOOKS: [Look, string, LucideIcon][] = [
-  ["list", "List by state", ListIcon],
-  ["board", "Board", KanbanIcon],
-  ["you", "What needs you first", HandIcon],
-]
-
-const taskOf = (id: string) => TASKS.find((t) => t.id === id) ?? TASKS[0]
-
-/** Something only you can settle, with its answers right there. */
-function Waiting({
-  task: t,
-  icon,
-  why,
-  q,
-  options,
-  onOpen,
-}: {
-  task: Task
-  icon: LucideIcon
-  why: string
-  q?: string
-  options: string[]
-  onOpen: () => void
-}) {
-  const [said, setSaid] = useState("")
-  return (
-    <NeedView
-      why={said ? `You said: ${said}` : why}
-      icon={icon}
-      title={t.title}
-      where={t.pr ? `${t.no} · #${t.pr.n}` : t.no}
-      box={q}
-      face={botById(t.who ?? "hermes")}
-      acts={
-        said
-          ? []
-          : options.map((o, i) => ({ t: o, dark: i === 0, go: i ? onOpen : () => setSaid(o) }))
-      }
-      onOpen={onOpen}
-    />
   )
 }
 

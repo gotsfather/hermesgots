@@ -18,7 +18,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Options: Story = {
-  name: "The view and its settings",
+  name: "Project options",
   tags: ["needs-plugin-work"],
   render: () => (
     <Screen>

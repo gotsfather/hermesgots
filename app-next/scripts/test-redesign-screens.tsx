@@ -250,7 +250,7 @@ const SAYS = new Map<string, Record<string, string>>([
     "project-tasks",
     {
       made: "Hermes made 4 tasks",
-      you: "Everything else",
+      backlog: "Queue uploads too",
       ready: "Send back",
     },
   ],

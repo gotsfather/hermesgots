@@ -10,17 +10,16 @@ particular to this screen.
 
 ## What keeps it quiet
 
+- **The width picks the layout.** A phone shows a list. A tablet and a desktop show a board. There is no view to choose.
 - **The bot’s face is the state.** Each task starts with the face of the bot on it. The ring round it fills as the task meets its lane’s checks, as a coding session’s ring does with its steps. It turns blue when the task waits on you.
 - **One line a task.** Its number, source and changed lines are on its own page.
 - **Blue means you, green means at work.** As everywhere in the app.
 - **One card a group.** A lane’s tasks stand in one card under its name. Backlog and Done are folded into the last one.
-- **One button for settings.** Views, lane checks, sources, merging and pause.
+- **One button for settings.** Lane checks, sources, merging and pause.
 
 ## The app’s own pieces it uses
 
-`LetterCoin` and `FilterChips` head the page as on Projects and Routines, `SectionHead` names each group, `LaneColumn` draws the board’s lanes, `NeedView` what waits on you as on Code, `ThreadBar` and `FlowPill` a task’s page, `OptionsMenu` the … button, and a grade stands in the card Routines’ next run does.
-
-Group 1 is one choice, drawn three ways: how a project opens. All three stay one tap apart.
+`LetterCoin` and `FilterChips` head the page as on Projects and Routines, `SectionHead` names each group, `LaneColumn` draws the board’s lanes, `ThreadBar` and `FlowPill` a task’s page, `OptionsMenu` the … button, and a grade stands in the card Routines’ next run does.
 
 ## Moments
 
@@ -33,23 +32,21 @@ unlike its line here fails the tests.
 
 ### 1 How it opens
 
-- **By state** · `list` · Needs plugin work · phone
-  One line a task: the face of the bot on it, its title and its pull request. The ring round the face fills as checks are met. Only what waits on you gets a second line. Backlog and Done are folded.
-- **By state** · `list` · Needs plugin work · desktop
-  The same moment on a desktop.
-- **As a board** · `board` · Needs plugin work · phone
-  The same tasks in three of the app’s lanes, each card its title, its face and its pull request. Backlog and Done stand folded at the end. A phone swipes from lane to lane.
-- **As a board** · `board` · Needs plugin work · desktop
-  The same moment on a desktop.
-- **What needs you first** · `you` · Needs plugin work · phone
-  What only you can settle, in Code’s own Needs you cards, with the answers right there. Then what is moving. The rest is one line.
-- **What needs you first** · `you` · Needs plugin work · desktop
-  The same moment on a desktop.
+- **Its tasks** · `tasks` · Needs plugin work · phone
+  A list, one line a task: the face of the bot on it, its title and its pull request. The ring round the face fills as checks are met. Only what waits on you gets a second line. Backlog and Done are folded.
+- **Its tasks** · `tasks` · Needs plugin work · tablet
+  The same tasks as a board: three of the app’s lanes, each card its title, its face and its pull request. Backlog and Done stand folded at the end.
+- **Its tasks** · `tasks` · Needs plugin work · desktop
+  The same board on a desktop.
+- **Backlog, opened** · `backlog` · Needs plugin work · phone
+  A folded group opens where it stands.
+- **Backlog, opened** · `backlog` · Needs plugin work · desktop
+  A folded lane opens into its place on the board, and Put away folds it again.
 
 ### 2 Working in it
 
 - **You asked for something** · `made` · Needs plugin work · phone
-  What you write becomes tasks in the list, and one line over the box says so, with Undo. The chat covers nothing.
+  What you write becomes tasks in To do, and one line over the box says so, with Undo. The chat covers nothing.
 - **You asked for something** · `made` · Needs plugin work · desktop
   The same moment on a desktop.
 - **The chat behind it** · `chat` · Needs plugin work · phone
@@ -67,8 +64,8 @@ unlike its line here fails the tests.
 
 ### 3 A tap away
 
-- **The view and its settings** · `options` · Needs plugin work · phone
-  The … button holds the three views, lane checks, sources, merging and pause, so none of them stands on the page.
+- **Project options** · `options` · Needs plugin work · phone
+  The … button holds lane checks, sources, merging and pause, so none of them stands on the page.
 - **What a lane checks** · `lane` · Needs plugin work · phone
   Plain sentences with a switch each.
 - **Health** · `health` · Needs plugin work · phone

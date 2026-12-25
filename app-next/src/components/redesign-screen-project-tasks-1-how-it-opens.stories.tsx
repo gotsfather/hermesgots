@@ -17,32 +17,22 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const List: Story = {
-  name: "By state",
+export const Tasks: Story = {
+  name: "Its tasks",
   tags: ["needs-plugin-work"],
   render: () => (
     <Screen>
-      <ProjectTasksScreen start="list" />
+      <ProjectTasksScreen start="tasks" />
     </Screen>
   ),
 }
 
-export const Board: Story = {
-  name: "As a board",
+export const Backlog: Story = {
+  name: "Backlog, opened",
   tags: ["needs-plugin-work"],
   render: () => (
     <Screen>
-      <ProjectTasksScreen start="board" />
-    </Screen>
-  ),
-}
-
-export const You: Story = {
-  name: "What needs you first",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <ProjectTasksScreen start="you" />
+      <ProjectTasksScreen start="backlog" />
     </Screen>
   ),
 }

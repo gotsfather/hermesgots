@@ -207,7 +207,16 @@ export function FoldRow({
 }
 
 /** A task on the board: its title and who has it, and a second line only if it needs one. */
-export function QuietCard({ task: t, onOpen }: { task: Task; onOpen?: () => void }) {
+export function QuietCard({
+  task: t,
+  fresh,
+  onOpen,
+}: {
+  task: Task
+  /** Just made. */
+  fresh?: boolean
+  onOpen?: () => void
+}) {
   return (
     <button
       type="button"
@@ -223,9 +232,10 @@ export function QuietCard({ task: t, onOpen }: { task: Task; onOpen?: () => void
         </span>
         <TaskCoin task={t} />
       </span>
-      {(t.needs || t.pr) && (
+      {(t.needs || t.pr || fresh) && (
         <span className="flex min-h-5 w-full items-center gap-3 text-[13px]">
           {t.pr && <PrIcon pr={t.pr} number />}
+          {fresh && <span className="text-muted-foreground">New</span>}
           {t.needs && <span className={cn("text-info-ink", t.pr && "ml-auto")}>{t.line}</span>}
         </span>
       )}
