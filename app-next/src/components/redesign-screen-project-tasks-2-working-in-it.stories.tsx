@@ -37,16 +37,6 @@ export const Chat: Story = {
   ),
 }
 
-export const Closed: Story = {
-  name: "The chat, closed",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <ProjectTasksScreen start="closed" />
-    </Screen>
-  ),
-}
-
 export const Task: Story = {
   name: "A task",
   tags: ["needs-plugin-work"],

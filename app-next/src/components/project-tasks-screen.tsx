@@ -21,7 +21,6 @@ import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { BotText, MyBubble } from "./chat-parts"
 import { WorkAside } from "./code-parts"
-import { FloatButton } from "./float-button"
 import { Toast } from "./hub"
 import { MoreButton, OptionsMenu } from "./options-menu"
 import {
@@ -65,7 +64,7 @@ import { ThreadBar } from "./thread-bar"
 import { FlowPill, GREEN_FILL, GREEN_TEXT, LeadParts, LetterCoin } from "./work-marks"
 
 interface Begin {
-  /** The project’s chat, open or closed. Left out, it starts open on a desktop alone. */
+  /** The project’s chat, open. */
   chat?: boolean
   health?: boolean
   /** Lanes put away that stand open. */
@@ -78,10 +77,9 @@ interface Begin {
 
 const BEGIN = {
   tasks: {},
-  backlog: { shown: ["backlog"], chat: false },
+  backlog: { shown: ["backlog"] },
   made: { made: true },
   chat: { chat: true },
-  closed: { chat: false },
   task: { task: "keep" },
   checks: { task: "keep", checks: true },
   ready: { task: "read" },
@@ -114,9 +112,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
   const begin: Begin = BEGIN[start]
   const device = useDevice()
   const phone = device === "phone"
-  // A desktop has room for the chat beside every lane, so it starts open there.
-  const [chatOpen, setChat] = useState(begin.chat)
-  const chat = chatOpen ?? device === "desktop"
+  const [chat, setChat] = useState(!!begin.chat)
   const [health, setHealth] = useState(!!begin.health)
   const [open, setOpen] = useState(begin.task ?? "")
   const [sheet, setSheet] = useState(begin.sheet ?? "")
@@ -278,7 +274,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       </span>
     </header>
   )
-  // You ask in the chat. A phone keeps a box at the foot, since its chat covers the list.
+  // You ask in the chat, so the page has no box of its own: one button opens it.
   const talking = chat && !task && !health
   const talk = (
     <ProjectChat
@@ -298,14 +294,14 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
     </div>
   )
   let foot: ReactNode = (phone || made > 0) && (
-    <>
+    <div
+      data-foot-slot
+      className={cn("relative flex items-end justify-end gap-3", phone ? "px-4 pb-6" : "px-7 pb-5")}
+    >
       {made > 0 && (
         <p
           role="status"
-          className={cn(
-            "pointer-events-auto mx-auto flex h-11 w-max items-center gap-1 rounded-full bg-foreground pr-1.5 pl-4 text-sm text-background shadow-lg",
-            !phone && "mb-5",
-          )}
+          className="pointer-events-auto m-auto flex h-11 w-max items-center gap-1 rounded-full bg-foreground pr-1.5 pl-4 text-sm text-background shadow-lg"
         >
           Hermes made {made} {made === 1 ? "task" : "tasks"}
           <button type="button" onClick={undo} className="h-11 px-3 font-semibold">
@@ -314,19 +310,16 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
         </p>
       )}
       {phone && (
-        <div data-foot-slot className="flex items-end">
-          <FloatButton
-            aria-label="Open the chat"
-            onClick={() => setChat(true)}
-            size={52}
-            className="pointer-events-auto mb-6 ml-3 shrink-0"
-          >
-            <MessagesSquareIcon aria-hidden />
-          </FloatButton>
-          <ProjectBox onSend={send} className="min-w-0 flex-1 pl-2" />
-        </div>
+        <button
+          type="button"
+          aria-label="Open the chat"
+          onClick={() => setChat(true)}
+          className="pointer-events-auto inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground shadow-lg"
+        >
+          <MessagesSquareIcon aria-hidden className="size-6" />
+        </button>
       )}
-    </>
+    </div>
   )
   if (health) {
     content = (
