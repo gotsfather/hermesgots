@@ -1,7 +1,6 @@
 /**
  * Search's own parts: the words lit in the colour of the bot that said them, the row that narrows by
- * bot and by kind, a found row, and the look at one before it opens. `search-takes.tsx` draws the
- * two other ways to lay out what was found.
+ * bot and by kind, a found row, and the look at one before it opens.
  */
 import {
   ArrowRightIcon,
@@ -627,7 +626,7 @@ export function Peek({
 }
 
 /** A canvas as its own bars, in its bot's colour. */
-export function Bars({ bars, className }: { bars: number[]; className?: string }) {
+function Bars({ bars, className }: { bars: number[]; className?: string }) {
   const most = Math.max(...bars)
   return (
     <span

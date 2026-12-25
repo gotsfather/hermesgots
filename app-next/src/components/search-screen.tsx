@@ -63,7 +63,6 @@ import {
   PickRow,
   Unheard,
 } from "./search-parts"
-import { DayTake, GlanceTake } from "./search-takes"
 import { Skeleton } from "./skeleton"
 import { ThreadBar } from "./thread-bar"
 import { ThreadRow } from "./thread-row"
@@ -87,10 +86,6 @@ export type SearchStart =
   | "one-bot"
   | "many-bots"
   | "opened"
-  | "by-day"
-  | "at-a-glance"
-
-type Take = "list" | "days" | "glance"
 
 const WORDS = "heat pump"
 
@@ -99,7 +94,6 @@ interface Seed {
   narrowing?: Narrowing
   answers?: Record<string, Answer>
   bots?: Bot[]
-  take?: Take
   /** The row the arrow keys start on. */
   row?: number
 }
@@ -127,8 +121,6 @@ const SEEDS: Record<SearchStart, Seed> = {
   "one-bot": { query: WORDS, bots: [botById("hermes")] },
   "many-bots": { query: WORDS, bots: BOTS },
   opened: { query: WORDS },
-  "by-day": { query: WORDS, take: "days" },
-  "at-a-glance": { query: WORDS, take: "glance" },
 }
 
 /** How long each host takes to look inside, once you type in a story. */
@@ -276,7 +268,6 @@ function Search({
   const phone = device === "phone"
   const desktop = device === "desktop"
   const bots = seed.bots ?? SEARCHED
-  const take = seed.take ?? "list"
   const faces = bots.length > 1
   const answers = useAnswers(seed.answers ?? {}, bots, query)
   const words = useMemo(() => wordsOf(query), [query])
@@ -366,14 +357,6 @@ function Search({
         onOver={over && (() => over(hit.thing.id))}
       />
     ))
-  const shared = {
-    hits,
-    words,
-    faces,
-    active,
-    onOpen,
-    onOver: over,
-  }
   const results = !words.length ? (
     <Before faces={faces} bots={bots} onOpen={(id) => onOpen(thingById(id))} onWords={onQuery} />
   ) : !ids.length && !looking ? (
@@ -400,25 +383,17 @@ function Search({
             onOver={over && (() => over(to.id))}
           />
         ))}
-        {take === "days" ? (
-          <DayTake {...shared} />
-        ) : take === "glance" ? (
-          <GlanceTake {...shared} columns={desktop ? 3 : 2} />
-        ) : (
-          <>
-            {named.length > 0 && (
-              <div role="group" aria-label="Names">
-                <GroupHead>Names</GroupHead>
-                {rows(named)}
-              </div>
-            )}
-            {(inside.length > 0 || looking) && (
-              <div role="group" aria-label="Inside">
-                <GroupHead>Inside</GroupHead>
-                {rows(inside)}
-              </div>
-            )}
-          </>
+        {named.length > 0 && (
+          <div role="group" aria-label="Names">
+            <GroupHead>Names</GroupHead>
+            {rows(named)}
+          </div>
+        )}
+        {(inside.length > 0 || looking) && (
+          <div role="group" aria-label="Inside">
+            <GroupHead>Inside</GroupHead>
+            {rows(inside)}
+          </div>
         )}
       </div>
       {looking && <Skeleton count={inside.length ? 1 : 3} label="Looking inside…" />}
@@ -458,7 +433,7 @@ function Search({
         </div>
       </>
     )
-  const beside = desktop && take === "list" && Boolean(looked)
+  const beside = desktop && Boolean(looked)
   return (
     <>
       <div className="shrink-0 border-b border-border">
@@ -620,11 +595,7 @@ export function SearchScreen({ start = "found" }: { start?: SearchStart }) {
             {shown && (
               <SearchLayer
                 wide={
-                  device === "phone"
-                    ? undefined
-                    : device === "desktop" && (seed.take ?? "list") !== "days"
-                      ? "card-and-look"
-                      : "card"
+                  device === "phone" ? undefined : device === "desktop" ? "card-and-look" : "card"
                 }
                 onClose={() => setShown(false)}
               >

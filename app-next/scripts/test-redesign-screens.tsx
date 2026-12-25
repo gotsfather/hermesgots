@@ -287,7 +287,6 @@ const SAYS = new Map<string, Record<string, string>>([
       "host-away": "Laptop is offline. Only names from Scout and Courier.",
       "all-away": "You’re offline.",
       "old-plugin": "Laptop needs a newer Gots plugin.",
-      "by-day": "11 Dec",
     },
   ],
   [

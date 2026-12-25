@@ -4,9 +4,8 @@ One field finds a chat by what was said in it, a meeting by a minute of it, or a
 across every bot at once. It lies over the page it was opened on, so closing it leaves you where you
 were.
 
-This is a proposal for the owner's review: the field, the row that narrows and every state, with
-three ways to lay out what was found. Take A, the list, is the one drawn in every moment; takes B and
-C are drawn once each. Nothing here is wired to a host.
+The owner picked the list over a timeline and a board of cards (2026-12-25). Nothing here is wired to
+a host yet.
 
 - **Screen:** `SearchScreen` in `src/components/search-screen.tsx`
 - **Stories:** `Redesign/Screens/Search` in `src/components/redesign-screen-search.stories.tsx`
@@ -97,17 +96,6 @@ named, tagged or started unlike its line here fails the tests.
   Names, and the words of chats this device has open copies of.
 - **A host on an older plugin** · `old-plugin` · New in the app · phone
   Names only from that host, and the line says why.
-
-### Other ways to lay it out
-
-- **Take B, by day** · `by-day` · Needs plugin work · phone
-  The same things on one timeline, newest first, under a strip of the last two weeks. A bar is as tall as what was found that day, and pressing it goes there.
-- **Take B, by day** · `by-day` · Needs plugin work · desktop
-  The narrower card: the timeline reads best as one column.
-- **Take C, at a glance** · `at-a-glance` · Needs plugin work · phone
-  Each thing drawn as itself: a bubble, a recording at its moment, a terminal, a verdict, a page.
-- **Take C, at a glance** · `at-a-glance` · Needs plugin work · desktop
-  Three columns.
 
 ## Rules
 

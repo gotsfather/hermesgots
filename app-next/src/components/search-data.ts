@@ -57,7 +57,7 @@ export interface Findable {
   day: number
   when: string
   said?: Said[]
-  /** A canvas's bars, for the take that shows each thing as itself. */
+  /** A canvas's bars, for the look at it. */
   bars?: number[]
 }
 
@@ -394,10 +394,6 @@ export function unheard(bots: Bot[], answers: Record<string, Answer>) {
   }
   return [...hosts.values()]
 }
-
-/** The day a hit is filed under, for the take that runs by time. */
-export const dayName = (day: number) =>
-  day === 0 ? "Today" : day === 1 ? "Yesterday" : day < 7 ? "Last 7 days" : "Earlier"
 
 /** What this device was asked before, newest first. */
 export const RECENT_WORDS = ["porto flights", "router dns", "invoice kpn"]

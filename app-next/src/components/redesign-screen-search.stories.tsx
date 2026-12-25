@@ -185,23 +185,3 @@ export const OldPlugin: Story = {
     </Screen>
   ),
 }
-
-export const ByDay: Story = {
-  name: "Take B, by day",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <SearchScreen start="by-day" />
-    </Screen>
-  ),
-}
-
-export const AtAGlance: Story = {
-  name: "Take C, at a glance",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <SearchScreen start="at-a-glance" />
-    </Screen>
-  ),
-}
