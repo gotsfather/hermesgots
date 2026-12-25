@@ -62,6 +62,20 @@ An opt-in walkthrough with an opening app dialog and nonmodal coaching tips of a
 - Host STT and device-wide on-device transcription are separate. No device model or setting is changed here.
   See [Host STT practice](host-stt-practice.md) for the actual composer test.
 
+## Replay from Settings
+
+- **Works today:** open Settings → Guides → Host speech to text. The standard card is
+  identical in Spotlight and Lineup. Spotlight targets the active bot; in Lineup the user
+  chooses a linked, enabled bot by name and host. An unreachable or outdated host has an
+  explanation; no setup toggle, saved key, or provider is changed by opening the guide.
+- A previously declined or completed walkthrough can be run again without clearing a marker.
+  When dictation is already configured, **Use current setup** goes straight to the practice
+  offer; **Review setup** takes the full route. Practice still verifies host readiness and
+  opens an unsent thread only when requested. Back or dismissal never restarts the guide.
+- The card is in Storybook at **Redesign/Molecules/Settings guides**. Future app- or device-level tours add
+  their own actionable row inside this same card, not another section and not a bot chooser.
+  Native first-run account/host linking is not a replay action.
+
 ## Visual audit
 
 Against a running Storybook, `scripts/audit-host-stt-setup.py` measures six viewport

@@ -27,8 +27,9 @@ import {
   SparklesIcon,
   WrenchIcon,
 } from "lucide-react"
-import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
+import { offersHostSttGuide } from "@/lib/host-stt-guide"
 import { readDictation } from "@/chat-next/api"
 import { Button } from "@/components/ui/button"
 
@@ -167,6 +168,8 @@ type Sheet =
   | { kind: "delete" }
 
 export interface ProfilePlaceOptions {
+  replayHostStt?: boolean
+  onReplayHandled?: () => void
   /** Whether the profile is the page shown: the hook stays mounted, and reads only then. */
   onScreen: boolean
   tab: ProfileTab
@@ -405,7 +408,24 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     speechModelOn ? `${speechModelOn.baseUrl}\n${speechModelOn.apiKey}` : "",
   )
   const shownSpeech = speechModel.read.state === "read" ? speechModel.read.value : undefined
-  const setupOffered = has(CONFIG_TABS.stt.feature) && has(SPEECH_MODEL) && has("stt_settings")
+  const setupOffered = offersHostSttGuide(info?.features)
+  // An explicit Settings visit is independent of the first-enable marker. Consume its intent
+  // once so returning from Providers or navigating Back does not restart a dismissed guide.
+  const replay = !!(options.replayHostStt && guideScope && info !== undefined)
+  const [claimedReplay, setClaimedReplay] = useState(false)
+  if (replay !== claimedReplay) {
+    setClaimedReplay(replay)
+    if (replay && setupOffered) setGuide({ step: "offer", entry: "settings-guides" })
+  }
+  const consumeReplay = useEffectEvent(() => {
+    if (!setupOffered) tell.error("This host’s speech guide isn’t available.")
+    options.onReplayHandled?.()
+  })
+  useLayoutEffect(() => {
+    if (replay) consumeReplay()
+  }, [replay])
+  const checkingSetup = stt.read.state !== "read" || speechModel.read.state !== "read"
+  const setupFailed = stt.read.state === "failed" || speechModel.read.state === "failed"
   const setupSeen = useLiveQuery(
     async () =>
       onScreen ? Boolean((await db.settings.get(speechSetupKey(bot.id)))?.value) : false,
@@ -1061,7 +1081,23 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         !sheet &&
         (!page || page === "providers" || (page === "stt" && guide.step === "offer")) && (
           <Suspense fallback={null}>
-            {guide.step === "route" && (!shownSpeech || (!guideLocal && !guideCloud)) ? (
+            {guide.entry === "settings-guides" && guide.step === "offer" && checkingSetup ? (
+              <GuideTip
+                anchor="host-stt-enable"
+                alignAnchor="host-stt-dictation-card"
+                title={setupFailed ? "Couldn’t read this bot’s setup" : "Checking this bot’s setup"}
+                body="Your existing dictation settings stay as they are."
+                onClose={exitGuide}
+                actions={setupFailed && (
+                  <Button size="lg" variant="secondary" onClick={() => {
+                    stt.again()
+                    speechModel.again()
+                  }}>
+                    Retry
+                  </Button>
+                )}
+              />
+            ) : guide.step === "route" && (!shownSpeech || (!guideLocal && !guideCloud)) ? (
               <GuideTip
                 alignAnchor="host-stt-dictation-card"
                 anchor="host-stt-enable"
@@ -1095,10 +1131,17 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 local={guideLocal}
                 cloud={guideCloud}
                 readyCloud={readyCloud}
+                configured={
+                  guide.entry === "settings-guides" && !!hears && rowOn(hears, DICTATION_KEY) &&
+                  !!shownSpeech?.providers.some((p) => p.chosen && p.inUse)
+                }
+                onUseCurrent={() => {
+                  if (shownSpeech) setGuide({ step: "practice", provider: shownSpeech.provider.name })
+                }}
                 onAccept={startGuide}
                 onDecline={() => {
                   exitGuide()
-                  void rememberSetup().catch(() => undefined)
+                  if (guide.entry !== "settings-guides") void rememberSetup().catch(() => undefined)
                 }}
                 onRoute={chooseRoute}
                 onPractice={() => void practice()}

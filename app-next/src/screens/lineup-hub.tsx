@@ -325,6 +325,7 @@ function LineupFor({
                     section={section}
                     backTo={backTo}
                     hostUrl={hostKey}
+                    onHostStt={(id) => openIn(id, "profile", { replayGuide: "host-stt" })}
                     onOpen={(id) => turn(() => visit(lineupPath(`settings/${id}`)), "settings")}
                     onOpenHost={(url) =>
                       turn(

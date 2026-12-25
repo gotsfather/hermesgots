@@ -14,6 +14,9 @@ export function HostSttGuide({
   local,
   cloud,
   readyCloud,
+  configured,
+  onUseCurrent,
+  entry,
   onAccept,
   onDecline,
   onRoute,
@@ -28,6 +31,8 @@ export function HostSttGuide({
   local: boolean
   cloud: boolean
   readyCloud: boolean
+  configured?: boolean
+  onUseCurrent?: () => void
   onAccept: () => void
   onDecline: () => void
   onRoute: (route: HostGuideRoute) => void
@@ -39,14 +44,18 @@ export function HostSttGuide({
   if (step === "offer")
     return (
       <AskOnce
-        title="Set up Host STT?"
-        body="Want a little help setting up speech to text for this bot? We’ll show you where to go."
-        yes="Guide me"
-        no="Set up myself"
+        title={configured ? "Try Host STT?" : "Set up Host STT?"}
+        body={
+          configured
+            ? `Speech to text is already on for ${name}. Try its current setup, or walk through the settings.`
+            : "Want a little help setting up speech to text for this bot? We’ll show you where to go."
+        }
+        yes={configured ? "Use current setup" : "Guide me"}
+        no={configured ? "Review setup" : entry === "settings-guides" ? "Not now" : "Set up myself"}
         danger={false}
         neutral
-        onYes={onAccept}
-        onNo={onDecline}
+        onYes={configured && onUseCurrent ? onUseCurrent : onAccept}
+        onNo={configured ? onAccept : onDecline}
         onDismiss={onClose}
       />
     )
