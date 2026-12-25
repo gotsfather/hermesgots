@@ -7,7 +7,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core"
 
 import type { CleanupMode, LocalModelId, LocalModelsState, SmartEngineId } from "@/lib/local-model"
 import { isDesktop } from "@/lib/desktop"
-import { desktopModelBridge } from "@/lib/desktop-dictation"
+import { desktopModelBridge, setDesktopSmartEngine } from "@/lib/desktop-dictation"
 import { isNative } from "@/lib/platform"
 
 const PLUGIN = "LocalStt"
@@ -43,10 +43,11 @@ export function localModelAvailable() {
 }
 
 /**
- * Mirrors Developer's Smart model to the phone, which keeps each engine's file in a folder of its
- * own: Smart then reads as downloaded or not for the engine now behind it. The Mac runs Coot only.
+ * Mirrors Developer's Smart model to the phone or the Mac app, which keep each engine's file in a
+ * folder of its own: Smart then reads as downloaded or not for the engine now behind it.
  */
-export async function setPhoneSmartEngine(engine: SmartEngineId) {
+export async function setDeviceSmartEngine(engine: SmartEngineId) {
+  if (isDesktop()) return setDesktopSmartEngine(engine)
   if (!localModelAvailable()) return
   await LocalStt.setSmartEngine({ engine }).catch((error: unknown) =>
     console.debug("[gots] setting the Smart model", error),

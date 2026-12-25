@@ -73,7 +73,7 @@ test("the Smart Cleanup switch is mirrored to the phone and gates native Smart c
 
 test("Developer's Smart model is mirrored to the phone, which drops the engine it leaves", () => {
   const bubble = read("src/lib/bubble.ts")
-  assert.match(bubble, /void setPhoneSmartEngine\(engine\)/)
+  assert.match(bubble, /void setDeviceSmartEngine\(engine\)/)
   const bridge = read("src/lib/local-model-bridge.ts")
   assert.match(bridge, /\.setSmartEngine\(\{ engine \}\)/)
   const plugin = read("android/app/src/main/java/dev/hermesgots/LocalSttPlugin.kt")
@@ -85,4 +85,13 @@ test("Developer's Smart model is mirrored to the phone, which drops the engine i
   const config = read("android/app/src/main/java/dev/hermesgots/BubbleConfig.kt")
   assert.match(config, /private const val SMART_ENGINE = "smartEngine"/)
   assert.match(config, /fun setSmartEngine\(context: Context, id: String\)/)
+})
+
+test("the Mac takes Developer's Smart model through the same mirror as the phone", () => {
+  const bridge = read("src/lib/local-model-bridge.ts")
+  assert.match(bridge, /if \(isDesktop\(\)\) return setDesktopSmartEngine\(engine\)/)
+  const command = /dictation_set_smart_engine/
+  assert.match(read("src/lib/desktop-dictation.ts"), command)
+  assert.match(read("src-tauri/src/dictation.rs"), command)
+  assert.match(read("src-tauri/src/lib.rs"), command)
 })

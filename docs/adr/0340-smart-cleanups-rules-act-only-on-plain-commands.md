@@ -32,12 +32,12 @@ The rules alone now change 11 of those 1,494 lines. On lines that need a fix the
 take 1 further away, against 105 and 51 before. The Kotlin, Rust and Python versions give the same
 output on 5,748 dataset lines.
 
-## Muesli is the phone's default, and SpeakoFlow Mini a fourth engine
+## Muesli is the default, and SpeakoFlow Mini a fourth engine
 
-Muesli Cleanup replaces Coot Scribe as the phone's default (ADR 0318), by the owner's choice on the
+Muesli Cleanup replaces Coot Scribe as the default (ADR 0318), by the owner's choice on the
 scores below. A phone that ran Coot by default reads Smart as not downloaded until it has Muesli, and
 types the words as heard meanwhile; Coot's file stays, so picking it in Developer brings it straight
-back. A Mac keeps Coot.
+back. The Mac app follows (ADR 0341).
 
 Developer › Smart model also offers SpeakoFlow Mini 0.8B (`SpeakoFlow/speakoflow-mini`, a
 Qwen3.5-0.8B fine-tune, Apache-2.0, 0.5 GB), with its published prompt and turn. Lines that came out exactly right, ignoring number style and small filler words, with the

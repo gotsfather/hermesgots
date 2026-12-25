@@ -13,6 +13,7 @@ import {
   type CleanupMode,
   type LocalModelId,
   type LocalModelsState,
+  type SmartEngineId,
 } from "@/lib/local-model"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
 
@@ -132,6 +133,13 @@ export async function setDesktopSmartCleanup(on: boolean) {
   if (!isDesktop()) return
   await desktopInvoke("dictation_set_smart_switch", { on }).catch((error: unknown) =>
     console.debug("[gots] setting smart cleanup on the Mac", error),
+  )
+}
+
+/** Mirrors Developer's Smart model to the shell, as the phone's copy is (`setDeviceSmartEngine`). */
+export async function setDesktopSmartEngine(engine: SmartEngineId) {
+  await desktopInvoke("dictation_set_smart_engine", { engine }).catch((error: unknown) =>
+    console.debug("[gots] setting the Smart model on the Mac", error),
   )
 }
 

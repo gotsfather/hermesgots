@@ -768,7 +768,7 @@ The local model that tidies a local take's words on the phone. It is shown and r
 _Avoid_: Smart mode, AI cleanup, local cleaning
 
 **Smart model**:
-Which model stands behind **Smart Cleanup** on this phone, picked in Developer settings: Muesli Cleanup (the default), Coot Scribe, Emberon-2 or SpeakoFlow Mini. Each is a download of its own, and everywhere else the model is named *Smart*, with the size of the one picked (ADR 0318).
+Which model stands behind **Smart Cleanup** on this phone or Mac, picked in Developer settings: Muesli Cleanup (the default), Coot Scribe, Emberon-2 or SpeakoFlow Mini. Each is a download of its own, and everywhere else the model is named *Smart*, with the size of the one picked (ADR 0318).
 _Avoid_: cleanup engine, Smart version
 
 **Vocabulary**:

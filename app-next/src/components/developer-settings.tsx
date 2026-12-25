@@ -41,7 +41,7 @@ export function DeveloperSettings({
 }: {
   settings?: DeviceSettings
   onSmartCleanup: (on: boolean) => void
-  /** Whether this device can switch the model behind Smart: a phone, where the engines live. */
+  /** Whether this device runs Smart itself and can switch the model behind it: a phone or the Mac app. */
   smartEngines?: boolean
   onSmartEngine?: (engine: SmartEngineId) => void
   onComposerModelPicker: (on: boolean) => void

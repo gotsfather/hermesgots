@@ -615,7 +615,7 @@ test("Apple Speech is listed only where the Mac's state offers it, and has nothi
   )
 })
 
-test("Smart stays one row whose size follows the engine the phone reports behind it", () => {
+test("Smart stays one row whose size follows the engine the device reports behind it", () => {
   assert.deepEqual(
     SMART_ENGINES.map((one) => one.id),
     ["muesli", "coot", "emberon", "speakoflow"],
@@ -632,7 +632,7 @@ test("Smart stays one row whose size follows the engine the phone reports behind
   assert.equal(
     smartModelFor(base)?.sizeLabel,
     "0.5 GB",
-    "a Mac reports no engine and keeps Coot's size",
+    "no engine reported is the default's size",
   )
   const emberon = smartModelFor({ ...base, smartEngine: "emberon" })
   assert.equal(emberon?.title, "Smart")

@@ -1,13 +1,15 @@
 //! On-device dictation for the Mac app: the phone's pipeline, the same models and the same rules,
 //! in Rust. `Dictation` is what the shell holds: the model store, the transcription engine and the
-//! Smart cleanup engine, one model in memory at a time as the phone keeps them (ADR 0284).
+//! Smart cleanup engine, both kept in memory only where there is room, as the phone keeps them
+//! (ADR 0318).
 
 pub mod apple;
 pub mod audio;
 pub mod catalogue;
 pub mod hold;
-pub mod overlay;
 pub mod litert;
+pub mod overlay;
+pub mod room;
 pub mod settings;
 pub mod smart;
 pub mod smart_pass;
@@ -20,6 +22,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use apple::Apple;
+use room::{Memory, SPEECH_WORK_BYTES};
 
 pub use store::{ModelsState, Store};
 
@@ -35,6 +38,7 @@ pub struct Dictation {
     pub store: Store,
     engines: Mutex<Engines>,
     apple: Option<Arc<Apple>>,
+    memory: Box<dyn Fn() -> Memory + Send + Sync>,
 }
 
 struct Engines {
@@ -53,7 +57,15 @@ impl Dictation {
                 smart: smart::Smart::new(),
             }),
             apple: None,
+            memory: Box::new(Memory::default),
         }
+    }
+
+    /// Asks `memory` how much is free before a model loads beside another. Without it one model is in
+    /// memory at a time.
+    pub fn with_memory(mut self, memory: impl Fn() -> Memory + Send + Sync + 'static) -> Self {
+        self.memory = Box::new(memory);
+        self
     }
 
     /// Offers Apple Speech too: `helper` is the `gots-speech` program, `scratch` a folder for the
@@ -88,9 +100,10 @@ impl Dictation {
         if let (Some(model), Some(apple)) = (self.store.selected(), self.apple.as_ref())
             && model.id == catalogue::APPLE_ID
         {
-            // One model in memory at a time holds for Apple's too: Coot Scribe goes first.
+            // Apple's model is macOS's own process, which says nothing of its size: Smart stays on the
+            // margin alone.
             let mut engines = self.engines.lock().unwrap();
-            if engines.smart.is_loaded() {
+            if engines.smart.loaded().is_some() && !(self.memory)().fits(SPEECH_WORK_BYTES) {
                 engines.smart.close();
             }
             if engines.stt.is_loaded() {
@@ -114,14 +127,17 @@ impl Dictation {
             return Err("Apple Speech hears a take through `transcribe_wav`.".into());
         }
         let mut engines = self.engines.lock().unwrap();
-        // One model in memory at a time: Coot Scribe and Apple's helper go before this one loads.
-        if engines.smart.is_loaded() {
+        let need = catalogue::total_bytes(model) + SPEECH_WORK_BYTES;
+        if !engines.stt.is_loaded()
+            && engines.smart.loaded().is_some()
+            && !(self.memory)().fits(need)
+        {
             engines.smart.close();
         }
         if let Some(apple) = self.apple.as_ref() {
             apple.release();
         }
-        let folder = self.store.dir(model.id);
+        let folder = self.store.dir(model);
         Ok(engines.stt.transcribe(model.id, &folder, samples)?.text)
     }
 
@@ -135,18 +151,25 @@ impl Dictation {
         if words.trim().is_empty() || self.store.cleanup() != "smart" {
             return heard;
         }
+        // Read once: Developer can pick another engine mid-take, and one take's weights and turn have to
+        // be the same engine's.
+        let chosen = self.store.smart_engine();
         let path = self
             .store
-            .dir(catalogue::SMART_ID)
-            .join(catalogue::SMART_FILE.name);
+            .dir(&chosen.model)
+            .join(chosen.model.files[0].name);
         let mut engines = self.engines.lock().unwrap();
-        if engines.stt.is_loaded() {
-            engines.stt.close();
+        if engines.smart.loaded() != Some(chosen.id) {
+            // The engine left behind goes before the room is counted.
+            engines.smart.close();
+            if !(self.memory)().fits(chosen.resident_bytes) {
+                engines.stt.close();
+                if let Some(apple) = self.apple.as_ref() {
+                    apple.release();
+                }
+            }
         }
-        if let Some(apple) = self.apple.as_ref() {
-            apple.release();
-        }
-        match engines.smart.clean(&path, words) {
+        match engines.smart.clean(chosen, &path, words) {
             Ok(Some(text)) => Cleaned { text, smart: true },
             Ok(None) => heard,
             Err(error) => {
@@ -156,7 +179,15 @@ impl Dictation {
         }
     }
 
-    /// Releases both models, as the app does when dictation is turned off.
+    /// Releases the engine Developer switched away from; a take being tidied finishes with it first.
+    pub fn release_left_engine(&self) {
+        let mut engines = self.engines.lock().unwrap();
+        if engines.smart.loaded() != Some(self.store.smart_engine().id) {
+            engines.smart.close();
+        }
+    }
+
+    /// Releases both models, when the system asks for memory or as the app does when dictation is turned off.
     pub fn release(&self) {
         let mut engines = self.engines.lock().unwrap();
         engines.stt.close();
@@ -318,7 +349,7 @@ esac
 
         // Lite on disk as far as the store can tell; LiteRT itself is missing, so hearing fails.
         let lite = catalogue::model("lite").unwrap();
-        let folder = dictation.store.dir(lite.id);
+        let folder = dictation.store.dir(lite);
         std::fs::create_dir_all(&folder).unwrap();
         for file in lite.files {
             std::fs::File::create(folder.join(file.name))

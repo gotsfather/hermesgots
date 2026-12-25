@@ -58,20 +58,20 @@ export const ENCODER_F16_20S: LocalModelFile = {
   sha256: "b11618955cf618bb2a4f6a04bca1bee88db1af50f881fb76f3816d2f3a3ec3cc",
 }
 
-/** Smart's weights on a Mac: Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B. */
+/** The weights of the engine behind Smart until Developer picks another: Muesli Cleanup 0.8B. */
 export const SMART_MODEL_FILE: LocalModelFile = {
-  name: "coot-scribe-0.8b-Q4_K_M.gguf",
-  bytes: 534_701_696,
-  sha256: "1793963f204f8a48ad712afe02f2ff90e957e010006654800a142cf4a1095175",
+  name: "qwen35-0.8b-muesli-v12-Q4_K_M.gguf",
+  bytes: 529_296_832,
+  sha256: "3e3eabc91542e66f672230b7361917f5fa3a1e06ace61e8157c7a34d121abf8a",
 }
 
 const SPEECH_REPO = "litert-community/fluid-speech-pro"
-const SMART_REPO = "Coot-AI/coot-scribe-0.8b"
+const SMART_REPO = "Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf"
 
 /**
- * The speech model sets and the Smart cleanup model this phone can download. Smart's row carries
- * the Mac's Coot Scribe; on a phone `smartModelFor` gives it the size of the engine Developer picked, whose
- * file and checksum the phone keeps (`LocalSttModels.SMART_ENGINES`).
+ * The speech model sets and the Smart cleanup model this device can download. Smart's row carries
+ * the default engine; `smartModelFor` gives it the size of the one Developer picked, whose file and
+ * checksum the device keeps (`LocalSttModels.SMART_ENGINES` on a phone, `catalogue.rs` on a Mac).
  */
 export const LOCAL_MODELS: LocalModel[] = [
   {
@@ -164,7 +164,7 @@ export interface LocalModelsState {
   models: LocalModelStatus[]
   /** Whether a local take's words are tidied by the Smart model or typed as heard. */
   cleanup: CleanupMode
-  /** Which model stands behind Smart on this phone (Developer › Smart model); unset on a Mac. */
+  /** Which model stands behind Smart on this device (Developer › Smart model). */
   smartEngine?: SmartEngineId
 }
 
@@ -178,7 +178,7 @@ export interface SmartEngine {
   sizeLabel: string
 }
 
-/** The phone's Smart engines, as `LocalSttModels.SMART_ENGINES` names them; the default, Muesli, first. */
+/** The Smart engines, as the phone's `LocalSttModels.kt` and the Mac's `catalogue.rs` name them; the default, Muesli, first. */
 export const SMART_ENGINES: SmartEngine[] = [
   {
     id: "muesli",

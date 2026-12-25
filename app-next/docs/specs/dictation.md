@@ -113,9 +113,9 @@ unlike its line here fails the tests.
   A ready model shows an icon-only delete button (never a Downloaded text), and the chosen model or
   cleanup choice wears a tick. No transcription model is chosen without a press: the Model row reads
   “Not selected” until one is. Normal is the default cleanup, and deleting Smart returns the choice
-  to Normal. On a phone the Smart model is Muesli Cleanup 0.8B's Q4_K_M GGUF (0.5 GB,
+  to Normal. On a phone and a Mac alike the Smart model is Muesli Cleanup 0.8B's Q4_K_M GGUF (0.5 GB,
   `Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf`) unless Developer › Dictation › Smart model picks
-  Coot Scribe 0.8B (0.5 GB), Emberon-2 350M (0.2 GB) or SpeakoFlow Mini 0.8B (0.5 GB) (ADR 0318, ADR 0340); a Mac runs Coot Scribe; Smart keeps its name and its row either
+  Coot Scribe 0.8B (0.5 GB), Emberon-2 350M (0.2 GB) or SpeakoFlow Mini 0.8B (0.5 GB) (ADR 0318, ADR 0340, ADR 0341); Smart keeps its name and its row either
   way, and its size follows the model behind it. It runs on the phone through llama.cpp as a separate
   cleanup step from the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
   off by default (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it
@@ -235,8 +235,8 @@ over the same History (ADR 0310).
   stays down after it.
 - The models run on the Mac through LiteRT 2.4.1, the version the phone pins, with the Metal
   accelerator tried first for Fluid Speech Pro, and Smart cleanup through llama.cpp on Metal. Only an
-  Apple Silicon Mac on macOS 14 or later can load them. One model is in memory at a time, as on the
-  phone.
+  Apple Silicon Mac on macOS 14 or later can load them. Both models stay loaded only while the Mac
+  has room for both, and both are released when macOS asks for memory, as on the phone (ADR 0341).
 - On macOS 26, where the Speech framework says the Mac can run it and knows the Mac's language, the
   Model sheet also lists Apple Speech (SpeechTranscriber, ADR 0313) after the two Fluid Speech Pro
   sets, as “On this Mac · Built into macOS”. Its download arrow asks macOS for the language's model,
