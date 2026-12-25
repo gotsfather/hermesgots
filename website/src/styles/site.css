@@ -314,19 +314,24 @@ kbd:not(:where(.ss-stage *)) {
   backdrop-filter: blur(14px);
 }
 
-/* The nav's button says less on a phone, where the social links make way too */
+/* The nav's button says less on a tablet and a phone, and on a phone the social links make way too */
 .nav-bar .btn-sm .short {
   display: none;
 }
 
-@media (max-width: 520px) {
-  .nav-bar .btn-sm .long,
-  .nav-social {
+@media (max-width: 900px) {
+  .nav-bar .btn-sm .long {
     display: none;
   }
 
   .nav-bar .btn-sm .short {
     display: inline;
+  }
+}
+
+@media (max-width: 520px) {
+  .nav-social {
+    display: none;
   }
 }
 
@@ -409,6 +414,17 @@ kbd:not(:where(.ss-stage *)) {
 .nav-social:hover {
   background: var(--line);
   color: var(--ink);
+}
+
+.nav-bar .btn {
+  white-space: nowrap;
+}
+
+/* A tablet's bar holds every link and the button's one line, so the links sit closer. */
+@media (max-width: 900px) {
+  .nav-links a {
+    padding-inline: 0.4375rem;
+  }
 }
 
 @media (max-width: 760px) {

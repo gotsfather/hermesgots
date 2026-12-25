@@ -185,7 +185,7 @@ A Developer ID replaces it: Tauri reads six names from the environment.
 Set them on the workflow in place of the self-signed step, turn the hardened runtime back on with the
 microphone's `com.apple.security.device.audio-input` entitlement, and add `bundle.macOS.entitlements`
 where a capability needs one (push does, since APNs needs the aps-environment entitlement). Moving to
-it makes every Mac allow Gots once more. `docs/self-hosting.md` lists every secret the CI reads, which
+it makes every Mac allow Gots once more. `docs/wiki/build-settings.md` lists every secret the CI reads, which
 is where a new name is added in the same pull request.
 
 ## What it does not carry

@@ -38,7 +38,8 @@ while IFS= read -r file; do
     # The rest of the app: its own gates build and test it.
     app-next/*) next=true ;;
     plugin/*) plugin=true ;;
-    website/*) website=true ;;
+    # The wiki's pages are built into the website, whose build is what checks their links.
+    website/* | docs/wiki/*) website=true ;;
     # The app site's own build and deploy configuration: it changes how the app is published.
     netlify.toml) next=true ;;
     # The files the development image is built from: its own recipe, not the packages baked into it
