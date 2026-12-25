@@ -312,7 +312,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       read.reread()
       return value
     } catch (error) {
-      tell(said(error, `Couldn’t reach ${bot.host}`))
+      tell(said(error, `Couldn’t reach ${bot.host}`), "failure")
       return undefined
     } finally {
       setBusy(false)
@@ -336,7 +336,10 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     setSheet("")
     const back = await write(() => controlRoutine(host, r.id, "resume"))
     if (back?.nextRunAt)
-      tell(`Resumed. Next run ${dayLow(back.nextRunAt, now)} at ${clockOf(back.nextRunAt)}`)
+      tell(
+        `Resumed. Next run ${dayLow(back.nextRunAt, now)} at ${clockOf(back.nextRunAt)}`,
+        "success",
+      )
   }
   const askFix = (r: HostRoutine) =>
     onAsk(
@@ -358,7 +361,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       driver.close()
       setAsking((all) => all.filter((a) => a.id !== id))
       failed()
-      tell(`Couldn’t reach ${bot.host}`)
+      tell(`Couldn’t reach ${bot.host}`, "failure")
       return
     }
     setAsking((all) => all.map((a) => (a.id === id ? { ...a, sent: true } : a)))

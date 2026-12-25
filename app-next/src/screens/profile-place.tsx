@@ -134,6 +134,7 @@ import { tell } from "@/lib/tell"
 import { useModelMenu } from "@/lib/use-model-menu"
 import { useAllProfiles, useProfile } from "@/lib/shared-records"
 import { useHostRead } from "@/screens/host-reads"
+import { play } from "@/lib/sounds"
 
 const HostSttGuide = lazy(() =>
   import("@/components/host-stt-guide").then((m) => ({ default: m.HostSttGuide })),
@@ -358,6 +359,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     setBusy(true)
     try {
       await renameBot(profile, next)
+      play("success")
       setRenaming(false)
     } catch (error) {
       tell.error(words(error, "Couldn’t rename it."))

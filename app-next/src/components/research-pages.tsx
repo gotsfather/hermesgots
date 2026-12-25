@@ -1096,7 +1096,12 @@ export function Sheets({
                     Made {l.made} · {l.left}
                   </span>
                 </span>
-                <PillButton size={44} className="bg-card" onClick={() => share.copy(l)}>
+                <PillButton
+                  size={44}
+                  className="bg-card"
+                  sound="none"
+                  onClick={() => share.copy(l)}
+                >
                   Copy
                 </PillButton>
                 <button
@@ -1267,7 +1272,7 @@ export function Sheets({
             {signedIn && (
               <SheetRow icon={Share2Icon} title="Share" onClick={() => onSheet("share")} />
             )}
-            <SheetRow icon={CopyIcon} title="Copy as Markdown" onClick={onCopy} />
+            <SheetRow icon={CopyIcon} title="Copy as Markdown" sound="none" onClick={onCopy} />
             {(!c.review || c.stats.length > 0) && (
               <SheetRow
                 icon={ChartColumnIcon}

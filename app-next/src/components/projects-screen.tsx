@@ -673,6 +673,7 @@ function NewProjectSheet({
                 key={r}
                 type="button"
                 aria-pressed={has}
+                data-sound="check"
                 onClick={() => setPicked(has ? picked.filter((x) => x !== r) : [...picked, r])}
                 className="flex h-11 items-center justify-between rounded-xl px-3 text-left font-mono text-sm hover:bg-accent"
               >

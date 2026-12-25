@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { tell } from "@/lib/tell"
+import { play } from "@/lib/sounds"
 
 /** Copies text, saying so when the browser refuses: one wording, and one place a refusal is handled. */
 export async function copyText(text: string, done?: () => void) {
   try {
     await navigator.clipboard.writeText(text)
+    play("copy")
     done?.()
   } catch {
     tell.error("Couldn’t copy that.")

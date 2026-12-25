@@ -23,6 +23,7 @@ import {
   type NtfyState,
 } from "@/lib/push-transport"
 import { tell } from "@/lib/tell"
+import { play } from "@/lib/sounds"
 
 const FIELDS: Record<NtfyField, { title: string; icon: typeof GlobeIcon }> = {
   topic: { title: "Topic", icon: HashIcon },
@@ -172,6 +173,7 @@ function FieldSheet({
     setBusy(true)
     try {
       await onSave(value)
+      play("success")
     } catch (error) {
       tell.error(words(error, "Couldn’t save that."))
       setBusy(false)

@@ -138,6 +138,7 @@ export function SmartEngineSheet({
             key={one.id}
             type="button"
             aria-pressed={on}
+            data-sound="select"
             onClick={() => onPick(one.id)}
             className={cn(
               "flex min-h-[60px] w-full items-center gap-3 rounded-[14px] px-2.5 text-left",
