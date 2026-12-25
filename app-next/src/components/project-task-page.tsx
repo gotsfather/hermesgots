@@ -256,7 +256,7 @@ function Shot({ kind, onOpen }: { kind: ShotKind; onOpen: () => void }) {
               And back on Sunday?
             </span>
             <span className="text-[10px] leading-snug">The 17:52 has seats.</span>
-            <span className="mt-auto flex h-7 items-center rounded-full bg-muted px-2.5 text-[10px] text-muted-foreground">
+            <span className="mt-auto flex h-7 shrink-0 items-center overflow-hidden rounded-full bg-muted px-2.5 text-[10px] whitespace-nowrap text-muted-foreground">
               Sends when you’re back
             </span>
           </>
