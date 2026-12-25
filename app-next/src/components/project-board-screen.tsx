@@ -179,6 +179,7 @@ export function ProjectBoardScreen({ start = "board" }: { start?: ProjectBoardSt
   const count = (id: LaneId) => inLane(id).length
   const needing = tasks.filter((t) => t.needs)
   const working = tasks.filter((t) => t.spin).length
+  const quiet = !tasks.some((t) => t.source === "chat")
   const go = (t: Task) => setOpen(t.id)
   const send = (text: string) => {
     setSent([...sent, text])
@@ -241,7 +242,13 @@ export function ProjectBoardScreen({ start = "board" }: { start?: ProjectBoardSt
         {column(lane, true)}
       </div>
     ) : (
-      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto pb-3">
+      // The lanes end above the chat's button, so it never stands on a card.
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 gap-3 overflow-x-auto",
+          chat === "foot" && !quiet && !(desktop && task) ? "pb-14" : "pb-3",
+        )}
+      >
         {backlog ? (
           <div className="flex min-h-0 w-[250px] shrink-0 flex-col *:min-h-0 *:flex-1">
             {column("backlog")}
@@ -476,7 +483,7 @@ export function ProjectBoardScreen({ start = "board" }: { start?: ProjectBoardSt
   let content: ReactNode = page
   let foot: ReactNode =
     view === "health" ? undefined : (
-      <ChatDock open={talk} onOpen={setTalk} onSend={send}>
+      <ChatDock open={talk} quiet={quiet} onOpen={setTalk} onSend={send}>
         {talkPane}
       </ChatDock>
     )

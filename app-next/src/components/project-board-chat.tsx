@@ -197,9 +197,12 @@ export function ChatDock({
   open,
   onOpen,
   onSend,
+  quiet,
   children,
 }: {
   open: boolean
+  /** No task came from a chat yet, so there is none to unfold. */
+  quiet?: boolean
   onOpen: (open: boolean) => void
   onSend: (text: string) => void
   children: ReactNode
@@ -242,7 +245,7 @@ export function ChatDock({
               {children}
             </div>
           </section>
-        ) : (
+        ) : quiet ? null : (
           <button
             type="button"
             onClick={() => onOpen(true)}

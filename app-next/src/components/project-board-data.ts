@@ -42,7 +42,7 @@ export const BOARD_LANES: readonly LaneInfo[] = [
     id: "review",
     name: "In review",
     hand: "You merge it",
-    auto: "2 checks and your yes",
+    auto: "2 checks, then you",
     empty: "No pull requests waiting",
   },
   { id: "done", name: "Done", hand: "This week", auto: "This week", empty: "Merged work" },
