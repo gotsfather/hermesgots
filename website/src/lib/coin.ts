@@ -9,10 +9,10 @@
  * reads the page's `color-scheme`.
  */
 
-export type Eyes = "pill" | "dot" | "square" | "oval" | "diamond" | "line" | "visor"
-export type Finish = "matte" | "chalk" | "glass" | "clay" | "metal" | "neon"
+type Eyes = "pill" | "dot" | "square" | "oval" | "diamond" | "line" | "visor"
+type Finish = "matte" | "chalk" | "glass" | "clay" | "metal" | "neon"
 
-export interface Face {
+interface Face {
   name: string
   hue: number
   tone: "solid" | "light"
@@ -38,7 +38,7 @@ export const READY_FACES: readonly Face[] = [
 
 export type FaceName = "Ember" | "Copper" | "Marigold" | "Pickle" | "Pine" | "Lagoon" | "Sky" | "Cobalt" | "Plum" | "Blush"
 
-export const FACES = Object.fromEntries(READY_FACES.map((f) => [f.name, f])) as Record<FaceName, Face>
+const FACES = Object.fromEntries(READY_FACES.map((f) => [f.name, f])) as Record<FaceName, Face>
 
 export type CoinState =
   | "ready"
@@ -52,7 +52,7 @@ export type CoinState =
   | "listening"
   | "offline"
 
-export interface CoinOptions {
+interface CoinOptions {
   size?: number
   /** Holds every motion, for a coin that sits in a list. */
   still?: boolean

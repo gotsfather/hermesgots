@@ -58,13 +58,16 @@ if (title) {
 }
 
 // The bots' tabs: a press or the arrow keys pick a bot, and until the reader picks one they turn
-// on their own while the section is in view. Without the script every bot's panel is shown.
+// on their own while the section is in view and the reader is neither over it nor in it. Without the script every bot's panel is shown.
 document.querySelectorAll<HTMLElement>("[data-jobs]").forEach((jobs) => {
   const tabs = [...jobs.querySelectorAll<HTMLButtonElement>("[role=tab]")]
   const panels = [...jobs.querySelectorAll<HTMLElement>("[role=tabpanel]")]
   let current = 0
   let timer = 0
   let picked = false
+  let inView = false
+  let over = false
+  let focused = false
   const show = (next: number, focus = false) => {
     current = (next + tabs.length) % tabs.length
     tabs.forEach((tab, i) => {
@@ -74,9 +77,13 @@ document.querySelectorAll<HTMLElement>("[data-jobs]").forEach((jobs) => {
     panels.forEach((panel, i) => panel.classList.toggle("is-on", i === current))
     if (focus) tabs[current].focus()
   }
+  const turn = () => {
+    window.clearInterval(timer)
+    if (inView && !picked && !over && !focused) timer = window.setInterval(() => show(current + 1), 11000)
+  }
   const stop = () => {
     picked = true
-    window.clearInterval(timer)
+    turn()
   }
   tabs.forEach((tab, i) => {
     tab.addEventListener("click", () => {
@@ -93,10 +100,26 @@ document.querySelectorAll<HTMLElement>("[data-jobs]").forEach((jobs) => {
   })
   jobs.addEventListener("pointerdown", stop, { once: true })
   if (reduced || !("IntersectionObserver" in window)) return
+  jobs.addEventListener("mouseenter", () => {
+    over = true
+    turn()
+  })
+  jobs.addEventListener("mouseleave", () => {
+    over = false
+    turn()
+  })
+  jobs.addEventListener("focusin", () => {
+    focused = true
+    turn()
+  })
+  jobs.addEventListener("focusout", (event) => {
+    focused = jobs.contains(event.relatedTarget as Node | null)
+    turn()
+  })
   new IntersectionObserver(
-    ([entry]) => {
-      window.clearInterval(timer)
-      if (entry.isIntersecting && !picked) timer = window.setInterval(() => show(current + 1), 11000)
+    (entries) => {
+      inView = entries[entries.length - 1].isIntersecting
+      turn()
     },
     { threshold: 0.4 },
   ).observe(jobs)
