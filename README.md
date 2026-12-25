@@ -49,9 +49,9 @@ Web app · Android · needs a Hermes host on 0.22.5 or newer
 | Who it's for | anyone | the beta programme |
 | Cross-device sync | yours to set up: self-host the sync server | ready to go, hosted by us |
 | Notifications | ntfy | push, hosted by us |
-| Updates | with each dated release | every merge to main |
+| Updates | with each dated release, or every merge to main from the [latest build](https://github.com/gotsfather/hermesgots/releases/tag/latest) | every merge to main |
 
-A signed APK ships with each dated release. The beta build follows main, so it's the one to install if you want sync and push without running a server for them.
+A signed APK ships with each dated release, and the latest build of main sits beside the Mac's on the rolling `latest` pre-release. Both are signed with the same key, so one installs over the other. The beta build follows main, so it's the one to install if you want sync and push without running a server for them.
 
 ### 2. Put the plugin on your host
 
