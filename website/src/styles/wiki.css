@@ -261,6 +261,14 @@
   padding-right: 5rem;
 }
 
+/* A phone wraps a long command, so nothing hides past the edge or under Copy. */
+@media (max-width: 640px) {
+  .wiki-page pre[data-language="bash"] {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
 .wiki-copy {
   position: absolute;
   top: 0.5rem;
@@ -305,6 +313,10 @@
 
 .wiki-table img {
   margin: 0;
+}
+
+.wiki-table td:has(img) {
+  border: 0;
 }
 
 .wiki-note {
@@ -400,6 +412,8 @@
 
   .wiki-menu {
     min-height: 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-2) transparent;
     overflow-y: auto;
     overscroll-behavior: contain;
   }

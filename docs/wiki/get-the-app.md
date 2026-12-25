@@ -8,13 +8,13 @@ Gots hasn't had its first numbered release yet. Until it does, you get test vers
 
 | Where | How to get it today |
 | --- | --- |
-| **Web** | Open the test site, [candidate--hermesgots.netlify.app](https://candidate--hermesgots.netlify.app). |
+| **Web** | [Open the test site](https://candidate--hermesgots.netlify.app). Its address is `candidate--hermesgots.netlify.app`, with two dashes. |
 | **Mac** | Download [the latest test build](https://github.com/gotsfather/hermesgots/releases/tag/latest). |
 | **Android** | Invited testers get it through Firebase App Tester. Anyone else can [build it](build-the-apps.md). Join the waiting list on [hermesgots.dev](https://hermesgots.dev). |
 | **iPhone and iPad** | There's no app yet. Use the web version. |
 
 > [!IMPORTANT]
-> The test site needs one extra word when you link. Run this in step 4 of the [Quick start](quick-start.md), with your own address:
+> The test site needs one extra setting when you link, the `--origin` part. Run this in step 4 of the [Quick start](quick-start.md), with your own address:
 >
 > ```bash
 > hermes gots link --url https://my-computer.tail1234.ts.net --origin https://candidate--hermesgots.netlify.app

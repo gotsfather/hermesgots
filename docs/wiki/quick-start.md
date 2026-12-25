@@ -7,7 +7,7 @@ There are five steps. The first four happen on the computer that will run your b
 ## Before you start
 
 - **A computer that can stay on.** Mac, Linux, or Windows. When it sleeps, your bots sleep too.
-- **A phone, tablet or second computer** to use Gots on. The same computer works too.
+- **A phone, tablet or second computer** to use Gots on. The same computer works too. Look at [Get the app](get-the-app.md) now and pick web, Android or Mac: today, the web version needs one extra setting in step 4.
 - **A terminal.** That's the app where you type commands. On a Mac, open **Terminal**. On Linux, open your terminal app. On Windows, install [WSL](https://learn.microsoft.com/windows/wsl/install) and use its Ubuntu window, or use PowerShell.
 
 Copy each grey box below, paste it into the terminal, and press Enter.
@@ -96,7 +96,7 @@ The **gateway** is the part of Hermes that listens for apps like Gots. Say yes i
 
 ## 5. Open Gots
 
-[Get the app](get-the-app.md) for your device. That page also says what is available today and adds one line to step 4 if you use the web version.
+[Get the app](get-the-app.md) for your device.
 
 When it opens:
 

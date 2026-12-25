@@ -9,6 +9,10 @@ if (menu) {
   const fit = () => (menu.open = wide.matches)
   fit()
   wide.addEventListener("change", fit)
+  // The menu scrolls by itself on a wide screen, so bring the open page's row into it. Only the menu
+  // moves: scrollIntoView would take the page along.
+  const here = menu.querySelector<HTMLElement>('[aria-current="page"]')
+  if (here && wide.matches) menu.scrollTop = here.offsetTop - menu.offsetTop - menu.clientHeight / 2
 }
 
 document.querySelectorAll<HTMLElement>(".wiki-page pre").forEach((pre) => {
