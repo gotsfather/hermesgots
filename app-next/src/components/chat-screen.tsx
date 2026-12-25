@@ -151,7 +151,21 @@ export function ChatLog({
           case "stuck":
             return <StuckCard key={i} bot={bot} message={x.t} onOpen={noop} />
           case "browsing":
-            return <LiveTab key={i} name={bot.name} frame={x.frame} live onOpen={noop} onHold={noop} />
+            return (
+              <LiveTab key={i} name={bot.name} frame={x.frame} live onOpen={noop} onHold={noop} />
+            )
+          case "phoning":
+            return (
+              <LiveTab
+                key={i}
+                name={bot.name}
+                pan={{ focus: x.focus }}
+                frame={{ ...x.frame, title: "Phone", url: "" }}
+                live
+                onOpen={noop}
+                onHold={noop}
+              />
+            )
           case "failed":
             return (
               <Failed

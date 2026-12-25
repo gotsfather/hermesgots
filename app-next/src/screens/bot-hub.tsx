@@ -434,6 +434,11 @@ function BotHubFor({
       if (segment) turnPage(() => navigate(`${botPath(bot.id, "routines")}/${segment}`), "forward")
     },
     onBrowserTab: (tab) => openBrowserTab(tab),
+    onPhone: () =>
+      turnPage(
+        () => navigate(`${botPath(bot.id, "profile")}/${subpageSegment("phone")}`),
+        "forward",
+      ),
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
   })
