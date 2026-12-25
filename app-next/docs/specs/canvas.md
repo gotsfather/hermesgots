@@ -30,7 +30,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Standalone** · `standalone` · Works today · phone
   Opened from its home-screen shortcut, the page is the whole screen: no head, no list, edge to edge.
 - **Its widget** · `widget` · Works today · phone
-  The widget on a 4×4 home screen grid drawn in lines: drag its corner and it snaps to 2×2, 4×2 or 4×4. Refresh as a stepper under it, then its actions as list rows.
+  The widget on a 4×4 home screen grid drawn in lines: drag a corner bracket and it lands on 2×2, 4×2 or 4×4. Refresh as a stepper under it, then its actions as list rows.
 - **On the home screen** · `homescreen` · Works today · phone
   The same widgets on Android. Tap one to open the canvas.
 
@@ -141,9 +141,11 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The widget stands on a home screen's grid, drawn as hairlines down the middle of the gaps between
   cells, at the top left, drawn at its size.
-- Drag the corner: a frame follows the finger and the widget snaps to the nearest of 2×2, 4×2 and
-  4×4, drawn at that size as it goes. There is no tall 2×4. A tap on a cell sizes it to the smallest
-  size that reaches it, and the corner, 44 px whatever the grid's scale, takes the arrow keys.
+- Its handles are the brackets Canvas's tiles and Mac dictation's overlay wear, one round each
+  corner. Dragging any of them grows or shrinks the widget itself under the finger, from the top
+  left, drawn for the nearest of 2×2, 4×2 and 4×4 with a tick as it crosses into another, and it
+  lands on that size when let go. There is no tall 2×4. A tap on a cell sizes it to the smallest
+  size that reaches it, and the first bracket, 44 px whatever the grid's scale, takes the arrow keys.
 - No size label: the grid says it. A size the widget isn't made for is drawn faded inside a dashed
   frame, with Not made yet over the grid and a line saying to ask for it in Change it.
 - Light or dark is one icon button over the grid. Under a divider, Refresh is a stepped slider from

@@ -51,6 +51,7 @@ import {
   type WidgetSize,
 } from "./canvas-data"
 import { CANVAS_HUE_CLASS, canvasHueStyle } from "./canvas-hue"
+import { CornerBrackets, tick, type Corner } from "./corner-brackets"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
 import { MoreButton } from "./options-menu"
@@ -239,31 +240,6 @@ const cellsOf = (size: WidgetSize): [number, number] => [
   size === "4x4" ? 2 : 1,
 ]
 
-/** A haptic tick as a resize crosses into a new size, where the device has one. */
-const tick = () => navigator.vibrate?.(8)
-
-/** Which way out of the tile each corner points; the first is the one the keyboard holds. */
-const CORNERS = [
-  { side: 1, rise: -1, cursor: "cursor-nwse-resize" },
-  { side: -1, rise: -1, cursor: "cursor-nesw-resize" },
-  { side: 1, rise: 1, cursor: "cursor-nesw-resize" },
-  { side: -1, rise: 1, cursor: "cursor-nwse-resize" },
-] as const
-type Corner = (typeof CORNERS)[number]
-
-/** A corner's target, and the gap between the tile's edge and the bracket drawn round it. */
-const TARGET = 44
-const GAP = 6
-
-/** The middle of a quarter circle of radius `r`, top right, from its centre. */
-function bracket(r: number) {
-  const at = (degrees: number) => {
-    const angle = (degrees * Math.PI) / 180
-    return `${(r * Math.cos(angle)).toFixed(2)} ${(-r * Math.sin(angle)).toFixed(2)}`
-  }
-  return `M${at(75)} A${r} ${r} 0 0 1 ${at(15)}`
-}
-
 /**
  * A tile's resize, as Mac dictation's overlay is resized: a rounded bracket round each of its four
  * corners, following the tile's own curve a few pixels out. Dragging any of them grows the tile
@@ -297,7 +273,7 @@ function useTileResize({
     tick()
     onResize?.(sizes[(sizes.indexOf(size) + by + sizes.length) % sizes.length] ?? size)
   }
-  const down = (corner: Corner) => (e: ReactPointerEvent<HTMLButtonElement>) => {
+  const down = (corner: Corner, e: ReactPointerEvent<HTMLButtonElement>) => {
     const tile = box.current?.parentElement
     if (!tile || !onResize) return
     e.stopPropagation()
@@ -363,66 +339,15 @@ function useTileResize({
     e.preventDefault()
     step(by)
   }
-  const r = radius + GAP
   const corners = can && (
-    <span data-resize data-resizing={live ? "" : undefined} className="contents">
-      {CORNERS.map((corner, index) => {
-        const { side, rise, cursor } = corner
-        // Each corner's curve has its middle `radius` in from both edges; the bracket rides round it.
-        const anchor = {
-          [side > 0 ? "right" : "left"]: radius,
-          [rise > 0 ? "bottom" : "top"]: radius,
-        }
-        const held = live?.corner === corner
-        return (
-          <span key={index} aria-hidden className="absolute z-10 size-0" style={anchor}>
-            <svg
-              aria-hidden
-              className="pointer-events-none absolute overflow-visible"
-              style={{ left: -TARGET, top: -TARGET }}
-              width={2 * TARGET}
-              height={2 * TARGET}
-              viewBox={`${-TARGET} ${-TARGET} ${2 * TARGET} ${2 * TARGET}`}
-              fill="none"
-              strokeLinecap="round"
-            >
-              <g transform={`scale(${side} ${-rise})`}>
-                {/* A rim in the background's colour keeps the bracket clear of the tile under it. */}
-                <path d={bracket(r)} strokeWidth={8} className="stroke-background" />
-                <path
-                  d={bracket(r)}
-                  strokeWidth={4}
-                  className={cn(
-                    "stroke-foreground transition-colors motion-reduce:transition-none",
-                    held && "stroke-primary",
-                  )}
-                />
-              </g>
-            </svg>
-            <button
-              type="button"
-              aria-label={index ? undefined : `Make ${title} another size`}
-              aria-hidden={index ? true : undefined}
-              tabIndex={index ? -1 : undefined}
-              data-corner={`${rise > 0 ? "bottom" : "top"}-${side > 0 ? "right" : "left"}`}
-              onPointerDown={down(corner)}
-              onClick={click}
-              onKeyDown={index ? undefined : key}
-              className={cn(
-                "group pointer-events-auto absolute touch-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                cursor,
-              )}
-              style={{
-                width: TARGET,
-                height: TARGET,
-                left: side * r * Math.SQRT1_2 - TARGET / 2,
-                top: rise * r * Math.SQRT1_2 - TARGET / 2,
-              }}
-            />
-          </span>
-        )
-      })}
-    </span>
+    <CornerBrackets
+      radius={radius}
+      label={`Make ${title} another size`}
+      held={live?.corner}
+      onDown={down}
+      onClick={click}
+      onKey={key}
+    />
   )
   /** The tile's box: its cell, or while dragged its live size, held at the corner opposite. */
   const boxStyle = live

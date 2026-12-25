@@ -1,4 +1,3 @@
-import { MoveDiagonal2Icon } from "lucide-react"
 import {
   useLayoutEffect,
   useRef,
@@ -9,6 +8,7 @@ import {
 } from "react"
 
 import { cn } from "@/lib/utils"
+import { CornerBrackets, tick, type Corner } from "./corner-brackets"
 import { nearestWidgetSize, WIDGET_SIZES, WIDGET_SPAN, type WidgetSize } from "@/lib/widget-sizes"
 
 /** A launcher cell and the gap between two, so two cells are a 170 px tile and four are 356. */
@@ -16,8 +16,6 @@ const CELL = 77
 const GAP = 16
 const STEP = CELL + GAP
 const SIDE = 4 * CELL + 3 * GAP
-/** The grid's lines run down the middle of the gaps, so the frame stands half a gap outside. */
-const O = GAP / 2
 const BOX = SIDE + GAP
 
 /** The smallest size that reaches a cell, counted from 1 at the top left. */
@@ -28,11 +26,13 @@ const px = (cells: number) => cells * CELL + (cells - 1) * GAP
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
 /**
- * A widget on a home screen's grid, drawn as lines between its cells, sized by dragging its corner: the frame follows the
- * finger and the widget snaps to the nearest size it comes in, drawn at that size as it goes. A
- * tap on a cell sizes it to the smallest size that reaches that cell, and the corner, drawn outside
- * the scaled grid so it stays 44 px, takes the arrow keys. Shown in the
- * widget sheet, which draws `children` for whatever size is under the finger.
+ * A widget on a home screen's grid, drawn as lines between its cells, sized as Canvas's tiles and
+ * Mac dictation's overlay are: a rounded bracket round each of its corners, and dragging any of them
+ * grows or shrinks the widget itself under the finger, out of the widget being what grows it, drawn
+ * for the nearest size it comes in, with a tick as it crosses into another; let go, it lands on that
+ * size. A tap on a cell sizes it to the smallest size that reaches that cell, and the first bracket,
+ * drawn outside the scaled grid so it stays 44 px, takes the arrow keys. Shown in the widget sheet,
+ * which draws `children` for whatever size is under the finger.
  */
 export function WidgetResizeGrid({
   size,
@@ -48,7 +48,7 @@ export function WidgetResizeGrid({
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
-  const [drag, setDrag] = useState<{ w: number; h: number } | null>(null)
+  const [drag, setDrag] = useState<{ w: number; h: number; corner: Corner } | null>(null)
 
   useLayoutEffect(() => {
     const el = box.current
@@ -65,27 +65,46 @@ export function WidgetResizeGrid({
   const [cols, rows] = WIDGET_SPAN[live]
   const missing = !made.includes(live)
 
-  const pointAt = (e: PointerEvent) => {
-    const r = e.currentTarget.parentElement!.parentElement!.getBoundingClientRect()
-    return {
-      w: clamp((e.clientX - r.left) / scale - O, CELL * 0.6, SIDE),
-      h: clamp((e.clientY - r.top) / scale - O, CELL * 0.6, SIDE),
-    }
-  }
-  const onDown = (e: PointerEvent<HTMLButtonElement>) => {
+  const onDown = (corner: Corner, e: PointerEvent<HTMLButtonElement>) => {
     e.preventDefault()
     e.currentTarget.focus()
-    e.currentTarget.setPointerCapture(e.pointerId)
-    setDrag(pointAt(e))
-  }
-  const onMove = (e: PointerEvent<HTMLButtonElement>) => {
-    if (drag) setDrag(pointAt(e))
-  }
-  const onUp = () => {
-    if (!drag) return
-    const next = toCells(drag.w, drag.h)
-    setDrag(null)
-    if (next !== size) onSize(next)
+    const grip = e.currentTarget
+    try {
+      grip.setPointerCapture(e.pointerId)
+    } catch {
+      // The drag still follows the moves the handle hears.
+    }
+    const [c0, r0] = WIDGET_SPAN[size]
+    const w0 = px(c0)
+    const h0 = px(r0)
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let at = { w: w0, h: h0 }
+    let shown = size
+    const move = (ev: globalThis.PointerEvent) => {
+      // Out of the widget is what grows it, whichever corner is held.
+      at = {
+        w: clamp(w0 + (corner.side * (ev.clientX - x0)) / scale, CELL * 0.6, SIDE),
+        h: clamp(h0 + (corner.rise * (ev.clientY - y0)) / scale, CELL * 0.6, SIDE),
+      }
+      setDrag({ ...at, corner })
+      const next = toCells(at.w, at.h)
+      if (next !== shown) {
+        shown = next
+        tick()
+      }
+    }
+    const end = (ev: globalThis.PointerEvent) => {
+      grip.removeEventListener("pointermove", move)
+      grip.removeEventListener("pointerup", end)
+      grip.removeEventListener("pointercancel", end)
+      setDrag(null)
+      const next = toCells(at.w, at.h)
+      if (ev.type === "pointerup" && next !== size) onSize(next)
+    }
+    grip.addEventListener("pointermove", move)
+    grip.addEventListener("pointerup", end)
+    grip.addEventListener("pointercancel", end)
   }
   const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     const [c, r] = WIDGET_SPAN[size]
@@ -130,13 +149,6 @@ export function WidgetResizeGrid({
               </g>
             ))}
           </svg>
-          {drag && (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute top-0 left-0 rounded-[30px] bg-primary/10"
-              style={{ width: px(cols) + GAP, height: px(rows) + GAP }}
-            />
-          )}
           {Array.from({ length: 16 }, (_, i) => {
             const c = i % 4,
               r = Math.floor(i / 4)
@@ -164,48 +176,48 @@ export function WidgetResizeGrid({
           <div
             data-widget-size={live}
             className={cn(
-              "pointer-events-none absolute top-2 left-2 overflow-hidden rounded-[26px] transition-[width,height,opacity] duration-200 motion-reduce:transition-none",
+              "pointer-events-none absolute top-2 left-2 overflow-hidden rounded-[26px]",
+              // While dragged the box itself is the widget growing; what it shows is the nearest size.
+              drag
+                ? "bg-card ring-1 ring-border"
+                : "transition-[width,height,opacity] duration-200 motion-reduce:transition-none",
               missing && "opacity-60",
             )}
-            style={{ width: px(cols), height: px(rows) }}
+            style={{ width: drag?.w ?? px(cols), height: drag?.h ?? px(rows) }}
           >
             {children(live)}
           </div>
           {missing && (
             <span
               aria-hidden
-              className="pointer-events-none absolute top-2 left-2 rounded-[26px] border-2 border-dashed border-muted-foreground/60 transition-[width,height] duration-200 motion-reduce:transition-none"
-              style={{ width: px(cols), height: px(rows) }}
-            />
-          )}
-          {drag && (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute top-2 left-2 rounded-[26px] border-2 border-primary"
-              style={{ width: drag.w, height: drag.h }}
+              className={cn(
+                "pointer-events-none absolute top-2 left-2 rounded-[26px] border-2 border-dashed border-muted-foreground/60",
+                !drag && "transition-[width,height] duration-200 motion-reduce:transition-none",
+              )}
+              style={{ width: drag?.w ?? px(cols), height: drag?.h ?? px(rows) }}
             />
           )}
         </div>
-        <span
-          className="absolute"
+        <div
+          className={cn(
+            "pointer-events-none absolute",
+            !drag && "transition-[width,height] duration-200 motion-reduce:transition-none",
+          )}
           style={{
-            left: (O + (drag?.w ?? px(cols)) - 8) * scale - 22,
-            top: (O + (drag?.h ?? px(rows)) - 8) * scale - 22,
+            left: 8 * scale,
+            top: 8 * scale,
+            width: (drag?.w ?? px(cols)) * scale,
+            height: (drag?.h ?? px(rows)) * scale,
           }}
         >
-          <button
-            type="button"
-            aria-label={`Resize, ${live.replace("x", "×")}`}
-            onPointerDown={onDown}
-            onPointerMove={onMove}
-            onPointerUp={onUp}
-            onPointerCancel={() => setDrag(null)}
-            onKeyDown={onKey}
-            className="inline-flex size-11 cursor-nwse-resize touch-none items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md ring-4 ring-background"
-          >
-            <MoveDiagonal2Icon aria-hidden className="size-5" />
-          </button>
-        </span>
+          <CornerBrackets
+            radius={26 * scale}
+            label={`Resize, ${live.replace("x", "×")}`}
+            held={drag?.corner}
+            onDown={onDown}
+            onKey={onKey}
+          />
+        </div>
       </div>
     </div>
   )
