@@ -182,7 +182,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
   const away = FOLDED_LANES.filter((id) => !shown.includes(id))
   const board = (
     // A lane cut off by the edge fades out, so it reads as more to scroll to.
-    <div className="-mx-7 flex [scrollbar-width:none] items-start gap-3 overflow-x-auto [mask-image:linear-gradient(to_right,black_calc(100%-3rem),transparent)] px-7 pb-2">
+    <div className="-mx-7 flex [scrollbar-width:none] items-start gap-3 overflow-x-auto [mask-image:linear-gradient(to_right,black_calc(100%-1.75rem),transparent)] px-7 pb-2">
       {BOARD_LANES.map((l) => l.id)
         .filter((id) => !away.includes(id))
         .map((id) => (
