@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import os from "node:os"
 import readline from "node:readline/promises"
+import { ClaudeAgent } from "./agents/claude.ts"
 import { FakeAgent } from "./agents/fake.ts"
 import type { Agent } from "./agents/types.ts"
 import { startServer } from "./api/serve.ts"
+import { detectInstalledAgents } from "./link/agents.ts"
 import { rotateKeys, runLink } from "./link/link.ts"
 import type { AgentKind } from "./model/types.ts"
 import { HostStore } from "./store/host-store.ts"
@@ -94,6 +96,12 @@ async function cmdServe(args: string[]): Promise<number> {
     const fake = new FakeAgent()
     agents.claude = fake
     agents.codex = fake
+  } else {
+    const detected = await detectInstalledAgents()
+    const detectedClaude = detected.find((a) => a.kind === "claude")
+    agents.claude = new ClaudeAgent({
+      executablePath: detectedClaude?.path ?? "claude",
+    })
   }
   const server = await startServer({ store, port, agents })
   process.stdout.write(`gots listening on http://${server.hostname}:${server.port}\n`)

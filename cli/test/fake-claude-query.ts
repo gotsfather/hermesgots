@@ -1,0 +1,630 @@
+import { randomUUID } from "node:crypto"
+import type {
+  Options,
+  PermissionResult,
+  PermissionUpdate,
+  Query,
+  SDKMessage,
+  SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk"
+
+export interface RecordedClaudeCall {
+  resume?: string
+  permissionMode?: string
+  cwd?: string
+  model?: string
+  executablePath?: string
+  settingSources?: string[]
+  includePartialMessages?: boolean
+  persistSession?: boolean
+}
+
+export interface RecordedPermissionResponse {
+  toolName: string
+  result: PermissionResult | null
+}
+
+export interface FakeClaudeOptions {
+  forceInitPermissionMode?: string
+  oversizedBytes?: number
+  slowDelayMs?: number
+  autoModeRefusal?: "downgrade" | "throw"
+}
+
+export const BASH_SUGGESTIONS: PermissionUpdate[] = [
+  {
+    type: "addRules",
+    rules: [{ toolName: "Bash", ruleContent: "echo ok *" }],
+    behavior: "allow",
+    destination: "localSettings",
+  },
+  {
+    type: "addDirectories",
+    directories: ["/tmp/work"],
+    destination: "session",
+  },
+]
+
+export const THREE_QUESTIONS = [
+  {
+    question: "What is your favorite color?",
+    header: "Color",
+    options: [
+      { label: "Red", description: "Warm color" },
+      { label: "Blue", description: "Cool color" },
+    ],
+    multiSelect: false,
+  },
+  {
+    question: "What is your favorite season?",
+    header: "Season",
+    options: [
+      { label: "Summer", description: "Warm season" },
+      { label: "Winter", description: "Cold season" },
+    ],
+    multiSelect: false,
+  },
+  {
+    question: "Which traits matter most?",
+    header: "Traits",
+    options: [
+      { label: "Fast", description: "Low latency" },
+      { label: "Safe", description: "Careful checks" },
+      { label: "Small", description: "Compact footprint" },
+    ],
+    multiSelect: true,
+  },
+]
+
+function userTextOf(msg: SDKUserMessage): string {
+  const content = msg.message?.content
+  if (typeof content === "string") return content
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (part && typeof part === "object" && "text" in part && typeof part.text === "string") {
+          return part.text
+        }
+        return ""
+      })
+      .join("")
+  }
+  return ""
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+class AsyncMessageQueue {
+  #items: Array<{ value?: SDKMessage; done?: boolean; error?: unknown }> = []
+  #waiters: Array<(item: { value?: SDKMessage; done?: boolean; error?: unknown }) => void> = []
+  #ended = false
+
+  push(value: SDKMessage): void {
+    if (this.#ended) return
+    const waiter = this.#waiters.shift()
+    if (waiter) waiter({ value, done: false })
+    else this.#items.push({ value, done: false })
+  }
+
+  fail(error: unknown): void {
+    if (this.#ended) return
+    this.#ended = true
+    const waiter = this.#waiters.shift()
+    if (waiter) waiter({ error })
+    else this.#items.push({ error })
+  }
+
+  end(): void {
+    if (this.#ended) return
+    this.#ended = true
+    while (this.#waiters.length > 0) {
+      this.#waiters.shift()!({ done: true })
+    }
+    this.#items.push({ done: true })
+  }
+
+  async next(): Promise<IteratorResult<SDKMessage, void>> {
+    const queued = this.#items.shift()
+    const item =
+      queued ??
+      (await new Promise<{ value?: SDKMessage; done?: boolean; error?: unknown }>((resolve) =>
+        this.#waiters.push(resolve),
+      ))
+    if ("error" in item && item.error !== undefined) throw item.error
+    if (item.done) return { value: undefined, done: true }
+    return { value: item.value as SDKMessage, done: false }
+  }
+}
+
+export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
+  const calls: RecordedClaudeCall[] = []
+  const permissionResults: RecordedPermissionResponse[] = []
+  const sessionMemory = new Map<string, string[]>()
+  let activeSessions = 0
+
+  const queryFn = (params: {
+    prompt: string | AsyncIterable<SDKUserMessage>
+    options?: Options
+  }): Query => {
+    const opts = params.options ?? {}
+    const sessionId = opts.resume ?? `claude-sess-${randomUUID()}`
+    const memory = sessionMemory.get(sessionId) ?? []
+    sessionMemory.set(sessionId, memory)
+
+    calls.push({
+      resume: opts.resume,
+      permissionMode: opts.permissionMode,
+      cwd: opts.cwd,
+      model: opts.model,
+      executablePath: opts.pathToClaudeCodeExecutable,
+      settingSources: opts.settingSources ? [...opts.settingSources] : undefined,
+      includePartialMessages: opts.includePartialMessages,
+      persistSession: opts.persistSession,
+    })
+
+    const out = new AsyncMessageQueue()
+    let closed = false
+    let interruptWake: (() => void) | undefined
+    let interruptedThisTurn = false
+    activeSessions += 1
+
+    const finishSession = () => {
+      if (closed) return
+      closed = true
+      activeSessions = Math.max(0, activeSessions - 1)
+      interruptWake?.()
+      out.end()
+    }
+
+    const emitInit = () => {
+      const initMode =
+        fakeOptions.autoModeRefusal === "downgrade" && opts.permissionMode === "auto"
+          ? "default"
+          : (fakeOptions.forceInitPermissionMode ?? opts.permissionMode ?? "default")
+      out.push({
+        type: "system",
+        subtype: "init",
+        cwd: opts.cwd ?? "/tmp",
+        session_id: sessionId,
+        permissionMode: initMode,
+        tools: ["Bash", "AskUserQuestion", "Read", "Write"],
+        mcp_servers: [],
+        model: opts.model ?? "claude-opus-5-5",
+        slash_commands: [],
+        apiKeySource: "user",
+        claude_code_version: "2.1.346",
+        output_style: "default",
+        agents: [],
+        skills: [],
+        plugins: [],
+        uuid: randomUUID(),
+      } as unknown as SDKMessage)
+    }
+
+    const emitTextDelta = (text: string, msgId: string) => {
+      out.push({
+        type: "stream_event",
+        event: {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text },
+        },
+        parent_tool_use_id: null,
+        uuid: randomUUID(),
+        session_id: sessionId,
+        api_message_id: msgId,
+      } as unknown as SDKMessage)
+    }
+
+    const emitSuccessResult = (text: string, usage?: Record<string, number>) => {
+      out.push({
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        duration_ms: 25,
+        duration_api_ms: 20,
+        num_turns: 1,
+        result: text,
+        stop_reason: "end_turn",
+        total_cost_usd: 0.01,
+        session_id: sessionId,
+        usage: usage ?? {
+          input_tokens: 4,
+          cache_creation_input_tokens: 12437,
+          cache_read_input_tokens: 30120,
+          output_tokens: 19,
+        },
+        modelUsage: {},
+        permission_denials: [],
+        uuid: randomUUID(),
+      } as unknown as SDKMessage)
+    }
+
+    const emitToolUseAndResult = (
+      toolUseId: string,
+      toolName: string,
+      input: Record<string, unknown>,
+      resultText: string,
+      isError = false,
+    ) => {
+      const msgId = `msg_${randomUUID().slice(0, 8)}`
+      // Task 1 finding #1: stream_event content_block_start arrives with empty input: {}
+      out.push({
+        type: "stream_event",
+        event: {
+          type: "content_block_start",
+          index: 1,
+          content_block: { type: "tool_use", id: toolUseId, name: toolName, input: {} },
+        },
+        parent_tool_use_id: null,
+        uuid: randomUUID(),
+        session_id: sessionId,
+        api_message_id: msgId,
+      } as unknown as SDKMessage)
+
+      out.push({
+        type: "assistant",
+        message: {
+          id: msgId,
+          type: "message",
+          role: "assistant",
+          model: opts.model ?? "claude-opus-5-5",
+          content: [{ type: "tool_use", id: toolUseId, name: toolName, input }],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 2, output_tokens: 5 },
+        },
+        parent_tool_use_id: null,
+        uuid: randomUUID(),
+        session_id: sessionId,
+      } as unknown as SDKMessage)
+
+      out.push({
+        type: "user",
+        message: {
+          role: "user",
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: toolUseId,
+              content: resultText,
+              is_error: isError,
+            },
+          ],
+        },
+        parent_tool_use_id: null,
+        uuid: randomUUID(),
+        session_id: sessionId,
+      } as unknown as SDKMessage)
+    }
+
+    const runTurn = async (prompt: string) => {
+      interruptedThisTurn = false
+      const msgId = `msg_${randomUUID().slice(0, 8)}`
+
+      if (prompt === "err-enoent") {
+        const err = new Error("spawn claude ENOENT") as NodeJS.ErrnoException
+        err.code = "ENOENT"
+        out.fail(err)
+        finishSession()
+        return
+      }
+      if (prompt === "err-auto-refused" && fakeOptions.autoModeRefusal === "throw") {
+        out.fail(new Error("Auto mode is not available for this account."))
+        finishSession()
+        return
+      }
+      if (prompt === "err-signed-out") {
+        out.push({
+          type: "result",
+          subtype: "error_during_execution",
+          is_error: true,
+          duration_ms: 10,
+          duration_api_ms: 0,
+          num_turns: 0,
+          stop_reason: null,
+          total_cost_usd: 0,
+          session_id: sessionId,
+          usage: {
+            input_tokens: 0,
+            cache_creation_input_tokens: 0,
+            cache_read_input_tokens: 0,
+            output_tokens: 0,
+          },
+          modelUsage: {},
+          permission_denials: [],
+          errors: ["Not logged in · Please run /login"],
+          uuid: randomUUID(),
+        } as unknown as SDKMessage)
+        return
+      }
+      if (prompt === "err-crash") {
+        emitTextDelta("Partial ", msgId)
+        out.fail(new Error("Claude Code process exited with code 1"))
+        finishSession()
+        return
+      }
+      if (prompt === "err-malformed") {
+        out.push("not-an-object" as unknown as SDKMessage)
+        return
+      }
+      if (prompt === "err-oversized") {
+        emitTextDelta("x".repeat(fakeOptions.oversizedBytes ?? 5 * 1024 * 1024), msgId)
+        return
+      }
+
+      if (prompt === "wait-interrupt") {
+        emitTextDelta("Working...", msgId)
+        await new Promise<void>((resolve) => {
+          interruptWake = resolve
+          const timer = setTimeout(resolve, 60_000)
+          timer.unref()
+        })
+        interruptWake = undefined
+        if (interruptedThisTurn || closed) {
+          // Task 1 finding #4: interrupt() makes Claude emit [ede_diagnostic].
+          out.push({
+            type: "result",
+            subtype: "error_during_execution",
+            is_error: true,
+            duration_ms: 10,
+            duration_api_ms: 10,
+            num_turns: 1,
+            stop_reason: null,
+            total_cost_usd: 0.01,
+            session_id: sessionId,
+            usage: {
+              input_tokens: 0,
+              cache_creation_input_tokens: 0,
+              cache_read_input_tokens: 0,
+              output_tokens: 0,
+            },
+            modelUsage: {},
+            permission_denials: [],
+            errors: ["[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"],
+            uuid: randomUUID(),
+          } as unknown as SDKMessage)
+          return
+        }
+        emitSuccessResult("Working...")
+        return
+      }
+
+      if (prompt === "slow-stream") {
+        const chunks = ["Part 1. ", "Part 2. ", "Part 3. ", "Part 4."]
+        let total = ""
+        for (const chunk of chunks) {
+          if (interruptedThisTurn || closed) break
+          total += chunk
+          emitTextDelta(chunk, msgId)
+          await sleep(fakeOptions.slowDelayMs ?? 40)
+        }
+        if (!closed && !interruptedThisTurn) emitSuccessResult(total)
+        return
+      }
+
+      if (
+        prompt === "approve-bash" ||
+        prompt === "approve-no-suggestions" ||
+        prompt === "approve-hold"
+      ) {
+        const toolUseId = `toolu_${randomUUID().slice(0, 8)}`
+        const input =
+          prompt === "approve-no-suggestions"
+            ? { command: "rm -f tmp" }
+            : prompt === "approve-hold"
+              ? { command: "echo hold", description: "Hold for C7" }
+              : { command: "echo ok > approved.txt", description: "Write approved.txt" }
+        const suggestions = prompt === "approve-no-suggestions" ? undefined : BASH_SUGGESTIONS
+
+        out.push({
+          type: "assistant",
+          message: {
+            id: msgId,
+            type: "message",
+            role: "assistant",
+            model: opts.model ?? "claude-opus-5-5",
+            content: [{ type: "tool_use", id: toolUseId, name: "Bash", input }],
+            stop_reason: null,
+            stop_sequence: null,
+            usage: { input_tokens: 2, output_tokens: 5 },
+          },
+          parent_tool_use_id: null,
+          uuid: randomUUID(),
+          session_id: sessionId,
+        } as unknown as SDKMessage)
+
+        const abort = new AbortController()
+        const decision = opts.canUseTool
+          ? await opts.canUseTool("Bash", input, {
+              signal: abort.signal,
+              toolUseID: toolUseId,
+              requestId: `req_${randomUUID().slice(0, 8)}`,
+              ...(suggestions ? { suggestions } : {}),
+            })
+          : null
+        permissionResults.push({ toolName: "Bash", result: decision })
+
+        const allowed = decision?.behavior === "allow"
+        out.push({
+          type: "user",
+          message: {
+            role: "user",
+            content: [
+              {
+                type: "tool_result",
+                tool_use_id: toolUseId,
+                content: allowed ? "ok" : "denied",
+                is_error: !allowed,
+              },
+            ],
+          },
+          parent_tool_use_id: null,
+          uuid: randomUUID(),
+          session_id: sessionId,
+        } as unknown as SDKMessage)
+
+        const reply = allowed ? `Approved (${decision.behavior}).` : "Denied."
+        emitTextDelta(reply, msgId)
+        emitSuccessResult(reply)
+        return
+      }
+
+      if (prompt === "ask-three") {
+        const toolUseId = `toolu_${randomUUID().slice(0, 8)}`
+        const input = { questions: THREE_QUESTIONS }
+        out.push({
+          type: "assistant",
+          message: {
+            id: msgId,
+            type: "message",
+            role: "assistant",
+            model: opts.model ?? "claude-opus-5-5",
+            content: [{ type: "tool_use", id: toolUseId, name: "AskUserQuestion", input }],
+            stop_reason: null,
+            stop_sequence: null,
+            usage: { input_tokens: 2, output_tokens: 5 },
+          },
+          parent_tool_use_id: null,
+          uuid: randomUUID(),
+          session_id: sessionId,
+        } as unknown as SDKMessage)
+
+        const abort = new AbortController()
+        const decision = opts.canUseTool
+          ? await opts.canUseTool("AskUserQuestion", input, {
+              signal: abort.signal,
+              toolUseID: toolUseId,
+              requestId: `req_${randomUUID().slice(0, 8)}`,
+            })
+          : null
+        permissionResults.push({ toolName: "AskUserQuestion", result: decision })
+
+        out.push({
+          type: "user",
+          message: {
+            role: "user",
+            content: [
+              {
+                type: "tool_result",
+                tool_use_id: toolUseId,
+                content: "User has answered your questions.",
+                is_error: false,
+              },
+            ],
+          },
+          parent_tool_use_id: null,
+          uuid: randomUUID(),
+          session_id: sessionId,
+        } as unknown as SDKMessage)
+
+        const reply = "Thanks for answering."
+        emitTextDelta(reply, msgId)
+        emitSuccessResult(reply)
+        return
+      }
+
+      if (prompt.toLowerCase().includes("what exact codeword")) {
+        const recall = memory.some((m) => m.includes("ORBIT-742")) ? "ORBIT-742" : "UNKNOWN"
+        emitTextDelta(recall, msgId)
+        emitSuccessResult(recall)
+        return
+      }
+
+      memory.push(prompt)
+
+      // Emit thinking delta followed by content_block_stop.
+      out.push({
+        type: "stream_event",
+        event: {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "thinking_delta", thinking: "Checking the request." },
+        },
+        parent_tool_use_id: null,
+        uuid: randomUUID(),
+        session_id: sessionId,
+        api_message_id: msgId,
+      } as unknown as SDKMessage)
+      out.push({
+        type: "stream_event",
+        event: {
+          type: "content_block_stop",
+          index: 0,
+        },
+        parent_tool_use_id: null,
+        uuid: randomUUID(),
+        session_id: sessionId,
+        api_message_id: msgId,
+      } as unknown as SDKMessage)
+
+      emitToolUseAndResult(
+        `toolu_${randomUUID().slice(0, 8)}`,
+        "Bash",
+        { command: "echo ok", description: "Run check" },
+        "ok",
+      )
+
+      const reply = prompt.includes("ORBIT-742") ? "Confirmed ORBIT-742." : `Echo: ${prompt}`
+      const mid = Math.ceil(reply.length / 2)
+      emitTextDelta(reply.slice(0, mid), msgId)
+      emitTextDelta(reply.slice(mid), msgId)
+      emitSuccessResult(reply)
+    }
+
+    emitInit()
+
+    void (async () => {
+      try {
+        if (typeof params.prompt === "string") {
+          await runTurn(params.prompt)
+        } else {
+          for await (const msg of params.prompt) {
+            if (closed) break
+            await runTurn(userTextOf(msg))
+          }
+        }
+      } catch (err) {
+        out.fail(err)
+      } finally {
+        finishSession()
+      }
+    })()
+
+    const queryHandle = {
+      async next() {
+        return out.next()
+      },
+      async return() {
+        finishSession()
+        return { value: undefined, done: true as const }
+      },
+      async throw(err?: unknown) {
+        finishSession()
+        throw err
+      },
+      [Symbol.asyncIterator]() {
+        return this
+      },
+      async interrupt() {
+        interruptedThisTurn = true
+        interruptWake?.()
+        return undefined
+      },
+      close() {
+        finishSession()
+      },
+    }
+
+    return queryHandle as unknown as Query
+  }
+
+  return {
+    queryFn,
+    calls,
+    permissionResults,
+    get activeSessions() {
+      return activeSessions
+    },
+  }
+}
