@@ -60,6 +60,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Collection, Dict, Iterable, Iterator, List, NamedTuple, Optional, Set, Tuple
 
+from .profile_scope import current_home_key, home_key
 from . import events, link, outbox, sessions
 from .store import db_path, get_setting, put_setting
 
@@ -105,6 +106,8 @@ _broken_registry_homes: Set[str] = set()
 # observer's callbacks fire on the host's turn path, so the lock guards a dict update and nothing
 # else.
 _observed: Dict[str, str] = {}
+# The profile each of those children started in, where Hermes said: one map holds every profile's.
+_observed_homes: Dict[str, str] = {}
 _observed_lock = threading.Lock()
 # Stop events a compression tip named when the observed map held only that child's first id; the
 # next liveness read walks the child's compression lineage to match them and drop the entry. Bounded
@@ -463,8 +466,11 @@ def observed(event: Any) -> None:
             return
         if phase == "start":
             parent = getattr(event, "parent_session_id", None)
+            owner = current_home_key()
             with _observed_lock:
                 _observed[child] = parent if isinstance(parent, str) else ""
+                if owner:
+                    _observed_homes[child] = owner
         elif phase == "stop":
             with _observed_lock:
                 if _observed.pop(child, None) is None:
@@ -534,7 +540,16 @@ def _live_parents(hermes_home: Path) -> Dict[str, str]:
     """
     if _observer_attached:
         _reconcile_observed(hermes_home)
-        return _observed_live()
+        mine = home_key(hermes_home)
+        live = _observed_live()
+        with _observed_lock:
+            for gone in _observed_homes.keys() - _observed.keys():
+                del _observed_homes[gone]
+            return {
+                child: parent
+                for child, parent in live.items()
+                if _observed_homes.get(child, mine) == mine
+            }
     return {child: live.parent for child, live in _live_subagents().items()}
 
 

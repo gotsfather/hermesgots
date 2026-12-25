@@ -55,9 +55,18 @@ class PrimaryTest(unittest.TestCase):
         process.primary(first, "1.0.0")
         with self.assertLogs(process.logger, "WARNING"):
             self.assertIs(process.primary(stale, "0.9.0"), stale)
-        # And it never takes the claim from the copy that serves the API.
+        # And it never takes the claim from the copy of the other version.
         later = self.copy("hermes_plugins.gots_t__home_def")
         self.assertIs(process.primary(later, "1.0.0"), first)
+
+    def test_an_older_copy_registering_first_does_not_stop_the_others_sharing(self) -> None:
+        stale = self.copy("hermes_plugins.gots_t", "0.9.0")
+        process.primary(stale, "0.9.0")
+        first = self.copy("hermes_plugins.gots_t__home_abc")
+        second = self.copy("hermes_plugins.gots_t__home_def")
+        with self.assertLogs(process.logger, "WARNING"):
+            self.assertIs(process.primary(first, "1.0.0"), first)
+        self.assertIs(process.primary(second, "1.0.0"), first)
 
     def test_a_claim_whose_copy_was_evicted_goes_to_the_next(self) -> None:
         first = self.copy("hermes_plugins.gots_t")

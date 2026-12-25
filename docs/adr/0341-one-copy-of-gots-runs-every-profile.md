@@ -25,13 +25,17 @@ nobody read:
 - **Restarts.** Research and meetings resumed only the launch profile's store at startup, and
   alerts, merges and the canvas vault ran only for that profile.
 
-**The first copy that registers claims the process, and every later copy of the same version hands
-its `register(ctx)` to it** (`plugin/process.py`). Each profile's plugin manager still holds that
+**The first copy of a version that registers claims the process, and every later copy of that
+version hands its `register(ctx)` to it** (`plugin/process.py`). Each profile's plugin manager still holds that
 profile's own registrations. Hermes still runs each hook in its own profile's scope, and unloads it
 with that manager. The functions it calls, and the memory behind them, are the one copy's. A module
 that keeps a plugin context keeps the first profile's (`process.Kept`). `ctx.llm` answers in the
 calling scope, and `ctx.media` stays the first profile's, as ADR 0332 has it. A per-profile observer
 (`delegation.register_observer`) attaches once per profile, not once per process.
+
+**State a route answers from is filed under the profile it came from.** One map now holds every
+profile's run ends, unanswered prompts, running subagents and held run notices, so each entry keeps
+its profile's home, and `runs/live` and the news pass read only their own.
 
 **Every background worker runs for every served profile**, in that profile's scope where it reads
 settings or secrets (`profile_scope.scoped`). Alerts and merges run once per profile. Research and
@@ -53,10 +57,10 @@ one ticker that walks every profile, because a ticker belongs to one loop.
 
 - A hook on any profile reaches the same adapter, loop, tickers and maps as the routes, so dots,
   approvals, builds and queued turns behave on every profile as they do on the default one.
-- Maps that hooks fill are process-wide now, keyed as before by session or chat id. `runs/live`
-  lists every profile's run ends, as it already listed the default profile's to every caller.
+- Maps that hooks fill are process-wide now. A new one that a route answers from, or that a
+  per-profile pass walks, has to keep the profile's home in its entries.
 - A profile with a stale, non-symlinked copy of another version keeps the old behaviour until it is
-  updated. The queue's 5 s read (ADR 0340) still covers it.
+  updated; the others still share. The queue's 5 s read (ADR 0340) still covers it.
 - `cleanup.run_daily` and the title and config watchers still serve the launch profile only. Each
   reads that profile's session database, so making them per profile needs a database per profile
-  first.
+  first. `shelf.run` is given the launch home because the host has one shelf, in the root store.

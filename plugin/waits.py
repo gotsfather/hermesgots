@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from .profile_scope import current_home_key, home_key
 from . import clarify, sessions
 
 logger = logging.getLogger(__name__)
@@ -93,7 +94,7 @@ def resolved(**kwargs: Any) -> None:
             key = _chat(session_id)
             with _lock:
                 _ran_out.pop(key, None)
-                _ran_out[key] = {"kind": kind, "at": int(time.time() * 1000)}
+                _ran_out[key] = {"kind": kind, "at": int(time.time() * 1000), "home": current_home_key()}
                 _bound(_ran_out)
         elif outcome in ANSWERED:
             key = _chat(session_id)
@@ -110,10 +111,15 @@ def _chat(session_id: str) -> str:
     return sessions.chat_root(Path(get_hermes_home()), session_id)
 
 
-def ran_out(now: Optional[int] = None) -> Dict[str, Dict[str, Any]]:
-    """Each chat's last unanswered prompt, for ``runs/live``; one a day old is let go."""
+def ran_out(home: Path, now: Optional[int] = None) -> Dict[str, Dict[str, Any]]:
+    """Each of this profile's chats' last unanswered prompt, for ``runs/live``; one a day old is let go."""
     at = int(time.time() * 1000) if now is None else now
+    mine = home_key(home)
     with _lock:
         for gone in [key for key, one in _ran_out.items() if at - one["at"] > KEEP_MS]:
             _ran_out.pop(gone, None)
-        return {key: dict(one) for key, one in _ran_out.items()}
+        return {
+            key: {"kind": one["kind"], "at": one["at"]}
+            for key, one in _ran_out.items()
+            if one["home"] == mine
+        }

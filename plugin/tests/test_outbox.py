@@ -275,18 +275,13 @@ class OutboxTest(unittest.TestCase):
         self.assertEqual(steered["run_id"], "r1")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class ServedProfilesTest(unittest.TestCase):
-    """One dispatcher, in the launch profile's copy of the plugin, serves every profile's queue.
+    """One dispatcher serves every profile's queue, with or without a ``watch``.
 
-    On a host that serves several profiles Hermes loads a copy of the plugin per profile, each with
-    its own module state, and only the launch profile's copy wires the API server and runs
-    ``outbox.run``. So a turn another profile's hook queues — a canvas check's report, a build
-    carried on — is named to a ``watch`` no dispatcher reads, and only the dispatcher's own read of
-    that profile's store finds it. These tests never call ``watch`` for such a turn for that reason.
+    Every profile's hooks normally reach the dispatcher's ``watch`` (ADR 0341). Its own read of each
+    profile's store is the net behind that: a turn a restart left, a copy of another version, a watch
+    that was lost. These tests leave ``watch`` out for such turns, to pin the read on its own.
     """
 
     def setUp(self) -> None:
@@ -424,3 +419,7 @@ class ServedProfilesTest(unittest.TestCase):
             with self.assertLogs(outbox.logger, "WARNING"):
                 self.serve(lambda: False, seconds=0.3)
         self.assertEqual(outbox._warned, {})
+
+
+if __name__ == "__main__":
+    unittest.main()

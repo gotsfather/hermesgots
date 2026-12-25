@@ -14,10 +14,10 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from . import failures, notice, push, sessions
-from .profile_scope import scoped
+from .profile_scope import home_key, scoped
 from .store import db_path
 
 logger = logging.getLogger(__name__)
@@ -32,15 +32,15 @@ _lock = threading.Lock()
 # held: the words a finished run's notification carries. In memory and bounded.
 _replies: Dict[str, str] = {}
 # A finished run whose session still had subagents at work, kept until they are gone: session id ->
-# the words its turn ended on, or None for a turn that ended without any. In memory, like
+# its profile's home, and the words its turn ended on, or None for a turn that ended without any. In memory, like
 # `_replies`: a restart loses this, and the held news with it.
-_held: Dict[str, Optional[str]] = {}
+_held: Dict[str, Tuple[str, Optional[str]]] = {}
 # When each chat's run last really finished, by the session a chat began as: what ``runs/live``
 # answers so the app's unread dot can mean "the run ended" without guessing one. The app used to
 # read an end off a session leaving its run map, which a single missing answer imitates and which it
 # never sees at all when the app is closed; the run's real end is this, the moment nothing of it
 # still works. In memory like `_replies`, and bounded: a day's ends, and no more.
-_ended: Dict[str, int] = {}
+_ended: Dict[Tuple[str, str], int] = {}
 ENDED_KEEP_MS = 24 * 3600 * 1000
 ENDED_MAX = 256
 
@@ -60,23 +60,24 @@ def _note_end(session_id: str, home: Path, now: Optional[int] = None) -> None:
         logger.debug("gots: couldn't key %s's end", session_id, exc_info=True)
         key = session_id
     with _lock:
-        _ended[key] = at
+        _ended[(home_key(home), key)] = at
         if len(_ended) > ENDED_MAX:
             for gone in sorted(_ended, key=lambda one: _ended[one])[: len(_ended) - ENDED_MAX]:
                 _ended.pop(gone, None)
 
 
-def ended_runs(now: Optional[int] = None) -> Dict[str, int]:
-    """Each chat's last run end, for ``runs/live``: the moments a dot may be read from.
+def ended_runs(home: Path, now: Optional[int] = None) -> Dict[str, int]:
+    """Each of this profile's chats' last run end, for ``runs/live``: the moments a dot may be read from.
 
     An end older than the window is let go as it is read: a chat the reader left days ago is
     history, and dotting it would be a claim about a run nobody remembers.
     """
     at = int(time.time() * 1000) if now is None else now
+    mine = home_key(home)
     with _lock:
         for gone in [key for key, when in _ended.items() if at - when > ENDED_KEEP_MS]:
             _ended.pop(gone, None)
-        return dict(_ended)
+        return {chat: when for (owner, chat), when in _ended.items() if owner == mine}
 
 
 
@@ -190,12 +191,12 @@ def _working(home: Path, session_id: str, busy: Optional[Dict[str, int]] = None)
     return (busy if busy is not None else _busy(home)).get(root, 0) > 0
 
 
-def _hold(session_id: str, body: Optional[str]) -> None:
+def _hold(session_id: str, home: Path, body: Optional[str]) -> None:
     """Keeps a finished run's news — and its words — until its subagents are gone, bounded."""
     with _lock:
         if len(_held) > 512:
             _held.clear()
-        _held[session_id] = body
+        _held[session_id] = (home_key(home), body)
 
 
 def tell_finished(path: Path, home: Path) -> int:
@@ -209,8 +210,10 @@ def tell_finished(path: Path, home: Path) -> int:
     else ends a turn of that session: the conversation can be left waiting on the user with the
     subagents long since gone.
     """
+    mine = home_key(home)
     with _lock:
-        held = list(_held)
+        # This profile's alone: another's is told against its own store, devices and subagents.
+        held = [session_id for session_id, (owner, _) in _held.items() if owner == mine]
     busy = _busy(home)
     told = 0
     for session_id in held:
@@ -220,7 +223,7 @@ def tell_finished(path: Path, home: Path) -> int:
             if session_id not in _held:
                 # Another look told it between the two reads; one notice is the point.
                 continue
-            words = _held.pop(session_id)
+            _, words = _held.pop(session_id)
         push.notify("run_done", session_id, path, body=words)
         _note_end(session_id, home)
         told += 1
@@ -275,7 +278,7 @@ def turn_finished(**kwargs: Any) -> None:
             # waits for, so it goes then rather than now — with the words this turn ended on, kept
             # beside it, since nothing reads a reply back once the turn is over.
             if working:
-                _hold(session_id, words)
+                _hold(session_id, home, words)
             else:
                 push.notify("run_done", session_id, path, body=words)
     except Exception:

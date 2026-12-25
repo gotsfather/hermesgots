@@ -128,6 +128,15 @@ class Home(State):
 class ObservedTest(Home):
     """The observer's start and stop drive a child's liveness, with no registry probe."""
 
+    def test_a_child_is_listed_only_for_the_profile_it_started_in(self) -> None:
+        other = Path(self.home) / "profiles" / "work"
+        with mock.patch.object(delegation, "_observer_attached", True), mock.patch.object(
+            delegation, "current_home_key", return_value=delegation.home_key(other)
+        ):
+            delegation.observed(self.event("start", "c-work", "s-work"))
+            self.assertEqual(delegation.live_sessions(self.home), {})
+            self.assertEqual(delegation.live_sessions(other), {"s-work": 1})
+
     def test_observer_start_and_stop_drive_the_child_card(self) -> None:
         self.session("s")
         self.session("c1", "s", delegate_from="s")

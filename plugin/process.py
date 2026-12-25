@@ -11,8 +11,8 @@ nobody read.
 So the first copy that registers claims the process, and every later copy of the same version hands
 its ``register(ctx)`` to that one: each profile's manager still holds its own registrations, and a
 hook still runs in its own profile's scope, but the code and the memory behind it are the one copy's.
-A copy of another version (a profile with a stale non-symlinked install) runs on its own, as every
-copy did before, and says so.
+Copies are shared by version: one of another version (a profile with a stale non-symlinked install)
+runs on its own, as every copy did before, and says so, without keeping the others from sharing.
 
 The claim lives in ``sys.modules`` under a name Hermes never evicts, so it outlives a reload; a claim
 whose copy has since been evicted is taken by the next copy that registers.
@@ -46,21 +46,22 @@ def _loaded(module: Any) -> bool:
 
 
 def primary(module: types.ModuleType, version: str) -> types.ModuleType:
-    """The copy of Gots this process runs: ``module`` itself, or the copy that claimed it first."""
+    """The copy of Gots this process runs for ``version``: ``module``, or the one that claimed it first."""
     slot = _slot()
     with slot.lock:
-        held = getattr(slot, "primary", None)
+        claims = slot.__dict__.setdefault("claims", {})
+        held = claims.get(version)
         if held is not None and held is not module and _loaded(held):
-            if getattr(held, "VERSION", None) == version:
-                return held
+            return held
+        others = sorted(v for v, one in claims.items() if v != version and _loaded(one))
+        if others:
             logger.warning(
-                "gots: %s is version %s but this process already runs %s; it runs on its own",
+                "gots: %s is version %s but this process also runs %s; they don't share memory",
                 module.__name__,
                 version,
-                getattr(held, "VERSION", "?"),
+                ", ".join(others),
             )
-            return module
-        slot.primary = module
+        claims[version] = module
         return module
 
 

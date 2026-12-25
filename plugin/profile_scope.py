@@ -27,6 +27,22 @@ def same_home(first: Any, second: Any) -> bool:
         return False
 
 
+def home_key(home: Any) -> str:
+    """One string per profile home, to file state hooks keep in memory under the profile that made it:
+    one copy of Gots serves them all (ADR 0341)."""
+    return str(Path(home).resolve())
+
+
+def current_home_key() -> Optional[str]:
+    """The ``home_key`` of the profile this hook or request runs in, or None where Hermes can't say."""
+    try:
+        from hermes_constants import get_hermes_home
+
+        return home_key(get_hermes_home())
+    except Exception:
+        return None
+
+
 @contextmanager
 def profile_scope(hermes_home: Path) -> Iterator[None]:
     """Installs ``hermes_home``'s profile scope unless one already names it.

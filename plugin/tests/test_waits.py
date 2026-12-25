@@ -15,6 +15,8 @@ from unittest import mock
 from plugin import sessions, waits
 
 HOST_HOOKS = {"platform": "api_server", "request_id": "r1", "prompt": "Which?"}
+# The home the planted Hermes answers with, so what ran out is this profile's.
+HOME = Path("/nonexistent")
 
 
 class WaitsTest(unittest.TestCase):
@@ -53,25 +55,30 @@ class WaitsTest(unittest.TestCase):
     def test_an_unanswered_prompt_is_kept_under_its_chat(self) -> None:
         self.end(session_id="s_1-child")
         self.end(kind="approval", session_id="s_2", outcome="timeout")
-        kept = waits.ran_out()
+        kept = waits.ran_out(HOME)
         self.assertEqual({key: one["kind"] for key, one in kept.items()}, {"s_1": "question", "s_2": "approval"})
 
     def test_only_a_wait_nobody_answered_ran_out(self) -> None:
         for outcome in ("submitted", "once", "deny", "cancelled", "undelivered", "notify_failed", "error"):
             self.end(outcome=outcome)
         self.end(kind="sudo", outcome="timeout")
-        self.assertEqual(waits.ran_out(), {})
+        self.assertEqual(waits.ran_out(HOME), {})
 
     def test_an_answer_later_in_the_chat_clears_what_ran_out(self) -> None:
         self.end()
         self.end(kind="approval", outcome="cancelled")
-        self.assertIn("s_1", waits.ran_out(), "a stopped turn answers nothing")
+        self.assertIn("s_1", waits.ran_out(HOME), "a stopped turn answers nothing")
         self.end(kind="approval", outcome="once")
-        self.assertEqual(waits.ran_out(), {})
+        self.assertEqual(waits.ran_out(HOME), {})
+
+    def test_another_profile_reads_none_of_it(self) -> None:
+        self.end()
+        self.assertEqual(waits.ran_out(Path("/nonexistent/profiles/work")), {})
+        self.assertIn("s_1", waits.ran_out(HOME))
 
     def test_a_day_later_it_is_let_go(self) -> None:
         self.end()
-        self.assertEqual(waits.ran_out(int(time.time() * 1000) + waits.KEEP_MS + 5_000), {})
+        self.assertEqual(waits.ran_out(HOME, int(time.time() * 1000) + waits.KEEP_MS + 5_000), {})
 
 
 class LimitTest(unittest.TestCase):

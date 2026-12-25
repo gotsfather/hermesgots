@@ -661,9 +661,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         approvals.loop = asyncio.get_running_loop()
         clarify_answers.loop = asyncio.get_running_loop()
         try:
-            # A restart can leave projects mid-clone.
-            await asyncio.to_thread(clones.resume, home)
-            await asyncio.to_thread(repos.resume, home)
+            # A restart can leave projects mid-clone, in any profile this process serves.
+            for served in link.served_homes(adapter):
+                await asyncio.to_thread(clones.resume, served)
+                await asyncio.to_thread(repos.resume, served)
         except Exception:
             logger.debug("gots: couldn't resume project clones", exc_info=True)
         # And a session the user closed with its close still owed (closes.py, ADR 0080), on every
@@ -3792,10 +3793,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "waking": wakes,
                 # When each chat's run last really finished: the dot the app's unread marker wears
                 # for a run's end, answered here so a gap in this route's answers can't fake one.
-                "ended": alerts.ended_runs(),
+                "ended": alerts.ended_runs(home),
                 # The prompts nobody answered in time, and this host's clock, which a wait's
                 # `ends_at` is read against.
-                "ran_out": waits.ran_out(),
+                "ran_out": waits.ran_out(home),
                 "now": int(time.time() * 1000),
             }
         )
