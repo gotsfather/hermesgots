@@ -1548,3 +1548,14 @@
     animation: none !important;
   }
 }
+
+/* The words search lights in a chat it opened (`LitPage` in `components/search-parts.tsx`), and the
+ * ones of the message being looked at. They take the bot's own colours. */
+::highlight(found) {
+  background-color: var(--hub-soft);
+  color: var(--hub-fg);
+}
+::highlight(found-now) {
+  background-color: var(--hub);
+  color: var(--background);
+}
