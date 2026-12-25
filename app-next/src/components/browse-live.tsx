@@ -35,9 +35,9 @@ export function BrowseLive({
 }) {
   // A chat opened after the work was over has nothing here to watch.
   const [phase, setPhase] = useState<Phase>(live ? "live" : "gone")
-  const watching = phase === "live" || phase === "after"
+  // Once the work is over nothing more is asked for: the beat after and the fold show the last picture.
+  const watching = phase === "live"
   const read = useBrowseFrame(host, watching && chat ? { chat } : undefined)
-  // The last picture stays through the beat after and the fold, when nothing more is asked for.
   const [kept, setKept] = useState<BrowseFrame>()
   if (read.frame?.image && read.frame !== kept) setKept(read.frame)
   const frame = read.frame?.image ? read.frame : kept

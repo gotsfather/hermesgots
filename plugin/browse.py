@@ -410,9 +410,11 @@ def take(home: Path, tab: int) -> None:
 
 
 def give_back(home: Path, tab: int, gone: bool = False) -> List[Waiting]:
-    """The user is done with a tab, or it is closed (``gone``), and what is kept about it goes but the
-    chat at work there, while the tab is still open. Answers the chats that were waiting for it, of any bot, which the caller sends on: the one that asked for
-    help, and any a hold stopped mid-turn."""
+    """The user is done with a tab, or it is closed (``gone``), and what is kept about it goes.
+    Answers the chats that were waiting for it, of any bot, which the caller sends on: the one that
+    asked for help, and any a hold stopped mid-turn.
+
+    The chat at work there is kept while the tab is still open, so a phone watching it still draws it."""
 
     def mutate(note: Dict[str, Any]) -> List[Dict[str, Any]]:
         asked, stopped, used = note.get("wait"), note.get("stopped"), note.get("used")
