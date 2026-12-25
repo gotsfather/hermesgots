@@ -170,13 +170,14 @@ test("turning on walks the missing grants one at a time, skips allowed ones, and
       "the battery exemption is the last missing grant",
     )
     assert.match(document.body.textContent ?? "", /Step 4 of 4/)
-    await click(
-      [...document.querySelectorAll("button")].find((b) => b.textContent === "Allow") ?? null,
-    )
+    await click([...document.querySelectorAll("button")].find((b) => b.textContent === "Allow") ?? null)
     assert.deepEqual(fake.calls, ["openOverlay", "openAccessibility", "openBattery"])
     fake.state.battery = true
     await act(async () => fake.returning())
-    await until(() => fake.calls.includes("enable"), "the service starts once all four are allowed")
+    await until(
+      () => fake.calls.includes("enable"),
+      "the service starts once all four are allowed",
+    )
     await until(
       () => Boolean(document.body.textContent?.includes("Hears your recordings")),
       "the card draws its on rows",
@@ -343,14 +344,7 @@ test("the bot sheet groups by host, shows each bot's speech line, and picks this
         : json({ speech: { model: "" } })
     return json({}, 404)
   }) as typeof fetch
-  const fake = fakeBridge({
-    enabled: true,
-    running: true,
-    microphone: true,
-    overlay: true,
-    accessibility: true,
-    battery: true,
-  })
+  const fake = fakeBridge({ enabled: true, running: true, microphone: true, overlay: true, accessibility: true, battery: true })
   await db.profiles.bulkPut([
     bot("p1", "Hermes", "home.example", 1),
     bot("p2", "Scout", "work.example", 2),
@@ -692,7 +686,10 @@ test("a take its cleanup left alone still says which cleanup ran", async () => {
     )) as typeof fetch
   await db.profiles.put(bot("p1", "Hermes", "home.example", 1))
   await mount(<DictationHistory />, async () => {
-    await until(() => Boolean(document.querySelector("[data-dictation='d-same']")), "the row lands")
+    await until(
+      () => Boolean(document.querySelector("[data-dictation='d-same']")),
+      "the row lands",
+    )
     await click(document.querySelector("[data-dictation='d-same']"))
     const sheet = document.querySelector('[role="dialog"]')
     assert.ok(sheet, "the entry sheet opens")
@@ -747,10 +744,7 @@ test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot
       "the Local Transcription switch sits above the Bot row",
     )
     assert.match(words, /Transcribe your recordings locally\./)
-    assert.ok(
-      document.querySelector(".bc"),
-      "the card header wears the bot's coin while local is off",
-    )
+    assert.ok(document.querySelector(".bc"), "the card header wears the bot's coin while local is off")
     assert.equal(document.querySelector("svg.lucide-audio-waveform"), null)
     const botRow = document.querySelector('button[aria-label^="Bot, "]')
     assert.ok(botRow)
@@ -790,11 +784,7 @@ test("Local Transcription sits above the Bot row, swaps its subtext, and the Bot
       'button[aria-label="Model, Not selected. Change model"]',
     )
     assert.ok(modelRow)
-    assert.equal(
-      document.querySelector(".bc"),
-      null,
-      "the header's bot coin is gone while local is on",
-    )
+    assert.equal(document.querySelector(".bc"), null, "the header's bot coin is gone while local is on")
     assert.ok(
       document.querySelector("svg.lucide-audio-waveform"),
       "the card header wears the neutral waveform while local transcription is on",
@@ -856,6 +846,7 @@ test("changing the bot picks it without a toast", async () => {
     )
   })
 })
+
 test("Resize sizes the Bubble by a corner and the keyboard, within its bounds, and saves it", async () => {
   const fake = fakeBridge({
     enabled: true,
@@ -879,6 +870,7 @@ test("Resize sizes the Bubble by a corner and the keyboard, within its bounds, a
     await click(toggle() ?? null)
     assert.equal(toggle()?.textContent, "Done")
     const mark = () => document.querySelector("[data-bubble-size]")
+    await until(() => Boolean(mark()), "the preview draws once its chunk loads")
     assert.equal(mark()?.getAttribute("data-bubble-size"), "1")
     assert.equal(document.querySelectorAll("[data-corner]").length, 4)
 
@@ -905,6 +897,20 @@ test("Resize sizes the Bubble by a corner and the keyboard, within its bounds, a
       "0.85",
       "never smaller than a 44 px target",
     )
+
+    const disc = () => document.querySelector<HTMLElement>("[data-bubble-disc]")
+    const solid = Number(disc()?.style.opacity)
+    await act(async () => {
+      find('[role="slider"][aria-label="Transparency"]')?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "End", bubbles: true }),
+      )
+    })
+    await settle()
+    assert.equal(fake.calls.at(-1), "frame:0.85:0.8", "the size is kept as the disc fades")
+    assert.ok(Math.abs(Number(disc()?.style.opacity) - solid * 0.2) < 0.001, "the disc fades")
+    for (let part = disc()?.nextElementSibling; part; part = part.firstElementChild)
+      assert.equal((part as HTMLElement).style.opacity || "1", "1", "the coin stays solid")
+
     await click(toggle() ?? null)
     assert.equal(document.querySelector('[data-slot="bubble-resize"]'), null, "Done puts it away")
   })

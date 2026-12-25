@@ -26,7 +26,7 @@ const ROOM = 40
 const DISC_ALPHA = 0xc6 / 0xff
 /** The coin and the waveform inside the 52 dp disc, as the phone lays them out. */
 const COIN = 40
-const WAVE = 34
+const WAVE = 24
 const CARD = { width: BUBBLE_MARK, height: BUBBLE_MARK, radius: BUBBLE_MARK / 2 }
 
 const percent = (part: number) => `${Math.round(part * 100)}%`

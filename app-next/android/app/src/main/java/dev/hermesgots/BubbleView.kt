@@ -79,14 +79,18 @@ class BubbleView(
         background = disc
 
         restCoin = BubbleCoinView(context)
-        restWave = context.glyph(R.drawable.ic_bubble_waveform, "Bubble", 0)
+        // CENTER_INSIDE never draws a glyph past its own 24 dp, so the mark's three fill their boxes
+        // instead and grow with it.
+        restWave = context.glyph(R.drawable.ic_bubble_waveform, "Bubble", 0).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
         orb = WorkingOrbView(context)
         ring = SpinRing(context, size)
         circle = FrameLayout(context).apply {
             addView(ring, LayoutParams(dp(MARK_DP), dp(MARK_DP), Gravity.CENTER))
             addView(restCoin, LayoutParams(dp(40), dp(40), Gravity.CENTER))
             addView(orb, LayoutParams(dp(38), dp(38), Gravity.CENTER))
-            addView(restWave, LayoutParams(dp(34), dp(34), Gravity.CENTER))
+            addView(restWave, LayoutParams(dp(24), dp(24), Gravity.CENTER))
         }
         addView(circle, LayoutParams(dp(MARK_DP), dp(MARK_DP)))
 
@@ -96,6 +100,7 @@ class BubbleView(
                 setColor(0x1FFFFFFF)
             }
             setPadding(dp(11), dp(11), dp(11), dp(11))
+            scaleType = ImageView.ScaleType.FIT_CENTER
         }
         done = context.glyph(R.drawable.ic_bubble_check, "Stop and type", 0).apply {
             background = GradientDrawable().apply {
@@ -103,6 +108,7 @@ class BubbleView(
                 setColor(0xFF20A04E.toInt())
             }
             setPadding(dp(10), dp(10), dp(10), dp(10))
+            scaleType = ImageView.ScaleType.FIT_CENTER
         }
         meter = LevelMeter(context, size)
         clock = TextView(context).apply {
