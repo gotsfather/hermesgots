@@ -173,7 +173,7 @@ jobs:
         id: apk
         run: |
           # `gots_<version>_<commit>_<platform>`, as every install file is named, the Mac's dmg included.
-          out="$RUNNER_TEMP/gots_${{ steps.version.outputs.name }}_$(git rev-parse --short=6 HEAD)_android.apk"
+          out="$RUNNER_TEMP/gots_${{ steps.version.outputs.name }}_${GITHUB_SHA::6}_android.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$out"
           echo "path=$out" >> "$GITHUB_OUTPUT"
 

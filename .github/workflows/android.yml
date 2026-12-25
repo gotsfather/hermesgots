@@ -242,12 +242,13 @@ jobs:
   # The Latest build for Android: every merge to main replaces the APK on the rolling `latest`
   # pre-release that `macos.yml` puts the Mac's latest build on (ADR 0311), so one page holds every
   # platform's newest build and a dated release holds every platform's released one. Only the APK is
-  # touched here; the Mac's files and its feed are that workflow's.
+  # touched here; the Mac's files and its feed are that workflow's. It goes by the kept APK rather than
+  # the build job's result, so a failed hand-off to Firebase after it doesn't leave latest stale.
   latest:
     name: Publish the latest build
     needs: apk
     if: >-
-      !cancelled() && needs.apk.result == 'success' && needs.apk.outputs.latest != '' &&
+      !cancelled() && needs.apk.outputs.latest != '' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -257,6 +258,7 @@ jobs:
       group: android-latest-publish
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with:
           name: android-latest
@@ -279,14 +281,8 @@ jobs:
           apk="gots_${VERSION}_${GITHUB_SHA::6}_android.apk"
           out="$RUNNER_TEMP/$apk"
           cp "${apks[0]}" "$out"
-          gh release view latest > /dev/null 2>&1 || gh release create latest \
-            --prerelease --latest=false --target "$GITHUB_SHA" --title "Latest build" \
-            --notes "What main builds, for the Latest update channel (ADR 0311). Not a release."
-          gh release upload latest "$out" --clobber
-          # The previous builds' APKs, so the page holds one per platform.
-          gh release view latest --json assets --jq '.assets[].name' \
-            | grep -E '^gots_.*_android\.apk$' | grep -vxF "$apk" \
-            | while read -r old; do gh release delete-asset latest "$old" --yes; done
+          # The previous build's APK goes, so the page holds one per platform.
+          bash .github/scripts/publish-latest.sh --prune '^gots_.*_android\.apk$' "$out"
 
   # Whether the phone draws a widget with the app closed is a fact about a WebView and a display, which
   # no JVM test holds (ADR 0317). It runs beside the installable build someone asked for, never as a
