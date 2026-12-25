@@ -38,7 +38,7 @@ export const Chat: Story = {
 }
 
 export const Task: Story = {
-  name: "A task",
+  name: "A task at work",
   tags: ["needs-plugin-work"],
   render: () => (
     <Screen>
@@ -48,11 +48,31 @@ export const Task: Story = {
 }
 
 export const Checks: Story = {
-  name: "Its checks, opened",
+  name: "What it still has to pass",
   tags: ["needs-plugin-work"],
   render: () => (
     <Screen>
       <ProjectTasksScreen start="checks" />
+    </Screen>
+  ),
+}
+
+export const Question: Story = {
+  name: "It asks you something",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="question" />
+    </Screen>
+  ),
+}
+
+export const Failed: Story = {
+  name: "A test failed",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="failed" />
     </Screen>
   ),
 }
@@ -63,6 +83,26 @@ export const Ready: Story = {
   render: () => (
     <Screen>
       <ProjectTasksScreen start="ready" />
+    </Screen>
+  ),
+}
+
+export const Talk: Story = {
+  name: "A task’s chat, opened",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="talk" />
+    </Screen>
+  ),
+}
+
+export const Figures: Story = {
+  name: "Nothing to look at",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="figures" />
     </Screen>
   ),
 }

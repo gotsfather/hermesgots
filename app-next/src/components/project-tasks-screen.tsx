@@ -19,20 +19,12 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
-import { BOTS, botById } from "./bots"
+import { BOTS } from "./bots"
 import { BotText, MyBubble } from "./chat-parts"
 import { WorkAside } from "./code-parts"
 import { Toast } from "./hub"
 import { MoreButton, OptionsMenu } from "./options-menu"
-import {
-  BackButton,
-  FootSlot,
-  HeadAction,
-  PageFrame,
-  PageSheet,
-  PillButton,
-  SectionHead,
-} from "./page-frame"
+import { BackButton, HeadAction, PageFrame, PageSheet, PillButton, SectionHead } from "./page-frame"
 import { ProjectBox } from "./project-board-chat"
 import {
   BOARD_LANES,
@@ -40,21 +32,17 @@ import {
   GOTS_PROJECT,
   LANE_MARK,
   PROGRESS_CHECKS,
-  REVIEW_CHECKS,
   TASKS,
-  boxLabel,
   laneOf,
   type LaneId,
   type Task,
 } from "./project-board-data"
 import { FixBody, ProjectHealth, type HealthPage } from "./project-health"
 import { LaneColumn } from "./project-parts"
-import { TaskChat, TaskDetails, TaskLookPage, YesBar, type TaskLook } from "./project-task-page"
+import { TaskChat, TaskPage, YesBar } from "./project-task-page"
 import {
-  ChecksCard,
   FoldRow,
   PlainRow,
-  PrIcon,
   QuietCard,
   RowCard,
   TaskGroup,
@@ -62,8 +50,7 @@ import {
 } from "./project-tasks-parts"
 import { useDevice } from "./responsive"
 import { SheetFrame, SheetHead, SheetRow } from "./sheets"
-import { ThreadBar } from "./thread-bar"
-import { FlowPill, LeadParts, LetterCoin } from "./work-marks"
+import { LeadParts, LetterCoin } from "./work-marks"
 
 interface Begin {
   /** The project’s chat, open. */
@@ -75,8 +62,6 @@ interface Begin {
   shown?: LaneId[]
   task?: string
   checks?: boolean
-  /** One of the three ways a task's page is drawn, until one is picked. */
-  look?: TaskLook
   sheet?: "options" | "lane"
   made?: boolean
 }
@@ -89,9 +74,10 @@ const BEGIN = {
   task: { task: "keep" },
   checks: { task: "keep", checks: true },
   ready: { task: "read" },
-  beside: { task: "read", look: "beside" },
-  path: { task: "read", look: "path" },
-  result: { task: "read", look: "result" },
+  talk: { task: "read", chat: true },
+  figures: { task: "synctest" },
+  question: { task: "sync" },
+  failed: { task: "drawer" },
   options: { sheet: "options" },
   lane: { sheet: "lane" },
   health: { health: "grade" },
@@ -288,10 +274,8 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
     </header>
   )
   // You ask in the chat, so the page has no box of its own: one button opens it.
-  const look = begin.look
-  const aboutTask = !!task && look === "result"
-  const talking = chat && !health && (!task || aboutTask)
-  const talk = aboutTask ? (
+  const talking = chat && !health
+  const talk = task ? (
     <TaskChat task={task} onSay={setToast} onClose={() => setChat(false)} />
   ) : (
     <ProjectChat
@@ -371,17 +355,15 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
     )
     foot = undefined
   }
-  if (task && look) {
+  if (task) {
     content = (
-      <TaskLookPage
+      <TaskPage
         key={task.id}
-        look={look}
         task={task}
+        checks={begin.checks}
         onClose={() => setOpen("")}
-        onDetails={() => setSheet("details")}
         onSay={setToast}
         action={
-          aboutTask &&
           !phone &&
           !chat && (
             <HeadAction
@@ -395,29 +377,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
         }
       />
     )
-    foot = aboutTask ? (
-      <YesBar yours={yours} chat={phone && chatFab} onSay={setToast} />
-    ) : yours ? (
-      <ReadyCard onSay={setToast} />
-    ) : (
-      <ProjectBox label={boxLabel(task)} onSend={() => setToast("Sent")} />
-    )
-  } else if (task) {
-    content = (
-      <TaskPage
-        key={task.id}
-        task={task}
-        checks={begin.checks}
-        onClose={() => setOpen("")}
-        onSay={setToast}
-      />
-    )
-    foot =
-      task.id === "read" ? (
-        <ReadyCard onSay={setToast} />
-      ) : (
-        <ProjectBox label={boxLabel(task)} onSend={() => setToast("Sent")} />
-      )
+    foot = <YesBar yours={yours} chat={phone && chatFab} onSay={setToast} />
   }
 
   const close = () => setSheet("")
@@ -433,13 +393,13 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       foot={foot}
       aside={
         !phone &&
-        (talking || (task && look === "beside")) && (
+        talking && (
           <WorkAside
             device={device}
-            label={talking ? "Project chat" : "Task details"}
+            label="Project chat"
             className={device === "tablet" ? "flex-[0_0_320px]" : "flex-[0_0_380px]"}
           >
-            {talking ? talk : task && <TaskDetails task={task} onSay={setToast} />}
+            {talk}
           </WorkAside>
         )
       }
@@ -452,11 +412,6 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
               className="h-[88%] overflow-hidden"
             >
               {talk}
-            </SheetFrame>
-          )}
-          {sheet === "details" && task && (
-            <SheetFrame label="Task details" onClose={close}>
-              <TaskDetails task={task} onSay={setToast} onClose={close} />
             </SheetFrame>
           )}
           {sheet === "options" && (
@@ -556,35 +511,6 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
   )
 }
 
-/** The one step that is yours, in the box's place as every answer the app asks for is. */
-function ReadyCard({ onSay }: { onSay: (words: string) => void }) {
-  return (
-    <FootSlot>
-      <section
-        aria-label="Ready to merge"
-        className="flex flex-col gap-3 rounded-3xl bg-popover p-4 shadow-lg ring-1 ring-border"
-      >
-        <div>
-          <h3 className="font-semibold">Ready to merge</h3>
-          <p className="text-sm text-muted-foreground">Approving merges #266.</p>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <PillButton size={48} className="text-base" onClick={() => onSay("Sent back")}>
-            Send back
-          </PillButton>
-          <button
-            type="button"
-            onClick={() => onSay("Merged")}
-            className="col-span-2 h-12 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground"
-          >
-            Approve
-          </button>
-        </div>
-      </section>
-    </FootSlot>
-  )
-}
-
 /**
  * The project's chat: what you asked for, and the tasks it became, each as it stands now. The same
  * pane sits beside the board and rises as a sheet on a phone, with the box at its foot.
@@ -654,82 +580,3 @@ function ProjectChat({
     </div>
   )
 }
-
-/** A task on its own page: its title, its state, its checks folded to a ring, and the talk. */
-function TaskPage({
-  task: t,
-  checks,
-  onClose,
-  onSay,
-}: {
-  task: Task
-  checks?: boolean
-  onClose: () => void
-  onSay: (words: string) => void
-}) {
-  const phone = useDevice() === "phone"
-  const [open, setOpen] = useState(!!checks)
-  const review = t.lane === "review"
-  const bot = botById(t.who ?? "hermes")
-  return (
-    <>
-      <div className="sticky top-0 z-10">
-        <ThreadBar
-          bot={bot}
-          title={bot.name}
-          line={t.line}
-          lineTone={t.needs ? "info" : t.spin ? "green" : "muted"}
-          backTo="Gots app"
-          onBack={onClose}
-          onMenu={() => onSay("Assign, link, copy or delete")}
-          phone={phone}
-        />
-      </div>
-      <div className="mx-auto flex w-full max-w-[752px] flex-col gap-4 px-4 pt-3 pb-6">
-        <h1 className="text-[26px] leading-[1.15] font-semibold tracking-tight text-balance">
-          {t.title}
-        </h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <FlowPill flow={t.needs ? "needs" : t.spin ? "working" : "todo"}>
-            {laneOf(t.lane).name}
-          </FlowPill>
-          {t.pr && (
-            <button
-              type="button"
-              aria-label={`Open pull request ${t.pr.n} on GitHub`}
-              onClick={() => onSay("Opens it on GitHub")}
-              className="relative inline-flex h-7 items-center rounded-full bg-muted px-2.5 after:absolute after:-inset-2 hover:bg-accent"
-            >
-              <PrIcon pr={t.pr} number />
-            </button>
-          )}
-          <span className="px-1 text-[13px] text-muted-foreground tabular-nums">{t.no}</span>
-        </div>
-        {t.gate && (
-          <ChecksCard
-            checks={review ? REVIEW_CHECKS : PROGRESS_CHECKS}
-            state={review ? { second: true, comments: true } : { asked: true, tests: true }}
-            notes={review ? undefined : { ci: "3 of 8 still running" }}
-            next={review ? "Your yes is the last one" : "Then it moves to In review"}
-            open={open}
-            onOpen={() => setOpen(!open)}
-          />
-        )}
-        <div className="flex flex-col gap-4 pt-1">
-          {review ? (
-            <BotText text="Threads you’ve opened in the last 30 days now read without a connection. Older ones say they need one." />
-          ) : t.id === "sync" ? (
-            <BotText text="Old phones still send the first sync format. Keeping both adds about 90 lines. Should I drop the old one?" />
-          ) : (
-            <>
-              <MyBubble botName="Hermes" text="Keep unsent messages for 7 days, not forever." />
-              <BotText text="Done. After 7 days a message asks if you still want to send it." />
-            </>
-          )}
-        </div>
-      </div>
-    </>
-  )
-}
-
-/** Twelve weeks of each number, the latest last. */

@@ -82,7 +82,6 @@ import * as projectTasks1Stories from "@/components/redesign-screen-project-task
 import * as projectTasks2Stories from "@/components/redesign-screen-project-tasks-2-working-in-it.stories"
 import * as projectTasks3Stories from "@/components/redesign-screen-project-tasks-3-a-tap-away.stories"
 import * as projectTasks4Stories from "@/components/redesign-screen-project-tasks-4-health.stories"
-import * as projectTasks5Stories from "@/components/redesign-screen-project-tasks-5-a-task-three-ways.stories"
 import * as projectsStories from "@/components/redesign-screen-projects.stories"
 import * as researchStories from "@/components/redesign-screen-research.stories"
 import * as canvasStories from "@/components/redesign-screen-canvas.stories"
@@ -140,7 +139,6 @@ const BOARDS: Board[] = [
     ...projectTasks2Stories,
     ...projectTasks3Stories,
     ...projectTasks4Stories,
-    ...projectTasks5Stories,
   }),
   board("continuous-talk", (start) => <ContinuousTalkPreview start={start} />, talkStories),
   board("code", (start) => <CodeScreen start={start} />, codeStories),
@@ -256,9 +254,9 @@ const SAYS = new Map<string, Record<string, string>>([
       made: "Hermes made 4 tasks",
       backlog: "Queue uploads too",
       ready: "Send back",
-      beside: "30 days. That’s about 40 MB on your phone.",
-      path: "4 checks met, 1 h 12 m",
-      result: "Approve and merge",
+      figures: "20 of 20",
+      question: "Keep the old sync format?",
+      failed: "240 ms",
     },
   ],
   [

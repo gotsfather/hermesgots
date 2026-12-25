@@ -4,12 +4,10 @@
  * coding session's does with its steps, and turns blue when it waits on you.
  */
 import {
-  CheckIcon,
   ChevronRightIcon,
   GitMergeIcon,
   GitPullRequestDraftIcon,
   GitPullRequestIcon,
-  XIcon,
 } from "lucide-react"
 import type { ReactNode } from "react"
 
@@ -18,15 +16,7 @@ import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
 import { SectionHead } from "./page-frame"
 import { WhoFace } from "./project-board-parts"
-import {
-  LANE_MARK,
-  whoName,
-  type LaneCheck,
-  type LaneId,
-  type Task,
-  type TaskPr,
-} from "./project-board-data"
-import { GREEN_FILL, StepRing } from "./work-marks"
+import { LANE_MARK, whoName, type LaneId, type Task, type TaskPr } from "./project-board-data"
 
 /** Who has a task and how far it is: the bot's face in a ring its met checks fill. */
 export function TaskCoin({ task: t }: { task: Task }) {
@@ -229,87 +219,6 @@ export function QuietCard({
         </span>
       )}
     </button>
-  )
-}
-
-/** What a task has to pass before it moves on by itself, folded to its ring until you ask. */
-export function ChecksCard({
-  checks,
-  state,
-  notes = {},
-  next,
-  open,
-  onOpen,
-}: {
-  checks: LaneCheck[]
-  state: Record<string, boolean | undefined>
-  notes?: Record<string, string>
-  /** What happens once they are all met. */
-  next: string
-  open: boolean
-  onOpen: () => void
-}) {
-  const met = checks.filter((c) => state[c.id]).length
-  return (
-    <section aria-label="Checks" className="rounded-3xl bg-card p-1.5 ring-1 ring-border">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onOpen}
-        className="flex min-h-14 w-full items-center gap-3 rounded-[18px] px-2.5 py-1.5 text-left hover:bg-accent"
-      >
-        <StepRing done={met} total={checks.length} size={44} />
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold">Checks</span>
-          <span className="block text-sm leading-snug text-muted-foreground">{next}</span>
-        </span>
-        <ChevronRightIcon
-          aria-hidden
-          className={cn(
-            "mr-1 size-4 text-muted-foreground transition-transform motion-reduce:transition-none",
-            open && "rotate-90",
-          )}
-        />
-      </button>
-      {open && (
-        <ul className="flex flex-col gap-1 px-2.5 pt-1.5 pb-2.5">
-          {checks.map((c) => (
-            <li key={c.id} className="flex min-h-10 items-center gap-3 text-[15px]">
-              <span className="inline-flex w-11 shrink-0 justify-center">
-                {state[c.id] ? (
-                  <span
-                    role="img"
-                    aria-label="Met"
-                    className={cn(
-                      GREEN_FILL,
-                      "inline-flex size-6 items-center justify-center rounded-full text-background",
-                    )}
-                  >
-                    <CheckIcon aria-hidden className="size-3.5" strokeWidth={3} />
-                  </span>
-                ) : state[c.id] === false ? (
-                  <span
-                    role="img"
-                    aria-label="Not met"
-                    className="inline-flex size-6 items-center justify-center rounded-full bg-destructive text-background"
-                  >
-                    <XIcon aria-hidden className="size-3.5" strokeWidth={3} />
-                  </span>
-                ) : (
-                  <span role="img" aria-label="Not yet" className="size-6 rounded-full bg-muted" />
-                )}
-              </span>
-              <span className={cn("min-w-0 flex-1", state[c.id] && "text-muted-foreground")}>
-                {c.t}
-                {notes[c.id] && (
-                  <span className="block text-[13px] text-muted-foreground">{notes[c.id]}</span>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   )
 }
 
