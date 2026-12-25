@@ -142,9 +142,10 @@ export function TrendChart({
               onFocus={() => setAt(i)}
               onBlur={() => setAt(null)}
               className="absolute inset-y-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              // Each month's half-way marks to its neighbours, held inside the chart.
               style={{
-                left: `${x(i) - 50 / (labels.length - 1)}%`,
-                width: `${100 / (labels.length - 1)}%`,
+                left: `${Math.max(0, x(i) - 50 / (labels.length - 1))}%`,
+                right: `${Math.max(0, 100 - x(i) - 50 / (labels.length - 1))}%`,
               }}
             />
           )
@@ -476,7 +477,7 @@ function ReportCard({ onFix }: { onFix: () => void }) {
                   <br />
                   {f.cost}
                 </span>
-                <span className="text-[13px] font-semibold text-success-ink">Lifts {f.gain}</span>
+                <span className="text-[13px] font-semibold text-success-ink">{f.gain}</span>
               </button>
             </li>
           ))}

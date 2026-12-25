@@ -218,7 +218,7 @@ export function ProjectBoardScreen({ start = "board" }: { start?: ProjectBoardSt
       hand={paused}
       scroll={!phone}
       bare={bare}
-      onRule={() => (id === "review" ? setSheet("merge") : id === "progress" && setSheet("lane"))}
+      onRule={() => setSheet(id === "review" ? "merge" : id === "progress" ? "lane" : "level")}
     >
       {cards(id)}
     </BoardLane>
@@ -366,18 +366,20 @@ export function ProjectBoardScreen({ start = "board" }: { start?: ProjectBoardSt
       <EllipsisIcon aria-hidden className="size-5" />
     </button>
   )
+  // Beside an open task the header has room for the name, the views and the options.
+  const roomy = !(desktop && task)
   const actions = (
     <>
-      {checks && (
+      {roomy && checks && (
         <HeadAction
           icon={GaugeIcon}
-          label="How far tasks go alone: bots build, you merge"
+          label="Autopilot: bots build, you merge"
           onClick={() => setSheet("level")}
         >
-          Bots build
+          Autopilot
         </HeadAction>
       )}
-      {checks && !phone && (
+      {roomy && checks && !phone && (
         <HeadAction
           icon={InboxIcon}
           label="Where tasks come from"
@@ -386,13 +388,15 @@ export function ProjectBoardScreen({ start = "board" }: { start?: ProjectBoardSt
           Sources
         </HeadAction>
       )}
-      <HeadAction
-        icon={paused ? PlayIcon : PauseIcon}
-        dark={paused}
-        onClick={() => setPaused(!paused)}
-      >
-        {paused ? "Go on" : "Pause"}
-      </HeadAction>
+      {roomy && (
+        <HeadAction
+          icon={paused ? PlayIcon : PauseIcon}
+          dark={paused}
+          onClick={() => setPaused(!paused)}
+        >
+          {paused ? "Go on" : "Pause"}
+        </HeadAction>
+      )}
       {more}
     </>
   )
@@ -695,7 +699,8 @@ function BoardHome({
     />
   )
   const tasksOf = (id: string) =>
-    (OTHER_TASKS[id] ?? FIRST_TASKS).filter((t) => t.lane === "progress" || t.lane === "review")
+    (OTHER_TASKS[id] ?? TASKS).filter((t) => t.lane === "progress" || t.lane === "review")
+  const waiting = BOARD_PROJECTS.flatMap((p) => tasksOf(p.id).filter((t) => t.needs))
   return (
     <div className={cn("flex flex-col gap-5", phone ? "px-4 pb-6" : "px-7 pt-7 pb-8")}>
       {phone ? (
@@ -710,50 +715,61 @@ function BoardHome({
         </div>
       )}
       {view === "projects" ? (
-        <div
-          className={cn(
-            "grid gap-3",
-            phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3",
-          )}
-        >
-          {BOARD_PROJECTS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={onOpen}
-              className={cn(
-                "flex flex-col gap-4 rounded-3xl bg-card p-5 text-left hover:bg-accent",
-                p.needs ? "ring-[1.5px] ring-info/50" : "ring-1 ring-border",
-              )}
-            >
-              <span className="flex items-center gap-3">
-                <LetterCoin hue={p.hue} lobes={p.lobes} phase={p.phase} letter={p.name[0]} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-lg font-semibold">{p.name}</span>
-                  <span className="block truncate text-sm text-muted-foreground">{p.goal}</span>
-                </span>
-                <GradeMark grade={p.grade} score={p.score} />
-              </span>
-              <span className="flex flex-col gap-2">
-                <LaneSpread lanes={p.lanes} />
-                <span className="text-[13px] text-muted-foreground">
-                  {p.lanes[2]} in progress, {p.lanes[4]} done this week
-                </span>
-              </span>
-              <span className="flex min-h-7 items-center justify-between">
-                {p.needs ? (
-                  <TonePill tone="info">
-                    <HandIcon aria-hidden className="size-3.5" />
-                    {p.needs} need you
-                  </TonePill>
-                ) : (
-                  <span className="text-[13px] text-muted-foreground">Nothing needs you</span>
+        <>
+          <div
+            className={cn(
+              "grid gap-3",
+              phone ? "grid-cols-1" : device === "tablet" ? "grid-cols-2" : "grid-cols-3",
+            )}
+          >
+            {BOARD_PROJECTS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={onOpen}
+                className={cn(
+                  "flex flex-col gap-4 rounded-3xl bg-card p-5 text-left hover:bg-accent",
+                  p.needs ? "ring-[1.5px] ring-info/50" : "ring-1 ring-border",
                 )}
-                <Faces ids={p.who} />
-              </span>
-            </button>
-          ))}
-        </div>
+              >
+                <span className="flex items-center gap-3">
+                  <LetterCoin hue={p.hue} lobes={p.lobes} phase={p.phase} letter={p.name[0]} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-lg font-semibold">{p.name}</span>
+                    <span className="block truncate text-sm text-muted-foreground">{p.goal}</span>
+                  </span>
+                  <GradeMark grade={p.grade} score={p.score} />
+                </span>
+                <span className="flex flex-col gap-2">
+                  <LaneSpread lanes={p.lanes} />
+                  <span className="text-[13px] text-muted-foreground">
+                    {p.lanes[2]} in progress, {p.lanes[4]} done this week
+                  </span>
+                </span>
+                <span className="flex min-h-7 items-center justify-between">
+                  {p.needs ? (
+                    <TonePill tone="info">
+                      <HandIcon aria-hidden className="size-3.5" />
+                      {p.needs} need you
+                    </TonePill>
+                  ) : (
+                    <span className="text-[13px] text-muted-foreground">Nothing needs you</span>
+                  )}
+                  <Faces ids={p.who} />
+                </span>
+              </button>
+            ))}
+          </div>
+          <TaskGroup
+            name="Needs you"
+            count={waiting.length}
+            lead={<HandIcon aria-hidden className="size-4 text-info-ink" />}
+          >
+            {waiting.map((t) => (
+              <TaskRow key={t.id} task={t} onOpen={onOpen} />
+            ))}
+          </TaskGroup>
+        </>
       ) : (
         <div className="flex flex-col gap-3">
           {BOARD_PROJECTS.map((p) => (

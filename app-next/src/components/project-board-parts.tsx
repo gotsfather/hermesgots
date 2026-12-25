@@ -260,7 +260,9 @@ export function TaskRow({
   tight?: boolean
   onOpen?: () => void
 }) {
-  const wide = useDevice() !== "phone" && !tight
+  const device = useDevice()
+  const desktop = device === "desktop"
+  const wide = device !== "phone" && !tight
   const base = cn(
     "flex w-full items-center gap-3 rounded-2xl px-3 text-left hover:bg-accent",
     on && "bg-accent ring-2 ring-foreground",
@@ -292,6 +294,11 @@ export function TaskRow({
         <SourceMark source={t.source}>{t.no}</SourceMark>
       </span>
       <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{t.title}</span>
+      {desktop && (
+        <span className="w-36 shrink-0 truncate text-[13px] text-muted-foreground">
+          {t.request}
+        </span>
+      )}
       <TaskLine task={t} className="w-[188px] shrink-0" />
       <span className="flex w-16 shrink-0 justify-end">{t.pr && <PrMark pr={t.pr} />}</span>
       <span className="flex w-9 shrink-0 justify-end">

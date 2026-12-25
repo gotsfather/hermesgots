@@ -141,7 +141,7 @@ function LaneTrack({ self }: { self: LaneId[] }) {
 export function LevelSheet({ onClose }: { onClose: () => void }) {
   const [level, setLevel] = useState<Level>("build")
   return (
-    <PageSheet title="How far tasks go alone" sub="Gots app" onClose={onClose}>
+    <PageSheet title="Autopilot" sub="How far tasks go alone" onClose={onClose}>
       <div role="radiogroup" aria-label="How far tasks go alone" className="flex flex-col gap-2.5">
         {LEVELS.map((l) => (
           <button

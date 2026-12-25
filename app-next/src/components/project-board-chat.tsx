@@ -3,7 +3,7 @@
  * board from the box at the foot, or stands beside it.
  */
 import { ChevronDownIcon, LinkIcon, MessagesSquareIcon } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { BotText, MyBubble } from "./chat-parts"
@@ -205,6 +205,11 @@ export function ChatDock({
   children: ReactNode
 }) {
   const phone = useDevice() === "phone"
+  const talk = useRef<HTMLDivElement>(null)
+  // A chat opens on its latest words, and stays there as you add to it.
+  useLayoutEffect(() => {
+    if (open && talk.current) talk.current.scrollTop = talk.current.scrollHeight
+  }, [open, children])
   return (
     <div className="relative">
       <div
@@ -216,7 +221,11 @@ export function ChatDock({
         {open ? (
           <section
             aria-label="Project chat"
-            className="flex max-h-[min(64dvh,620px)] flex-col overflow-hidden rounded-[28px] bg-background shadow-2xl ring-1 ring-border"
+            className={cn(
+              "flex flex-col overflow-hidden rounded-[28px] bg-background shadow-2xl ring-1 ring-border",
+              // Half the board stays in view behind it on anything wider than a phone.
+              phone ? "max-h-[64dvh]" : "max-h-[min(50dvh,460px)]",
+            )}
           >
             <header className="flex h-14 shrink-0 items-center gap-2 pr-1.5 pl-5">
               <h2 className="flex-1 text-[15px] font-semibold">Gots app chat</h2>
@@ -229,7 +238,9 @@ export function ChatDock({
                 <ChevronDownIcon aria-hidden className="size-5" />
               </button>
             </header>
-            <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
+            <div ref={talk} className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">
+              {children}
+            </div>
           </section>
         ) : (
           <button

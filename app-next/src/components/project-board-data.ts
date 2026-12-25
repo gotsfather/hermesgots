@@ -326,8 +326,8 @@ export const BOARD_PROJECTS: BoardProject[] = [
     phase: 0.4,
     grade: "C",
     score: 71,
-    lanes: [5, 1, 1, 3, 2],
-    needs: 3,
+    lanes: [5, 1, 0, 1, 2],
+    needs: 1,
     who: ["scout", "hermes"],
   },
 ]
@@ -473,7 +473,7 @@ export const FINDINGS = [
     sub: "9 of 48 sessions",
     cost: "About 12 min each",
     file: "skills/test-screens/SKILL.md",
-    gain: "Efficiency",
+    gain: "Lifts efficiency",
   },
   {
     id: "template",
@@ -481,7 +481,7 @@ export const FINDINGS = [
     sub: "6 of 48 sessions",
     cost: "One comment from you each",
     file: "AGENTS.md",
-    gain: "Follows your rules",
+    gain: "Lifts rules followed",
   },
   {
     id: "touch",
@@ -489,7 +489,7 @@ export const FINDINGS = [
     sub: "5 of 11 screen changes",
     cost: "Small buttons on phones",
     file: "skills/touch-targets/SKILL.md",
-    gain: "Uses its skills",
+    gain: "Lifts skill use",
   },
 ]
 
