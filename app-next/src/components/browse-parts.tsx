@@ -180,19 +180,21 @@ export function LiveTab({
       >
         <img src={frame.image} alt="" draggable={false} className="block size-full" />
         {focus && (
-          // The bot's cursor: an arrow in its own colour with a neon glow, its tip on the touch.
+          // The bot's cursor, DroidPod's arrow drawn as a hollow outline in the bot's colour with a
+          // neon glow, its tip on the touch. The light theme's colour in both themes: it stands on the
+          // phone's screen, not on the app.
           <svg
             aria-hidden
             data-phone-touch=""
-            viewBox="0 0 24 24"
-            className="absolute size-8 -translate-x-[4px] -translate-y-[3px] text-(--hub) [filter:drop-shadow(0_0_2px_var(--hub))_drop-shadow(0_0_8px_var(--hub))] motion-safe:transition-[left,top] motion-safe:duration-500 motion-safe:ease-(--ease-emphasized-decelerate)"
+            viewBox="-3 -3 26 26"
+            className="absolute size-8 -translate-x-[4px] -translate-y-[4px] overflow-visible text-(--hub-l,var(--hub)) [filter:drop-shadow(0_0_2px_currentColor)_drop-shadow(0_0_7px_currentColor)] motion-safe:transition-[left,top] motion-safe:duration-500 motion-safe:ease-(--ease-emphasized-decelerate)"
             style={{ left: `${focus.x * 100}%`, top: `${focus.y * 100}%` }}
           >
             <path
-              d="M4 2.5 20 11.2l-7 1.8-3.3 6.6L4 2.5Z"
-              fill="currentColor"
-              stroke="white"
-              strokeWidth="1.6"
+              d="M0 0 5.6 18.4 8.8 8.8 18.4 5.6Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
               strokeLinejoin="round"
             />
           </svg>
