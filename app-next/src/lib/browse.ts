@@ -193,6 +193,9 @@ export function addressOf(typed: string) {
   }
 }
 
+/** Whether a call is one of the bot's in your Chrome, which its chat draws live while it works. */
+export const browsesChrome = (tool: string) => tool.startsWith("browse_")
+
 /** The tool a stuck bot calls to have you take a tab over. */
 export const HANDOFF_TOOL = "browse_handoff"
 

@@ -136,6 +136,16 @@ export const Stuck: Story = {
   ),
 }
 
+export const Browsing: Story = {
+  name: "Watching it browse",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ChatScreen start="browsing" />
+    </Screen>
+  ),
+}
+
 export const Busytype: Story = {
   name: "Talking while it works",
   tags: ["works-today"],

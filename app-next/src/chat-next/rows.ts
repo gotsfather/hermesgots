@@ -4,7 +4,7 @@
  * helper it set to work. A turn's row ids come from its place in the thread, so they hold from one
  * read to the next.
  */
-import { HANDOFF_TOOL, handOffOf } from "../lib/browse.ts"
+import { browsesChrome, HANDOFF_TOOL, handOffOf } from "../lib/browse.ts"
 import type { ToolEvent, Unsent } from "../lib/db.ts"
 import { formatThoughtSpan, thinkingLabel, type ReasoningRun } from "../lib/thinking.ts"
 import { activityOf, kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
@@ -93,6 +93,11 @@ export type ChatRow =
   | { k: "helper"; id: string; t: string; sub: string; agent?: string; working?: boolean }
   /** A clarify call that has a result: the Receipt card drawn after its work block. */
   | { k: "asked"; id: string; call: ToolCall }
+  /**
+   * The tab of your Chrome the work row above it used, drawn live while that work goes on (`live`).
+   * The view shows only to a reader who watched it live; a chat opened later draws nothing here.
+   */
+  | { k: "browsing"; id: string; live: boolean }
   /** The bot asked you to take a tab of your Chrome over; `open` until the chat has moved on. */
   | { k: "stuck"; id: string; tab: number; message: string; open: boolean }
   /** The host compacted the conversation here; the rows above are summarised in what follows. */
@@ -300,7 +305,10 @@ export function chatRows({
       if (!open.block) return undefined
       const block = open.block
       delete open.block
-      rows.push(workRow(block, working))
+      const work = workRow(block, working)
+      rows.push(work)
+      if (block.browses && work.k === "work")
+        rows.push({ k: "browsing", id: `${block.id}-browsing`, live: !work.done })
       return block
     }
     turn.parts.forEach((part, index) => {
@@ -343,6 +351,7 @@ export function chatRows({
             ...(call.startedAt !== undefined ? { start: call.startedAt } : {}),
             ...(call.endedAt !== undefined ? { end: call.endedAt } : {}),
           })
+          if (browsesChrome(call.name) && open.block) open.block.browses = true
           if (call.name === "clarify" && call.result) {
             const block = flush()
             if (block) rows.push({ k: "asked", id: `${block.id}-asked-${call.id}`, call })
@@ -541,6 +550,8 @@ interface Block {
   id: string
   entries: Entry[]
   stopped: boolean
+  /** It used your Chrome, so the tab it was in is drawn under it while it works. */
+  browses?: boolean
 }
 
 /** Reads and searches this many in a row fold into one step, so the commands and edits stand out. */
@@ -664,7 +675,8 @@ export function withWork(rows: ChatRow[]) {
       continue
     }
     shown.push(row.k === "bot" ? { row, work: pending } : { row })
-    pending = undefined
+    // The live tab stands under its work, which is still the next reply's.
+    if (row.k !== "browsing") pending = undefined
   }
   return shown
 }
