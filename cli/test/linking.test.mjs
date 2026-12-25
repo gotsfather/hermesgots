@@ -1,0 +1,657 @@
+import assert from "node:assert/strict"
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import test from "node:test"
+import { fileURLToPath } from "node:url"
+
+import {
+  HostLinkError,
+  hostBotId,
+  linkHost,
+  parseHostLink,
+} from "../../app-next/src/lib/link-host.ts"
+import { mergeDocs } from "../../app-next/src/lib/merge.ts"
+import { pluginRequest, readRefusal } from "../../app-next/src/lib/plugin-request.ts"
+import { hostDocs } from "../../app-next/src/lib/sync-server.ts"
+
+import { rotateKeys, runLink } from "../src/link/link.ts"
+import { startServer } from "../src/api/serve.ts"
+import { HostStore } from "../src/store/host-store.ts"
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const FIXTURES_DIR = path.join(__dirname, "fixtures")
+
+function memoryStorage(initial = {}) {
+  const items = new Map()
+  for (const [key, value] of Object.entries(initial)) {
+    items.set(`gots-next:${key}`, typeof value === "string" ? value : JSON.stringify(value))
+  }
+  const storage = {
+    getItem: (key) => (items.has(key) ? items.get(key) : null),
+    setItem: (key, value) => items.set(key, String(value)),
+    removeItem: (key) => items.delete(key),
+    clear: () => items.clear(),
+  }
+  Object.defineProperty(globalThis, "localStorage", {
+    value: storage,
+    configurable: true,
+    writable: true,
+  })
+  return storage
+}
+
+function appConnect(origin = "https://app.hermesgots.dev") {
+  return async (host, routePath, options = {}) => {
+    const method = options.method ?? (options.body === undefined ? "GET" : "POST")
+    const hasBody = options.body !== undefined
+    const response = await fetch(
+      `${host.baseUrl.replace(/\/v1$/, "")}/api/plugins/gots${routePath}`,
+      {
+        method,
+        headers: {
+          Origin: origin,
+          Authorization: `Bearer ${host.apiKey}`,
+          ...(hasBody ? { "Content-Type": "application/json" } : {}),
+        },
+        ...(hasBody ? { body: JSON.stringify(options.body) } : {}),
+      },
+    )
+    if (!response.ok) {
+      const { message, code, syncServer } = await readRefusal(response)
+      throw new HostLinkError(message ?? `The host answered ${response.status}.`, {
+        status: response.status,
+        code,
+        syncServer,
+      })
+    }
+    return response.json()
+  }
+}
+
+async function makeTempHome(prefix = "gots-cli-link-") {
+  return mkdtemp(path.join(os.tmpdir(), prefix))
+}
+
+async function loadFixture(name) {
+  return JSON.parse(await readFile(path.join(FIXTURES_DIR, name), "utf8"))
+}
+
+test("L1: linkHost links a fresh host as sync server and sync docs/chats/reads work", async () => {
+  const home = await makeTempHome()
+  let server
+  try {
+    const storage = memoryStorage()
+    const linkedCli = await runLink({
+      home,
+      url: "https://box.example",
+      origins: [],
+      detectAgents: async () => [{ kind: "claude", path: "/usr/bin/claude", version: "2.1.346" }],
+    })
+    const parsedLink = parseHostLink(linkedCli.deepLink)
+    assert.deepEqual(parsedLink, { url: "https://box.example", key: linkedCli.defaultKey })
+    assert.ok(linkedCli.qr.length > 0)
+    assert.match(linkedCli.warning ?? "", /credential/i)
+
+    const configMode = (await stat(path.join(home, "config.json"))).mode & 0o777
+    const keysMode = (await stat(path.join(home, "keys.json"))).mode & 0o777
+    assert.equal(configMode, 0o600)
+    assert.equal(keysMode, 0o600)
+
+    const store = await HostStore.open(home)
+    server = await startServer({ store, port: 0 })
+    const localUrl = `http://127.0.0.1:${server.port}`
+
+    // Re-save URL? No, linkHost tests with localUrl; verify HostStore keeps box.example in base_url
+    // and loopback Host is always allowed.
+    const bots = []
+    const linked = await linkHost(
+      { url: localUrl, key: linkedCli.defaultKey },
+      { connect: appConnect(), saveBot: (bot) => void bots.push(bot) },
+    )
+    assert.equal(bots.length, 1)
+    assert.equal(linked.bot.name, "Claude")
+    assert.equal(linked.bot.hermesProfile, "default")
+    assert.equal(linked.bot.id, hostBotId(localUrl))
+    assert.ok(linked.bot.hostId)
+    assert.equal(JSON.parse(storage.getItem("gots-next:sync-server")).group, linked.server.group)
+
+    // Verify /info matches default fixture shape.
+    const infoFixture = await loadFixture("info-default.json")
+    const infoRes = await fetch(`${localUrl}/api/plugins/gots/info`, {
+      headers: { Authorization: `Bearer ${linkedCli.defaultKey}` },
+    })
+    assert.equal(infoRes.status, 200)
+    assert.deepEqual(await infoRes.json(), infoFixture)
+
+    // Verify app-next's hostDocs works end-to-end against real HTTP server.
+    const docs = hostDocs(linked.server)
+    assert.equal(await docs.getDoc("bots"), null)
+    assert.equal(await docs.putDoc("bots", { bot1: { at: 1, value: { name: "Claude" } } }), true)
+    const fetched = await docs.getDoc("bots")
+    assert.ok(fetched?.etag)
+    assert.deepEqual(fetched.data, { bot1: { at: 1, value: { name: "Claude" } } })
+    assert.equal(
+      await docs.putDoc("bots", { bot1: { at: 2, value: { name: "Updated" } } }, fetched.etag),
+      true,
+    )
+    await docs.deleteDoc("bots")
+    assert.equal(await docs.getDoc("bots"), null)
+
+    // Verify /chats and /reads work and merge cleanly with app-next's mergeDocs.
+    const chatsFixture = await loadFixture("chats.json")
+    const chatsRes = await pluginRequest(
+      { baseUrl: `${localUrl}/v1`, apiKey: linkedCli.defaultKey },
+      "/chats",
+      { body: JSON.stringify({ chats: chatsFixture.chats }), type: "application/json" },
+    )
+    assert.equal(chatsRes.status, 200)
+    const chatsBody = await chatsRes.json()
+    assert.equal(chatsBody.object, "gots.chats")
+    assert.deepEqual(mergeDocs(chatsBody.chats, {}).pull.length, 1)
+
+    const readsFixture = await loadFixture("reads.json")
+    const readsRes = await pluginRequest(
+      { baseUrl: `${localUrl}/v1`, apiKey: linkedCli.defaultKey },
+      "/reads",
+      { body: JSON.stringify({ reads: readsFixture.reads }), type: "application/json" },
+    )
+    assert.equal(readsRes.status, 200)
+    assert.deepEqual(await readsRes.json(), readsFixture)
+
+    // Health works without auth.
+    const healthRes = await fetch(`${localUrl}/health`)
+    assert.equal(healthRes.status, 200)
+    assert.equal((await healthRes.json()).ok, true)
+  } finally {
+    await server?.close()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test("L2: host joins an existing sync server's group and registers via keyless /sync/members", async () => {
+  const homeA = await makeTempHome("gots-cli-a-")
+  const homeB = await makeTempHome("gots-cli-b-")
+  let serverA
+  let serverB
+  try {
+    const linkA = await runLink({
+      home: homeA,
+      url: "https://sync.example",
+      origins: [],
+      detectAgents: async () => [{ kind: "claude", path: "/usr/bin/claude", version: "2.1.346" }],
+    })
+    const linkB = await runLink({
+      home: homeB,
+      url: "https://worker.example",
+      origins: [],
+      detectAgents: async () => [{ kind: "codex", path: "/usr/bin/codex", version: "0.160.0" }],
+    })
+    const storeA = await HostStore.open(homeA)
+    const storeB = await HostStore.open(homeB)
+    serverA = await startServer({ store: storeA, port: 0 })
+    serverB = await startServer({ store: storeB, port: 0 })
+    const urlA = `http://127.0.0.1:${serverA.port}`
+    const urlB = `http://127.0.0.1:${serverB.port}`
+
+    const storage = memoryStorage()
+    const linkedA = await linkHost(
+      { url: urlA, key: linkA.defaultKey },
+      { connect: appConnect(), saveBot: () => {} },
+    )
+
+    const bots = []
+    await linkHost(
+      { url: urlB, key: linkB.defaultKey },
+      { connect: appConnect(), saveBot: (bot) => void bots.push(bot) },
+    )
+
+    assert.equal(bots.length, 1)
+    assert.equal(bots[0].name, "Codex")
+    assert.equal(JSON.parse(storage.getItem("gots-next:sync-server")).url, urlA)
+    assert.equal(JSON.parse(storage.getItem("gots-next:sync-server")).group, linkedA.server.group)
+
+    // Sync server A recorded member B via keyless POST /sync/members.
+    const membersA = await storeA.listMembers(linkedA.server.group)
+    assert.equal(membersA.length, 1)
+    assert.equal(membersA[0].name, "Codex")
+    assert.equal(membersA[0].address, urlB)
+  } finally {
+    await serverA?.close()
+    await serverB?.close()
+    await rm(homeA, { recursive: true, force: true })
+    await rm(homeB, { recursive: true, force: true })
+  }
+})
+
+test("L3: host in another group refuses with 409 another_group and syncServer", async () => {
+  const home = await makeTempHome()
+  let server
+  try {
+    const link = await runLink({
+      home,
+      url: "https://other.example",
+      origins: [],
+      detectAgents: async () => [{ kind: "claude", path: "/usr/bin/claude", version: "2.1.346" }],
+    })
+    const store = await HostStore.open(home)
+    await store.joinSyncGroup("group-2", "https://existing-sync.example", "https://other.example")
+    server = await startServer({ store, port: 0 })
+    const url = `http://127.0.0.1:${server.port}`
+
+    // Direct POST /sync/group on member host returns 409 another_group + syncServer.
+    const mintRes = await fetch(`${url}/api/plugins/gots/sync/group`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${link.defaultKey}` },
+    })
+    assert.equal(mintRes.status, 409)
+    const mintBody = await mintRes.json()
+    assert.equal(mintBody.error.code, "another_group")
+    assert.equal(mintBody.syncServer, "https://existing-sync.example")
+
+    // Direct POST /sync/group/join with different group returns 409 another_group + syncServer.
+    const joinRes = await fetch(`${url}/api/plugins/gots/sync/group/join`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${link.defaultKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        group: "group-1",
+        syncServer: "https://sync.example",
+        address: url,
+      }),
+    })
+    assert.equal(joinRes.status, 409)
+    const joinBody = await joinRes.json()
+    assert.equal(joinBody.error.code, "another_group")
+    assert.equal(joinBody.syncServer, "https://existing-sync.example")
+
+    // app-next linkHost refuses and saves no bot.
+    memoryStorage({
+      "sync-server": { url: "https://sync.example", key: "sync-key", group: "group-1" },
+    })
+    const bots = []
+    await assert.rejects(
+      () =>
+        linkHost(
+          { url, key: link.defaultKey },
+          { connect: appConnect(), saveBot: (bot) => void bots.push(bot) },
+        ),
+      (error) => {
+        assert.equal(error.status, 409)
+        assert.equal(error.code, "another_group")
+        return true
+      },
+    )
+    assert.equal(bots.length, 0)
+  } finally {
+    await server?.close()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test("L4: both agents yield two bots and default profile stays sticky across restart and agent removal", async () => {
+  const home = await makeTempHome()
+  let server
+  try {
+    const first = await runLink({
+      home,
+      url: "https://box.example",
+      origins: [],
+      detectAgents: async () => [
+        { kind: "claude", path: "/usr/bin/claude", version: "2.1.346" },
+        { kind: "codex", path: "/usr/bin/codex", version: "0.160.0" },
+      ],
+    })
+    assert.equal(first.profiles.length, 2)
+    assert.equal(first.profiles[0].name, "default")
+    assert.equal(first.profiles[0].agent, "claude")
+    assert.equal(first.profiles[1].name, "codex")
+    assert.equal(first.profiles[1].agent, "codex")
+
+    // Re-run link after Claude disappears: default MUST remain Claude with same keys.
+    const second = await runLink({
+      home,
+      url: "https://box.example",
+      origins: [],
+      detectAgents: async () => [{ kind: "codex", path: "/usr/bin/codex", version: "0.160.0" }],
+    })
+    assert.equal(second.profiles[0].name, "default")
+    assert.equal(second.profiles[0].agent, "claude")
+    assert.equal(second.defaultKey, first.defaultKey)
+
+    const store = await HostStore.open(home)
+    server = await startServer({ store, port: 0 })
+    const url = `http://127.0.0.1:${server.port}`
+
+    const profilesRes = await fetch(`${url}/api/plugins/gots/profiles`, {
+      headers: { Authorization: `Bearer ${first.defaultKey}` },
+    })
+    assert.equal(profilesRes.status, 200)
+    const profilesBody = await profilesRes.json()
+    const fixture = await loadFixture("profiles.json")
+    assert.equal(profilesBody.object, fixture.object)
+    assert.equal(profilesBody.profiles.length, 2)
+    assert.equal(profilesBody.profiles[0].base_url, "https://box.example/v1")
+    assert.equal(profilesBody.profiles[1].base_url, "https://box.example/p/codex/v1")
+    assert.notEqual(profilesBody.profiles[0].api_key, profilesBody.profiles[1].api_key)
+
+    // Secondary /info matches fixture and omits sync_host / profiles_list.
+    const codexKey = profilesBody.profiles[1].api_key
+    const codexInfoRes = await fetch(`${url}/api/plugins/gots/p/codex/info`, {
+      headers: { Authorization: `Bearer ${codexKey}` },
+    })
+    assert.equal(codexInfoRes.status, 200)
+    const codexInfo = await codexInfoRes.json()
+    assert.deepEqual(codexInfo, await loadFixture("info-secondary.json"))
+    assert.equal(codexInfo.features.includes("sync_host"), false)
+    assert.equal(codexInfo.features.includes("profiles_list"), false)
+
+    // Restart server and verify default is unchanged.
+    await server.close()
+    const store2 = await HostStore.open(home)
+    server = await startServer({ store: store2, port: 0 })
+    const url2 = `http://127.0.0.1:${server.port}`
+    const rootInfo = await (
+      await fetch(`${url2}/api/plugins/gots/info`, {
+        headers: { Authorization: `Bearer ${first.defaultKey}` },
+      })
+    ).json()
+    assert.equal(rootInfo.profile, "default")
+    assert.equal(rootInfo.runtime, "claude")
+  } finally {
+    await server?.close()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test("L4b: --default codex puts codex on root and claude on /p/claude", async () => {
+  const home = await makeTempHome()
+  try {
+    const linked = await runLink({
+      home,
+      url: "https://box.example",
+      origins: [],
+      defaultAgent: "codex",
+      detectAgents: async () => [
+        { kind: "claude", path: "/usr/bin/claude", version: "2.1.346" },
+        { kind: "codex", path: "/usr/bin/codex", version: "0.160.0" },
+      ],
+    })
+    assert.equal(linked.profiles[0].name, "default")
+    assert.equal(linked.profiles[0].agent, "codex")
+    assert.equal(linked.profiles[1].name, "claude")
+    assert.equal(linked.profiles[1].agent, "claude")
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test("L5: missing/wrong key gets 401 with CORS headers and profiles are strictly isolated", async () => {
+  const home = await makeTempHome()
+  let server
+  try {
+    const linked = await runLink({
+      home,
+      url: "https://box.example",
+      origins: [],
+      detectAgents: async () => [
+        { kind: "claude", path: "/usr/bin/claude", version: "2.1.346" },
+        { kind: "codex", path: "/usr/bin/codex", version: "0.160.0" },
+      ],
+    })
+    const store = await HostStore.open(home)
+    const keys = await store.readKeys()
+    const claudeKey = keys.keys.default
+    const codexKey = keys.keys.codex
+    server = await startServer({ store, port: 0 })
+    const url = `http://127.0.0.1:${server.port}`
+    const origin = "https://app.hermesgots.dev"
+
+    // Missing key -> 401 with CORS headers.
+    const noKey = await fetch(`${url}/api/plugins/gots/chats`, { headers: { Origin: origin } })
+    assert.equal(noKey.status, 401)
+    assert.equal(noKey.headers.get("access-control-allow-origin"), origin)
+
+    // Wrong key -> 401 with CORS headers.
+    const badKey = await fetch(`${url}/api/plugins/gots/chats`, {
+      headers: { Origin: origin, Authorization: "Bearer nope" },
+    })
+    assert.equal(badKey.status, 401)
+    assert.equal(badKey.headers.get("access-control-allow-origin"), origin)
+
+    // Codex key cannot access default/Claude routes.
+    for (const p of ["/info", "/profiles", "/chats", "/sync/docs/bots"]) {
+      const res = await fetch(`${url}/api/plugins/gots${p}`, {
+        headers: { Origin: origin, Authorization: `Bearer ${codexKey}` },
+      })
+      assert.equal(res.status, 401, `codex key should get 401 on ${p}`)
+      assert.equal(res.headers.get("access-control-allow-origin"), origin)
+    }
+
+    // Claude key cannot access Codex routes.
+    const claudeOnCodex = await fetch(`${url}/api/plugins/gots/p/codex/chats`, {
+      headers: { Origin: origin, Authorization: `Bearer ${claudeKey}` },
+    })
+    assert.equal(claudeOnCodex.status, 401)
+    assert.equal(claudeOnCodex.headers.get("access-control-allow-origin"), origin)
+
+    // Named profile /profiles and /sync/* refuse even with valid Codex key (or keyless members).
+    const codexProfiles = await fetch(`${url}/api/plugins/gots/p/codex/profiles`, {
+      headers: { Origin: origin, Authorization: `Bearer ${codexKey}` },
+    })
+    assert.equal(codexProfiles.status, 403)
+    assert.equal((await codexProfiles.json()).error.code, "not_default_profile")
+
+    const codexSyncMembers = await fetch(`${url}/api/plugins/gots/p/codex/sync/members`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ group: "g", hostId: "h", name: "n", address: "https://x.example" }),
+    })
+    assert.equal(codexSyncMembers.status, 403)
+    assert.equal((await codexSyncMembers.json()).error.code, "forbidden")
+
+    // Chat written to Claude does not appear in Codex.
+    await fetch(`${url}/api/plugins/gots/chats`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${claudeKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ chats: { "claude-only": { at: 10, value: { title: "Secret" } } } }),
+    })
+    const codexChats = await (
+      await fetch(`${url}/api/plugins/gots/p/codex/chats`, {
+        headers: { Authorization: `Bearer ${codexKey}` },
+      })
+    ).json()
+    assert.deepEqual(codexChats.chats, {})
+
+    // Rotate keys invalidates old keys.
+    const rotated = await rotateKeys(home)
+    assert.notEqual(rotated.default, linked.defaultKey)
+    const oldAfterRotate = await fetch(`${url}/api/plugins/gots/info`, {
+      headers: { Authorization: `Bearer ${claudeKey}` },
+    })
+    assert.equal(oldAfterRotate.status, 401)
+    const newAfterRotate = await fetch(`${url}/api/plugins/gots/info`, {
+      headers: { Authorization: `Bearer ${rotated.default}` },
+    })
+    assert.equal(newAfterRotate.status, 200)
+  } finally {
+    await server?.close()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test("L6: sync doc etags, unknown docs, 1 MiB cap, PUT alias, and DELETE 204", async () => {
+  const home = await makeTempHome()
+  let server
+  try {
+    const link = await runLink({
+      home,
+      url: "https://box.example",
+      origins: [],
+      detectAgents: async () => [{ kind: "claude", path: "/usr/bin/claude", version: "2.1.346" }],
+    })
+    const store = await HostStore.open(home)
+    server = await startServer({ store, port: 0 })
+    const url = `http://127.0.0.1:${server.port}`
+    const headers = {
+      Authorization: `Bearer ${link.defaultKey}`,
+      "Content-Type": "application/json",
+    }
+
+    // Create without etag -> 200.
+    const createRes = await fetch(`${url}/api/plugins/gots/sync/docs/bots`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ data: { a: 1 } }),
+    })
+    assert.equal(createRes.status, 200)
+    const { etag } = await createRes.json()
+    assert.ok(etag)
+
+    // Second create without etag -> 412.
+    const dupRes = await fetch(`${url}/api/plugins/gots/sync/docs/bots`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ data: { a: 2 } }),
+    })
+    assert.equal(dupRes.status, 412)
+
+    // Stale etag -> 412.
+    const staleRes = await fetch(`${url}/api/plugins/gots/sync/docs/bots`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ data: { a: 3 }, etag: "stale" }),
+    })
+    assert.equal(staleRes.status, 412)
+
+    // PUT alias with valid etag -> 200.
+    const putRes = await fetch(`${url}/api/plugins/gots/sync/docs/bots`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ data: { a: 4 }, etag }),
+    })
+    assert.equal(putRes.status, 200)
+
+    // Unknown doc (including retired vault/inbox) -> 400.
+    for (const badDoc of ["vault", "inbox", "unknown"]) {
+      assert.equal(
+        (await fetch(`${url}/api/plugins/gots/sync/docs/${badDoc}`, { headers })).status,
+        400,
+      )
+      assert.equal(
+        (
+          await fetch(`${url}/api/plugins/gots/sync/docs/${badDoc}`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ data: {} }),
+          })
+        ).status,
+        400,
+      )
+      assert.equal(
+        (
+          await fetch(`${url}/api/plugins/gots/sync/docs/${badDoc}`, {
+            method: "DELETE",
+            headers,
+          })
+        ).status,
+        400,
+      )
+    }
+
+    // Over 1 MiB -> 413.
+    const huge = JSON.stringify({ data: { pad: "x".repeat(1024 * 1024 + 64) } })
+    const hugeRes = await fetch(`${url}/api/plugins/gots/sync/docs/settings`, {
+      method: "POST",
+      headers,
+      body: huge,
+    })
+    assert.equal(hugeRes.status, 413)
+
+    // DELETE missing returns 204.
+    const delMissing = await fetch(`${url}/api/plugins/gots/sync/docs/shares`, {
+      method: "DELETE",
+      headers,
+    })
+    assert.equal(delMissing.status, 204)
+  } finally {
+    await server?.close()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test("L7: Host and Origin checks block DNS rebinding and unauthorized origins with no CORS leak", async () => {
+  const home = await makeTempHome()
+  let server
+  try {
+    const link = await runLink({
+      home,
+      url: "https://box.example",
+      origins: ["https://custom.example"],
+      detectAgents: async () => [{ kind: "claude", path: "/usr/bin/claude", version: "2.1.346" }],
+    })
+    const store = await HostStore.open(home)
+    server = await startServer({ store, port: 0 })
+    const url = `http://127.0.0.1:${server.port}`
+
+    // Allowed custom origin + OPTIONS preflight without key.
+    const optOk = await fetch(`${url}/api/plugins/gots/info`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://custom.example" },
+    })
+    assert.equal(optOk.status, 204)
+    assert.equal(optOk.headers.get("access-control-allow-origin"), "https://custom.example")
+    assert.match(optOk.headers.get("access-control-allow-headers") ?? "", /Idempotency-Key/)
+
+    // Disallowed origin refused on GET and OPTIONS with NO ACAO header.
+    const evilGet = await fetch(`${url}/health`, { headers: { Origin: "https://evil.example" } })
+    assert.equal(evilGet.status, 403)
+    assert.equal(evilGet.headers.get("access-control-allow-origin"), null)
+
+    const evilOpt = await fetch(`${url}/api/plugins/gots/info`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://evil.example" },
+    })
+    assert.equal(evilOpt.status, 403)
+    assert.equal(evilOpt.headers.get("access-control-allow-origin"), null)
+
+    // Unknown Host header refused via app.fetch (fetch overrides Host header on Node).
+    const { createApp } = await import("../src/api/app.ts")
+    const app = createApp({ store })
+    const badHostRes = await app.fetch(
+      new Request("http://evil.example/health", {
+        headers: { Host: "evil.example" },
+      }),
+    )
+    assert.equal(badHostRes.status, 403)
+    assert.equal((await badHostRes.json()).error.code, "forbidden_host")
+
+    // Configured public Host is allowed.
+    const goodHostRes = await app.fetch(
+      new Request("https://box.example/api/plugins/gots/info", {
+        headers: {
+          Host: "box.example",
+          Origin: "tauri://localhost",
+          Authorization: `Bearer ${link.defaultKey}`,
+        },
+      }),
+    )
+    assert.equal(goodHostRes.status, 200)
+    assert.equal(goodHostRes.headers.get("access-control-allow-origin"), "tauri://localhost")
+
+    // Unknown route 404 still carries CORS headers for allowed origin.
+    const notFoundRes = await fetch(`${url}/api/plugins/gots/does-not-exist`, {
+      headers: { Origin: "https://app.hermesgots.dev" },
+    })
+    assert.equal(notFoundRes.status, 404)
+    assert.equal(
+      notFoundRes.headers.get("access-control-allow-origin"),
+      "https://app.hermesgots.dev",
+    )
+  } finally {
+    await server?.close()
+    await rm(home, { recursive: true, force: true })
+  }
+})
