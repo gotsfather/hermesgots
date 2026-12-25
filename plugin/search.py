@@ -34,9 +34,9 @@ from .store import connect
 logger = logging.getLogger(__name__)
 
 FEATURE = "search"
-# How many words of a query are looked for, and how long each may be.
-WORDS = 8
-WORD_CHARS = 64
+# How many words the indexes are asked for. A row they answer is still held to every word typed, so
+# more words than this never let through a row the app's own rule would leave out.
+INDEXED = 8
 # How many things one answer names, of each kind.
 LIMIT = 30
 # How many rows of the index one search reads, newest first: past it an answer says it was cut.
@@ -67,7 +67,7 @@ def fold(text: str) -> str:
 
 def words_of(query: Any) -> List[str]:
     found = _WORD.findall(fold(str(query or "")))
-    return list(dict.fromkeys(word[:WORD_CHARS] for word in found))[:WORDS]
+    return list(dict.fromkeys(found))
 
 
 def matches(text: str, words: Sequence[str]) -> bool:
@@ -97,8 +97,8 @@ def window(text: str, words: Sequence[str], width: int = TEXT_CHARS) -> str:
 
 
 def match_of(words: Sequence[str], columns: str = "") -> str:
-    """The words as an FTS5 query: each a prefix, all of them held by one row."""
-    every = " AND ".join(f'"{word}"*' for word in words)
+    """The first words as an FTS5 query: each a prefix, all of them held by one row."""
+    every = " AND ".join(f'"{word}"*' for word in words[:INDEXED])
     return f"{columns} : ({every})" if columns else every
 
 
@@ -112,14 +112,15 @@ def search(
     """Everything of one bot's that holds the words, the newest first within each kind.
 
     Each part answers for itself: a store this can't read leaves its own kind out and says so in
-    ``missed``, rather than taking the rest down with it.
+    ``missed``, rather than taking the rest down with it. ``cut`` names the kinds that hold more than
+    is answered.
     """
     words = words_of(query)
     if not words:
         raise SearchError("Search for some words.")
     hits: List[Dict[str, Any]] = []
     missed: List[str] = []
-    cut = False
+    cut: List[str] = []
     for kind, look in (
         ("chat", lambda: in_chats(path, home, words)),
         ("meeting", lambda: in_meetings(path, words, profile)),
@@ -133,7 +134,8 @@ def search(
             missed.append(kind)
             continue
         hits += found
-        cut = cut or more
+        if more:
+            cut.append(kind)
     return {"query": " ".join(words), "hits": hits, "cut": cut, "missed": missed}
 
 
@@ -182,6 +184,7 @@ def in_chats(path: Path, home: Path, words: Sequence[str]) -> Tuple[List[Dict[st
     found: Dict[str, Dict[str, Any]] = {}
     with closing(conn):
         rows = _rows(conn, words)
+        more = len(rows) >= ROWS
         for row in rows:
             session = row["session_id"]
             root = session if session in names else sessions.chat_session(home, session, roots)
@@ -195,6 +198,7 @@ def in_chats(path: Path, home: Path, words: Sequence[str]) -> Tuple[List[Dict[st
                 hit["count"] += 1
                 continue
             if len(found) >= LIMIT:
+                more = True
                 continue
             found[root] = {
                 "kind": "chat",
@@ -211,7 +215,7 @@ def in_chats(path: Path, home: Path, words: Sequence[str]) -> Tuple[List[Dict[st
         for hit in found.values():
             hit["before"] = _beside(conn, hit, "<", "DESC")
             hit["after"] = _beside(conn, hit, ">", "ASC")
-    return list(found.values()), len(rows) >= ROWS or len(found) >= LIMIT
+    return list(found.values()), more
 
 
 # What a person can see of a transcript, as Hermes's own search draws the line: the live rows and the
@@ -365,8 +369,8 @@ def in_shelf(path: Optional[Path], words: Sequence[str]) -> Tuple[List[Dict[str,
         conn.row_factory = sqlite3.Row
         # The index holds stems ("heating" as "heat"), so a word still being typed can miss it: the
         # parts' own text is asked beside it, and alone where this SQLite has no FTS5.
-        typed = " AND ".join("p.text LIKE ?" for _word in words)
-        bound: List[Any] = [f"%{word}%" for word in words]
+        typed = " AND ".join("p.text LIKE ?" for _word in words[:INDEXED])
+        bound: List[Any] = [f"%{word}%" for word in words[:INDEXED]]
         if shelf.has_index(conn):
             typed = f"({typed}) OR (p.item_id, p.part) IN (SELECT item_id, part FROM shelf_fts WHERE shelf_fts MATCH ?)"
             bound.append(match_of(words, "{text}"))

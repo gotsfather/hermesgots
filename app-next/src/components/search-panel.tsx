@@ -15,11 +15,13 @@ import {
 } from "react"
 
 import {
+  cutShort,
   hitsOf,
   narrowed,
   rowId,
   wordsOf,
   type Answer,
+  type Cut,
   type Destination,
   type Findable,
   type Found,
@@ -51,6 +53,7 @@ import { Skeleton } from "./skeleton"
 
 /** How many rows a group draws: past it the words typed say too little to be worth scrolling. */
 const MOST = 40
+const NO_CUT: readonly Cut[] = []
 
 /** The layer: a phone's whole screen, or a wider screen's card under the top edge. */
 export function SearchLayer({ onClose, children }: { onClose: () => void; children: ReactNode }) {
@@ -106,6 +109,7 @@ export function Search({
   bots,
   found,
   answers,
+  cut = NO_CUT,
   offline,
   last,
   asked,
@@ -123,6 +127,8 @@ export function Search({
   bots: Bot[]
   found: Found
   answers: Record<string, Answer>
+  /** What a host holds more of than it answered. */
+  cut?: readonly Cut[]
   /** This device has no network, which is why no host answers. */
   offline?: boolean
   /** What was open last, and what was asked before, for a field with nothing in it. */
@@ -280,7 +286,7 @@ export function Search({
           <div role="group" aria-label="Inside">
             <GroupHead>Inside</GroupHead>
             {rows(inside)}
-            <More of={inside.length} />
+            <More of={inside.length} cut={!looking && cutShort(cut, narrowing)} />
           </div>
         )}
       </div>
@@ -364,11 +370,11 @@ export function Search({
 }
 
 /** What a group holds past the rows it draws. */
-function More({ of }: { of: number }) {
-  if (of <= MOST) return null
+function More({ of, cut }: { of: number; cut?: boolean }) {
+  if (of <= MOST && !cut) return null
   return (
     <p className="px-2.5 py-2 text-sm text-muted-foreground">
-      {of - MOST} more. Another word finds them.
+      {cut ? "There’s more. Another word finds it." : `${of - MOST} more. Another word finds them.`}
     </p>
   )
 }

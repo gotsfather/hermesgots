@@ -63,6 +63,12 @@ export interface Inside {
   count: number
 }
 
+/** A kind one bot's host holds more of than it answered. */
+export interface Cut {
+  bot: string
+  kind: SearchKind
+}
+
 export interface Hit {
   thing: Findable
   /** By its name, which the device knows, or by words inside it. */
@@ -178,6 +184,12 @@ export interface Narrowing {
 
 export const narrowed = (hits: Hit[], { bot, kind }: Narrowing) =>
   hits.filter((h) => (!bot || h.thing.bot.id === bot) && (!kind || h.thing.kind === kind))
+
+/** Whether a host holds more than it answered of what is picked. A code session is a chat to it. */
+export const cutShort = (cut: readonly Cut[], { bot, kind }: Narrowing) =>
+  cut.some(
+    (one) => (!bot || one.bot === bot) && (!kind || one.kind === (kind === "code" ? "chat" : kind)),
+  )
 
 /** The line a hit shows: the words that matched where they were inside, else the thing's own. */
 export const lineOf = (hit: Hit) => hit.said?.text ?? hit.thing.line

@@ -91,7 +91,7 @@ function BotFilter({
     answer === "asking"
       ? "still looking"
       : answer === "away"
-        ? `offline, ${count} by name`
+        ? `offline, ${count} found`
         : `${count} found`
   return (
     <button

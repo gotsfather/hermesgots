@@ -57,7 +57,7 @@ export function LiveSearch() {
   const here = /^\/bot\/([^/]+)/.exec(location.pathname)?.[1]
   const own = bots.find((b) => encodeURIComponent(b.id) === here) ?? openingBot(bots, recent)
   const searched = useMemo(() => (lineup ? bots : own ? [own] : []), [lineup, bots, own])
-  const { things, answers, inside } = useSearch(query, searched, profiles, chats, now)
+  const { things, answers, inside, cut } = useSearch(query, searched, profiles, chats, now)
 
   const go = useMemo<Destination[]>(
     () => [
@@ -131,6 +131,7 @@ export function LiveSearch() {
         bots={searched}
         found={found}
         answers={answers}
+        cut={cut}
         offline={!online}
         last={last}
         asked={asked}

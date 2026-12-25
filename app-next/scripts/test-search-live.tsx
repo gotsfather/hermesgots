@@ -72,7 +72,7 @@ function hosts({ features = ["search"], down = false } = {}) {
       asked.push(words)
       return json({
         query: words,
-        cut: false,
+        cut: ["chat"],
         missed: [],
         hits: !"heat pump".startsWith(words)
           ? []
@@ -201,6 +201,7 @@ test("names come from this device, and what is inside from each host that can lo
       !options().some((o) => o.includes("Not here")),
       "a chat not on this device is left out",
     )
+    assert.match(find('[aria-label="Inside"]')?.textContent ?? "", /There’s more\. Another word/)
     assert.ok(!options().some((o) => o.includes("**")), "Markdown reads as words")
     assert.match(
       find('[role="dialog"] [role="status"]')?.textContent ?? "",

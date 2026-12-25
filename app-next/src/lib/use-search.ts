@@ -24,11 +24,12 @@ import {
   matches,
   wordsOf,
   type Answer,
+  type Cut,
   type Findable,
   type Inside,
   type Said,
 } from "@/lib/search"
-import { SEARCH_FEATURE, searchInside, type HostHit } from "@/lib/search-host"
+import { SEARCH_FEATURE, searchInside, type HostHit, type HostHitKind } from "@/lib/search-host"
 import {
   insidesOf,
   plainText,
@@ -110,16 +111,18 @@ interface Heard {
   words: string
   answer: Exclude<Answer, "asking">
   hits: HostHit[]
+  /** The kinds its host holds more of than it answered. */
+  cut: HostHitKind[]
 }
 
 async function ask(host: HostConnection, words: string, signal: AbortSignal): Promise<Heard> {
-  const none = (answer: Heard["answer"]): Heard => ({ words, answer, hits: [] })
+  const none = (answer: Heard["answer"]): Heard => ({ words, answer, hits: [], cut: [] })
   const info = await pluginInfo(host)
   if (!info) return none("away")
   if (!info.features.includes(SEARCH_FEATURE)) return none("old")
   try {
-    const { hits, missed } = await searchInside(host, words, signal)
-    return { words, answer: missed ? "failed" : "in", hits }
+    const { hits, missed, cut } = await searchInside(host, words, signal)
+    return { words, answer: missed ? "failed" : "in", hits, cut }
   } catch (error) {
     if (!(error instanceof PluginRefused)) return none("away")
     return none(error.status === 404 ? "old" : "failed")
@@ -213,6 +216,7 @@ export interface SearchData {
   things: Findable[]
   answers: Record<string, Answer>
   inside: Inside[]
+  cut: Cut[]
 }
 
 export function useSearch(
@@ -296,5 +300,13 @@ export function useSearch(
     return [...found.values()].sort((a, b) => b.thing.at - a.thing.at)
   }, [bots, faces, heard, words, typed, byId, sessions, lines, now])
 
-  return { things, answers, inside }
+  const cut = useMemo(
+    () =>
+      [...heard].flatMap(([bot, one]) =>
+        one.words === words && faces.has(bot) ? one.cut.map((kind): Cut => ({ bot, kind })) : [],
+      ),
+    [heard, words, faces],
+  )
+
+  return { things, answers, inside, cut }
 }

@@ -152,7 +152,8 @@ named, tagged or started unlike its line here fails the tests.
 - Asking a bot starts a new thread, where Hermes gives its agents `session_search`.
 - What was open last and the last few searches are kept on this device and never synced. A search is
   kept once it opens something.
-- A group draws its first 40 rows, and says how many more there are.
+- A group draws its first 40 rows, and says how many more there are. A host answers up to 30 things
+  of each kind, and Inside says when it holds more.
 
 ### What changed from the first drawings
 

@@ -71,6 +71,12 @@ export async function searchInside(host: HostConnection, words: string, signal: 
   const body = await pluginCall(host, `/search?q=${encodeURIComponent(words)}`, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
   })
-  // A kind the host couldn't read is left out of its hits and named here.
-  return { hits: hitsIn(body), missed: listOf(objectOf(body)?.missed).length > 0 }
+  // A kind the host couldn't read is named in `missed`, and one that holds more than it answered in
+  // `cut`.
+  const { missed, cut } = objectOf(body) ?? {}
+  return {
+    hits: hitsIn(body),
+    missed: listOf(missed).length > 0,
+    cut: KINDS.filter((kind) => listOf(cut).includes(kind)),
+  }
 }

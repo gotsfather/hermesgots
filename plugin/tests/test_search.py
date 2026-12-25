@@ -105,6 +105,25 @@ class SearchTest(unittest.TestCase):
         for miss in ("tation", "cafe museum", "beside hotel"):
             self.assertEqual(self.ids(miss), [], miss)
 
+    def test_a_long_query_is_held_to_its_last_word(self) -> None:
+        self.chat("c1", "Counting")
+        eight = "one two three four five six seven eight"
+        self.say("c1", eight)
+        self.say("c1", "x" * 64)
+        self.assertEqual(len(self.ids(eight)), 1)
+        self.assertEqual(self.ids(eight + " nine"), [])
+        self.assertEqual(self.ids("x" * 70), [])
+
+    def test_an_answer_says_which_kinds_hold_more(self) -> None:
+        for n in range(search.LIMIT):
+            self.chat(f"c{n}", f"Chat {n}")
+            self.say(f"c{n}", "Heat pump")
+        self.assertEqual(self.find("heat")["cut"], [])
+        self.chat("last", "Last")
+        self.say("last", "Heat pump")
+        answer = self.find("heat")
+        self.assertEqual((len(answer["hits"]), answer["cut"]), (search.LIMIT, ["chat"]))
+
     def test_what_nobody_saw_is_not_found(self) -> None:
         self.chat("s1", "Quiet")
         self.say("s1", "undone zebra", active=0)
