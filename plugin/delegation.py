@@ -114,6 +114,8 @@ OBSERVED_STOPPED_CAP = 500
 # Whether this plugin attached the typed observer to its host. When false, liveness comes from the
 # registry ladder above as it did before the observer existed.
 _observer_attached = False
+# The contexts the observer was attached through, one a profile.
+_observed_contexts: Set[int] = set()
 
 # Core's completion notice, and its machine-provenance footer (``INTERNAL_NOTIFICATION_FOOTER``,
 # gateway/run_notifications.py), which every notification that re-enters a conversation as a
@@ -429,7 +431,9 @@ def register_observer(ctx: Any) -> bool:
     (v1.0.4) returns False and keeps the start hook and registry ladder (``_live_subagents``).
     """
     global _observer_attached
-    if _observer_attached:
+    # Once per profile: each profile's manager tells its own observers, and every profile registers
+    # through the process's one copy (ADR 0341).
+    if id(ctx) in _observed_contexts:
         return True
     register = getattr(ctx, "register_subagent_observer", None)
     if not callable(register):
@@ -438,9 +442,9 @@ def register_observer(ctx: Any) -> bool:
         register(observed)
     except Exception:
         logger.debug("gots: this Hermes couldn't attach the subagent observer", exc_info=True)
-        _observer_attached = False
         return False
     _observer_attached = True
+    _observed_contexts.add(id(ctx))
     return True
 
 

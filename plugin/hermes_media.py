@@ -85,6 +85,11 @@ class Refused(Exception):
 def register(plugin_ctx: Any) -> None:
     """Keeps the context and, where it carries ``media``, the Hearing hook that rides it."""
     global _ctx, _owner
+    here = _home()
+    if _ctx is not None and _owner is not None and here is not None and not same_home(here, _owner):
+        # Another profile registering through the process's one copy (ADR 0341): media stays the
+        # first profile's, as ADR 0332 says, and its hook rides only that profile's media.
+        return
     _ctx = plugin_ctx
     _owner = _home()
     if client() is None:

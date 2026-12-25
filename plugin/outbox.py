@@ -40,10 +40,9 @@ STOPPED = {"cancelled", "failed", "interrupted"}
 KEEP_SENT_MS = 60 * 60 * 1000
 FORGET_SENT_MS = 24 * 60 * 60 * 1000
 TICK_SECONDS = 1.0
-# How often the dispatcher reads every served profile's queue for a session no watch named. On a host
-# that serves several profiles each one loads its own copy of the plugin, and only the launch
-# profile's copy runs this dispatcher, so a hook in another profile's copy — a canvas check's
-# report, a build carried on — files its turn where no watcher is looking; this read is what finds it.
+# How often the dispatcher reads every served profile's queue for a session no watch named. Every
+# profile's hooks reach this copy's watch (process.py, ADR 0341), so this is the safety net: a turn
+# a restart left, a profile whose copy runs on its own (another version), a watch that was lost.
 RECONCILE_SECONDS = 5.0
 MAX_TEXT = 100_000
 # What one queued message carries. A canvas's start is held to the same number, since a longer list

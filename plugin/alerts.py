@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from . import failures, notice, push, sessions
+from .profile_scope import scoped
 from .store import db_path
 
 logger = logging.getLogger(__name__)
@@ -353,7 +354,7 @@ def check(hermes_home: Path, now: Optional[int] = None) -> None:
 
 
 async def run(hermes_home: Path) -> None:
-    """Every few minutes, for this profile's home."""
+    """Every few minutes, for this profile's home, read in its own scope: its routines are its own."""
     while True:
         await asyncio.sleep(INTERVAL_S)
-        await asyncio.to_thread(check, hermes_home)
+        await asyncio.to_thread(scoped, hermes_home, check, hermes_home)

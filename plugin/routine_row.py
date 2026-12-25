@@ -239,7 +239,16 @@ def drain(path: Path, store: Any = None) -> int:
             let_go()
 
 
-async def run(home: Path) -> None:
-    """Drains that profile's held rows on a tick; ``platform_gots.resume`` drains once at start."""
-    path = db_path(home)
-    await _ticker.run(ROW_TICK_SECONDS, lambda: asyncio.to_thread(drain, path))
+async def run(homes: List[Path]) -> None:
+    """Drains every served profile's held rows on one tick; ``platform_gots.resume`` drains once at
+    start. One loop for all of them: a ticker is one loop's, and a loop per profile on the same one
+    would each wait on whichever event the last of them made."""
+
+    async def drain_all() -> None:
+        for home in homes:
+            try:
+                await asyncio.to_thread(drain, db_path(home))
+            except Exception:
+                logger.debug("gots: couldn't drain the held routine rows in %s", home, exc_info=True)
+
+    await _ticker.run(ROW_TICK_SECONDS, drain_all)

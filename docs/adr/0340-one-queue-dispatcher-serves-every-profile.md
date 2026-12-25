@@ -40,3 +40,5 @@ A turn that starts is logged at INFO.
   closed, and a restart picks up what every served profile left waiting.
 - The dispatcher reads one small query per served profile every 5 s.
 - A `watch` made in another profile's copy still wakes nothing. Its turn waits for the next read.
+  ADR 0341 has every profile register through one copy, so its watch now reaches the dispatcher
+  and this read is the safety net.

@@ -25,11 +25,13 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Optional, Sequence
 
+from . import process
 from .dictation import BoundedTimeout, DictationError, run_bounded
 
 logger = logging.getLogger(__name__)
 
 ctx: Any = None
+_context = process.Kept()
 
 NONE = "none"
 LIGHT = "light"
@@ -233,7 +235,9 @@ Ask = Callable[[CleanupPrompt, str, Optional[Dict[str, str]]], Optional[str]]
 
 def register(plugin_ctx: Any) -> None:
     global ctx
-    ctx = plugin_ctx
+    # The first profile's context serves every profile (process.Kept, ADR 0341).
+    if _context.offer(plugin_ctx):
+        ctx = plugin_ctx
 
 
 def _prompt(text: str, vocabulary: Sequence[str], hint: str = "") -> str:

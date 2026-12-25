@@ -48,7 +48,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from . import dictation, events, hermes_media, model_timeout, push
+from . import dictation, events, hermes_media, model_timeout, process, push
 from .store import connect
 
 logger = logging.getLogger(__name__)
@@ -70,6 +70,7 @@ MAX_LINE = 4000
 adapter: Any = None
 # The plugin context, kept by register() for ctx.llm.
 ctx: Any = None
+_context = process.Kept()
 
 STAGES = ("uploading", "transcribing", "writing", "ready")
 # How much transcript one notes call reads; a longer one is written in sections and merged.
@@ -88,7 +89,9 @@ class MeetingError(Exception):
 
 def register(plugin_ctx: Any) -> None:
     global ctx
-    ctx = plugin_ctx
+    # The first profile's context serves every profile (process.Kept, ADR 0341).
+    if _context.offer(plugin_ctx):
+        ctx = plugin_ctx
 
 
 def wire(api_adapter: Any) -> None:
@@ -1148,13 +1151,14 @@ def resume(path: Path) -> None:
         spawn_answer(path, found)
 
 
-async def run(home: Path) -> None:
-    """Picks up the meetings a restart interrupted."""
+async def run(homes: List[Path]) -> None:
+    """Picks up the meetings a restart interrupted, in every served profile (ADR 0341)."""
     import asyncio
 
     from .store import db_path
 
-    try:
-        await asyncio.to_thread(resume, db_path(home))
-    except Exception:
-        logger.debug("gots: couldn't resume meetings", exc_info=True)
+    for home in homes:
+        try:
+            await asyncio.to_thread(resume, db_path(home))
+        except Exception:
+            logger.debug("gots: couldn't resume meetings in %s", home, exc_info=True)

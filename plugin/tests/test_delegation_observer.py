@@ -47,6 +47,13 @@ class State(unittest.TestCase):
         stopped = getattr(delegation, "_stopped_children", None)
         self.was_stopped = set(stopped) if stopped is not None else None
         delegation._observer_attached = False
+        self.addCleanup(
+            lambda kept=set(delegation._observed_contexts): (
+                delegation._observed_contexts.clear(),
+                delegation._observed_contexts.update(kept),
+            )
+        )
+        delegation._observed_contexts.clear()
         with delegation._observed_lock:
             delegation._observed.clear()
             if stopped is not None:

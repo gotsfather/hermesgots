@@ -127,14 +127,23 @@ def wake() -> None:
     _ticker.wake()
 
 
-async def run(home: Path) -> None:
+async def run(homes: List[Path]) -> None:
     """Backs up the canvases whose switch is on, for as long as the server runs (see ``__init__``).
 
     A tick runs off the loop's thread: it is file work for as long as ``VAULT_SECONDS`` allows, and
-    a host waiting on a page's write must not wait behind it.
+    a host waiting on a page's write must not wait behind it. One ticker serves every profile the
+    process serves, each its own store into its own vault, since a write in any of them wakes it
+    (ADR 0341).
     """
-    store = db_path(home)
-    await _ticker.run(TICK_SECONDS, lambda: asyncio.to_thread(tick, store, home))
+
+    async def tick_all() -> None:
+        for home in homes:
+            try:
+                await asyncio.to_thread(tick, db_path(home), home)
+            except Exception:
+                logger.debug("gots: couldn't back up the canvases in %s", home, exc_info=True)
+
+    await _ticker.run(TICK_SECONDS, tick_all)
 
 
 def tick(store: Path, home: Path) -> int:

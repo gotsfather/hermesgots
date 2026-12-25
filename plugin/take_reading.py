@@ -24,7 +24,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
-from . import model_timeout
+from . import model_timeout, process
 
 logger = logging.getLogger(__name__)
 
@@ -140,11 +140,14 @@ HEADER_SYSTEM = (
 
 # The plugin context, kept by register() for ctx.llm.
 ctx: Any = None
+_context = process.Kept()
 
 
 def register(plugin_ctx: Any) -> None:
     global ctx
-    ctx = plugin_ctx
+    # The first profile's context serves every profile (process.Kept, ADR 0341).
+    if _context.offer(plugin_ctx):
+        ctx = plugin_ctx
 
 
 def _line(value: Any, limit: int) -> Optional[str]:

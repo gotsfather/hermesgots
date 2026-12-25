@@ -14,7 +14,9 @@ from __future__ import annotations
 import contextvars
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional, TypeVar
+
+T = TypeVar("T")
 
 
 def same_home(first: Any, second: Any) -> bool:
@@ -88,3 +90,13 @@ def thread_scope() -> contextvars.Context:
     """
     return contextvars.copy_context()
 
+
+
+def scoped(hermes_home: Path, call: Callable[..., T], *args: Any) -> T:
+    """``call(*args)`` inside ``hermes_home``'s scope: a background pass for one served profile.
+
+    The gateway's own workers run unscoped, which reads the launch profile's settings and secrets; a
+    pass over another profile's store has to read that profile's own (ADR 0341).
+    """
+    with profile_scope(hermes_home):
+        return call(*args)

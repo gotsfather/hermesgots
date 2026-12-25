@@ -49,13 +49,14 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from . import captions, model_timeout, tools_common
+from . import captions, model_timeout, process, tools_common
 from .link import profile_name, root_home
 from .store import connect, db_path
 
 logger = logging.getLogger(__name__)
 
 ctx: Any = None
+_context = process.Kept()
 adapter: Any = None
 
 KINDS = ("read", "watch", "listen", "notes")
@@ -105,7 +106,9 @@ class ShelfError(Exception):
 def register(plugin_ctx: Any) -> None:
     """Keeps Hermes's plugin context for model calls, and registers the four tools."""
     global ctx
-    ctx = plugin_ctx
+    # The first profile's context serves every profile (process.Kept, ADR 0341).
+    if _context.offer(plugin_ctx):
+        ctx = plugin_ctx
     register_tool = getattr(plugin_ctx, "register_tool", None)
     if not callable(register_tool):
         return
