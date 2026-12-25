@@ -13,6 +13,7 @@ import {
   MessagesSquareIcon,
   PauseIcon,
   PlusIcon,
+  StethoscopeIcon,
 } from "lucide-react"
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
@@ -39,13 +40,13 @@ import {
   LANE_MARK,
   PROGRESS_CHECKS,
   REVIEW_CHECKS,
-  SCORES,
   TASKS,
   boxLabel,
   laneOf,
   type LaneId,
   type Task,
 } from "./project-board-data"
+import { ProjectHealth, type HealthLook } from "./project-health"
 import { LaneColumn } from "./project-parts"
 import {
   ChecksCard,
@@ -56,17 +57,16 @@ import {
   RowCard,
   TaskGroup,
   TaskLineRow,
-  WeekFigure,
 } from "./project-tasks-parts"
 import { useDevice } from "./responsive"
 import { SheetFrame, SheetHead, SheetRow } from "./sheets"
 import { ThreadBar } from "./thread-bar"
-import { FlowPill, GREEN_FILL, GREEN_TEXT, LeadParts, LetterCoin } from "./work-marks"
+import { FlowPill, LeadParts, LetterCoin } from "./work-marks"
 
 interface Begin {
   /** The project’s chat, open. */
   chat?: boolean
-  health?: boolean
+  health?: HealthLook
   /** Lanes put away that stand open. */
   shown?: LaneId[]
   task?: string
@@ -85,7 +85,9 @@ const BEGIN = {
   ready: { task: "read" },
   options: { sheet: "options" },
   lane: { sheet: "lane" },
-  health: { health: true },
+  "health-grade": { health: "grade" },
+  "health-time": { health: "time" },
+  "health-bots": { health: "bots" },
 } satisfies Record<string, Begin>
 
 export type ProjectTasksStart = keyof typeof BEGIN
@@ -113,7 +115,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
   const device = useDevice()
   const phone = device === "phone"
   const [chat, setChat] = useState(!!begin.chat)
-  const [health, setHealth] = useState(!!begin.health)
+  const [health, setHealth] = useState(begin.health)
   const [open, setOpen] = useState(begin.task ?? "")
   const [sheet, setSheet] = useState(begin.sheet ?? "")
   const [made, setMade] = useState(begin.made ? 4 : 0)
@@ -326,15 +328,20 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       <div className={cn("flex flex-col gap-5", phone ? "px-4 pt-1 pb-6" : "px-7 pt-4 pb-8")}>
         <header className={cn("flex min-h-14 items-center gap-3", phone && "pt-1")}>
           <span className="-mx-1.5">
-            <BackButton to={GOTS_PROJECT.name} onClick={() => setHealth(false)} />
+            <BackButton to={GOTS_PROJECT.name} onClick={() => setHealth(undefined)} />
           </span>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg leading-tight font-semibold">Health</h1>
-            <p className="truncate text-[13px] text-muted-foreground">{GOTS_PROJECT.name}</p>
+            <p className="truncate text-[13px] text-muted-foreground">
+              {GOTS_PROJECT.name} · Checked yesterday
+            </p>
           </div>
+          <HeadAction icon={StethoscopeIcon} onClick={() => setToast("Runs a checkup")}>
+            Run a checkup
+          </HeadAction>
         </header>
-        <div className="mx-auto w-full max-w-[720px]">
-          <Health />
+        <div className="mx-auto w-full max-w-[1080px]">
+          <ProjectHealth look={health} onTask={setOpen} onSay={setToast} />
         </div>
       </div>
     )
@@ -395,7 +402,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
                 sub={`${GOTS_PROJECT.grade} at yesterday’s checkup`}
                 onClick={() => {
                   close()
-                  setHealth(true)
+                  setHealth("grade")
                 }}
               />
               <SheetRow
@@ -633,77 +640,3 @@ function TaskPage({
 }
 
 /** Twelve weeks of each number, the latest last. */
-const WEEKS = [
-  {
-    name: "Cost per merged PR",
-    value: "$4.20",
-    was: "was $8.40",
-    weeks: [8.4, 8.6, 8.1, 8.3, 7.6, 7.9, 6.8, 6.2, 5.9, 5.1, 4.6, 4.2],
-  },
-  {
-    name: "Your replies per PR",
-    value: "1.4",
-    was: "was 4.1",
-    weeks: [4.1, 3.8, 3.9, 3.2, 3.3, 2.8, 2.5, 2.1, 2.2, 1.8, 1.5, 1.4],
-  },
-  {
-    name: "Merged a week",
-    value: "14",
-    was: "was 6",
-    weeks: [6, 7, 6, 8, 9, 8, 11, 10, 11, 12, 13, 14],
-  },
-  {
-    name: "Reverted",
-    value: "3%",
-    was: "was 12%",
-    weeks: [12, 11, 12, 9, 10, 8, 6, 5, 5, 4, 4, 3],
-  },
-]
-
-/** How well the bots do here: one grade, what is behind it, and four numbers over twelve weeks. */
-function Health() {
-  const phone = useDevice() === "phone"
-  return (
-    <div className="flex flex-col gap-3">
-      <section
-        aria-label="Grade"
-        className={cn(
-          "flex gap-6 rounded-3xl bg-primary/6 p-5 ring-1 ring-primary/20 dark:bg-success/8 dark:ring-success/25",
-          phone && "flex-col gap-5",
-        )}
-      >
-        <div className={cn("flex shrink-0 flex-col items-start gap-1", !phone && "w-52")}>
-          <span className={cn("text-sm font-semibold", GREEN_TEXT)}>Checkup · Yesterday</span>
-          <span className="flex items-baseline gap-3">
-            <span className="text-[64px] leading-none font-semibold tracking-tight">
-              {GOTS_PROJECT.grade}
-            </span>
-            <span className="text-[15px] text-muted-foreground">82 of 100, up 5</span>
-          </span>
-          <PillButton dark size={44} className="mt-3">
-            See 3 fixes
-          </PillButton>
-        </div>
-        <ul className="flex min-w-0 flex-1 flex-col justify-center gap-3">
-          {SCORES.map((s) => (
-            <li key={s.id} className="grid grid-cols-[1fr_38%_1.75rem] items-center gap-3 text-sm">
-              <span className="truncate">{s.name}</span>
-              <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-foreground/10">
-                <span
-                  className={cn("block h-full rounded-full", s.v < 80 ? "bg-warning" : GREEN_FILL)}
-                  style={{ width: `${s.v}%` }}
-                />
-              </span>
-              <span className="text-right font-medium tabular-nums">{s.v}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <div className="grid grid-cols-2 gap-3">
-        {WEEKS.map((w) => (
-          <WeekFigure key={w.name} {...w} />
-        ))}
-      </div>
-    </div>
-  )
-}

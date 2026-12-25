@@ -313,52 +313,6 @@ export function ChecksCard({
   )
 }
 
-/** A number and where it came from, over its weeks as the app draws runs: one bar each. */
-export function WeekFigure({
-  name,
-  value,
-  was,
-  weeks,
-}: {
-  name: string
-  value: string
-  was: string
-  /** The latest last. */
-  weeks: number[]
-}) {
-  const top = Math.max(...weeks)
-  return (
-    <section
-      aria-label={name}
-      className="flex min-w-0 flex-col gap-1 rounded-3xl bg-card p-4 ring-1 ring-border"
-    >
-      <h3 className="truncate text-[13px] text-muted-foreground">{name}</h3>
-      <p className="flex items-baseline gap-2">
-        <span className="text-[26px] leading-tight font-semibold tracking-tight tabular-nums">
-          {value}
-        </span>
-        <span className="text-[13px] whitespace-nowrap text-muted-foreground">{was}</span>
-      </p>
-      <span
-        role="img"
-        aria-label={`Over ${weeks.length} weeks, from ${weeks[0]} to ${weeks[weeks.length - 1]}`}
-        className="mt-2 flex h-12 items-end justify-between gap-[3px]"
-      >
-        {weeks.map((v, i) => (
-          <span
-            key={i}
-            className={cn(
-              "min-h-2 max-w-3 flex-1 rounded-full",
-              i === weeks.length - 1 ? GREEN_FILL : "bg-primary/30 dark:bg-success/30",
-            )}
-            style={{ height: `${(v / top) * 100}%` }}
-          />
-        ))}
-      </span>
-    </section>
-  )
-}
-
 /** A plain setting: its name, then what it is set to. */
 export function PlainRow({
   name,

@@ -36,13 +36,3 @@ export const Lane: Story = {
     </Screen>
   ),
 }
-
-export const Health: Story = {
-  name: "Health",
-  tags: ["needs-plugin-work"],
-  render: () => (
-    <Screen>
-      <ProjectTasksScreen start="health" />
-    </Screen>
-  ),
-}

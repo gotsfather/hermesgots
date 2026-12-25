@@ -81,6 +81,7 @@ import * as projectBoard6Stories from "@/components/redesign-screen-project-boar
 import * as projectTasks1Stories from "@/components/redesign-screen-project-tasks-1-how-it-opens.stories"
 import * as projectTasks2Stories from "@/components/redesign-screen-project-tasks-2-working-in-it.stories"
 import * as projectTasks3Stories from "@/components/redesign-screen-project-tasks-3-a-tap-away.stories"
+import * as projectTasks4Stories from "@/components/redesign-screen-project-tasks-4-health-three-ways.stories"
 import * as projectsStories from "@/components/redesign-screen-projects.stories"
 import * as researchStories from "@/components/redesign-screen-research.stories"
 import * as canvasStories from "@/components/redesign-screen-canvas.stories"
@@ -137,6 +138,7 @@ const BOARDS: Board[] = [
     ...projectTasks1Stories,
     ...projectTasks2Stories,
     ...projectTasks3Stories,
+    ...projectTasks4Stories,
   }),
   board("continuous-talk", (start) => <ContinuousTalkPreview start={start} />, talkStories),
   board("code", (start) => <CodeScreen start={start} />, codeStories),
