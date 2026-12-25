@@ -80,6 +80,13 @@ const BOX_PLACES = new Set(["threads", "code"])
 
 /** Whether one address is a place's list and the other its start: the box glides between them. */
 function boxBetween(a: Place, b: Place): boolean {
+  if (a.pathname === b.pathname) {
+    const one = new URLSearchParams(a.search)
+    const two = new URLSearchParams(b.search)
+    const changed = (one.get("compose") === "1") !== (two.get("compose") === "1")
+    one.delete("compose"); two.delete("compose")
+    if (changed && one.toString() === two.toString()) return true
+  }
   const one = parseHub(a.pathname)
   const two = parseHub(b.pathname)
   if (!one || !two || one.page !== two.page || !BOX_PLACES.has(one.page)) return false

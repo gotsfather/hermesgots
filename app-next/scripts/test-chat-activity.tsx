@@ -311,6 +311,7 @@ test("a running turn's activity lists its steps as they arrive", async () => {
       </MemoryRouter>,
       async () => {
         await settle()
+        await click(find('[data-compact-chat] button[data-slot="composer-field"]'))
         const input = find("form textarea") as HTMLTextAreaElement
         await act(async () => {
           const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set

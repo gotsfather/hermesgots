@@ -30,6 +30,9 @@ import type { ProfileTab } from "@/components/profile-parts"
 import { Hub, HubScreen } from "@/components/hub"
 import { InSlot, type Slots } from "@/components/lineup-gather"
 import { FaceButton } from "@/components/face-button"
+import { StartEmpty } from "@/components/start-empty"
+import { useWide } from "@/lib/media"
+import type { ThreadStartCarry } from "@/lib/thread-start-carry"
 import { FaceBar, StartBack, ThreadBar } from "@/components/thread-bar"
 import { Mark, Redirect } from "@/components/mark"
 import { NO_LINES, type PlaceLine } from "@/components/menu-data"
@@ -126,6 +129,7 @@ const threadPath = (id: string, thread: string) =>
 
 /** What a new thread opens with, carried in the address's state: a quote, or a message to send. */
 interface NewThread {
+  compactCarry?: boolean
   quote?: string
   send?: string
   /** The project a coding session started from Code works in. */
@@ -360,6 +364,28 @@ function BotHubFor({
   const backPage = (pattern: PagePattern = "back") => changePage(back, pattern, -1)
   const newCode = page === "code" && thread === "new"
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
+  const wideCompose = useWide()
+  const narrowCompose = device === "phone" && !wideCompose
+  const canComposeHere = page === "chat" || (page === "threads" && Boolean(thread) && opens !== null)
+  const composeOpen = narrowCompose && canComposeHere && new URLSearchParams(location.search).get("compose") === "1"
+  const openCompose = () => {
+    if (composeOpen) return
+    const query = new URLSearchParams(location.search)
+    query.set("compose", "1")
+    boxPage(() => navigate(`${location.pathname}?${query}${location.hash}`, {
+      state: { ...location.state, compactComposerOpened: true },
+    }))
+  }
+  const closeCompose = () => {
+    if (location.state?.compactComposerOpened) return void back()
+    // A directly restored writer may have no same-conversation history entry to pop.
+    const query = new URLSearchParams(location.search)
+    query.delete("compose")
+    const search = query.toString()
+    boxPage(() => navigate(`${location.pathname}${search ? `?${search}` : ""}${location.hash}`, {
+      replace: true, state: location.state,
+    }))
+  }
   const pagePlace: HubPlaceId | null = isHubPlace(page) ? page : null
   const pageHome = pagePlace !== null
   const threadsHome = page === ALL_THREADS && opens === undefined && pageHome
@@ -394,8 +420,14 @@ function BotHubFor({
   const [canvasWide, setCanvasWide] = useState<"fill" | "scroll">("scroll")
   const [shelfUnread, setShelfUnread] = useState(0)
   const profileTabBody = useRef<RefObject<HTMLDivElement | null>>(undefined)
+  const threadCarry = useRef<ThreadStartCarry>(undefined)
+  const fromLauncher = starting?.compactCarry === true && opens === null
   const chat = useChatPlace(bot, {
     opens,
+    composeOpen,
+    onOpenCompose: narrowCompose && canComposeHere ? openCompose : undefined,
+    onCloseCompose: closeCompose,
+    threadCarry: fromLauncher ? threadCarry : undefined,
     onScreen: !passing && (page === "chat" || (page === "threads" && Boolean(thread))),
     onAgent: (agent) => openAgentRef.current(agent.session),
     start: starting?.quote,
@@ -497,6 +529,7 @@ function BotHubFor({
     onScreen: lineup && (device !== "phone" || drawer),
   })
   const threads = useThreadsPlace(bot, bots, {
+    carry: threadCarry,
     // Places can surface unread and failing activity from any of its destination homes.
     onScreen: pageHome || page === "profile" || device !== "phone" || drawer,
     homeRow: threadsHome,
@@ -511,15 +544,23 @@ function BotHubFor({
         mentions: extra?.mentions,
         ...(extra?.modelChoice !== undefined ? { modelChoice: extra.modelChoice } : {}),
       }),
-    onStartWith: (how, text) => openThread("new", { with: how, quote: text || undefined }),
+    onStartWith: (how, text, extra) => openThread("new", {
+      with: how,
+      quote: text || undefined,
+      ...(extra?.compactCarry ? { compactCarry: true } : {}),
+      ...(extra?.modelChoice !== undefined ? {modelChoice: extra.modelChoice} : {}),
+    }, false, extra?.compactCarry ? "box" : undefined),
     onNewScreen:
       page === ALL_THREADS && opens === undefined
         ? (extra) =>
             openThread(
               "new",
-              extra && (extra.files?.length || extra.modelChoice !== undefined)
+              extra && (extra.compactCarry || extra.files?.length || extra.modelChoice !== undefined || extra.draft || extra.mentions?.length)
                 ? {
+                    ...(extra.compactCarry ? { compactCarry: true } : {}),
                     ...(extra.files?.length ? { files: extra.files } : {}),
+                    ...(extra.draft ? {quote:extra.draft}:{}),
+                    ...(extra.mentions?.length ? {mentions:extra.mentions}:{}),
                     ...(extra.modelChoice !== undefined
                       ? { modelChoice: extra.modelChoice }
                       : {}),
@@ -1014,10 +1055,10 @@ function BotHubFor({
   const blankNew = opens === null && starting?.send === undefined && !chat.said
 
   const head =
-    newCode || blankNew ? (
+    composeOpen || newCode || blankNew ? (
       // Back is a plain history step: the pop picks its move from where it lands, the box gliding
       // up only onto the list it came from (`popMotionFor`), so header and system Back agree.
-      <StartBack phone={device === "phone"} backTo={backTo} onBack={() => void back()} />
+      <StartBack phone={device === "phone"} backTo={backTo} onBack={composeOpen ? closeCompose : () => void back()} />
     ) : opens !== undefined && !blankNew ? (
       <ThreadBar
         bot={bot}
@@ -1118,10 +1159,11 @@ function BotHubFor({
           page === "profile" ||
           page === "market" ||
           opens !== undefined ||
+          composeOpen ||
           newCode ||
           detailed)
       }
-      noRow={(lineup && page === "chat") || detailed || opens !== undefined || page === "settings" || page === "profile"}
+      noRow={composeOpen || (lineup && page === "chat") || detailed || opens !== undefined || page === "settings" || page === "profile"}
       wide={
         page === "projects"
           ? thread ? "fill" : "scroll"
@@ -1261,7 +1303,9 @@ function BotHubFor({
       }
     >
       <TopOnNewPage page={opens !== undefined ? `${page}:open` : location.pathname} />
-      {passing ? null : page === "chat" ? (
+      {passing ? null : composeOpen ? (
+        <StartEmpty bot={bot} failed={opens ? `Reply in ${openChat?.title || "this conversation"}` : `Message ${bot.name} in Main chat`} />
+      ) : page === "chat" ? (
         chat.log
       ) : opens !== undefined ? (
         chat.log

@@ -1,3 +1,4 @@
+import { openPlaceWriter } from "./place-writer-kit"
 /**
  * Lineup with real bots: the layout and where it sends you, every bot's work on one page, the send
  * button that is a bot, and a host that is away taking nothing else down with it.
@@ -328,6 +329,7 @@ test("a bot's own list pages send you to Lineup's", async () => {
 test("words go to the bot let go on, whose start then has them", async () => {
   await mount(app("/all/research"), async () => {
     await says("How passkeys work")
+    await openPlaceWriter()
     await until(() => Boolean(button("Send to…")), "the button asks who")
     await type("Is the water hard here?")
     await click(button("Send to…"))
@@ -409,6 +411,7 @@ test("Lineup picks the cloud provider before dictation and keeps the recording h
   globalThis.AudioContext = FakeAudio as unknown as typeof AudioContext
   try {
     await mount(app("/all/threads"), async () => {
+      await openPlaceWriter()
       await until(() => Boolean(button("Talk")), "the Lineup box has a mic")
       await click(button("Talk"))
       await pick("Ben")
@@ -532,6 +535,7 @@ test("Code's box picks a project's repositories, kept as its bot's own start kee
   answer = (bot, path) =>
     path.endsWith("/projects") ? json({ projects: bot === "ben" ? [] : [site] }) : undefined
   await mount(app("/all/code"), async () => {
+    await openPlaceWriter()
     await until(() => Boolean(find('button[aria-label="Project: Site"]')), "the project is picked")
     await until(() => asked.includes("GET ada projects"), "Ada's host was asked")
     await settle()
@@ -583,6 +587,7 @@ test("a bot let go on with other repositories shows them first, then starts in i
       )
     })
   await mount(app("/all/code"), async () => {
+    await openPlaceWriter()
     await until(() => Boolean(find('button[aria-label^="Repositories:"]')), "the chip draws")
     await settle()
     // Whoever an earlier test picked, start from Ada.
@@ -624,6 +629,7 @@ test("Stop pauses a meeting until someone is picked, and its file is offered onl
   const mic = fakeMic()
   try {
     await mount(app("/all/meetings"), async () => {
+      await openPlaceWriter()
       await until(() => Boolean(button("Start recording")), "the box can record")
       await click(button("Start recording"))
       await until(() => Boolean(button("Stop recording")), "it records")

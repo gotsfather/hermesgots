@@ -12,6 +12,9 @@ on a phone. The same widgets sit on the Android home screen.
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
 
+
+Below 768px the resting Canvas start is the shared compact launcher. Its full-page writer retains the original page/widget choices and controller; only explicit existing actions create or change a Canvas.
+
 ## Moments
 
 Each moment is one Screens story. A line reads: the story's name in bold, the screen's

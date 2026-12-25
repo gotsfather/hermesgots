@@ -11,6 +11,8 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
+  type RefObject,
   useMemo,
   useRef,
   useState,
@@ -39,7 +41,11 @@ import { ThinkingPicker } from "@/components/thinking-chip"
 import { useThinking } from "@/lib/use-thinking"
 import { speak } from "@/chat-next/api"
 import { useFinding } from "@/screens/use-finding"
-import { useVoiceTake } from "@/screens/use-voice-take"
+import { useVoiceTake, useComposerDictationReady } from "@/screens/use-voice-take"
+import { CompactChatComposer } from "@/components/compact-chat-composer"
+import { useWide } from "@/lib/media"
+import { storedPick } from "@/lib/model-pick"
+import type { ThreadStartCarry } from "@/lib/thread-start-carry"
 import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
@@ -130,6 +136,10 @@ export interface ChatPlace {
 }
 
 export interface ChatPlaceOptions {
+  composeOpen?: boolean
+  onOpenCompose?: () => void
+  onCloseCompose?: () => void
+  threadCarry?: RefObject<ThreadStartCarry | undefined>
   /** A thread by its id, `null` for a new one, or undefined for the bot's Chat (its Main). */
   opens?: string | null
   /** What a new thread's box starts with: the message Make it a thread quotes. */
@@ -331,6 +341,18 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   }, [startFiles])
   /** The threads and bots picked from the @ menu: the message names those still in its words. */
   const [mentions, setMentions] = useState<Mention[]>(() => sendMentions ?? [])
+  const carry = options.threadCarry
+  // Keep the draft current even when typing doesn't redraw the hub. On Back the launcher reads
+  // the latest committed words and attachments. A different bot never receives this draft.
+  useLayoutEffect(() => {
+    if (!carry || opens !== null || carry.current?.botId !== bot.id) return
+    const save = () => {
+      if (carry.current?.botId !== bot.id) return
+      carry.current = { ...carry.current, text: draft.get(), files: staged.map((one) => one.file), mentions }
+    }
+    save()
+    return draft.subscribe(save)
+  }, [carry, opens, bot.id, draft, staged, mentions])
   // The Threads box's message starts its thread here, once per thread, with its files and mentions.
   const sentNow = useRef<ChatDriver>(undefined)
   useEffect(() => {
@@ -585,7 +607,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   const chooseModel = (pick: ModelChoice | undefined) => {
     setModelOpen(false)
     if (!driver) return
-    void driver.choose(pick).catch(() => tell("Couldn’t change this chat’s model.", "failure"))
+    void driver.choose(pick).then(() => {
+      if (carry?.current?.botId === bot.id) carry.current = { ...carry.current, modelChoice: storedPick(pick) }
+    }).catch(() => tell("Couldn’t change this chat’s model.", "failure"))
   }
 
   const send = (words: string) => {
@@ -644,6 +668,16 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         tell(`${bot.name} couldn’t hold that message. Send it once it finishes.`, "failure")
       }
     })
+  }
+  // A real submission returns to the transcript. A refusal keeps the writer and its draft.
+  const sendFromComposer = (words: string) => {
+    if (!driver || (!words.trim() && !staged.length && !quoted.length)) return false
+    const accepted = send(words)
+    if (accepted !== false) {
+      if (carry?.current?.botId === bot.id) carry.current = { botId: bot.id, text: "", files: [], mentions: [] }
+      if (options.composeOpen) options.onCloseCompose?.()
+    }
+    return accepted
   }
   const stop = async () => {
     if (!driver) return
@@ -748,7 +782,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     onScreen,
     scope: `${bot.id}:${driverFor}${practising ? ":host-stt-practice" : ""}`,
     draft,
-    onSend: send,
+    onSend: sendFromComposer,
     practice: practising ? { route: "host" } : undefined,
     onPracticeResult: () => setHeardPractice(true),
     stopGuideAnchor: practising ? "host-stt-stop" : undefined,
@@ -779,6 +813,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     if (!onScreen) stopSpeaking()
   }, [onScreen])
 
+  const wideCompose = useWide()
+  const compact = phone && !wideCompose && Boolean(options.onOpenCompose) &&
+    !options.composeOpen && opens !== null && !practising && onScreen
+  const micReady = useComposerDictationReady(connection, compact)
   const note = !online ? (
     <EdgeNote>You’re offline</EdgeNote>
   ) : away ? (
@@ -853,12 +891,30 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         onAnswer={(given) => void answer(given)}
         onOwnWords={() => setOwnFor(waiting.promptId)}
       />
+    ) : compact && !voiceTake.voice && !own && !finding.bar ? (
+      <CompactChatComposer
+        draft={draft}
+        botName={bot.name}
+        ready={staged.length > 0 || quoted.length > 0}
+        busy={busy}
+        files={staged.length + quoted.length}
+        mode={mode?.value}
+        micReady={micReady}
+        offline={away}
+        note={micSay}
+        onOpen={options.onOpenCompose!}
+        onPlus={() => setPlus((open) => !open)}
+        plusAnchor={plusAnchor}
+        plusOpen={plus}
+        onTalk={voiceTake.onTalk}
+        onStop={() => void stop()}
+      />
     ) : (
       <DraftComposer
         botName={bot.name}
         draft={draft}
         fieldRef={fieldRef}
-        onSend={() => send(draft.get())}
+        onSend={() => sendFromComposer(draft.get())}
         onPasteFiles={addFiles}
         onStop={() => void stop()}
         busy={busy && !own}
@@ -875,7 +931,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         fieldGuideAnchor={practising ? "host-stt-text" : undefined}
         voice={voiceTake.voice}
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
-        autoFocus={opens === null && onScreen && !practising}
+        autoFocus={onScreen && !practising && (opens === null || options.composeOpen)}
         files={files}
         edge={
           <>
@@ -1065,6 +1121,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
               draft.set((text) =>
                 text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`,
               )
+              if (compact) options.onOpenCompose?.()
             }}
             mode={mode}
           />

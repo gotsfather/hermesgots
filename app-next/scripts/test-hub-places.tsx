@@ -60,6 +60,7 @@ test("a place's hook runs from its first visit, and the place stays once drawn",
     </MemoryRouter>,
     async () => {
       await settle()
+      await click(find('[data-compact-chat] button[data-slot="composer-field"]'))
       const places = countRenders("Place")
       const hub = countRenders("BotHubFor")
 
@@ -67,12 +68,15 @@ test("a place's hook runs from its first visit, and the place stays once drawn",
       assert.ok(hub() > 0, "the hub drew")
       assert.equal(places(), 0, "no place other than Chat ran while Chat was the page")
 
+      await click(find('button[aria-label^="Back to"]'))
+      await settle()
       await click(place("Canvas"))
       assert.equal(find("main h1")?.textContent, "Canvas", "Canvas opened")
       assert.ok(places() > 0, "Canvas runs once it is visited")
 
       // Back on Chat, Canvas stays: it draws with the hub, drawing nothing, and keeps its state.
       await click(place("Chat"))
+      await click(find('[data-compact-chat] button[data-slot="composer-field"]'))
       const left = places()
       await type(find('textarea[aria-label="Message Hermes"]') as HTMLTextAreaElement, "plan /")
       assert.ok(places() > left, "Canvas is still there, kept, while Chat is the page")
@@ -80,6 +84,7 @@ test("a place's hook runs from its first visit, and the place stays once drawn",
       // Another bot starts from its own first visits: Hermes's Canvas doesn't run for Scout.
       await act(async () => void go("/bot/p2/chat"))
       await settle()
+      await click(find('[data-compact-chat] button[data-slot="composer-field"]'))
       const before = places()
       await type(find('textarea[aria-label="Message Scout"]') as HTMLTextAreaElement, "plan /")
       assert.equal(places(), before, "no place runs for Scout until Scout's is visited")

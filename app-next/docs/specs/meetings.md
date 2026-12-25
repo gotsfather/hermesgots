@@ -8,6 +8,9 @@ Meetings is where your bot listens and writes things up. The page opens on whatâ
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
 
+
+Below 768px the resting Meetings start is the shared compact launcher. Its full-page writer retains the existing Record, Upload and Ask actions; mic recording is the original meeting control, not an assertion of message dictation readiness.
+
 ## Moments
 
 Each moment is one Screens story. A line reads: the story's name in bold, the screen's

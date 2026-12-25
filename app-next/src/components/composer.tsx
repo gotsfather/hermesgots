@@ -1,8 +1,9 @@
 /**
  * The box at the bottom of a chat, and what sits on its top edge. Every composer in the app shares
- * `ComposerBox`: two rows inside `rounded-[26px] bg-muted` — the words on top, the controls under
- * them — with any attached files standing as the topmost row inside the box. The mic stays beside
- * one action button: Send (muted until there is something to send, the bot's colour once there is)
+ * `ComposerBox`. The full writer uses two rows inside `rounded-[26px] bg-muted` — the words on top,
+ * the controls under them — with any attached files standing as the topmost row inside the box.
+ * `CompactComposerLauncher` presents the separate 52px resting phone row. In the full writer the
+ * mic stays beside one action button: Send (muted until there is something to send, the bot's colour once there is)
  * and Stop while the bot works with an empty box. While the bot is busy and you type, the edge asks
  * how to send it: Next joins the host's queue, Right now is today's steer.
  */

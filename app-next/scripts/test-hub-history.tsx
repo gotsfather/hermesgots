@@ -177,7 +177,7 @@ test("a bot switch from Roster survives a deferred view transition", async () =>
         await settle()
         assert.equal(address(), "/bot/second/chat", "a late overlay pop does not undo the switch")
         assert.equal(window.history.state?.gotsOverlay, undefined)
-        assert.ok(find('textarea[aria-label="Message Scout"]'), "Scout's chat is still open")
+        assert.ok(find('textarea[aria-label="Message Scout"], [data-compact-chat] button[aria-label^="Message Scout."]'), "Scout's chat is still open")
       },
     )
   } finally {
@@ -340,6 +340,8 @@ test("a Shelf answer is addressable and browser Back and Forward restore it", as
         </Routes>
       </MemoryRouter>,
       async () => {
+        await until(() => Boolean(find('[data-place-launcher]')), "Shelf's compact launcher is ready")
+        await click(find('[data-place-launcher] [data-slot="composer-field"]'))
         await until(() => Boolean(find("form textarea")), "Shelf's Ask box is ready")
         await type(find("form textarea") as HTMLTextAreaElement, "What did I save?")
         await click(find('form button[type="submit"]'))

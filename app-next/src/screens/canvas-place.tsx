@@ -1,3 +1,4 @@
+import { usePlaceWriter } from "@/components/place-writer"
 /**
  * Canvas, with a real bot: its host's canvases (`plugin/canvases.py`, `builds.py`,
  * `canvas_checks.py`). The home lists this bot's canvases, pinned first, each as its card or, where
@@ -1281,11 +1282,12 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       </div>
     ) : undefined
 
+  const writer = usePlaceWriter({ enabled: Boolean(onScreen && !record && dock && !loadingCanvas && !lineup), scope: bot.id, title: "Canvas", text: ask, placeholder: "Make something…", bot, hasFiles: startFiles.length > 0, onPlus: () => setStartPlus(true) })
+  const presented = writer.present(dock, over)
   return {
     handOn,
     body,
-    over,
-    dock,
+    ...presented,
     wide: (record ? "fill" : "scroll") as "fill" | "scroll",
     /** Canvases whose plan waits on the person, for the sidebar's line. */
     needs: waiting.length,

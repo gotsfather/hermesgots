@@ -1,3 +1,4 @@
+import { PlaceWriterSlots } from "@/components/place-writer"
 /**
  * Meetings in Lineup: every bot's meetings together, each naming its bot. Recording needs no bot, so
  * nothing stops one from starting; who writes it up is asked once it is over, as it is for a file you
@@ -20,7 +21,6 @@ import { BotMenu } from "@/components/bot-menu"
 import { hostKeyOf, type Bot } from "@/components/bots"
 import {
   Gather,
-  InSlot,
   LineupWide,
   boardOf,
   drawn,
@@ -414,8 +414,7 @@ function Page({
           at the time it was said
         </EmptyState>
       )}
-      <InSlot slot={slots.dock}>{picking.bar ?? box}</InSlot>
-      <InSlot slot={slots.over}>
+      <PlaceWriterSlots slots={slots} enabled={!picking.bar && !recording} scope="lineup-meetings" title="Meetings" text={text} placeholder={choice === "record" ? "Record a meeting" : choice === "upload" ? "A recording or a transcript" : "Ask about this meeting"} focus={choice === "ask"} dock={<>{picking.bar ?? box}</>} over={<>
         {picking.over}
         {chooser(audioInput, RECORDING_TYPES, "audio")}
         {chooser(transcriptInput, TRANSCRIPT_TYPES, "transcript")}
@@ -534,7 +533,8 @@ function Page({
         {boards.map(({ bot, board }) => (
           <Fragment key={bot.id}>{board.over}</Fragment>
         ))}
-      </InSlot>
+      </>} />
+
     </LineupWide>
   )
 }

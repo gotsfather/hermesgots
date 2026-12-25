@@ -243,6 +243,7 @@ function LineupFor({
     )
 
   const threads = useLineupThreads(bots, profiles, work, {
+    onScreen: page === "threads",
     top,
     autoFocus: page === "threads" && focus,
     onOpen: openRow,
@@ -442,11 +443,13 @@ function useLineupThreads(
   work: LineupWork,
   {
     top,
+    onScreen,
     autoFocus,
     onOpen,
     onStart,
   }: {
     top: (title: ReactNode) => ReactNode
+    onScreen: boolean
     autoFocus: boolean
     onOpen: (t: Thread) => void
     onStart: (bot: Bot, words: string, extra?: ThreadsSend) => void
@@ -474,6 +477,7 @@ function useLineupThreads(
     connection: profile && { server: profile.baseUrl, key: profile.apiKey },
     faces,
     top,
+    shown: onScreen,
     autoFocus,
     sub: (
       <LineupSub

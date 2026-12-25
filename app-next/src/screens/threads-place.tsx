@@ -4,11 +4,12 @@
  * draws the list in its middle and the box or the selection bar in its dock, so this hands back each
  * part.
  */
-import { useEffect, useEffectEvent, useMemo } from "react"
+import { useEffect, useEffectEvent, useMemo, type RefObject } from "react"
 
 import type { Bot } from "@/components/bots"
 import type { Thread } from "@/components/threads-data"
 import { useThreadsList, type ThreadsSend } from "@/components/threads-screen"
+import type { ThreadStartCarry } from "@/lib/thread-start-carry"
 import type { Profile } from "@/lib/db"
 import { NO_RUNS, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
@@ -39,6 +40,7 @@ export function useThreadsPlace(
     onNew,
     onStartWith,
     onNewScreen,
+    carry,
     onRemoved,
     onBack,
     onSearch,
@@ -56,9 +58,10 @@ export function useThreadsPlace(
     /** The Threads list is the page row's own hub page, with no Back row. */
     homeRow?: boolean
     onNew: (text: string, extra?: ThreadsSend) => void
-    onStartWith?: (how: "talk", text: string) => void
+    onStartWith?: (how: "talk", text: string, extra?: ThreadsSend) => void
     /** Opens the blank new thread page from the Threads list's box. */
     onNewScreen?: (extra?: ThreadsSend) => void
+    carry?: RefObject<ThreadStartCarry | undefined>
     /** Threads just deleted, so the one open can be left. */
     onRemoved?: (ids: string[]) => void
   },
@@ -152,6 +155,8 @@ export function useThreadsPlace(
     onNew,
     onStartWith,
     onNewScreen,
+    carry,
+    shown: Boolean(homeRow),
     say: tell,
     onRemoved,
   })

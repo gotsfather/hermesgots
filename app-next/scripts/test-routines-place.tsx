@@ -1,3 +1,4 @@
+import { openPlaceWriter } from "./place-writer-kit"
 /**
  * Routines with a real bot: the host's jobs as a day plan, a routine's page with its runs, and the
  * controls the host offers; Skip stays hidden, since no host can skip one run yet.
@@ -297,7 +298,7 @@ test("a bot's run route opens the run as a page and its back returns to Main cha
       const back = find('button[aria-label="Back to Main chat"]')
       await click(back)
       for (let i = 0; i < 3; i++) await settle()
-      assert.ok(find('textarea[aria-label="Message Hermes"]'), "back lands on Main chat")
+      assert.ok(find('[data-compact-chat] button[aria-label="Message Hermes. Open full composer"]'), "back lands on Main chat")
     })
   } finally {
     globalThis.fetch = realFetch
@@ -335,6 +336,7 @@ test("an ask the host never took goes back in the box, not into the plan", async
       await settle()
       await settle()
       await settle()
+      await openPlaceWriter()
       const box = find("form textarea[aria-label]") as HTMLTextAreaElement
       assert.ok(box, "the ask box")
       const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!
