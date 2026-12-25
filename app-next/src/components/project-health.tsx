@@ -384,7 +384,7 @@ const went = (marks: string): Outcome[] =>
 
 /** Each bot's last 14 tasks, the latest last. */
 const CREW = [
-  { id: "hermes", grade: "A", went: went("ccchccccchcccc"), note: "Works alone most of the time" },
+  { id: "hermes", grade: "A", went: went("ccchccccchcccc"), note: "Mostly works alone" },
   { id: "scout", grade: "B", went: went("hcchcchcccchcc"), note: "Asks before it starts" },
   { id: "courier", grade: "C", went: went("chccuhcchcchcc"), note: "Its checks fail often" },
 ]
