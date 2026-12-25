@@ -72,7 +72,34 @@ static BULLET_DIRECTIVE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\bbullet
 static LIST_CUE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\b(list|lists)\b"));
 static NO_WAIT: LazyLock<Regex> =
     LazyLock::new(|| regex(r"(?i)\bno[\s,.;:!?\-\x{2013}\x{2014}]*wait\b"));
-static NEW_LINE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\s*\bnew line\b\s*"));
+static NEW_LINE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\s*\bnew line\b[.,]?\s*"));
+/// The word before or after a mark's name that makes it the thing talked about rather than a command:
+/// "the notice period", "a trailing comma", "a new line of business".
+const NAMED_BEFORE: &str = "a an the this that these those each every another one no any some same new first last second trailing leading extra double single oxford serial missing stray word notice trial grace time long short whole exam rest colon";
+const NAMED_AFTER: &str =
+    "is was are were has had in of for with or and separated use mark marks screening cancer colon";
+static SPOKEN_WORD: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)[a-z0-9']+"));
+/// A number said in more words than the pass can read is left to the model whole.
+static LONG_NUMBER: LazyLock<Regex> =
+    LazyLock::new(|| regex(r"(?i)\b(?:hundred|thousand|million|oh|point)\b"));
+/// "Use bullet points in the outline" asks about them; "bullet point milk" is one.
+static ABOUT_BULLETS: LazyLock<Regex> = LazyLock::new(|| {
+    regex(r"(?i)\b(?:a|the|use|with|in|into|as|for|of|no|about|two|three|four|five)\s*$")
+});
+static SENTENCE_END: LazyLock<Regex> = LazyLock::new(|| regex(r"[.!?]\s+"));
+const AROUND: &[char] = &[' ', ',', '.', ';', ':', '-'];
+/// "um" and its kin, with the comma that set them off; "uh-huh" is a word of its own.
+static HESITATION: LazyLock<Regex> = LazyLock::new(|| {
+    regex(r"(?i)(^|[\s,.!?;:])(?:(?:u+m+|u+h+m*|e+r+m+|hm+)(?:\s*[,.;:]+\s*|\s+|$))+")
+});
+/// The small words that said twice in a row are a stumble; "really really" is not one of them.
+const PRONOUNS: &[&str] = &["i", "we", "you", "he", "she", "they"];
+const ARTICLES: &[&str] = &["the", "an", "a"];
+const JOINERS: &[&str] = &["of", "and", "my", "your", "our", "if", "but", "by", "to"];
+static TOKEN: LazyLock<Regex> = LazyLock::new(|| regex(r"[\w'\x{2019}-]+"));
+static COMMA_GAP: LazyLock<Regex> = LazyLock::new(|| regex(r"^(?:\s*,)?\s+$"));
+const HEADING_WORDS: usize = 5;
+const ITEM_WORDS: usize = 7;
 static CORRECTION: LazyLock<Regex> =
     LazyLock::new(|| regex(r"(?i)^(?:oh no|no wait|scratch that|i mean|actually|sorry)[.!,]?$"));
 static ORDINAL: LazyLock<Regex> =
@@ -108,7 +135,8 @@ fn spoken(sentence: &str) -> &str {
     trim_chars(sentence.trim(), ITEM_TRIM)
 }
 
-/// A run of counted numbers said as words reads as digits: "one, two, three" reads "1, 2, 3".
+/// Three or more counted numbers read as digits: "one, two, three" reads "1, 2, 3". Two are a pair,
+/// not a count: "pages one and three" keeps its words.
 fn counted_run(text: &str) -> String {
     COUNTED
         .replace_all(text, |caps: &regex::Captures| {
@@ -117,7 +145,7 @@ fn counted_run(text: &str) -> String {
                 .split(whole)
                 .map(|one| ONES.get(one.trim().to_lowercase().as_str()).copied())
                 .collect();
-            if numbers.len() < 2 || numbers.iter().any(Option::is_none) {
+            if numbers.len() < 3 || numbers.iter().any(Option::is_none) {
                 whole.to_string()
             } else {
                 numbers
@@ -279,6 +307,10 @@ fn named_list(text: &str) -> Option<String> {
         return None;
     }
     let heading = spoken(said[0]);
+    // A sentence that happens to hold "list" is not a heading, nor is a sentence after it an item.
+    if words_in(heading) > HEADING_WORDS {
+        return None;
+    }
     if !LIST_CUE.is_match(heading) {
         return None;
     }
@@ -287,82 +319,242 @@ fn named_list(text: &str) -> Option<String> {
         return None;
     }
     let listed = items(&said[1..].join(" "));
-    if listed.len() < 2 {
+    if listed.len() < 2 || listed.iter().any(|item| words_in(item) > ITEM_WORDS) {
         return None;
     }
     let body: Vec<String> = listed.iter().map(|item| format!("- {item}")).collect();
     Some(format!("{heading}:\n{}", body.join("\n")))
 }
 
+fn words_in(text: &str) -> usize {
+    text.split(' ').filter(|one| !one.is_empty()).count()
+}
+
+/// Whether a mark's name is spoken to be typed, not talked about: "a comma" is talked about.
+fn is_command(text: &str, start: usize, end: usize) -> bool {
+    if let Some(before) = SPOKEN_WORD.find_iter(&text[..start]).last()
+        && NAMED_BEFORE
+            .split(' ')
+            .any(|one| one == before.as_str().to_lowercase())
+    {
+        return false;
+    }
+    match SPOKEN_WORD.find(&text[end..]) {
+        Some(after) if after.start() == 0 => !NAMED_AFTER
+            .split(' ')
+            .any(|one| one == after.as_str().to_lowercase()),
+        _ => true,
+    }
+}
+
+fn punctuate(words: &str) -> String {
+    let mut text = words.to_string();
+    let mut punct = PUNCT.to_vec();
+    punct.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
+    for (name, symbol) in punct {
+        let pattern = regex(&format!(
+            r"(?i)\s*\b{}\b[.,]?\s*",
+            name.replace(' ', r"\s+")
+        ));
+        let said = text;
+        text = pattern
+            .replace_all(&said, |caps: &regex::Captures| {
+                let found = caps.get(0).unwrap();
+                // "Period" is nearly always the noun, so it is a mark only where it ends the take.
+                let ends = found.end() == said.len();
+                if !is_command(&said, found.start(), found.end()) || (name == "period" && !ends) {
+                    found.as_str().to_string()
+                } else {
+                    format!("{symbol} ")
+                }
+            })
+            .into_owned();
+    }
+    let text = regex("[ ]+").replace_all(&text, " ").trim().to_string();
+    regex(r"\s+([,.;:!?])")
+        .replace_all(&text, "${1}")
+        .trim()
+        .to_string()
+}
+
+/// "new line" said as a command; at the head of a take there is no line for it to break.
+fn break_lines(text: &str) -> String {
+    NEW_LINE
+        .replace_all(text, |caps: &regex::Captures| {
+            let found = caps.get(0).unwrap();
+            if found.start() > 0 && is_command(text, found.start(), found.end()) {
+                "\n".to_string()
+            } else {
+                found.as_str().to_string()
+            }
+        })
+        .trim()
+        .to_string()
+}
+
+/// "send it to Maya no wait send it to Tom" reads "send it to Tom".
+///
+/// Only a correction that starts its sentence over is certain enough for a rule, and it replaces that
+/// one sentence. Any other is the model's to read, with everything said before it still there.
+fn restate(words: &str) -> String {
+    let mut text = words.to_string();
+    let mut at = 0;
+    while let Some(found) = NO_WAIT.find_at(&text, at) {
+        let before = text[..found.start()].trim_end_matches(AROUND);
+        let after = text[found.end()..].trim_start_matches(AROUND);
+        let cut = SENTENCE_END
+            .find_iter(before)
+            .last()
+            .map_or(0, |end| end.end());
+        let old = SPOKEN_WORD
+            .find(&before[cut..])
+            .map_or("", |one| one.as_str());
+        let new = SPOKEN_WORD.find(after).map_or("", |one| one.as_str());
+        if !old.is_empty() && old.eq_ignore_ascii_case(new) {
+            // The sentence keeps the capital it opened with.
+            let after = if old.starts_with(|c: char| c.is_ascii_uppercase()) {
+                capitalize(after)
+            } else {
+                after.to_string()
+            };
+            text = format!("{}{after}", &before[..cut]);
+            at = cut;
+        } else {
+            at = found.end();
+        }
+    }
+    text
+}
+
+/// How many tokens from `at` are a start that may be said over, and whether a comma may part the two.
+fn stumble(tokens: &[regex::Match], at: usize) -> Vec<(usize, bool)> {
+    let word = tokens[at].as_str().to_lowercase();
+    let plain = |one: &str| one.chars().all(|c| c.is_ascii_alphabetic() || c == '\'');
+    let mut starts = Vec::new();
+    if let Some((head, tail)) = word.split_once('\'')
+        && PRONOUNS.contains(&head)
+        && !tail.is_empty()
+        && tail.chars().all(|c| c.is_ascii_alphabetic())
+    {
+        starts.push((1, true));
+    }
+    if PRONOUNS.contains(&word.as_str()) {
+        if tokens.get(at + 1).is_some_and(|one| plain(one.as_str())) {
+            starts.push((2, true));
+        }
+        starts.push((1, true));
+    }
+    if ARTICLES.contains(&word.as_str()) {
+        starts.push((1, true));
+    }
+    if JOINERS.contains(&word.as_str()) {
+        starts.push((1, false));
+    }
+    starts
+}
+
+/// `text` with a small word said twice in a row said once, and a start said over: "I was, I was".
+fn unstutter(text: &str) -> String {
+    let tokens: Vec<regex::Match> = TOKEN.find_iter(text).collect();
+    let gap = |after: usize| &text[tokens[after].end()..tokens[after + 1].start()];
+    let mut out = String::new();
+    let mut copied = 0;
+    let mut at = 0;
+    'tokens: while at < tokens.len() {
+        for (len, comma) in stumble(&tokens, at) {
+            if len == 2 && !gap(at).chars().all(char::is_whitespace) {
+                continue;
+            }
+            let said = &text[tokens[at].start()..tokens[at + len - 1].end()];
+            let mut end = at + len;
+            while end + len <= tokens.len() {
+                let between = gap(end - 1);
+                let parted = if comma {
+                    COMMA_GAP.is_match(between)
+                } else {
+                    between.chars().all(char::is_whitespace)
+                };
+                let again = &text[tokens[end].start()..tokens[end + len - 1].end()];
+                if !parted || !said.eq_ignore_ascii_case(again) {
+                    break;
+                }
+                end += len;
+            }
+            if end > at + len {
+                // "A A" is spelled out, not stumbled over.
+                if said != "A" {
+                    out.push_str(&text[copied..tokens[at + len - 1].end()]);
+                    copied = tokens[end - 1].end();
+                }
+                at = end;
+                continue 'tokens;
+            }
+        }
+        at += 1;
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
+/// The words without "um", "uh" and a small word stumbled over: certain enough for a rule.
+fn smooth(words: &str) -> String {
+    // The regex crate has no lookahead, so a mark after a hesitation is set apart and closed up again.
+    let apart = regex(r"([!?])").replace_all(words, " ${1}");
+    let text = HESITATION.replace_all(&apart, "${1} ");
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = regex(r"[\s,]+([.!?;:])").replace_all(&text, "${1}");
+    unstutter(&regex(r"\s+,").replace_all(&text, ","))
+}
+
+fn bulleted(text: &str) -> Option<String> {
+    let mut marks = BULLET_DIRECTIVE.find_iter(text).peekable();
+    marks.peek()?;
+    if marks.any(|mark| ABOUT_BULLETS.is_match(&text[..mark.start()])) {
+        return None;
+    }
+    let parts: Vec<&str> = BULLET_DIRECTIVE.split(text).collect();
+    let mut prefix = trim_chars(parts[0], &[' ', ':', ',', '.']);
+    if MAKE_A_LIST.is_match(prefix) {
+        prefix = "";
+    }
+    let listed: Vec<String> = parts[1..]
+        .iter()
+        .map(|one| trim_chars(one, &[' ', ',', '.']))
+        .filter(|one| !one.is_empty())
+        .map(|one| format!("- {one}"))
+        .collect();
+    if listed.is_empty() {
+        return None;
+    }
+    let body = listed.join("\n");
+    Some(if prefix.is_empty() {
+        body
+    } else {
+        format!("{prefix}\n{body}")
+    })
+}
+
 pub fn prepare(said: &str) -> Prepared {
     let original = said.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut text = original.clone();
-    if let Some(listed) = numbered_list(&text) {
-        let changed = listed != original;
-        return Prepared {
-            text: listed,
-            changed,
+    let shaped = numbered_list(&original)
+        .or_else(|| bulleted(&original))
+        .or_else(|| named_list(&original));
+    let text = shaped.unwrap_or_else(|| {
+        let smoothed = smooth(&original);
+        let said = if smoothed.is_empty() {
+            &original
+        } else {
+            &smoothed
         };
-    }
-    if BULLET_DIRECTIVE.is_match(&text) {
-        let parts: Vec<&str> = BULLET_DIRECTIVE.split(&text).collect();
-        let mut prefix = parts
-            .first()
-            .map(|one| trim_chars(one, &[' ', ':', ',', '.']))
-            .unwrap_or("");
-        if MAKE_A_LIST.is_match(prefix) {
-            prefix = "";
+        let text = break_lines(&punctuate(&restate(said)));
+        if LONG_NUMBER.is_match(&text) {
+            return text;
         }
-        let listed: Vec<&str> = parts[1..]
-            .iter()
-            .map(|one| trim_chars(one, &[' ', ',', '.']))
-            .filter(|one| !one.is_empty())
-            .collect();
-        if !listed.is_empty() {
-            let body = listed
-                .iter()
-                .map(|one| format!("- {one}"))
-                .collect::<Vec<_>>()
-                .join("\n");
-            text = if prefix.is_empty() {
-                body
-            } else {
-                format!("{prefix}\n{body}")
-            };
-        }
-    } else {
-        if let Some(listed) = named_list(&text) {
-            let changed = listed != original;
-            return Prepared {
-                text: listed,
-                changed,
-            };
-        }
-        // A correction in prose keeps only what was said after it; a list's own correction is the item
-        // that replaces another, which `items` has already read.
-        if let Some(last) = NO_WAIT.find_iter(&text).last() {
-            text = trim_chars(&text[last.end()..], ITEM_TRIM).to_string();
-        }
-        let mut punct = PUNCT.to_vec();
-        punct.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
-        for (name, symbol) in punct {
-            let pattern = regex(&format!(r"(?i)\s*\b{}\b\s*", name.replace(' ', r"\s+")));
-            text = pattern
-                .replace_all(&text, regex::NoExpand(&format!("{symbol} ")))
-                .into_owned();
-        }
-        text = regex("[ ]+").replace_all(&text, " ").trim().to_string();
-        text = regex(r"\s+([,.;:!?])")
-            .replace_all(&text, "${1}")
-            .trim()
-            .to_string();
-        text = NEW_LINE.replace_all(&text, "\n").into_owned();
-        text = text
-            .split('\n')
+        text.split('\n')
             .map(number_words)
             .collect::<Vec<_>>()
-            .join("\n");
-    }
+            .join("\n")
+    });
     let changed = text != original;
     Prepared { text, changed }
 }
@@ -441,7 +633,8 @@ fn lower_first(text: &str) -> String {
 }
 
 pub fn settle(said: &str, prepared: &Prepared, reply: &str) -> String {
-    let chosen = if prepared.changed {
+    // Only lines the pass wrote are held to their shape: a model may break prose into lines itself.
+    let chosen = if prepared.text.contains('\n') {
         sane(&prepared.text, reply).unwrap_or_else(|| prepared.text.clone())
     } else {
         reply.to_string()

@@ -18,6 +18,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,58 @@ constexpr int LOOKUP_MATCH = 2;
 // The recurrent-state snapshots a context keeps for rollback: one per drafted token and the token
 // it was proposed after.
 constexpr uint32_t ROLLBACK_STATES = LOOKUP_DRAFT + 1;
+
+// `in` (UTF-8) as the inside of a JSON string in plain ASCII. JNI's NewStringUTF reads *modified*
+// UTF-8, so an emoji in a reply, or a character the token cap cut in half, aborts a process that
+// checks its JNI calls. Escaping everything past ASCII leaves nothing for it to misread; bytes that
+// are not a whole character are dropped.
+inline std::string json_escape(const std::string &in) {
+    std::string o;
+    o.reserve(in.size() + 8);
+    char buf[16];
+    const size_t n = in.size();
+    for (size_t i = 0; i < n;) {
+        const auto c = (unsigned char) in[i];
+        if (c < 0x80) {
+            switch (c) {
+                case '"': o += "\\\""; break;
+                case '\\': o += "\\\\"; break;
+                case '\n': o += "\\n"; break;
+                case '\r': o += "\\r"; break;
+                case '\t': o += "\\t"; break;
+                default:
+                    if (c < 0x20) {
+                        std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+                        o += buf;
+                    } else {
+                        o += (char) c;
+                    }
+            }
+            ++i;
+            continue;
+        }
+        const size_t len = c >= 0xF0 && c < 0xF5 ? 4 : c >= 0xE0 && c < 0xF0 ? 3 : c >= 0xC2 && c < 0xE0 ? 2 : 0;
+        uint32_t point = len == 4 ? c & 0x07 : len == 3 ? c & 0x0F : c & 0x1F;
+        size_t read = 1;
+        while (read < len && i + read < n && ((unsigned char) in[i + read] & 0xC0) == 0x80) {
+            point = (point << 6) | ((unsigned char) in[i + read] & 0x3F);
+            ++read;
+        }
+        if (len == 0 || read < len) {
+            i += read;
+            continue;
+        }
+        if (point >= 0x10000) {
+            point -= 0x10000;
+            std::snprintf(buf, sizeof(buf), "\\u%04x\\u%04x", 0xD800 + (point >> 10), 0xDC00 + (point & 0x3FF));
+        } else {
+            std::snprintf(buf, sizeof(buf), "\\u%04x", point);
+        }
+        o += buf;
+        i += len;
+    }
+    return o;
+}
 
 struct Session {
     llama_model *model = nullptr;

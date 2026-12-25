@@ -17,6 +17,7 @@ object SmartTurn {
     fun promptFile(engine: String): String = when (engine) {
         LocalSttModels.MUESLI -> "smart_cleanup_prompt_muesli"
         LocalSttModels.EMBERON -> "smart_cleanup_prompt_emberon"
+        LocalSttModels.SPEAKOFLOW -> "smart_cleanup_prompt_speakoflow"
         else -> "smart_cleanup_prompt"
     }
 
@@ -29,6 +30,8 @@ object SmartTurn {
      *   builds it (`MuesliCleanupV2Prompt.ggufRequest`).
      * - Emberon-2: LFM2's template with a system message, as its model card calls it. The runtime
      *   adds the `<|startoftext|>` the vocabulary asks for.
+     * - SpeakoFlow Mini: its published system prompt, the words alone as the user turn, then
+     *   Qwen3.5's assistant turn with thinking off.
      */
     fun turn(engine: String, prompt: String, words: String): Turn = when (engine) {
         LocalSttModels.MUESLI -> Turn(
@@ -38,6 +41,10 @@ object SmartTurn {
         LocalSttModels.EMBERON -> Turn(
             prefix = "<|im_start|>system\n$prompt<|im_end|>\n<|im_start|>user\n",
             body = "$words<|im_end|>\n<|im_start|>assistant\n",
+        )
+        LocalSttModels.SPEAKOFLOW -> Turn(
+            prefix = "<|im_start|>system\n$prompt<|im_end|>\n<|im_start|>user\n",
+            body = "$words<|im_end|>\n<|im_start|>assistant\n$THINK_OFF",
         )
         else -> Turn(
             prefix = "<|im_start|>system\n$prompt<|im_end|>\n<|im_start|>user\n<transcript>\n",

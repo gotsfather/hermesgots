@@ -86,6 +86,7 @@ object LocalSttModels {
     const val COOT = "coot"
     const val MUESLI = "muesli"
     const val EMBERON = "emberon"
+    const val SPEAKOFLOW = "speakoflow"
     const val DEFAULT_SMART_ENGINE = COOT
 
     /** Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B, as a Q4_K_M GGUF. */
@@ -133,6 +134,20 @@ object LocalSttModels {
                 "PromethicLabs/Emberon-2",
             ),
             500L * 1024 * 1024,
+        ),
+        SmartEngine(
+            SPEAKOFLOW,
+            "SpeakoFlow Mini 0.8B",
+            "Qwen3.5-0.8B fine-tune, Apache-2.0",
+            "0.5 GB",
+            "smart-speakoflow",
+            SttFile(
+                "SpeakoFlow-Mini-0.8B-Q4_K_M.gguf",
+                541_903_616L,
+                "530e0a5d4e9314e3bae2c92aecf3ab39ca48e8cfecac41372058f9fcb742329d",
+                "SpeakoFlow/speakoflow-mini",
+            ),
+            1_300L * 1024 * 1024,
         ),
     )
 

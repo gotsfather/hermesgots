@@ -30,6 +30,7 @@ object LocalSmartEngine {
         val id = when (engine) {
             LocalSttModels.MUESLI -> R.raw.smart_cleanup_prompt_muesli
             LocalSttModels.EMBERON -> R.raw.smart_cleanup_prompt_emberon
+            LocalSttModels.SPEAKOFLOW -> R.raw.smart_cleanup_prompt_speakoflow
             else -> R.raw.smart_cleanup_prompt
         }
         return context.resources.openRawResource(id).bufferedReader().use { it.readText() }.trim()

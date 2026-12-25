@@ -67,7 +67,62 @@ object SmartPass {
     private val BULLET_DIRECTIVE = Regex("\\bbullet points?\\b", RegexOption.IGNORE_CASE)
     private val LIST_CUE = Regex("\\b(list|lists)\\b", RegexOption.IGNORE_CASE)
     private val NO_WAIT = Regex("\\bno[\\s,.;:!?\\-\u2013\u2014]*wait\\b", RegexOption.IGNORE_CASE)
-    private val NEW_LINE = Regex("\\s*\\bnew line\\b\\s*", RegexOption.IGNORE_CASE)
+    private val NEW_LINE = Regex("\\s*\\bnew line\\b[.,]?\\s*", RegexOption.IGNORE_CASE)
+
+    /**
+     * The word before or after a mark's name that makes it the thing talked about rather than a
+     * command: "the notice period", "a trailing comma", "a new line of business".
+     */
+    private val NAMED_BEFORE =
+        (
+            "a an the this that these those each every another one no any some same new first last " +
+                "second trailing leading extra double single oxford serial missing stray word notice " +
+                "trial grace time long short whole exam rest colon"
+            )
+            .split(" ")
+            .toSet()
+    private val NAMED_AFTER =
+        (
+            "is was are were has had in of for with or and separated use mark marks screening " +
+                "cancer colon"
+            )
+            .split(" ")
+            .toSet()
+    private val SPOKEN_WORD = Regex("[a-z0-9']+", RegexOption.IGNORE_CASE)
+
+    /** A number said in more words than the pass can read is left to the model whole. */
+    private val LONG_NUMBER =
+        Regex("\\b(?:hundred|thousand|million|oh|point)\\b", RegexOption.IGNORE_CASE)
+
+    /** "Use bullet points in the outline" asks about them; "bullet point milk" is one. */
+    private val ABOUT_BULLETS =
+        Regex(
+            "\\b(?:a|the|use|with|in|into|as|for|of|no|about|two|three|four|five)\\s*$",
+            RegexOption.IGNORE_CASE,
+        )
+    private val SENTENCE_END = Regex("[.!?]\\s+")
+
+    /** "um" and its kin, with the comma that set them off; "uh-huh" is a word of its own. */
+    private val HESITATION =
+        Regex(
+            "(^|[\\s,.!?;:])(?:(?:u+m+|u+h+m*|e+r+m+|hm+)(?:\\s*[,.;:]+\\s*|\\s+|(?=[!?])|$))+",
+            RegexOption.IGNORE_CASE,
+        )
+
+    /**
+     * A small word said twice in a row is a stumble, and so is a start said over: "I was, I was".
+     * "really really" and "had had" are not on the list.
+     */
+    private val STUTTER =
+        Regex(
+            "(^|[^\\w'\u2019-])(?:" +
+                "((?:i|we|you|he|she|they)(?:'[a-z]+|\\s+[a-z']+))(?:(?:\\s*,)?\\s+\\2)+|" +
+                "(i|we|you|he|she|they|the|an|a)(?:(?:\\s*,)?\\s+\\3)+|" +
+                "(of|and|my|your|our|if|but|by|to)(?:\\s+\\4)+)(?![\\w'\u2019-])",
+            RegexOption.IGNORE_CASE,
+        )
+    private const val HEADING_WORDS = 5
+    private const val ITEM_WORDS = 7
 
     /** A spoken correction between two items of a named list: the item after it replaces the one before. */
     private val CORRECTION =
@@ -87,12 +142,15 @@ object SmartPass {
 
     private fun spoken(sentence: String): String = sentence.trim().trim(',', '.', ';', ':')
 
-    /** A run of counted numbers said as words reads as digits: "one, two, three" reads "1, 2, 3". */
+    /**
+     * Three or more counted numbers read as digits: "one, two, three" reads "1, 2, 3". Two are a
+     * pair, not a count: "pages one and three" keeps its words.
+     */
     private fun countedRun(text: String): String =
         COUNTED.replace(text) { match ->
             val found = match.value.split(Regex(",|\\band\\b")).map { it.trim() }
             val numbers = found.map { ONES[it.lowercase()] }
-            if (numbers.size < 2 || numbers.any { it == null }) {
+            if (numbers.size < 3 || numbers.any { it == null }) {
                 match.value
             } else {
                 numbers.joinToString(", ") { it.toString() }
@@ -197,6 +255,8 @@ object SmartPass {
         val said = sentences(text).map { it.trim() }.filter { it.isNotEmpty() }
         if (said.size < 2) return null
         val heading = spoken(said[0])
+        // A sentence that happens to hold "list" is not a heading, nor is a sentence after it an item.
+        if (wordsIn(heading) > HEADING_WORDS) return null
         if (!LIST_CUE.containsMatchIn(heading)) return null
         if (heading.lowercase().startsWith("make") ||
             heading.lowercase().startsWith("create") ||
@@ -205,38 +265,105 @@ object SmartPass {
             return null
         }
         val listed = items(said.drop(1).joinToString(" "))
-        if (listed.size < 2) return null
+        if (listed.size < 2 || listed.any { wordsIn(it) > ITEM_WORDS }) return null
         return heading + ":\n" + listed.joinToString("\n") { "- $it" }
+    }
+
+    private fun wordsIn(text: String): Int = text.split(" ").count { it.isNotEmpty() }
+
+    /** Whether a mark's name is spoken to be typed, not talked about: "a comma" is talked about. */
+    private fun isCommand(text: String, match: MatchResult): Boolean {
+        val before = SPOKEN_WORD.findAll(text.substring(0, match.range.first)).lastOrNull()
+        if (before != null && NAMED_BEFORE.contains(before.value.lowercase())) return false
+        val rest = text.substring(match.range.last + 1)
+        val after = SPOKEN_WORD.find(rest)?.takeIf { it.range.first == 0 }
+        return after == null || !NAMED_AFTER.contains(after.value.lowercase())
+    }
+
+    private fun punctuate(words: String): String {
+        var text = words
+        for ((name, symbol) in PUNCT.entries.sortedByDescending { it.key.length }) {
+            val pattern =
+                Regex("\\s*\\b" + name.replace(" ", "\\s+") + "\\b[.,]?\\s*", RegexOption.IGNORE_CASE)
+            val said = text
+            text = pattern.replace(said) { match ->
+                // "Period" is nearly always the noun, so it is a mark only where it ends the take.
+                val ends = match.range.last == said.length - 1
+                if (!isCommand(said, match) || (name == "period" && !ends)) match.value else "$symbol "
+            }
+        }
+        text = text.replace(Regex("[ ]+"), " ").trim()
+        return text.replace(Regex("\\s+([,.;:!?])"), "$1").trim()
+    }
+
+    /** "new line" said as a command; at the head of a take there is no line for it to break. */
+    private fun breakLines(text: String): String =
+        NEW_LINE.replace(text) { match ->
+            if (match.range.first > 0 && isCommand(text, match)) "\n" else match.value
+        }.trim()
+
+    /**
+     * "send it to Maya no wait send it to Tom" reads "send it to Tom".
+     *
+     * Only a correction that starts its sentence over is certain enough for a rule, and it replaces
+     * that one sentence. Any other is the model's to read, with everything said before it still there.
+     */
+    private fun restate(words: String): String {
+        var text = words
+        var at = 0
+        while (true) {
+            val found = NO_WAIT.find(text, at) ?: return text
+            val before = text.substring(0, found.range.first).trimEnd(*AROUND)
+            val after = text.substring(found.range.last + 1).trimStart(*AROUND)
+            val cut = SENTENCE_END.findAll(before).lastOrNull()?.let { it.range.last + 1 } ?: 0
+            val old = SPOKEN_WORD.find(before.substring(cut))?.value
+            val new = SPOKEN_WORD.find(after)?.value
+            if (old != null && new != null && old.equals(new, ignoreCase = true)) {
+                // The sentence keeps the capital it opened with.
+                text = before.substring(0, cut) + if (old[0].isUpperCase()) capitalize(after) else after
+                at = cut
+            } else {
+                at = found.range.last + 1
+            }
+        }
+    }
+
+    /** The words without "um", "uh" and a small word stumbled over: certain enough for a rule. */
+    private fun smooth(words: String): String {
+        val text =
+            HESITATION.replace(words) { it.groupValues[1] + " " }
+                .split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+                .replace(Regex("[\\s,]+([.!?;:])"), "$1")
+                .replace(Regex("\\s+,"), ",")
+        return STUTTER.replace(text) { match ->
+            val word = match.groupValues.drop(2).first { it.isNotEmpty() }
+            // "A A" is spelled out, not stumbled over.
+            if (word == "A") match.value else match.groupValues[1] + word
+        }
+    }
+
+    private val AROUND = charArrayOf(' ', ',', '.', ';', ':', '-')
+
+    private fun bulleted(text: String): String? {
+        val marks = BULLET_DIRECTIVE.findAll(text).toList()
+        if (marks.isEmpty()) return null
+        if (marks.any { ABOUT_BULLETS.containsMatchIn(text.substring(0, it.range.first)) }) return null
+        val parts = BULLET_DIRECTIVE.split(text)
+        var prefix = parts.first().trim(' ', ':', ',', '.')
+        if (Regex("(?i)(make|create|give me|write)\\s+a\\s+list").matches(prefix)) prefix = ""
+        val listed = parts.drop(1).map { it.trim(' ', ',', '.') }.filter { it.isNotEmpty() }
+        if (listed.isEmpty()) return null
+        val body = listed.joinToString("\n") { "- $it" }
+        return if (prefix.isNotEmpty()) "$prefix\n$body" else body
     }
 
     fun prepare(said: String): Prepared {
         val original = said.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
-        var text = original
-        numberedList(text)?.let { return Prepared(it, it != original) }
-        if (BULLET_DIRECTIVE.containsMatchIn(text)) {
-            val parts = BULLET_DIRECTIVE.split(text)
-            var prefix = parts.firstOrNull().orEmpty().trim(' ', ':', ',', '.')
-            if (Regex("(?i)(make|create|give me|write)\\s+a\\s+list").matches(prefix)) prefix = ""
-            val listed = parts.drop(1).map { it.trim(' ', ',', '.') }.filter { it.isNotEmpty() }
-            if (listed.isNotEmpty()) {
-                val body = listed.joinToString("\n") { "- $it" }
-                text = if (prefix.isNotEmpty()) "$prefix\n$body" else body
-            }
-        } else {
-            namedList(text)?.let { return Prepared(it, it != original) }
-            // A correction in prose keeps only what was said after it; a list's own correction is
-            // the item that replaces another, which `items` has already read.
-            val corrections = NO_WAIT.findAll(text).toList()
-            if (corrections.isNotEmpty()) {
-                text = text.substring(corrections.last().range.last + 1).trim(',', '.', ';', ':')
-            }
-            for ((name, symbol) in PUNCT.entries.sortedByDescending { it.key.length }) {
-                val pattern = Regex("\\s*\\b" + name.replace(" ", "\\s+") + "\\b\\s*", RegexOption.IGNORE_CASE)
-                text = pattern.replace(text) { "$symbol " }
-            }
-            text = text.replace(Regex("[ ]+"), " ").trim()
-            text = text.replace(Regex("\\s+([,.;:!?])"), "$1").trim()
-            text = NEW_LINE.replace(text, "\n")
+        (numberedList(original) ?: bulleted(original) ?: namedList(original))?.let {
+            return Prepared(it, it != original)
+        }
+        var text = breakLines(punctuate(restate(smooth(original).ifEmpty { original })))
+        if (!LONG_NUMBER.containsMatchIn(text)) {
             text = text.split("\n").joinToString("\n") { numberWords(it) }
         }
         return Prepared(text, text != original)
@@ -282,7 +409,9 @@ object SmartPass {
     }
 
     fun settle(said: String, prepared: Prepared, reply: String): String {
-        val chosen = if (prepared.changed) sane(prepared.text, reply) ?: prepared.text else reply
+        // Only lines the pass wrote are held to their shape: a model may break prose into lines itself.
+        val chosen =
+            if (prepared.text.contains("\n")) sane(prepared.text, reply) ?: prepared.text else reply
         val lines =
             chosen.trim().replace("\r\n", "\n").split("\n")
                 .map { it.trim().replace(Regex("\\s+"), " ") }

@@ -119,6 +119,11 @@ def phone_turn(engine: str, system: str, words: str) -> Tuple[str, str]:
             f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n",
             f"{words}<|im_end|>\n<|im_start|>assistant\n",
         )
+    if engine == "speakoflow":
+        return (
+            f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n",
+            f"{words}<|im_end|>\n<|im_start|>assistant\n{THINK_OFF}",
+        )
     return (
         f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n<transcript>\n",
         f"{words}\n</transcript>\n\nOutput only the cleaned transcript.<|im_end|>\n"

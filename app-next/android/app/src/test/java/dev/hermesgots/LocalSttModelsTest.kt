@@ -52,9 +52,9 @@ class LocalSttModelsTest {
     }
 
     @Test
-    fun smartCanRunThreeEnginesEachInAFolderOfItsOwn() {
-        assertEquals(listOf("coot", "muesli", "emberon"), LocalSttModels.SMART_ENGINES.map { it.id })
-        assertEquals(3, LocalSttModels.SMART_ENGINES.map { it.folder }.toSet().size)
+    fun smartRunsEachEngineFromAFolderOfItsOwn() {
+        assertEquals(listOf("coot", "muesli", "emberon", "speakoflow"), LocalSttModels.SMART_ENGINES.map { it.id })
+        assertEquals(4, LocalSttModels.SMART_ENGINES.map { it.folder }.toSet().size)
         // Coot keeps the folder Smart always had, so a phone that downloaded it keeps it.
         assertEquals("smart", LocalSttModels.smartEngine("coot").folder)
         assertEquals("coot", LocalSttModels.smartEngine(null).id)

@@ -37,6 +37,11 @@ ENGINES = {
         "repo": "PromethicLabs/Emberon-2",
         "prompt": RAW / "smart_cleanup_prompt_emberon.txt",
     },
+    "speakoflow": {
+        "file": "SpeakoFlow-Mini-0.8B-Q4_K_M.gguf",
+        "repo": "SpeakoFlow/speakoflow-mini",
+        "prompt": RAW / "smart_cleanup_prompt_speakoflow.txt",
+    },
 }
 
 

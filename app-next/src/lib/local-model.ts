@@ -2,7 +2,7 @@
  * The on-device models Settings › Dictation offers: Fluid Speech Pro files from
  * `litert-community/fluid-speech-pro` that transcribe a take, and Smart, which tidies its words, with
  * their sizes and SHA-256 checksums and which transcription set this phone should download. Smart runs
- * Coot Scribe 0.8B unless Developer picks Muesli Cleanup 0.8B or Emberon-2 350M (`SMART_ENGINES`). Import-free so the unit tier pins the
+ * Coot Scribe 0.8B unless Developer picks Muesli Cleanup 0.8B, Emberon-2 350M or SpeakoFlow Mini 0.8B (`SMART_ENGINES`). Import-free so the unit tier pins the
  * choice without a phone.
  */
 
@@ -169,7 +169,7 @@ export interface LocalModelsState {
 }
 
 /** A model Smart can run, picked in Developer: Smart stays one row wherever a reader sees it. */
-export type SmartEngineId = "coot" | "muesli" | "emberon"
+export type SmartEngineId = "coot" | "muesli" | "emberon" | "speakoflow"
 
 export interface SmartEngine {
   id: SmartEngineId
@@ -197,6 +197,12 @@ export const SMART_ENGINES: SmartEngine[] = [
     title: "Emberon-2 350M",
     detail: "LFM2.5-350M fine-tune, LFM licence",
     sizeLabel: "0.2 GB",
+  },
+  {
+    id: "speakoflow",
+    title: "SpeakoFlow Mini 0.8B",
+    detail: "Qwen3.5-0.8B fine-tune, Apache-2.0",
+    sizeLabel: "0.5 GB",
   },
 ]
 

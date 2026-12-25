@@ -115,7 +115,7 @@ unlike its line here fails the tests.
   “Not selected” until one is. Normal is the default cleanup, and deleting Smart returns the choice
   to Normal. The Smart model is Coot Scribe 0.8B's Q4_K_M GGUF (0.5 GB,
   `Coot-AI/coot-scribe-0.8b`) unless Developer › Dictation › Smart model picks Muesli Cleanup 0.8B
-  (0.5 GB) or Emberon-2 350M (0.2 GB) on a phone (ADR 0318); Smart keeps its name and its row either
+  (0.5 GB), Emberon-2 350M (0.2 GB) or SpeakoFlow Mini 0.8B (0.5 GB) on a phone (ADR 0318, ADR 0340); Smart keeps its name and its row either
   way, and its size follows the model behind it. It runs on the phone through llama.cpp as a separate
   cleanup step from the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
   off by default (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it
@@ -128,20 +128,23 @@ unlike its line here fails the tests.
   Normal types Fluid Speech Pro's words as heard. Smart sends the finished words into the cleanup
   model in the turn that model was trained on (`SmartTurn`): Coot Scribe's own prompt from
   `res/raw/smart_cleanup_prompt.txt` and the model card's `<transcript>…</transcript>` user wrapper,
-  Muesli's one user turn, or Emberon's system message, CPU-only, greedy and thinking off. The fixed
+  Muesli's one user turn, or the system message Emberon and SpeakoFlow Mini read, CPU-only, greedy and thinking off. The fixed
   instructions are read once per load, and prompt lookup decoding proposes tokens from the take
   itself, keeping only those greedy decoding would pick. A deterministic pass,
   `SmartPass`, sits around the model and writes the shapes it cannot (ADR 0287): a list the speaker
   names becomes one `- ` item a line (or `1. ` for one the speaker counts, "Number one"), a correction
   said between two items replaces the one before it, and a counted run said as words lands as digits.
-  A bare comma list in ordinary speech stays a sentence. The same Smart step runs on the composer's
+  A bare comma list in ordinary speech stays a sentence. The pass acts only on what is plainly a
+  command and leaves the rest to the model (ADR 0340): "the notice period" and "a trailing comma" keep
+  their words, "no wait" replaces a sentence only when it is started over, and never what came before
+  that sentence. The same Smart step runs on the composer's
   local takes and on the Bubble's, once over the joined words. It falls back to the words as heard
   when the model is missing, fails or answers nothing; the bundled llama.cpp runtime ships for
   arm64-v8a, so another ABI takes that fallback.
   The other on-device model stays loaded across a load only while the phone has room for both, by
   its own free-memory reading with a margin; otherwise it is released first, and both are released
   when the system asks for memory (ADR 0318, superseding ADR 0284's one-at-a-time rule).
-  Before release, `python3 -m bench.smart_cleanup --engine <coot|muesli|emberon>` runs the same
+  Before release, `python3 -m bench.smart_cleanup --engine <coot|muesli|emberon|speakoflow>` runs the same
   prompt, turn, pass and model over the fixtures and `--eval` suite in `bench/smart_cleanup/`, through
   the phone's own turn built for the host, and `--no-pass` runs the model alone.
 - History is not a page of its own: it sits below the Bubble card on the Dictation page. Rows are

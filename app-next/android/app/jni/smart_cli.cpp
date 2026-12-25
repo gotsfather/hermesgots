@@ -16,28 +16,6 @@
 
 namespace {
 
-std::string escape(const std::string &in) {
-    std::string o;
-    for (unsigned char c : in) {
-        switch (c) {
-            case '"': o += "\\\""; break;
-            case '\\': o += "\\\\"; break;
-            case '\n': o += "\\n"; break;
-            case '\r': o += "\\r"; break;
-            case '\t': o += "\\t"; break;
-            default:
-                if (c < 0x20) {
-                    char buf[8];
-                    std::snprintf(buf, sizeof(buf), "\\u%04x", c);
-                    o += buf;
-                } else {
-                    o += (char) c;
-                }
-        }
-    }
-    return o;
-}
-
 std::vector<std::string> split(const std::string &text, char by) {
     std::vector<std::string> parts;
     std::string part;
@@ -80,8 +58,8 @@ int main(int argc, char **argv) {
         const std::vector<std::string> f = split(request, '\x1f');
         if (f.size() != 4) continue;
         const smart::Result r = smart::complete(s, f[0], f[1], std::stoi(f[2]), f[3] == "1");
-        std::cout << "{\"text\":\"" << escape(r.text) << "\",\"ok\":" << (r.ok ? "true" : "false")
-                  << ",\"error\":\"" << escape(r.error) << "\",\"promptTokens\":" << r.prompt_tokens
+        std::cout << "{\"text\":\"" << smart::json_escape(r.text) << "\",\"ok\":" << (r.ok ? "true" : "false")
+                  << ",\"error\":\"" << smart::json_escape(r.error) << "\",\"promptTokens\":" << r.prompt_tokens
                   << ",\"cachedTokens\":" << r.cached_tokens << ",\"generated\":" << r.generated
                   << ",\"drafted\":" << r.drafted << ",\"accepted\":" << r.accepted
                   << ",\"promptMs\":" << r.prompt_ms << ",\"generateMs\":" << r.generate_ms << "}"

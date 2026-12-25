@@ -18,6 +18,7 @@ how a fixture shows what the pass is for. The engines are the ones Developer ›
 | `coot` (default) | `coot-scribe-0.8b-Q4_K_M.gguf` | `Coot-AI/coot-scribe-0.8b` |
 | `muesli` | `qwen35-0.8b-muesli-v12-Q4_K_M.gguf` | `Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf` |
 | `emberon` | `Emberon-2-Q4_K_M.gguf` | `PromethicLabs/Emberon-2` |
+| `speakoflow` | `SpeakoFlow-Mini-0.8B-Q4_K_M.gguf` | `SpeakoFlow/speakoflow-mini` |
 
 ## Install
 
@@ -59,7 +60,7 @@ were kept.
 
 | Flag | What it does |
 | --- | --- |
-| `--engine NAME` | `coot`, `muesli` or `emberon`: its prompt, turn and model |
+| `--engine NAME` | `coot`, `muesli`, `emberon` or `speakoflow`: its prompt, turn and model |
 | `--prompt PATH` | test another prompt file without changing the app's |
 | `--model PATH` | use another GGUF file (default `~/.cache/gots-smart-cleanup/…`) |
 | `--runner PATH` | use another `smart_cli` (default `.scratch/smart-cli/smart_cli`, or `$SMART_CLI`) |
@@ -91,7 +92,9 @@ meant spoken symbols into symbols. Two shapes are not in its gift, and `pipeline
 puts a named list on its own lines before the model reads the take, because Coot keeps a list it is
 given and never makes one from prose, and it writes a counted run as digits after the reply, because
 Coot writes a counted run back to words. A correction said between two items replaces the item before
-it. A bare comma list in ordinary speech stays a sentence.
+it. A bare comma list in ordinary speech stays a sentence. The pass acts only on what is plainly a
+command (ADR 0340): a mark's name after "a", "the" or "notice" is the thing talked about, and "no wait"
+replaces a sentence only when that sentence is started over.
 
 Each case is one dictated text and its checks. A check is one of:
 

@@ -47,7 +47,38 @@ REQUEST_COMMAND = re.compile(
 BULLET_DIRECTIVE = re.compile(r"\bbullet points?\b", re.I)
 LIST_CUE = re.compile(r"\b(list|lists)\b", re.I)
 NO_WAIT = re.compile(r"\bno[\s,.;:!?\-–—]*wait\b", re.I)
-NEW_LINE = re.compile(r"\s*\bnew line\b\s*", re.I)
+NEW_LINE = re.compile(r"\s*\bnew line\b[.,]?\s*", re.I)
+# The word before or after a mark's name that makes it the thing talked about rather than a command:
+# "the notice period", "a trailing comma", "a new line of business".
+NAMED_BEFORE = set(
+    "a an the this that these those each every another one no any some same new first last second "
+    "trailing leading extra double single oxford serial missing stray word notice trial grace time "
+    "long short whole exam rest colon".split()
+)
+NAMED_AFTER = set(
+    "is was are were has had in of for with or and separated use mark marks screening cancer "
+    "colon".split()
+)
+SPOKEN_WORD = re.compile(r"[a-z0-9']+", re.I)
+# A number said in more words than the pass can read is left to the model whole.
+LONG_NUMBER = re.compile(r"\b(?:hundred|thousand|million|oh|point)\b", re.I)
+# "Use bullet points in the outline" asks about them; "bullet point milk" is one.
+ABOUT_BULLETS = re.compile(r"\b(?:a|the|use|with|in|into|as|for|of|no|about|two|three|four|five)\s*$", re.I)
+# "um" and its kin, with the comma that set them off; "uh-huh" is a word of its own.
+HESITATION = re.compile(
+    r"(^|[\s,.!?;:])(?:(?:u+m+|u+h+m*|e+r+m+|hm+)(?:\s*[,.;:]+\s*|\s+|(?=[!?])|$))+", re.I
+)
+# A small word said twice in a row is a stumble, and so is a start said over: "I was, I was".
+# "really really" and "had had" are not on the list.
+STUTTER = re.compile(
+    r"(^|[^\w'’-])(?:"
+    r"((?:i|we|you|he|she|they)(?:'[a-z]+|\s+[a-z']+))(?:(?:\s*,)?\s+\2)+|"
+    r"(i|we|you|he|she|they|the|an|a)(?:(?:\s*,)?\s+\3)+|"
+    r"(of|and|my|your|our|if|but|by|to)(?:\s+\4)+)(?![\w'’-])",
+    re.I,
+)
+HEADING_WORDS = 5
+ITEM_WORDS = 7
 # A spoken correction between two items of a named list: the item after it replaces the one before.
 CORRECTION = re.compile(r"^(?:oh no|no wait|scratch that|i mean|actually|sorry)[.!,]?$", re.I)
 # "number one", "number two" and the words a take counts items with.
@@ -58,11 +89,14 @@ SENTENCE = re.compile(r"[^.!?]+[.!?]*")
 
 
 def _counted_run(text: str) -> str:
-    """A run of counted numbers said as words reads as digits: "one, two, three" → "1, 2, 3"."""
+    """Three or more counted numbers read as digits: "one, two, three" → "1, 2, 3".
+
+    Two are a pair, not a count: "pages one and three" keeps its words.
+    """
     def swap(match: re.Match[str]) -> str:
         found = [part.strip() for part in re.split(r",|\band\b", match.group(0))]
         numbers = [ONES.get(word.lower()) for word in found]
-        if len(numbers) < 2 or any(number is None for number in numbers):
+        if len(numbers) < 3 or any(number is None for number in numbers):
             return match.group(0)
         return ", ".join(str(number) for number in numbers)
 
@@ -166,10 +200,13 @@ def _named_list(text: str) -> str | None:
     if len(sentences) < 2:
         return None
     heading = " ".join(sentences[0].split()).strip(" ,.;:")
+    # A sentence that happens to hold "list" is not a heading, nor is a sentence after it an item.
+    if len(heading.split()) > HEADING_WORDS:
+        return None
     if not LIST_CUE.search(heading) or heading.lower().startswith(("make", "create", "write")):
         return None
     listed = _items(" ".join(sentences[1:]))
-    if len(listed) < 2:
+    if len(listed) < 2 or any(len(item.split()) > ITEM_WORDS for item in listed):
         return None
     return heading + ":" + "\n" + "\n".join("- " + item for item in listed)
 
@@ -179,35 +216,99 @@ class Prepared(NamedTuple):
     changed: bool
 
 
+def _is_command(text: str, match: re.Match[str]) -> bool:
+    """Whether a mark's name is spoken to be typed, not talked about: "a comma" is talked about."""
+    before = SPOKEN_WORD.findall(text[: match.start()])
+    after = SPOKEN_WORD.match(text[match.end() :])
+    if before and before[-1].lower() in NAMED_BEFORE:
+        return False
+    return not (after and after.group(0).lower() in NAMED_AFTER)
+
+
+def _punctuate(text: str) -> str:
+    for name, symbol in sorted(PUNCT.items(), key=lambda pair: -len(pair[0])):
+        pattern = re.compile(r"\s*\b" + name.replace(" ", r"\s+") + r"\b[.,]?\s*", re.I)
+
+        def swap(match: re.Match[str], said: str = text, name: str = name, symbol: str = symbol) -> str:
+            # "Period" is nearly always the noun, so it is a mark only where it ends the take.
+            ends = match.end() == len(said)
+            if not _is_command(said, match) or (name == "period" and not ends):
+                return match.group(0)
+            return symbol + " "
+
+        text = pattern.sub(swap, text)
+    text = re.sub(r"[ ]+", " ", text).strip()
+    return re.sub(r"\s+([,.;:!?])", r"\1", text).strip()
+
+
+def _break_lines(text: str) -> str:
+    """"new line" said as a command; at the head of a take there is no line for it to break."""
+    return NEW_LINE.sub(
+        lambda match: "\n" if match.start() and _is_command(text, match) else match.group(0), text
+    ).strip()
+
+
+def _restate(text: str) -> str:
+    """"send it to Maya no wait send it to Tom" → "send it to Tom".
+
+    Only a correction that starts its sentence over is certain enough for a rule, and it replaces
+    that one sentence. Any other is the model's to read, with everything said before it still there.
+    """
+    at = 0
+    while found := NO_WAIT.search(text, at):
+        before = text[: found.start()].rstrip(" ,.;:-")
+        after = text[found.end() :].lstrip(" ,.;:-")
+        cut = max((end.end() for end in re.finditer(r"[.!?]\s+", before)), default=0)
+        old = SPOKEN_WORD.search(before[cut:])
+        new = SPOKEN_WORD.search(after)
+        if old and new and old.group(0).lower() == new.group(0).lower():
+            # The sentence keeps the capital it opened with.
+            text = before[:cut] + (_capitalize(after) if old.group(0)[0].isupper() else after)
+            at = cut
+        else:
+            at = found.end()
+    return text
+
+
+def _smooth(text: str) -> str:
+    """The words without "um", "uh" and a small word stumbled over: certain enough for a rule."""
+    text = " ".join(HESITATION.sub(lambda match: match.group(1) + " ", text).split())
+    text = re.sub(r"[\s,]+([.!?;:])", r"\1", text)
+    text = re.sub(r"\s+,", ",", text)
+
+    def once(match: re.Match[str]) -> str:
+        word = match.group(2) or match.group(3) or match.group(4)
+        # "A A" is spelled out, not stumbled over.
+        return match.group(0) if word == "A" else match.group(1) + word
+
+    return STUTTER.sub(once, text)
+
+
+def _bulleted(text: str) -> str | None:
+    marks = list(BULLET_DIRECTIVE.finditer(text))
+    if not marks or any(ABOUT_BULLETS.search(text[: mark.start()]) for mark in marks):
+        return None
+    parts = BULLET_DIRECTIVE.split(text)
+    prefix = parts[0].strip(" :,.")
+    if re.fullmatch(r"(?i)(make|create|give me|write)\s+a\s+list", prefix):
+        prefix = ""
+    items = [part.strip(" ,.") for part in parts[1:] if part.strip(" ,.")]
+    if not items:
+        return None
+    return (prefix + "\n" if prefix else "") + "\n".join("- " + item for item in items)
+
+
 def prepare(said: str) -> Prepared:
     original = " ".join(said.split())
     text = original
     numbered = _numbered_list(text)
     if numbered:
         return Prepared(numbered, numbered != original)
-    if BULLET_DIRECTIVE.search(text):
-        parts = BULLET_DIRECTIVE.split(text)
-        prefix = parts[0].strip(" :,.")
-        if re.fullmatch(r"(?i)(make|create|give me|write)\s+a\s+list", prefix):
-            prefix = ""
-        items = [part.strip(" ,.") for part in parts[1:] if part.strip(" ,.")]
-        if items:
-            text = (prefix + "\n" if prefix else "") + "\n".join("- " + item for item in items)
-    else:
-        named = _named_list(text)
-        if named:
-            return Prepared(named, named != original)
-        # A correction in prose keeps only what was said after it; a list's own correction is the
-        # item that replaces another, which `_items` has already read.
-        corrections = list(NO_WAIT.finditer(text))
-        if corrections:
-            text = text[corrections[-1].end() :].strip(" ,.;:")
-        for name, symbol in sorted(PUNCT.items(), key=lambda pair: -len(pair[0])):
-            pattern = r"\s*\b" + name.replace(" ", r"\s+") + r"\b\s*"
-            text = re.sub(pattern, lambda _match, sym=symbol: sym + " ", text, flags=re.I)
-        text = re.sub(r"[ ]+", " ", text).strip()
-        text = re.sub(r"\s+([,.;:!?])", r"\1", text).strip()
-        text = NEW_LINE.sub("\n", text)
+    shaped = _bulleted(text) or _named_list(text)
+    if shaped:
+        return Prepared(shaped, shaped != original)
+    text = _break_lines(_punctuate(_restate(_smooth(text) or text)))
+    if not LONG_NUMBER.search(text):
         text = "\n".join(_number_words(line) for line in text.split("\n"))
     return Prepared(text, text != original)
 
@@ -261,7 +362,8 @@ def _head(line: str) -> str:
 
 
 def settle(said: str, prepared: Prepared, reply: str) -> str:
-    chosen = _sane(prepared.text, reply) if prepared.changed else reply
+    # Only lines the pass wrote are held to their shape: a model may break prose into lines itself.
+    chosen = _sane(prepared.text, reply) if "\n" in prepared.text else reply
     if chosen is None:
         chosen = prepared.text
     text = chosen.strip()
