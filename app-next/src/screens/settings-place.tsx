@@ -32,7 +32,7 @@ import {
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
 import { AccountSettings, SignInSettings } from "@/components/account-settings"
@@ -132,7 +132,7 @@ export function SettingsList({
   onHostStt,
   bubble = bubbleAvailable() || isDesktop(),
 }: GuideLaunch & {
-  onOpen: (id: SettingsSectionId) => void
+  onOpen: (id: SettingsSectionId, replay?: "ai-dictation") => void
   /** Whether the Dictation row shows: Android's Bubble, or the Mac app's hold to dictate. */
   bubble?: boolean
 }) {
@@ -218,6 +218,7 @@ export function SettingsList({
             profiles={profiles}
             activeBotId={activeBotId}
             onHostStt={onHostStt}
+            onAIDictation={() => onOpen("dictation", "ai-dictation")}
           />
         )}
         {accountRows.length > 0 && (
@@ -267,13 +268,17 @@ export function SettingsPage({
   onBack,
   activeBotId,
   onHostStt,
+  replayAI,
+  onReplayAIHandled,
 }: GuideLaunch & {
+  replayAI?: boolean
+  onReplayAIHandled?: () => void
   section?: SettingsSectionId
   /** The page the Back control names, from the history entry that opened this one. */
   backTo?: string
   /** The host open under `settings/hosts/<url>`, read from the route so Back and reload stay in step. */
   hostUrl?: string
-  onOpen: (id: SettingsSectionId) => void
+  onOpen: (id: SettingsSectionId, replay?: "ai-dictation") => void
   onOpenHost?: (url: string) => void
   onBack: () => void
 }) {
@@ -332,7 +337,7 @@ export function SettingsPage({
       ) : current === "community" ? (
         <CommunitySettings />
       ) : current === "dictation" ? (
-        <DictationSection />
+        <DictationEntry replay={replayAI} onHandled={onReplayAIHandled} onExit={onBack} />
       ) : current === "notification-categories" ? (
         <NotificationCategories />
       ) : current === "notifications" ? (
@@ -353,6 +358,16 @@ export function SettingsPage({
       )}
     </div>
   )
+}
+
+/** Capture the replay intent for this visit, then remove it from the history
+ * entry so ordinary Settings visits, refresh and Forward don't relaunch it. */
+function DictationEntry({ replay, onHandled, onExit }: { replay?: boolean; onHandled?: () => void; onExit: () => void }) {
+  const [requested] = useState(replay === true)
+  useEffect(() => {
+    if (replay) onHandled?.()
+  }, [replay, onHandled])
+  return <DictationSection replay={requested} onReplayExit={requested ? onExit : undefined} />
 }
 
 /** The Developer page's stored settings, drawn by the presentational panel. */

@@ -644,6 +644,7 @@ export function AskOnce({
   neutral = false,
   busy = false,
   onDismiss,
+  dismissLabel,
 }: {
   title: string
   body: string
@@ -656,6 +657,8 @@ export function AskOnce({
   /** Neutral onboarding confirmations use the ordinary app buttons. */
   neutral?: boolean
   busy?: boolean
+  /** For a choice where neither answer means “leave”, expose a separate visible exit. */
+  dismissLabel?: string
   onDismiss?: () => void
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null)
@@ -686,14 +689,39 @@ export function AskOnce({
               data-closing={closing || undefined}
               className="m-card relative w-full max-w-[320px] rounded-3xl bg-popover p-5 text-popover-foreground shadow-xl outline-none"
             >
-              <p className="text-lg font-semibold">{title}</p>
+              <div className="flex items-start">
+                <p className="min-w-0 flex-1 text-lg font-semibold">{title}</p>
+                {onDismiss && dismissLabel && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="-mt-2 -mr-2 size-11"
+                    aria-label={dismissLabel}
+                    onClick={onDismiss}
+                  >
+                    <XIcon aria-hidden />
+                  </Button>
+                )}
+              </div>
               <p className="mt-1 text-sm text-muted-foreground">{body}</p>
               {neutral ? (
                 <div className="mt-5 grid grid-cols-2 gap-2">
-                  <Button variant="outline" size="lg" className="h-11" disabled={busy} onClick={onNo}>
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    className="h-11"
+                    disabled={busy}
+                    onClick={onNo}
+                  >
                     {no}
                   </Button>
-                  <Button variant="secondary" size="lg" className="h-11" disabled={busy} onClick={onYes}>
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    className="h-11"
+                    disabled={busy}
+                    onClick={onYes}
+                  >
                     {yes}
                   </Button>
                 </div>

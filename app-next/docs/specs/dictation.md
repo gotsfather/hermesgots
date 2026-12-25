@@ -23,19 +23,19 @@ matter (no device means a phone). The note under it is what the moment shows.
 unlike its line here fails the tests.
 
 - **Off** · `off` · New in the app
-  The Bubble card with the bot's offline coin, its name and switch, and the four Android grants: Microphone Allowed, Float over apps, Type into apps and Keep running Not yet. Local Transcription stays hidden until every permission is Allowed.
+  The Bubble card with the bot's offline coin, its name and switch, and the four Android grants: Microphone Allowed, Float over apps, Type into apps and Keep running Not yet. AI Dictation stays hidden until every permission is Allowed.
 - **Turning it on** · `setup` · New in the app
   One grant at a time: the dots, “Step 4 of 4”, what the battery exemption is for, and Allow beside Not now.
 - **On** · `on` · Works today
-  The ready coin, the Local Transcription switch, the Bot row (“Hears your recordings”) and, under the card, the line that it works with Gots closed.
+  The ready coin, the AI Dictation switch, the Bot row (“Hears your recordings”) and, under the card, the line that it works with Gots closed.
 - **Bubble, Resize** · `resize` · New in the app
   The card on with Resize pressed under its rows: in place, the Bubble at rest as it floats over other apps, its dark disc and the bot's coin, at the size it has on the phone (115%) over a wallpaper of dunes that shows through the disc (30%), a rounded bracket round each corner to drag, then the Transparency slider; the button above reads Done.
 - **Bot for the Bubble** · `pick` · Works today
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
-- **Local Transcription** · `local` · New in the app
-  Local Transcription switched on with the Model row (Fluid Speech Pro and its chevron) and the Cleanup row (Smart and its chevron) over the line, under the card, that it works with Gots closed; the Bot row is removed.
+- **AI Dictation** · `local` · New in the app
+  AI Dictation switched on with the Model row (Fluid Speech Pro and its chevron) and the Cleanup row (Smart and its chevron) over the line, under the card, that it works with Gots closed; the Bot row is removed.
 - **Not selected** · `empty` · New in the app
-  Local Transcription on before any model is downloaded: the Model row reads “Not selected”, the Cleanup row reads Normal, the sheet is closed, and the Bot row stays removed.
+  AI Dictation on before any model is downloaded: the Model row reads “Not selected”, the Cleanup row reads Normal, the sheet is closed, and the Bot row stays removed.
 - **Model, nothing downloaded** · `missing` · New in the app
   The Model sheet with neither transcription model downloaded: Fluid Speech Pro over “1.2 GB · Slower, more accurate transcription” and Fluid Speech Pro Lite over “0.7 GB · Faster, good for everyday use”, each row starting its own download, and no model ticked or selectable; under Cleanup, Normal is chosen and Smart offers its Download.
 - **Model** · `models` · New in the app
@@ -43,15 +43,15 @@ unlike its line here fails the tests.
 - **Smart cleanup** · `smart` · New in the app
   The Model sheet with the Smart cleanup model downloaded and chosen: Smart wears the tick over its “0.5 GB · Cleans up filler words and punctuation.” line and its delete icon, Normal is not ticked, and the card's Cleanup row reads Smart.
 - **Smart cleanup off** · `nosmart` · New in the app
-  Developer › Dictation › Smart Cleanup is off: Local Transcription on with the Model row and the Model sheet open, no Cleanup row on the card and no Cleanup section or Smart row on the sheet.
+  Developer › Dictation › Smart Cleanup is off: AI Dictation on with the Model row and the Model sheet open, no Cleanup row on the card and no Cleanup section or Smart row on the sheet.
 - **Cleaned up** · `changed` · Works today
   A take a host heard and tidied: Transcribed over the words as heard, then Cleaned up over the words that landed, with “Medium” between them.
 - **Cleaned up, nothing to change** · `unchanged` · New in the app
   A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
 - **Hold to dictate** · `hold` · New in the app · desktop
-  The Mac app's card on: the waveform disc, “Hold or tap a key and talk into any app.”, the switch, then Local Transcription on, Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen, with Resize under them; under the card, centred, the line that it works with the window closed, then History.
+  The Mac app's card on: the waveform disc, “Hold or tap a key and talk into any app.”, the switch, then AI Dictation on, Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen, with Resize under them; under the card, centred, the line that it works with the window closed, then History.
 - **Hold to dictate, a bot hears it** · `hold-bot` · New in the app · desktop
-  Local Transcription off: the Model and Cleanup rows give way to Bot (“Hears your recordings”, Hermes), whose row opens the phone's Bot for the Bubble sheet; Key and the Overlay pictures follow as before.
+  AI Dictation off: the Model and Cleanup rows give way to Bot (“Hears your recordings”, Hermes), whose row opens the phone's Bot for the Bubble sheet; Key and the Overlay pictures follow as before.
 - **Hold to dictate, Apple Speech** · `hold-apple` · New in the app · desktop
   The Model sheet on a Mac with macOS 26: Fluid Speech Pro and Fluid Speech Pro Lite, then Apple Speech (“On this Mac · Built into macOS”) wearing the tick and no delete icon; the card's Model row reads Apple Speech.
 - **Hold to dictate, not allowed yet** · `hold-allow` · New in the app · desktop
@@ -73,7 +73,7 @@ unlike its line here fails the tests.
 
 - The card is one 24 px card with 18 px padding: a 56 px dark disc holding the 42 px coin, “Bubble”
   over “Talk into any app. The bot floats over your keyboard.”, and the switch at its end. While
-  Local Transcription is on the disc holds a neutral Lucide waveform instead of the coin.
+  AI Dictation is on the disc holds a neutral Lucide waveform instead of the coin.
 - Off lists the 4 permissions as rows of 48 px: a 32 px mark, the grant, and an Allowed or Not yet
   pill. Grants stay Allowed after the Bubble is turned off.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
@@ -86,13 +86,13 @@ unlike its line here fails the tests.
   waveform or a take's controls. The phone keeps both; a change is saved as the pointer lets go, a
   mark at rest is built again at the new size, and a take that is running keeps the size it started
   at until it ends.
-- The Local Transcription switch sits under the Bubble header only once every permission is
-  Allowed, above the Bot row once the Bubble is on: Title “Local Transcription”, Subtext “Transcribe your recordings locally.”
-  When Local Transcription is on, the Bot row is removed entirely. The Bot row carries no coin (the
+- The AI Dictation switch sits under the Bubble header only once every permission is
+  Allowed, above the Bot row once the Bubble is on: Title “AI Dictation”, Subtext “Transcribe your recordings on this device.”
+  When AI Dictation is on, the Bot row is removed entirely. The Bot row carries no coin (the
   coin is in the card's header), and changing the bot shows no toast. While the Bubble is on, a line
   under the card, centred and outside it, reads: “Works with Gots closed. To turn it off, drag it to
   the bottom or use the notification.”
-- When the Bubble is on and Local Transcription is on, a Model section replaces the Bot row above
+- When the Bubble is on and AI Dictation is on, a Model section replaces the Bot row above
   the end of the card: Title “Model”, Subtext “Local model for transcription”, the chosen model's name
   and a chevron on the right; below it, while Developer settings' Smart Cleanup switch is on, a
   Cleanup row: Title “Cleanup”, Subtext “How your recordings are cleaned up”, the choice (“Normal”
@@ -179,7 +179,7 @@ over the same History (ADR 0310).
   looks as picture cards side by side like Appearance's, the chosen one ringed. Turning it on with
   no model chosen opens the Model sheet. “Works while Gots is open, even with its window closed.”
   sits under the card, centred, not in it, and History follows, as on the phone. Turning it on with
-  Local Transcription off and no bot linked says “Link a bot first.”
+  AI Dictation off and no bot linked says “Link a bot first.”
 - Key is a shortcut the person records: the Key sheet is a dashed box that says “Press the keys you
   want to hold”, and every key pressed while any is held joins it as a keycap; letting go of the
   last one saves it and closes the sheet. A shortcut is modifiers (either side's ⌃ ⌥ ⇧ ⌘, told
@@ -243,14 +243,14 @@ over the same History (ADR 0310).
   the same pieces Fluid Speech Pro does, and Smart cleanup tidies its words the same way.
 - It works while Gots is open, even with its window closed: closing the window hides it while Hold
   to dictate is on, and the Dock icon brings it back.
-- The composer's mic in the Mac app follows Local Transcription too: the Mac's model where it is on,
+- The composer's mic in the Mac app follows AI Dictation too: the Mac's model where it is on,
   the chat's bot's host where it is off.
 - A hosted held take says the host's own sentence where it refuses one, as the composer does, and
   is logged to History under the bot that heard it.
 
 ## What the phone draws over other apps
 
-- Rest: a 52 px dark disc with the bot's 40 px coin — or, while Local Transcription is on, a
+- Rest: a 52 px dark disc with the bot's 40 px coin — or, while AI Dictation is on, a
   neutral waveform — docked to the left or right edge, 20 px in.
   It shows while the keyboard is up, during a take, and 5 s after; a one-time tip beside it says
   “Tap to talk” and “Drag to the bottom to turn off”.
@@ -258,7 +258,7 @@ over the same History (ADR 0310).
   a `m:ss` clock and the green Done. Tap Done or the pill to stop; a take stops at 10 minutes.
 - Turning into text: a spinning ring around the empty disc while the host hears the take, or the
   app's working thinking orb while the local model transcribes; tap cancels it.
-- Typed: the coin in `done` — or the neutral waveform while Local Transcription is on — for a
+- Typed: the coin in `done` — or the neutral waveform while AI Dictation is on — for a
   moment while the words land in the focused field, once.
 - Turning off: dragging onto the 56 px bottom-centre circle turns it red. The notification says
   “<bot> is ready for dictation” and keeps its Turn off action.
@@ -273,9 +273,9 @@ over the same History (ADR 0310).
 
 ## What changes
 
-- The grey disc with a wave becomes the bot's coin; with Local Transcription on it stays a neutral
+- The grey disc with a wave becomes the bot's coin; with AI Dictation on it stays a neutral
   waveform, the pill drops the coin and the local wait is the app's working orb.
-- The composer's mic follows the Local Transcription switch: on with a ready model, the phone's
+- The composer's mic follows the AI Dictation switch: on with a ready model, the phone's
   model transcribes the take, and the chosen Cleanup (Normal or Smart) tidies it; off, the host does.
   A take that finishes in the composer is a row in History either way: its words as heard, what
   tidied them, and, where the cleanup ran and changed nothing, a Cleaned up line saying so.
@@ -286,3 +286,5 @@ over the same History (ADR 0310).
 - History sits on the Dictation page under the Bubble card, grouped by day, 25 rows at a time, with
   a detail sheet that can Copy or Delete a take.
 - Toast words get shorter.
+
+- The first enable of AI Dictation, where the model bridge is available, offers the optional [AI Dictation setup](ai-dictation-setup.md) coach through the real device controls. Settings › Guides › AI Dictation reopens this device’s guide even when a model is already configured.

@@ -6,7 +6,7 @@
  */
 import { PlusIcon } from "lucide-react"
 import { lazy, Suspense, useMemo, useState, type ComponentType, type ReactNode } from "react"
-import { useLocation, useParams } from "react-router"
+import { useLocation, useNavigate, useParams } from "react-router"
 
 import type { Bot } from "@/components/bots"
 import { FloatButton } from "@/components/float-button"
@@ -162,6 +162,7 @@ function LineupFor({
     page === "chat"
       ? "Bots"
       : (HUB_PLACES.find((p) => p.id === page)?.name ?? "Settings")
+  const replaceReplayIntent = useNavigate()
   const { visit, back, backTo } = useHubNavigation(lineupPath(), name)
   useBubbleMirror()
   useBubbleTakeaways()
@@ -326,7 +327,19 @@ function LineupFor({
                     backTo={backTo}
                     hostUrl={hostKey}
                     onHostStt={(id) => openIn(id, "profile", { replayGuide: "host-stt" })}
-                    onOpen={(id) => turn(() => visit(lineupPath(`settings/${id}`)), "settings")}
+                    replayAI={location.state?.replayGuide === "ai-dictation"}
+                    onReplayAIHandled={() =>
+                      void replaceReplayIntent(location.pathname, {
+                        replace: true,
+                        state: { ...location.state, replayGuide: undefined },
+                      })
+                    }
+                    onOpen={(id, replayGuide) =>
+                      turn(
+                        () => visit(lineupPath(`settings/${id}`), { state: { replayGuide } }),
+                        "settings",
+                      )
+                    }
                     onOpenHost={(url) =>
                       turn(
                         () => visit(lineupPath(`settings/hosts/${encodeURIComponent(url)}`)),

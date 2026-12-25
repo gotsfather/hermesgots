@@ -22,7 +22,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
-import { useLocation, useParams } from "react-router"
+import { useLocation, useNavigate, useParams } from "react-router"
 import { useHubNavigation } from "@/lib/hub-navigation"
 
 import { needYou, type Bot } from "@/components/bots"
@@ -296,6 +296,7 @@ function BotHubFor({
     : page === "profile" ? "Profile"
     : HUB_PLACES.find((p) => p.id === page)?.name
       ?? (page === "settings" ? "Settings" : "Search")
+  const replaceReplayIntent = useNavigate()
   const { visit: navigate, back, fromRoot, passing, backTo } = useHubNavigation(
     lineup ? lineupPath() : botPath(bot.id),
     lineup && page === "chat" ? bot.name : pageLabel,
@@ -968,9 +969,9 @@ function BotHubFor({
   }
   const section = page === "settings" && isSettingsSection(thread) ? thread : undefined
   /** One of Settings' own pages, pushed over the page it was opened from. */
-  const openSettings = (id: SettingsSectionId) => {
+  const openSettings = (id: SettingsSectionId, replayGuide?: "ai-dictation") => {
     turnPage(
-      () => navigate(`${botPath(bot.id, "settings")}/${id}`),
+      () => navigate(`${botPath(bot.id, "settings")}/${id}`, { state: { replayGuide } }),
       "settings",
       1,
     )
@@ -1275,6 +1276,13 @@ function BotHubFor({
             () => navigate(botPath(id, "profile"), { state: { replayGuide: "host-stt" } }),
             "forward",
           )}
+          replayAI={location.state?.replayGuide === "ai-dictation"}
+          onReplayAIHandled={() =>
+            void replaceReplayIntent(location.pathname, {
+              replace: true,
+              state: { ...location.state, replayGuide: undefined },
+            })
+          }
           onOpen={openSettings}
           onOpenHost={openHost}
           onBack={leaveSettings}

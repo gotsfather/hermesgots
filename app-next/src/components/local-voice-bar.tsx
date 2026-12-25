@@ -28,6 +28,7 @@ const ROUND = "inline-flex size-11 shrink-0 items-center justify-center rounded-
 
 export function LocalVoiceBar({
   state,
+  ariaLabel = "Talking to the bot",
   words,
   levels,
   cleaning = false,
@@ -38,6 +39,7 @@ export function LocalVoiceBar({
   end,
   stopGuideAnchor,
 }: {
+  ariaLabel?: string
   state: Exclude<VoiceState, "failed">
   /** The recognised words so far, in order. */
   words: string[]
@@ -113,7 +115,7 @@ export function LocalVoiceBar({
   return (
     <div
       role="group"
-      aria-label="Talking to the bot"
+      aria-label={ariaLabel}
       data-slot="local-dictation"
       onPointerDownCapture={() => (pressed.current = true)}
       className="overflow-hidden rounded-[26px]"

@@ -55,6 +55,8 @@ export interface BubbleCardProps {
   cleanupName?: string
   /** Whether Developer's Smart Cleanup switch is on; off hides the Cleanup row. */
   smartCleanup?: boolean
+  /** Reveal native model controls while setting up, without switching actual dictation on. */
+  preparingAI?: boolean
   /** The grant the setup is asking for now, or null when the card is not walking the grants. */
   asking?: BubbleGrant | null
   busy?: boolean
@@ -85,6 +87,7 @@ export function BubbleCard({
   modelName = "Fluid Speech Pro",
   cleanupName = "Normal",
   smartCleanup = false,
+  preparingAI = false,
   asking = null,
   busy = false,
   onToggle,
@@ -104,7 +107,10 @@ export function BubbleCard({
   const step = asking ? bubbleStep(asking) : null
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border">
+      <div
+        data-setup-anchor="ai-dictation-card"
+        className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border"
+      >
         <div className="flex items-center gap-3.5">
           <CardDisc>
             {state.localTranscription ? (
@@ -127,6 +133,7 @@ export function BubbleCard({
             </span>
           </span>
           <CardSwitch
+            guideAnchor="ai-dictation-bubble"
             label="Bubble"
             checked={on}
             lit={lit}
@@ -139,13 +146,14 @@ export function BubbleCard({
           {allGranted(state) && (
             <div className="flex min-h-[60px] items-center gap-3 border-t border-border">
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[15px]">Local Transcription</span>
+                <span className="text-[15px]">AI Dictation</span>
                 <span className="text-[13px] leading-[1.4] text-muted-foreground">
-                  Transcribe your recordings locally.
+                  Transcribe your recordings on this device.
                 </span>
               </span>
               <CardSwitch
-                label="Local Transcription"
+                guideAnchor="ai-dictation-toggle"
+                label="AI Dictation"
                 checked={state.localTranscription}
                 disabled={busy}
                 onChange={() => onLocalTranscription(!state.localTranscription)}
@@ -153,7 +161,7 @@ export function BubbleCard({
             </div>
           )}
 
-          {!on && step && (
+          {step && (
             <div data-bubble-setup className="flex flex-col gap-3 border-t border-border pt-3.5">
               <div className="flex items-center gap-1.5">
                 {stepDots(step.grant).map((dot) => (
@@ -227,12 +235,13 @@ export function BubbleCard({
             </div>
           )}
 
-          {on && (
+          {(on || preparingAI) && (
             <div className="flex flex-col border-t border-border">
-              {state.localTranscription && (
+              {(state.localTranscription || preparingAI) && (
                 <>
                   <button
                     type="button"
+                    data-setup-anchor="ai-dictation-model"
                     aria-label={`Model, ${modelName}. Change model`}
                     onClick={onPickModel}
                     className="flex min-h-[60px] items-center gap-3 border-0 bg-transparent p-0 text-left"
@@ -265,7 +274,7 @@ export function BubbleCard({
                   )}
                 </>
               )}
-              {!state.localTranscription && (
+              {on && !state.localTranscription && !preparingAI && (
                 <button
                   type="button"
                   aria-label={`Bot, ${bot.name}. Change bot`}
@@ -336,12 +345,14 @@ export function CardDisc({ children }: { children: ReactNode }) {
  * track. `lit` greens the track while a setup is under way, before the switch is on.
  */
 export function CardSwitch({
+  guideAnchor,
   label,
   checked,
   lit = checked,
   disabled,
   onChange,
 }: {
+  guideAnchor?: string
   label: string
   checked: boolean
   lit?: boolean
@@ -352,6 +363,7 @@ export function CardSwitch({
     <button
       type="button"
       role="switch"
+      data-setup-anchor={guideAnchor}
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}
