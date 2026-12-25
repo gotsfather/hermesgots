@@ -33,6 +33,7 @@ import {
 } from "react"
 
 import type { Face } from "@/lib/face"
+import { tick, type Corner } from "@/lib/corners"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import {
@@ -51,7 +52,7 @@ import {
   type WidgetSize,
 } from "./canvas-data"
 import { CANVAS_HUE_CLASS, canvasHueStyle } from "./canvas-hue"
-import { CornerBrackets, tick, type Corner } from "./corner-brackets"
+import { CornerBrackets } from "./corner-brackets"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
 import { MoreButton } from "./options-menu"
@@ -286,6 +287,10 @@ function useTileResize({
     const gap = parseFloat(getComputedStyle(tile.parentElement ?? tile).columnGap) || 0
     const cellW = (r.width - (cols - 1) * gap) / cols
     const cellH = (r.height - (rows - 1) * gap) / rows
+    // It draws only from the smallest to the largest it can land on.
+    const spans = [size, ...sizes].map(cellsOf)
+    const across = spans.map(([c]) => c * (cellW + gap) - gap)
+    const tall = spans.map(([, r]) => r * (cellH + gap) - gap)
     const { side, rise } = corner
     const x0 = e.clientX
     const y0 = e.clientY
@@ -300,9 +305,9 @@ function useTileResize({
       const dy = ev.clientY - y0
       if (!moved.current && Math.hypot(dx, dy) <= 8) return
       moved.current = true
-      // Out of the tile is what grows it, whichever corner is held; one cell to two each way.
-      w = Math.min(2 * cellW + gap, Math.max(cellW, r.width + side * dx))
-      h = Math.min(2 * cellH + gap, Math.max(cellH, r.height + rise * dy))
+      // Out of the tile is what grows it, whichever corner is held.
+      w = Math.min(Math.max(...across), Math.max(Math.min(...across), r.width + side * dx))
+      h = Math.min(Math.max(...tall), Math.max(Math.min(...tall), r.height + rise * dy))
       setLive({ w, h, corner })
       const next = land()
       if (next !== shown) {

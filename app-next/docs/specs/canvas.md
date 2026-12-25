@@ -52,7 +52,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Every canvas as its card** · `cards` · New in the app · phone
   Nothing chosen yet: every canvas wears its card, a widget or not.
 - **Arrange the board** · `arrange` · New in the app · phone
-  Hold a tile: on a phone it alone wiggles, wider every tile does; a drag moves the one held, a widget's corner handle makes it bigger or smaller, a tap outside ends it.
+  Hold a tile: on a phone it alone wiggles, wider every tile does; a drag moves the one held, a corner bracket makes it bigger or smaller, a tap outside ends it.
 - **Choose a widget** · `picker` · Works today · phone
   Android’s picker when you add a Gots Canvas widget.
 
@@ -96,8 +96,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - Widget tiles: 170 px a step, so 2×2 is 170 × 170, 4×2 is 356 × 170 and 4×4 is 356 × 356.
-- The widget sheet's grid: 4 × 4 cells of 77 px with 16 px gaps, so two cells are one 170 px step;
-  it scales down to fit a phone sheet.
+- The widget sheet's grid: 6 × 6 cells of 77 px with 16 px gaps, so two cells are one 170 px step,
+  558 px in all, scaled to fit the sheet and never past 350 px: a 2×2 draws at 107 px and a 4×4 at
+  223 px.
 - One grid of square cells, about the 170 px a widget step is drawn at: 2 across on a phone, 4 on a
   tablet, 6 on a desktop, each cell as tall as it is wide. The phone's layout counts its columns by
   the grid's width, so a 768 px tablet held upright draws 4 across rather than twice-size cells.
@@ -141,9 +142,9 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The widget stands on a home screen's grid, drawn as hairlines down the middle of the gaps between
   cells, drawn at its size. The grid is 6×6 with the widget one cell in from the top left, so even
-  at 4×4 a free cell stands round it on every side. It is drawn at its phone size on every screen,
-  350 px at most, since the widget itself is never bigger than it is on a phone, and the sheet's
-  card on a wide screen is 390 px, a phone's width, so the grid fills it from side to side.
+  at 4×4 a free cell stands round it on every side. It is scaled to fit 350 px, what a phone's
+  sheet gives it, and no wider screen draws it bigger; the sheet's card there is 390 px, a phone's
+  width, so the grid fills it from side to side.
 - Its handles are the brackets Canvas's tiles and Mac dictation's overlay wear, one round each
   corner. Dragging any of them grows or shrinks the widget itself under the finger, from its top
   left, drawn for the nearest of 2×2, 4×2 and 4×4 with a tick as it crosses into another, and it
@@ -171,7 +172,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Hold any tile for about half a second to start arranging; the press that starts it opens
   nothing. On a phone only the tile held is arranged, one at a time: it alone wiggles and shows its
-  handle, and the rest of the list still scrolls. Wider, every tile wiggles. A tap on a tile being
+  brackets, and the rest of the list still scrolls. Wider, every tile wiggles. A tap on a tile being
   arranged opens nothing; a tap anywhere else ends it, and a tap on another tile opens nothing
   either. A scroll doesn't end it. There is no Done button.
 - Drag the held tile over another to move it there; the grid packs around it.

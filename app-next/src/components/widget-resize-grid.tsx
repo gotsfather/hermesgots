@@ -7,8 +7,9 @@ import {
   type ReactNode,
 } from "react"
 
+import { tick, type Corner } from "@/lib/corners"
 import { cn } from "@/lib/utils"
-import { CornerBrackets, tick, type Corner } from "./corner-brackets"
+import { CornerBrackets } from "./corner-brackets"
 import { nearestWidgetSize, WIDGET_SIZES, WIDGET_SPAN, type WidgetSize } from "@/lib/widget-sizes"
 
 /** A launcher cell and the gap between two, so two cells are a 170 px tile and four are 356. */
@@ -24,8 +25,8 @@ const SIDE = 4 * CELL + 3 * GAP
 const CELLS = 6
 const BOX = CELLS * STEP
 /**
- * As wide as the grid is ever drawn: what a 390 px phone's sheet leaves it. A wider screen keeps
- * that size, since a widget only ever stands on a phone and is never bigger than it is there.
+ * As wide as the grid is ever drawn: what a 390 px phone's sheet leaves it, which scales it down.
+ * A wider screen draws it no bigger, since a widget only ever stands on a phone.
  */
 const WIDEST = 350
 /** Where the widget's own cell starts: one cell in, past half a gap. */

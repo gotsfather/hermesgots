@@ -7,34 +7,8 @@
  */
 import type { KeyboardEvent, PointerEvent } from "react"
 
+import { bracket, CORNERS, GAP, TARGET, type Corner } from "@/lib/corners"
 import { cn } from "@/lib/utils"
-
-/** Which way out of the box each corner points, in screen directions; the first is the keyboard's. */
-// oxlint-disable-next-line react/only-export-components
-export const CORNERS = [
-  { side: 1, rise: -1, cursor: "cursor-nwse-resize" },
-  { side: -1, rise: -1, cursor: "cursor-nesw-resize" },
-  { side: 1, rise: 1, cursor: "cursor-nesw-resize" },
-  { side: -1, rise: 1, cursor: "cursor-nwse-resize" },
-] as const
-export type Corner = (typeof CORNERS)[number]
-
-/** A corner's target, and the gap between the box's edge and the bracket drawn round it. */
-const TARGET = 44
-const GAP = 6
-
-/** The middle of a quarter circle of radius `r`, top right, from its centre. */
-function bracket(r: number) {
-  const at = (degrees: number) => {
-    const angle = (degrees * Math.PI) / 180
-    return `${(r * Math.cos(angle)).toFixed(2)} ${(-r * Math.sin(angle)).toFixed(2)}`
-  }
-  return `M${at(75)} A${r} ${r} 0 0 1 ${at(15)}`
-}
-
-/** A haptic tick as a resize crosses into a new size, where the device has one. */
-// oxlint-disable-next-line react/only-export-components
-export const tick = () => navigator.vibrate?.(8)
 
 export function CornerBrackets({
   radius,
