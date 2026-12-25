@@ -31,7 +31,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 - **Plugins** · `plugins` · Works today
   The catalogue's shelves.
 - **Canvases** · `canvases` · Works today
-  Import a canvas file first, then the Gallery's canvases, each wearing the mark it wears in Canvas.
+  Import a canvas file first, then the Gallery's canvases on a shelf for each category, in the order the store names them, each wearing the mark it wears in Canvas.
 - **A shelf** · `shelf` · Works today
   A shelf's name opens the whole of it.
 - **A shelf** · `shelf` · Works today · desktop
@@ -63,6 +63,8 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
   Opens on the catalogue's picture, then its README, tools and what it asks for.
 - **A plugin** · `plugin` · Works today · desktop
   The picture heads the words, with the facts beside it.
+- **A canvas** · `canvas` · Works today
+  Its phone screenshots in one line that scrolls sideways, under the name and over what it does, in the app's own light or dark.
 
 ### Adding
 
@@ -125,6 +127,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 - Add, switch, sign in and remove are icons, with their words in the button's label. They are plain icons on grey: only a listing's own plus is filled with the bot's colour. Words stay where a choice has to be read: allowing what a plugin asks for, adding past a scan's warning, opening a site, removing for good.
 - The page is up to 1080 px wide. A listing's page is up to 960 px: words up to 672 px beside a 280 px rail. What's added is a 672 px column.
 - A picture is 44 px in a row, 64 px at the top of a phone's page and 80 px on a wide one. Covers are 2:1, as the catalogue draws them.
+- A canvas's screenshot is a phone's shape, 390 by 844: 176 px wide on a phone and 208 px from 640 px, 12 px apart.
 
 ## Pictures
 
@@ -146,7 +149,7 @@ Checked against Hermes main `764e5cc` on 2026-12-23.
 - **Skills:** Hermes's own optional skills (`optional-skills/`, 23 shelves), and skills.sh. Hermes has retired skills.sh: it refuses to search or install from it by name (`tools/skills_hub_search.py`). So the Gots plugin reads skills.sh itself for the names, repositories and install counts, and installs the skill from its GitHub repository through Hermes's `github` source, scan included. skills.sh's documented API needs a Vercel token; the open `/api/search` gives no description, so the words come from the skill's own file.
 - **MCP servers:** the official MCP Registry (`registry.modelcontextprotocol.io/v0.1/servers`), in preview, with no install counts, shelves or tools. Hermes's own MCP catalogue is gone (`hermes_cli.mcp_catalog`), which is why Add a server vanished; its servers now come inside catalogue plugins.
 - **Plugins:** Hermes's plugin catalogue (`plugin-catalog/`): about 3,300 entries in nine shelves, official, verified or community.
-- **Canvases:** the Gallery's index (`gotsfather/gots-canvas-gallery`, `plugin/gallery.py`), read by the host and kept an hour. One that needs a newer plugin than the host's isn't listed (ADR 0329).
+- **Canvases:** the Gallery's index (`gotsfather/gots-canvas-gallery`, `plugin/gallery.py`), read by the host and kept an hour. One that needs a newer plugin than the host's isn't listed (ADR 0329). The index names the categories' order and pins each screenshot by its hash; the host fetches a screenshot for the page (ADR 0335).
 - **Shelves named by use** ("Start here", "Make something") and MCP's shelves come from no source. Gots keeps a short list of its own for them.
 - **The tick** is Hermes's own word: `official` and `trusted` for skills, `official` and `verified` for plugins. The Registry proves who owns a server's name and nothing about the server, so a server wears no tick.
 

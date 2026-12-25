@@ -59,6 +59,8 @@ export interface MarketItem {
   /** Its SKILL.md or README, without the front matter and its first heading. */
   text?: string
   files?: string[]
+  /** How many phone screenshots a Gallery canvas has, or their addresses where Storybook draws them. */
+  screens?: number | string[]
   /** The catalogue's 2:1 picture: its address, or `true` for one the host fetches. */
   cover?: string | true
   tools?: string[]

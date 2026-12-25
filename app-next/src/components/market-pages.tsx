@@ -27,7 +27,15 @@ import {
   type MarketKind,
   type MarketTab,
 } from "./market-item"
-import { Coins, Cover, ItemIcon, RoundButton, Vouched, type AddState } from "./market-parts"
+import {
+  Coins,
+  Cover,
+  ItemIcon,
+  RoundButton,
+  Screens,
+  Vouched,
+  type AddState,
+} from "./market-parts"
 import { Markdown } from "./markdown"
 import { useOverlayLayer } from "./overlay"
 import { BackButton } from "./page-frame"
@@ -375,6 +383,7 @@ export function ItemPage({
           {action}
         </header>
         {has}
+        <Screens item={item} />
         {item.does && <p className="text-[17px] leading-snug">{sentence(item.does)}</p>}
         {leadFacts(item).length > 0 && <FactStrip item={item} />}
         {failure}
@@ -396,6 +405,7 @@ export function ItemPage({
         <div className="flex max-w-[672px] flex-col gap-6">
           {item.cover && <Cover item={item} />}
           {has}
+          <Screens item={item} />
           {item.does && <p className="text-xl leading-snug">{sentence(item.does)}</p>}
           {failure}
           {words}

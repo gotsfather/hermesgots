@@ -20,7 +20,7 @@ import { CanvasMark } from "./canvas-parts"
 import { CoinFace } from "./coin-face"
 import { KIND_NAME, type MarketItem, type MarketTab, type Shelf, type Tint } from "./market-item"
 import { MARKET_MARKS, type MarketMark } from "./market-marks"
-import { usePicture } from "./market-picture"
+import { usePicture, useScreen } from "./market-picture"
 import { PillTabs } from "./pill-tabs"
 import { Spinner } from "./ui/spinner"
 
@@ -341,6 +341,35 @@ export function Cover({ item, className }: { item: MarketItem; className?: strin
     >
       {src && <img src={src} alt="" className="absolute inset-0 size-full object-cover" />}
     </span>
+  )
+}
+
+/** One phone screenshot of a canvas. It keeps a phone's shape while it loads or if it can't. */
+function Screen({ item, number }: { item: MarketItem; number: number }) {
+  const src = useScreen(item, number)
+  return (
+    <span className="relative block aspect-[390/844] w-44 shrink-0 snap-start overflow-hidden rounded-3xl border bg-muted @min-[640px]:w-52">
+      {src && (
+        <img
+          src={src}
+          alt={`${item.name}, screenshot ${number}`}
+          className="absolute inset-0 size-full object-cover"
+        />
+      )}
+    </span>
+  )
+}
+
+/** A Gallery canvas's screenshots in one line that scrolls sideways, in the app's light or dark. */
+export function Screens({ item }: { item: MarketItem }) {
+  const count = Array.isArray(item.screens) ? item.screens.length : (item.screens ?? 0)
+  if (!count) return null
+  return (
+    <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto px-4 @min-[640px]:mx-0 @min-[640px]:scroll-px-0 @min-[640px]:px-0">
+      {Array.from({ length: count }, (_, at) => (
+        <Screen key={at} item={item} number={at + 1} />
+      ))}
+    </div>
   )
 }
 

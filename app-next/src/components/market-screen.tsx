@@ -48,6 +48,7 @@ export type MarketStart =
   | "skill"
   | "server"
   | "plugin"
+  | "canvas"
   | "adding"
   | "added"
   | "key"
@@ -93,6 +94,7 @@ const FIRST_PAGE: Partial<Record<MarketStart, MarketPage>> = {
   skill: listing(M.brainstorming),
   server: listing(M.linear),
   plugin: listing(M.homeassistant),
+  canvas: listing(M.habits),
   adding: listing(M.flashcards),
   added: listing(M.flashcards),
   key: listing(M.homeassistant),

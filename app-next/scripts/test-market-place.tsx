@@ -7,6 +7,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
+import { ThemeProvider } from "next-themes"
 import { Toaster } from "sonner"
 
 import { BOTS } from "@/components/bots"
@@ -49,6 +50,7 @@ const CANVAS = {
   does: "Saves links",
   by: "Gots Gallery",
   canvasMark: "bookmark",
+  screens: 2,
 }
 const LISTED = [SKILL, SERVER, KEYED, CANVAS]
 
@@ -104,6 +106,10 @@ function host(ends: Record<string, Raw>, features = ["market", "market_skills", 
       mine.jobs = []
       return has()
     }
+    if (route === "/market/screen") {
+      writes.push({ at: url.host, route, body: Object.fromEntries(url.searchParams) })
+      return new Response(new Blob(["RIFF"], { type: "image/webp" }))
+    }
     if (route === "/mcp/custom") return json({})
     if (route === "/canvases/import" && body)
       return json(
@@ -151,7 +157,12 @@ const type = async (field: Element | null, value: string) => {
 
 let round = 0
 /** The place at an address, over a bot of its own, since what a host answered is held by its name. */
-async function place(address: string, body: (base: string) => Promise<void>, bots = [BOT]) {
+async function place(
+  address: string,
+  body: (base: string) => Promise<void>,
+  bots = [BOT],
+  theme?: "light" | "dark",
+) {
   const base = `market${++round}`
   await db.profiles.clear()
   for (const { id, name } of bots)
@@ -161,7 +172,7 @@ async function place(address: string, body: (base: string) => Promise<void>, bot
   const slots = { dock: document.createElement("div"), over: document.createElement("div") }
   document.body.append(slots.dock, slots.over)
   try {
-    await mount(
+    const screen = (
       <>
         <Toaster />
         <MarketPlace
@@ -172,7 +183,22 @@ async function place(address: string, body: (base: string) => Promise<void>, bot
           onBack={() => undefined}
           slots={slots}
         />
-      </>,
+      </>
+    )
+    await mount(
+      theme ? (
+        <ThemeProvider
+          attribute="class"
+          defaultTheme={theme}
+          enableSystem={false}
+          storageKey={`gots-next:test-market-${base}`}
+          scriptProps={{ type: "application/json" }}
+        >
+          {screen}
+        </ThemeProvider>
+      ) : (
+        screen
+      ),
       async () => {
         await until(
           () =>
@@ -496,6 +522,38 @@ test("a sign-in comes back to the bot and server it was started for, and nowhere
 })
 
 const CANVAS_HOST = ["market", "market_skills", "market_canvases"]
+
+test("a canvas's page shows its screenshots, each asked of the host in the app's theme", async () => {
+  const at = host({}, CANVAS_HOST)
+  const make = URL.createObjectURL
+  URL.createObjectURL = (() => "blob:screen") as typeof URL.createObjectURL
+  try {
+    for (const theme of ["light", "dark"] as const) {
+      const before = at.of("/market/screen").length
+      await place(
+        `item?id=${encodeURIComponent(CANVAS.id)}`,
+        async () => {
+          await until(
+            () => document.querySelectorAll('img[alt^="Pocket, screenshot"]').length === 2,
+            "both screenshots are drawn",
+          )
+          const asked = at.of("/market/screen").slice(before)
+          assert.deepEqual(
+            asked.map((one) => [one.id, one.n, one.theme]),
+            [
+              [CANVAS.id, "1", theme],
+              [CANVAS.id, "2", theme],
+            ],
+          )
+        },
+        [BOT],
+        theme,
+      )
+    }
+  } finally {
+    URL.createObjectURL = make
+  }
+})
 
 test("a Gallery canvas is added like any listing, for the bot the app names", async () => {
   const at = host({}, CANVAS_HOST)
