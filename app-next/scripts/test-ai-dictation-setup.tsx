@@ -11,7 +11,10 @@ import type { LocalModelsState } from "@/lib/local-model"
 import { db } from "@/lib/db"
 import { readAIDictationSetup, rememberAIDictationSetup } from "@/lib/ai-dictation-setup"
 import { START_FRAMES } from "@/lib/hold-frame"
-import { click, find, mount, until } from "./component-kit"
+import { answerBackPress } from "@/lib/native"
+import { openOverlayCount } from "@/lib/overlay-back"
+import { getSettings, saveSettings } from "@/lib/device-settings"
+import { click, find, leave, mount, until } from "./component-kit"
 
 const realFetch = globalThis.fetch
 const realAudio = globalThis.AudioContext
@@ -384,7 +387,16 @@ test("Declining native coaching leaves ordinary settings available and never ena
     await until(() => !!button("Download Fluid Speech Pro Lite"), "ordinary model picker")
     assert.equal(button("Guide me"), null)
     await click(button("Download Fluid Speech Pro Lite"))
-    await until(() => !!button("Model, Fluid Speech Pro Lite. Change model"), "model selected")
+    await until(
+      () =>
+        models.calls.includes("select:lite") && !find('[data-setup-anchor="ai-dictation-model"]'),
+      "model selected and manual picker settled",
+    )
+    assert.equal(
+      find('[data-setup-anchor="ai-dictation-model"]'),
+      null,
+      "manual selection does not keep a coach row",
+    )
     assert.deepEqual(phone.calls, [])
     await click(toggle())
     await until(() => toggle()?.getAttribute("aria-checked") === "true", "ordinary enable")
@@ -693,3 +705,355 @@ test("Passively dismissing the first-time setup offer neither turns AI Dictation
     assert.deepEqual(requests, [])
   })
 })
+
+for (const platform of ["Android", "Mac"] as const) {
+  test(`${platform} previously seen AI Dictation restores ordinary settings after the manual model picker closes or its download completes`, async () => {
+    const models = nativeModel()
+    const phone = nativeBubble({ enabled: true, running: true })
+    const mac = nativeHold({ enabled: true, look: "compact" })
+    const requests = withoutHost()
+    await rememberAIDictationSetup()
+    const originalMacSettings = await mac.bridge.settings()
+    const page =
+      platform === "Android" ? (
+        <BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} />
+      ) : (
+        <HoldSettingsCard bridge={mac.bridge} modelBridge={models.bridge} />
+      )
+    const ordinary = () => {
+      assert.equal(toggle()?.getAttribute("aria-checked"), "false", "mode stays off")
+      assert.ok(find('button[aria-label^="Bot,"]'), "the host Bot row remains")
+      assert.ok(
+        find(platform === "Android" ? '[aria-label="Bubble size"]' : '[aria-label="Overlay"]'),
+        "resize remains part of ordinary settings",
+      )
+      assert.equal(
+        find('[data-setup-anchor="ai-dictation-model"]'),
+        null,
+        "coach's model row never sticks",
+      )
+      assert.equal(find("[data-setup-tip]"), null)
+      assert.equal(button("Guide me"), null)
+      assert.equal(button("Try it"), null)
+    }
+    const pickRow = () => find('[data-setup-anchor="ai-dictation-model"]')
+    const picker = () => find('[role="dialog"][aria-label="Model"]')
+    const preparing = () => {
+      assert.equal(toggle()?.getAttribute("aria-checked"), "false")
+      assert.ok(pickRow(), "show the actual active choice/download")
+      assert.equal(find("[data-setup-tip]"), null, "manual path is never a guide")
+    }
+    const open = async () => {
+      await click(toggle())
+      await until(() => !!button("Download Fluid Speech Pro Lite"), "actual model picker")
+      preparing()
+    }
+    const closeEscape = async () => {
+      assert.ok(picker())
+      await act(async () =>
+        picker()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+      )
+      await until(() => !picker() && openOverlayCount() === 0, "picker escaped")
+      await until(
+        () => !(window.history.state as { gotsOverlay?: string } | null)?.gotsOverlay,
+        "overlay history entry removed",
+      )
+      ordinary()
+    }
+    const closeBack = async (keepProgress = false) => {
+      let result: string | undefined
+      await act(async () => {
+        if (platform === "Android") result = answerBackPress()
+        else window.history.back()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      if (platform === "Android") assert.equal(result, "popup")
+      await until(() => !picker() && openOverlayCount() === 0, "native/browser Back closes picker")
+      await until(
+        () => !(window.history.state as { gotsOverlay?: string } | null)?.gotsOverlay,
+        "overlay history entry removed",
+      )
+      if (keepProgress) preparing()
+      else ordinary()
+    }
+    window.history.replaceState(null, "")
+    await mount(page, async () => {
+      await until(() => !!toggle(), "native settings loaded")
+      ordinary()
+      await open()
+      await closeEscape()
+      await open()
+      await closeBack()
+      // Reopen while the old sheet is still in Presence's exit animation. A late
+      // close callback from that overlay must not dismiss a new picker.
+      await open()
+      await act(async () =>
+        picker()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+      )
+      await click(toggle())
+      await until(() => !!picker(), "rapid reopen returns a fresh picker")
+      await leave()
+      assert.ok(picker(), "completion of the old overlay exit must not close the fresh picker")
+      assert.equal(openOverlayCount(), 1)
+      await closeBack()
+      assert.deepEqual(phone.calls, [], "dismissal does not turn local mode on")
+      assert.deepEqual(
+        mac.writes,
+        [],
+        "opening or canceling does not pin legacy implicit preference",
+      )
+      assert.deepEqual(models.calls, [], "no choice or download was made")
+      await open()
+
+      // Pause a real chosen download before the model exists to exercise a late completion
+      // after that sheet has been replaced and manually dismissed on the same settings page.
+      const nativeDownload = models.bridge.download
+      const nativeState = models.bridge.state
+      let downloading = false
+      let release!: () => void
+      const wait = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      models.bridge.download = async (id) => {
+        downloading = true
+        await wait
+        try {
+          await nativeDownload(id)
+        } finally {
+          downloading = false
+        }
+      }
+      models.bridge.state = async () => {
+        const state = await nativeState()
+        return downloading && state
+          ? {
+              ...state,
+              models: state.models.map((model) =>
+                model.id === "lite" ? { id: model.id, phase: "downloading", progress: 10 } : model,
+              ),
+            }
+          : state
+      }
+      try {
+        await click(button("Download Fluid Speech Pro Lite"))
+        await until(
+          () => downloading && !picker(),
+          "choosing a model closes its picker while download is pending",
+        )
+        preparing()
+        await click(pickRow())
+        await until(() => !!picker(), "manually revisit picker during download")
+        await closeBack(true)
+      } finally {
+        release()
+      }
+      await until(() => models.calls.includes("select:lite"), "late download picks model once")
+      for (let retry = 0; retry < 100 && (await getSettings()).pendingModel; retry++) {
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+      }
+      assert.equal((await getSettings()).pendingModel, undefined, "pending choice has settled")
+      await until(() => !pickRow(), "completed download restores ordinary card")
+      ordinary()
+      assert.deepEqual(phone.calls, [], "download cannot turn local mode on")
+      assert.deepEqual(
+        mac.writes,
+        platform === "Mac" ? [{ ...originalMacSettings, localTranscription: false }] : [],
+        "implicit-off preference is pinned only by explicit selection without changing other fields",
+      )
+      assert.deepEqual(models.calls, ["download:lite", "select:lite"])
+      await click(toggle())
+      await until(
+        () => toggle()?.getAttribute("aria-checked") === "true",
+        "explicit retry activates the downloaded model",
+      )
+      assert.ok(button("Model, Fluid Speech Pro Lite. Change model"))
+      assert.equal(button("Try it"), null, "manual path never launches practice")
+      assert.deepEqual(phone.calls, platform === "Android" ? [true] : [])
+      assert.deepEqual(
+        mac.writes,
+        platform === "Mac"
+          ? [
+              { ...originalMacSettings, localTranscription: false },
+              { ...originalMacSettings, localTranscription: true },
+            ]
+          : [],
+      )
+      assert.deepEqual(requests, [], "manual native setup never queries the host picker")
+    })
+  })
+}
+
+for (const lateOutcome of ["resolve", "reject"] as const) {
+  test(`Mac stops an in-flight manual download; a late native ${lateOutcome} cannot restore it`, async () => {
+    const models = nativeModel()
+    const mac = nativeHold({ enabled: true, look: "compact" })
+    const requests = withoutHost()
+    await rememberAIDictationSetup()
+    const originalSettings = await mac.bridge.settings()
+    const originalState = models.bridge.state
+    let downloading = false
+    let finishDownload: (() => void) | undefined
+    let returned = false
+    models.bridge.state = async () => {
+      const state = await originalState()
+      return downloading && state
+        ? {
+            ...state,
+            models: state.models.map((model) =>
+              model.id === "lite" ? { id: model.id, phase: "downloading", progress: 10 } : model,
+            ),
+          }
+        : state
+    }
+    models.bridge.download = async (id) => {
+      models.calls.push(`download:${id}`)
+      downloading = true
+      try {
+        await new Promise<void>((resolve, reject) => {
+          finishDownload =
+            lateOutcome === "resolve" ? resolve : () => reject(new Error("Download stopped"))
+        })
+      } finally {
+        returned = true
+      }
+    }
+    models.bridge.remove = async (id) => {
+      models.calls.push(`remove:${id}`)
+      downloading = false
+    }
+    try {
+      await mount(
+        <HoldSettingsCard bridge={mac.bridge} modelBridge={models.bridge} />,
+        async () => {
+          await until(() => !!toggle(), "native settings")
+          await click(toggle())
+          await until(() => !!button("Download Fluid Speech Pro Lite"), "manual picker")
+          await click(button("Download Fluid Speech Pro Lite"))
+          const row = () => find('[data-setup-anchor="ai-dictation-model"]')
+          await until(
+            () => downloading && !!row() && !find('[role="dialog"][aria-label="Model"]'),
+            "download persists outside picker",
+          )
+          await click(row())
+          await until(
+            () => !!button("Stop downloading Fluid Speech Pro Lite"),
+            "stop affordance is available during native download",
+          )
+          await click(button("Stop downloading Fluid Speech Pro Lite"))
+          await until(
+            () => models.calls.includes("remove:lite"),
+            "Stop actually reaches native removal while download promise is pending",
+          )
+          await until(() => !downloading, "download canceled")
+          const picker = find('[role="dialog"][aria-label="Model"]')
+          if (picker) {
+            await act(async () =>
+              picker.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+            )
+          }
+          await until(() => !row(), "cancellation restores full ordinary card")
+          assert.equal(returned, false, "native download command may still be returning")
+          await act(async () => finishDownload?.())
+          await until(() => returned, "native download answered after cancellation")
+          await leave()
+          assert.equal(row(), null, "late completion cannot restore stale progress")
+          assert.equal((await getSettings()).pendingModel, undefined)
+          assert.ok(find('button[aria-label^="Bot,"]'))
+          assert.equal(toggle()?.getAttribute("aria-checked"), "false")
+          assert.deepEqual(models.calls, ["download:lite", "remove:lite"], "no late native select")
+          assert.deepEqual(
+            mac.writes,
+            [{ ...originalSettings, localTranscription: false }],
+            "explicit choice may pin off; no enable or other field edits",
+          )
+          assert.deepEqual(requests, [])
+        },
+      )
+    } finally {
+      finishDownload?.()
+    }
+  })
+}
+
+test("A saved pending model choice cannot accidentally enable the previous ready model", async () => {
+  const models = nativeModel(true)
+  const phone = nativeBubble({ enabled: true, running: true })
+  const requests = withoutHost()
+  await rememberAIDictationSetup()
+  await saveSettings({ pendingModel: "full" })
+  const originalState = models.bridge.state
+  models.bridge.state = async () => {
+    const state = await originalState()
+    return state
+      ? {
+          ...state,
+          models: state.models.map((model) =>
+            model.id === "full" ? { id: model.id, phase: "downloading", progress: 10 } : model,
+          ),
+        }
+      : state
+  }
+  await mount(<BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} />, async () => {
+    await until(
+      () => !!toggle() && !!find('[data-setup-anchor="ai-dictation-model"]'),
+      "saved choice still pending",
+    )
+    await click(toggle())
+    await until(
+      () => !!find('[role="dialog"][aria-label="Model"]'),
+      "switch revisits the ongoing choice instead of activating old model",
+    )
+    assert.equal(toggle()?.getAttribute("aria-checked"), "false")
+    assert.deepEqual(phone.calls, [])
+    assert.deepEqual(models.calls, [])
+    assert.deepEqual(requests, [])
+  })
+})
+
+for (const platform of ["Android", "Mac"] as const) {
+  test(`${platform} manual download failure restores ordinary settings and can retry from the switch`, async () => {
+    const models = nativeModel(false, true)
+    const phone = nativeBubble({ enabled: true, running: true })
+    const mac = nativeHold({ enabled: true })
+    const requests = withoutHost()
+    await rememberAIDictationSetup()
+    const page =
+      platform === "Android" ? (
+        <BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} />
+      ) : (
+        <HoldSettingsCard bridge={mac.bridge} modelBridge={models.bridge} />
+      )
+    const modelRow = () => find('[data-setup-anchor="ai-dictation-model"]')
+    await mount(page, async () => {
+      await until(() => !!toggle(), "native settings")
+      await click(toggle())
+      await until(() => !!button("Download Fluid Speech Pro Lite"), "manual picker")
+      await click(button("Download Fluid Speech Pro Lite"))
+      await until(
+        () => models.calls.includes("download:lite") && !modelRow(),
+        "failure releases the temporary model row",
+      )
+      assert.ok(find('button[aria-label^="Bot,"]'))
+      assert.equal(toggle()?.getAttribute("aria-checked"), "false")
+      assert.deepEqual(phone.calls, [])
+      await click(toggle())
+      await until(
+        () => !!button("Download Fluid Speech Pro Lite"),
+        "the actual toggle retries the manual picker",
+      )
+      await click(button("Download Fluid Speech Pro Lite"))
+      await until(
+        () => models.calls.includes("select:lite") && !modelRow(),
+        "successful retry restores ordinary settings",
+      )
+      assert.equal(toggle()?.getAttribute("aria-checked"), "false")
+      assert.deepEqual(models.calls, ["download:lite", "download:lite", "select:lite"])
+      assert.deepEqual(phone.calls, [])
+      assert.deepEqual(
+        mac.writes.map((next) => next.localTranscription),
+        platform === "Mac" ? [false] : [],
+      )
+      assert.deepEqual(requests, [])
+    })
+  })
+}

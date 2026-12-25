@@ -24,6 +24,7 @@ import {
   type PendingModels,
 } from "@/lib/local-model"
 import { cn } from "@/lib/utils"
+import { useClosing } from "@/lib/motion"
 
 type LocalModelSheetProps = Parameters<typeof LocalModelChoices>[0] & { onClose: () => void }
 
@@ -60,6 +61,9 @@ function LocalModelChoices({
   /** Stops a download in flight; its partial files go, as a delete's do. Unset, a delete stops it. */
   onStop?: (id: LocalModelId) => void
 }) {
+  // Presence keeps the exiting sheet mounted for its animation. Ignore any
+  // stale click on it; it no longer owns a model-choice intent.
+  const closing = useClosing()
   const selectedId = pending?.speech ?? chosenModelId(state)
   const cleanup = pending?.smart && smartCleanup ? "smart" : chosenCleanup(state, smartCleanup)
   const smart = smartModelFor(state)
@@ -95,7 +99,10 @@ function LocalModelChoices({
                     type="button"
                     aria-pressed={chosen}
                     aria-label={`Choose ${model.title}`}
-                    onClick={() => onPick(id)}
+                    disabled={closing}
+                    onClick={() => {
+                      if (!closing) onPick(id)
+                    }}
                     className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
                   >
                     {words}
@@ -109,7 +116,9 @@ function LocalModelChoices({
                       type="button"
                       aria-label={`Delete ${model.title}`}
                       disabled={busy}
-                      onClick={() => onDelete(id)}
+                      onClick={() => {
+                        if (!closing) onDelete(id)
+                      }}
                       className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
                     >
                       <Trash2Icon aria-hidden className="size-4" />
@@ -121,7 +130,13 @@ function LocalModelChoices({
                   title={model.title}
                   progress={status?.progress}
                   // macOS downloads Apple's model itself and offers no way to stop it.
-                  onStop={id === APPLE_MODEL.id ? undefined : () => onStop(id)}
+                  onStop={
+                    id === APPLE_MODEL.id
+                      ? undefined
+                      : () => {
+                          if (!closing) onStop(id)
+                        }
+                  }
                 >
                   {words}
                 </Downloading>
@@ -130,7 +145,9 @@ function LocalModelChoices({
                   type="button"
                   aria-label={`Download ${model.title}`}
                   disabled={busy || anyDownloading || !state}
-                  onClick={() => onDownload(id)}
+                  onClick={() => {
+                    if (!closing) onDownload(id)
+                  }}
                   className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
                 >
                   {words}
@@ -157,7 +174,10 @@ function LocalModelChoices({
               type="button"
               aria-pressed={cleanup === "normal"}
               aria-label="Choose Normal"
-              onClick={() => onCleanup("normal")}
+              disabled={closing}
+              onClick={() => {
+                if (!closing) onCleanup("normal")
+              }}
               className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
             >
               <span className="flex min-w-0 flex-1 flex-col">
@@ -184,7 +204,10 @@ function LocalModelChoices({
                     type="button"
                     aria-pressed={smartChosen}
                     aria-label="Choose Smart"
-                    onClick={() => onCleanup("smart")}
+                    disabled={closing}
+                    onClick={() => {
+                      if (!closing) onCleanup("smart")
+                    }}
                     className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
                   >
                     <span className="flex min-w-0 flex-1 flex-col">
@@ -201,7 +224,9 @@ function LocalModelChoices({
                     type="button"
                     aria-label={`Delete ${smart.title}`}
                     disabled={busy}
-                    onClick={() => onDelete(SMART_MODEL_ID)}
+                    onClick={() => {
+                      if (!closing) onDelete(SMART_MODEL_ID)
+                    }}
                     className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
                   >
                     <Trash2Icon aria-hidden className="size-4" />
@@ -211,7 +236,9 @@ function LocalModelChoices({
                 <Downloading
                   title={smart.title}
                   progress={smartStatus.progress}
-                  onStop={() => onStop(SMART_MODEL_ID)}
+                  onStop={() => {
+                    if (!closing) onStop(SMART_MODEL_ID)
+                  }}
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-[15px] font-medium">{smart.title}</span>
@@ -223,7 +250,9 @@ function LocalModelChoices({
                   type="button"
                   aria-label={`Download ${smart.title}`}
                   disabled={busy || anyDownloading || !state}
-                  onClick={() => onDownload(SMART_MODEL_ID)}
+                  onClick={() => {
+                    if (!closing) onDownload(SMART_MODEL_ID)
+                  }}
                   className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
