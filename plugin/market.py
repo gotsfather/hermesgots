@@ -259,13 +259,14 @@ def _canvas_shelves() -> List[Shelf]:
         held = _gallery()
     except MarketError:
         return [("gallery", "Gallery", _canvas_rows)]
-    found = {row.get("category", "") for row in _canvas_rows()}
+    rows = _canvas_rows()
+    found = {row.get("category", "") for row in rows}
     order = [one for one in held.get("categories", []) if one in found]
     order += sorted(one for one in found if one and one not in order)
     order += [""] if "" in found else []
 
     def of(category: str) -> List[Dict[str, Any]]:
-        return [row for row in _canvas_rows() if row.get("category", "") == category]
+        return [row for row in rows if row.get("category", "") == category]
 
     return [
         (f"category-{one.lower() or 'other'}", one or OTHER_CANVASES, lambda one=one: of(one))

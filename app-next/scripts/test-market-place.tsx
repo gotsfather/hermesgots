@@ -7,6 +7,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
+import { ThemeProvider } from "next-themes"
 import { Toaster } from "sonner"
 
 import { BOTS } from "@/components/bots"
@@ -156,7 +157,12 @@ const type = async (field: Element | null, value: string) => {
 
 let round = 0
 /** The place at an address, over a bot of its own, since what a host answered is held by its name. */
-async function place(address: string, body: (base: string) => Promise<void>, bots = [BOT]) {
+async function place(
+  address: string,
+  body: (base: string) => Promise<void>,
+  bots = [BOT],
+  theme?: "light" | "dark",
+) {
   const base = `market${++round}`
   await db.profiles.clear()
   for (const { id, name } of bots)
@@ -166,7 +172,7 @@ async function place(address: string, body: (base: string) => Promise<void>, bot
   const slots = { dock: document.createElement("div"), over: document.createElement("div") }
   document.body.append(slots.dock, slots.over)
   try {
-    await mount(
+    const screen = (
       <>
         <Toaster />
         <MarketPlace
@@ -177,7 +183,22 @@ async function place(address: string, body: (base: string) => Promise<void>, bot
           onBack={() => undefined}
           slots={slots}
         />
-      </>,
+      </>
+    )
+    await mount(
+      theme ? (
+        <ThemeProvider
+          attribute="class"
+          defaultTheme={theme}
+          enableSystem={false}
+          storageKey={`gots-next:test-market-${base}`}
+          scriptProps={{ type: "application/json" }}
+        >
+          {screen}
+        </ThemeProvider>
+      ) : (
+        screen
+      ),
       async () => {
         await until(
           () =>
@@ -507,20 +528,28 @@ test("a canvas's page shows its screenshots, each asked of the host in the app's
   const make = URL.createObjectURL
   URL.createObjectURL = (() => "blob:screen") as typeof URL.createObjectURL
   try {
-    await place(`item?id=${encodeURIComponent(CANVAS.id)}`, async () => {
-      await until(
-        () => document.querySelectorAll('img[alt^="Pocket, screenshot"]').length === 2,
-        "both screenshots are drawn",
+    for (const theme of ["light", "dark"] as const) {
+      const before = at.of("/market/screen").length
+      await place(
+        `item?id=${encodeURIComponent(CANVAS.id)}`,
+        async () => {
+          await until(
+            () => document.querySelectorAll('img[alt^="Pocket, screenshot"]').length === 2,
+            "both screenshots are drawn",
+          )
+          const asked = at.of("/market/screen").slice(before)
+          assert.deepEqual(
+            asked.map((one) => [one.id, one.n, one.theme]),
+            [
+              [CANVAS.id, "1", theme],
+              [CANVAS.id, "2", theme],
+            ],
+          )
+        },
+        [BOT],
+        theme,
       )
-      assert.deepEqual(
-        at.of("/market/screen").map((one) => [one.n, one.theme]),
-        [
-          ["1", "light"],
-          ["2", "light"],
-        ],
-      )
-      assert.equal(at.of("/market/screen")[0].id, CANVAS.id)
-    })
+    }
   } finally {
     URL.createObjectURL = make
   }
