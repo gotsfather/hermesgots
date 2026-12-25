@@ -31,6 +31,7 @@ import { useStartChoice } from "@/components/start-box"
 import { useCanvasOrder } from "@/lib/canvas-order"
 import { tell } from "@/lib/tell"
 import { CANVAS_CHOICES, useCanvasPlace, type CanvasBoard } from "./canvas-place"
+import { play } from "@/lib/sounds"
 
 interface With {
   openIn: LineupPlaceProps["openIn"]
@@ -82,7 +83,8 @@ function Page({
   const addFiles = (picked: File[]) => {
     const next = stage(files, picked)
     setFiles(next.staged)
-    for (const refusal of next.refusals) tell(refusal)
+    for (const refusal of next.refusals) tell(refusal, "warning")
+    if (next.staged.length > files.length) play("add")
   }
 
   const cards = together(boards, (b) => b.cards)

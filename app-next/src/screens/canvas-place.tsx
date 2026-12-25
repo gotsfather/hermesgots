@@ -142,6 +142,7 @@ import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
 import { useProfile } from "@/lib/shared-records"
+import { play } from "@/lib/sounds"
 
 /** The canvas surface while its page version reads. */
 function CanvasPageSkeleton({ label }: { label: string }) {
@@ -355,6 +356,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     if (ended.phase === "failed")
       tell.error(ended.summary ? `Not changed: ${ended.summary}` : "Not changed. The build failed.")
     else if (ended.phase === "stopped") tell("Stopped. Nothing changed.")
+    else play("complete")
   }, [buildId, lane])
 
   // A Gallery canvas is checked against the store as it opens and every few minutes while open.
@@ -390,7 +392,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
     setBusy(true)
     try {
       await go()
-      if (done) tell(done)
+      if (done) tell(done, "success")
       read.reread()
       return true
     } catch (error) {
@@ -404,13 +406,15 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const addStartFiles = (picked: File[]) => {
     const next = stage(startFiles, picked)
     setStartFiles(next.staged)
-    for (const refusal of next.refusals) tell(refusal)
+    for (const refusal of next.refusals) tell(refusal, "warning")
+    if (next.staged.length > startFiles.length) play("add")
   }
 
   const addChangeFiles = (picked: File[]) => {
     const next = stage(changeFiles, picked)
     setChangeFiles(next.staged)
-    for (const refusal of next.refusals) tell(refusal)
+    for (const refusal of next.refusals) tell(refusal, "warning")
+    if (next.staged.length > changeFiles.length) play("add")
   }
 
   const makeIt = (

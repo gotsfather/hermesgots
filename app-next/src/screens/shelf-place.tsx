@@ -244,7 +244,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   }, [host, askingId, bot.host])
   const ask = async (q: string, taken = () => setStartText("")) => {
     if (!host) return
-    if (!has(F.ask)) return tell(`${bot.name}’s host can’t answer from the shelf yet.`)
+    if (!has(F.ask)) return tell(`${bot.name}’s host can’t answer from the shelf yet.`, "warning")
     taken()
     try {
       const next = await askShelf(host, q)
@@ -276,7 +276,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
         read.put(item)
         fresh = true
       }
-      if (done) tell(done)
+      if (done) tell(done, "success")
       return true
     } catch (error) {
       tell.error(said(error, `Couldn’t reach ${bot.host}`))
@@ -371,7 +371,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   }
   const uploadFile = (picked: File | undefined, taken = () => {}) => {
     if (!picked || !host) return
-    if (picked.size > FILE_MOST) return tell.error("Files up to 10 MB")
+    if (picked.size > FILE_MOST) return tell.error("Files up to 10 MB", "warning")
     void write(() => uploadToShelf(host, picked, picked.name), `Saved. ${bot.name} is reading it.`).then(
       (ok) => ok && taken(),
     )

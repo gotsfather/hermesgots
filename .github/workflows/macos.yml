@@ -196,7 +196,7 @@ jobs:
     steps: *build
 
   # The Latest channel: every merge to main replaces the Mac files on the rolling `latest`
-  # pre-release — a release other platforms' latest builds can join — and the Mac feed, `mac.json`,
+  # pre-release — beside the APK `android.yml` puts there — and the Mac feed, `mac.json`,
   # goes up last, so a Mac never reads a feed whose bundle isn't there yet. A pre-release is
   # never the repository's "latest" release, so the Stable channel's feed doesn't move. The tag
   # stays where the pre-release was first made; the feed's version names the build.
@@ -235,17 +235,16 @@ jobs:
           update="Gots_${version}_universal.app.tar.gz"
           cp "$BUILT/Gots.app.tar.gz" "$out/$update"
           cp "$BUILT/Gots.app.tar.gz.sig" "$out/$update.sig"
-          cp "$BUILT"/*.dmg "$out/Gots_latest_universal.dmg"
+          # Named `gots_<version>_<commit>_<platform>`, as every install file is: the latest builds
+          # share a version, so the commit is what tells them apart.
+          dmg="gots_$(node -p 'require("./app-next/package.json").version')_${GITHUB_SHA::6}_macos.dmg"
+          cp "$BUILT"/*.dmg "$out/$dmg"
           node app-next/scripts/mac-updates.mjs feed "$out/mac.json" \
             --version "$version" --tag latest --bundle "$update" --signature "$out/$update.sig"
           cat "$out/mac.json"
-          gh release view latest > /dev/null 2>&1 || gh release create latest \
-            --prerelease --latest=false --target "$GITHUB_SHA" --title "Latest build" \
-            --notes "What main builds, for the Latest update channel (ADR 0311). Not a release."
-          gh release upload latest "$out/$update" "$out/$update.sig" "$out/Gots_latest_universal.dmg" --clobber
-          gh release upload latest "$out/mac.json" --clobber
-          # The previous builds' bundles: nothing points at them once the feed has moved.
-          gh release view latest --json assets --jq '.assets[].name' \
-            | grep -E '^Gots_.*_universal\.app\.tar\.gz(\.sig)?$' | grep -vxF -e "$update" -e "$update.sig" \
-            | while read -r old; do gh release delete-asset latest "$old" --yes; done
+          # The feed last; then the previous builds' bundles and dmgs, which nothing points at once the
+          # feed has moved.
+          bash .github/scripts/publish-latest.sh \
+            --prune '^(Gots_.*_universal\.app\.tar\.gz(\.sig)?|gots_.*_macos\.dmg|Gots_latest_universal\.dmg)$' \
+            "$out/$update" "$out/$update.sig" "$out/$dmg" "$out/mac.json"
 

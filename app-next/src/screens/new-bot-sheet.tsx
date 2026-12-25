@@ -18,6 +18,7 @@ import { linkedHosts } from "@/lib/linked-hosts"
 import { syncNow } from "@/lib/sync"
 import { cn } from "@/lib/utils"
 import { useAllProfiles } from "@/lib/shared-records"
+import { play } from "@/lib/sounds"
 
 export function NewBotSheet({
   bots,
@@ -89,6 +90,7 @@ function CreateBot({
       })
       if (!made.base_url || !made.api_key) {
         setError(`${made.name} was made, but its host didn’t share its address and key.`)
+        play("warning")
         return
       }
       const base = serverRoot(made.base_url)
@@ -106,11 +108,13 @@ function CreateBot({
         updatedAt: now,
       }
       await saveLocalProfile(row)
+      play("add")
       await syncNow()
     } catch (failure) {
       setError(
         failure instanceof Error && failure.message ? failure.message : "Couldn’t make that bot.",
       )
+      play("failure")
     } finally {
       setSaving(false)
     }

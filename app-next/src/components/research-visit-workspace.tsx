@@ -771,6 +771,7 @@ export function VisitWorkspace({
                       key={v}
                       type="button"
                       aria-pressed={scope === v}
+                      data-sound="select"
                       onClick={() => setScope(v)}
                       className={cn(
                         "min-h-11 rounded-full px-3 text-sm font-medium",

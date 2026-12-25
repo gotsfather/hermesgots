@@ -28,6 +28,7 @@ import { deleteDictation, listDictations } from "@/lib/dictations-host"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { useAllProfiles } from "@/lib/shared-records"
+import { play } from "@/lib/sounds"
 
 interface HistoryItem {
   bot: Profile
@@ -305,6 +306,7 @@ export function DictationEntrySheet({
     void navigator.clipboard
       .writeText(item.row.text)
       .then(() => {
+        play("copy")
         setCopied(true)
       })
       .catch(() => tell.error("Couldn’t copy."))
@@ -381,7 +383,13 @@ export function DictationEntrySheet({
               <Trash2Icon className="size-4" aria-hidden />
               Delete
             </Button>
-            <Button type="button" variant="outline" className="h-11 flex-1" onClick={copy}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 flex-1"
+              data-sound="none"
+              onClick={copy}
+            >
               {copied ? (
                 <CheckIcon className="size-4" aria-hidden />
               ) : (

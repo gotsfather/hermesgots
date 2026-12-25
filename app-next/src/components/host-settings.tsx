@@ -38,6 +38,7 @@ import type { HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { effective, explicitly, rowOn } from "@/lib/settings-values"
 import { tell } from "@/lib/tell"
+import { play } from "@/lib/sounds"
 
 /** What a key's restart flag says under its edit. */
 const RESTART_NOTE = "Applies when its Hermes restarts."
@@ -240,7 +241,9 @@ export function HostSettingsView({
             saving={saving === held.key}
             onClose={() => setOpen(undefined)}
             onSave={async (value) => {
-              if (await onWrite(held.key, value)) setOpen(undefined)
+              if (!(await onWrite(held.key, value))) return
+              play("success")
+              setOpen(undefined)
             }}
           />
         ) : undefined}
@@ -370,6 +373,7 @@ function EditSheet({
     const parsed = draftValue(field, draft)
     if (!parsed.ok) {
       setWrong("That isn’t a number.")
+      play("error")
       return
     }
     void onSave(parsed.value)

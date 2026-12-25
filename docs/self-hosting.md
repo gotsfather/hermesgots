@@ -139,7 +139,7 @@ ANDROID_KEYSTORE_PASSWORD=… ANDROID_KEY_ALIAS=gots ANDROID_KEY_PASSWORD=… \
 
 ### Building it in CI instead
 
-`.github/workflows/android-release.yml` builds a signed APK of the app (`app-next/`) for a dated tag (`v2026.09.17`), and `.github/workflows/android.yml` builds one per push to main for the Firebase tester group. Neither needs Firebase: a fork that sets no `FIREBASE_*` name still builds both APKs, publishes the release page and keeps the artifact, and the distribution to testers quietly reaches nobody. To use them in your fork, set the keystore and Firebase secrets they read — every name the workflows take, with what an unset one costs, is one list in [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads).
+`.github/workflows/android-release.yml` builds a signed APK of the app (`app-next/`) for a dated tag (`v2026.09.17`), and `.github/workflows/android.yml` builds one per push to main for the Firebase tester group, and puts it on the rolling `latest` GitHub pre-release when it is signed with your keystore. Neither needs Firebase: a fork that sets no `FIREBASE_*` name still builds both APKs, publishes the release page and keeps the artifact, and the distribution to testers quietly reaches nobody. To use them in your fork, set the keystore and Firebase secrets they read — every name the workflows take, with what an unset one costs, is one list in [The secrets and variables CI reads](#5-the-secrets-and-variables-ci-reads).
 
 ## 4. Push notifications
 

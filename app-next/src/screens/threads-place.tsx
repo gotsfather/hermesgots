@@ -152,7 +152,7 @@ export function useThreadsPlace(
     onNew,
     onStartWith,
     onNewScreen,
-    say: (text) => tell(text),
+    say: tell,
     onRemoved,
   })
   return { ...list, rows, later, jobs }

@@ -195,6 +195,7 @@ function DarkChip({
     <button
       type="button"
       aria-pressed={on}
+      data-sound="select"
       onClick={onClick}
       className={cn(
         "inline-flex h-11 shrink-0 items-center rounded-full px-3.5 text-sm font-medium whitespace-nowrap",
@@ -509,6 +510,7 @@ export function ItemPage({
           />
           <button
             type="submit"
+            data-sound="success"
             className="inline-flex h-12 shrink-0 items-center rounded-full bg-foreground px-4 text-sm font-semibold whitespace-nowrap text-background"
           >
             Save

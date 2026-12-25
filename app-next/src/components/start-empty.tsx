@@ -52,6 +52,7 @@ export function RepoList({
             <button
               type="button"
               aria-pressed={on}
+              data-sound="check"
               onClick={() => onToggle(repo.path)}
               className={cn(
                 "flex min-h-11 max-w-full min-w-0 items-center rounded-full px-4 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",

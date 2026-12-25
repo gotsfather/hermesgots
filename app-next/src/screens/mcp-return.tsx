@@ -35,7 +35,7 @@ export function McpReturn() {
   const [round, setRound] = useState(0)
   const landed = useEffectEvent((now: Delivery) => {
     if (now.kind !== "landed") return setAnswer(now)
-    tell(`Signed in to ${now.name}`)
+    tell(`Signed in to ${now.name}`, "unlock")
     void navigate(`/bot/${encodeURIComponent(now.profileId)}/market/added`, { replace: true })
   })
   useEffect(() => {

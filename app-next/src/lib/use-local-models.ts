@@ -19,6 +19,7 @@ import {
 } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 import { tell } from "@/lib/tell"
+import { play } from "@/lib/sounds"
 
 export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) {
   const [state, setState] = useState<LocalModelsState>()
@@ -130,6 +131,8 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
     const settleSpeech = speech === "ready" || speech === "error"
     const settleSmart = smart === "ready" || smart === "error"
     if ((!settleSpeech && !settleSmart) || transfer.current || !begin()) return
+    if (speech === "ready" || smart === "ready") play("complete")
+    else play("failure")
     try {
       // Hold the pending selection until native selection finishes. In particular an older
       // ready model must not briefly look like the model chosen by the user.

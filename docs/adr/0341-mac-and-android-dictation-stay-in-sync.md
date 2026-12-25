@@ -8,7 +8,7 @@ status: accepted
 
 The Mac app dictates with the phone's models (ADR 0310), but later work on Smart cleanup landed on the
 phone alone: the choice of engine, the read-ahead and keeping both models loaded (ADR 0318), and Muesli
-as the default (ADR 0340). The Mac stayed on Coot Scribe.
+as the default (ADR 0342). The Mac stayed on Coot Scribe.
 
 It did not run it either. Coot Scribe's GGUF joins two tensors that older llama.cpp builds look for
 apart, and the llama.cpp in `llama-cpp-2` 0.1.161 stops at `blk.0.ssm_beta.weight` not found: the

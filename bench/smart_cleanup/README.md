@@ -93,7 +93,7 @@ puts a named list on its own lines before the model reads the take, because Coot
 given and never makes one from prose, and it writes a counted run as digits after the reply, because
 Coot writes a counted run back to words. A correction said between two items replaces the item before
 it. A bare comma list in ordinary speech stays a sentence. The pass acts only on what is plainly a
-command (ADR 0340): a mark's name after "a", "the" or "notice" is the thing talked about, and "no wait"
+command (ADR 0342): a mark's name after "a", "the" or "notice" is the thing talked about, and "no wait"
 replaces a sentence only when that sentence is started over.
 
 Each case is one dictated text and its checks. A check is one of:

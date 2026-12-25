@@ -6,8 +6,10 @@
  */
 import { Capacitor, registerPlugin } from "@capacitor/core"
 import { toast } from "sonner"
+import type { SoundName } from "tonette"
 
 import { isNative } from "@/lib/platform"
+import { play } from "@/lib/sounds"
 
 const TOAST_PLUGIN = "Toast"
 
@@ -18,8 +20,9 @@ const Toast = registerPlugin<{ show(options: { text: string; long?: boolean }): 
   TOAST_PLUGIN,
 )
 
-function say(text: string, error: boolean) {
+function say(text: string, error: boolean, sound: SoundName) {
   if (!text.trim()) return
+  play(sound)
   const inThePage = () => (error ? toast.error(text, { duration: LONG_MS }) : toast(text))
   if (!isNative() || !Capacitor.isPluginAvailable(TOAST_PLUGIN)) {
     inThePage()
@@ -32,7 +35,11 @@ function say(text: string, error: boolean) {
   ]).catch(inThePage)
 }
 
-/** A line in passing; `tell.error` for something that went wrong, held a little longer. */
-export const tell = Object.assign((text: string) => say(text, false), {
-  error: (text: string) => say(text, true),
-})
+/**
+ * A line in passing; `tell.error` for something that went wrong, held a little longer. Its sound
+ * plays with it, so a result that is told is played here and nowhere else: news unless it is named.
+ */
+export const tell = Object.assign(
+  (text: string, sound: SoundName = "info") => say(text, false, sound),
+  { error: (text: string, sound: SoundName = "failure") => say(text, true, sound) },
+)

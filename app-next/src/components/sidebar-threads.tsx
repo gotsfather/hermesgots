@@ -20,6 +20,7 @@ import { timeLeft } from "@/lib/wait-text"
 import { FacedKind } from "./faced-kind"
 import { useDevice } from "./responsive"
 import { DONE_SHOWN, KIND_ICON, todayGroups, type LaterRow, type Thread } from "./threads-data"
+import { play } from "@/lib/sounds"
 
 export interface SidebarThreadsProps {
   rows: Thread[]
@@ -396,7 +397,11 @@ function SwipeLine({
         onPointerMove={move}
         onPointerCancel={drop}
         onPointerUp={() => {
-          if (drag !== undefined) onSwipe?.(drag > SWIPE / 2)
+          if (drag !== undefined) {
+            const on = drag > SWIPE / 2
+            if (on !== Boolean(swiped)) play("swipe")
+            onSwipe?.(on)
+          }
           drop()
         }}
         onClick={() => {
@@ -459,6 +464,7 @@ function UndoBar({ onUndo, onGone }: { onUndo: () => void; onGone: () => void })
       <span className="flex-1 truncate">Marked done</span>
       <button
         type="button"
+        data-sound="undo"
         onClick={onUndo}
         className="inline-flex min-h-11 items-center rounded-full px-3 font-semibold hover:bg-background/15"
       >

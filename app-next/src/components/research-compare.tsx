@@ -158,6 +158,7 @@ export function CompareMemo({
                         <button
                           type="button"
                           aria-pressed={on}
+                          data-sound="select"
                           aria-label={`${opts[ci]}, ${k.name}: ${s === null ? "no score" : `${s} of 10`}${c.thin ? ", no source" : ""}`}
                           onClick={() => setSel([ri, ci])}
                           className={cn(

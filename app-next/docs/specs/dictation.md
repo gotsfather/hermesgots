@@ -115,7 +115,7 @@ unlike its line here fails the tests.
   “Not selected” until one is. Normal is the default cleanup, and deleting Smart returns the choice
   to Normal. On a phone and a Mac alike the Smart model is Muesli Cleanup 0.8B's Q4_K_M GGUF (0.5 GB,
   `Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf`) unless Developer › Dictation › Smart model picks
-  Coot Scribe 0.8B (0.5 GB), Emberon-2 350M (0.2 GB) or SpeakoFlow Mini 0.8B (0.5 GB) (ADR 0318, ADR 0340, ADR 0341); Smart keeps its name and its row either
+  Coot Scribe 0.8B (0.5 GB), Emberon-2 350M (0.2 GB) or SpeakoFlow Mini 0.8B (0.5 GB) (ADR 0318, ADR 0342, ADR 0341); Smart keeps its name and its row either
   way, and its size follows the model behind it. It runs on the phone through llama.cpp as a separate
   cleanup step from the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
   off by default (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it
@@ -135,7 +135,7 @@ unlike its line here fails the tests.
   names becomes one `- ` item a line (or `1. ` for one the speaker counts, "Number one"), a correction
   said between two items replaces the one before it, and a counted run said as words lands as digits.
   A bare comma list in ordinary speech stays a sentence. The pass acts only on what is plainly a
-  command and leaves the rest to the model (ADR 0340): "the notice period" and "a trailing comma" keep
+  command and leaves the rest to the model (ADR 0342): "the notice period" and "a trailing comma" keep
   their words, "no wait" replaces a sentence only when it is started over, and never what came before
   that sentence. The same Smart step runs on the composer's
   local takes and on the Bubble's, once over the joined words. It falls back to the words as heard

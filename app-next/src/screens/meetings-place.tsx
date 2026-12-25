@@ -137,6 +137,7 @@ import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
 import { useProfile } from "@/lib/shared-records"
+import { play } from "@/lib/sounds"
 
 export interface MeetingsPlaceOptions {
   onScreen: boolean
@@ -346,7 +347,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       )
       if (saved) void forgetRecording(saved)
       read.put(made)
-      tell(`Sent to ${bot.name}. You’ll get a push when the notes are ready.`)
+      tell(`Sent to ${bot.name}. You’ll get a push when the notes are ready.`, "complete")
     } catch (error) {
       tell.error(
         `Couldn’t send “${title}”: ${said(error, `couldn’t reach ${bot.host}`)}${
@@ -369,7 +370,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   }, [recError])
   const canHear = !read.unavailable
   const startRec = () => {
-    if (!canHear) return tell(`${bot.name} can’t transcribe audio. Upload a transcript instead.`)
+    if (!canHear)
+      return tell(`${bot.name} can’t transcribe audio. Upload a transcript instead.`, "warning")
     void recorder.start({ profileId: bot.id, projectId: recProj || undefined })
   }
 
@@ -387,9 +389,9 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   }
   const sendTranscript = async (file: File, projectId: string) => {
     if (!host) return
-    if (file.size > TRANSCRIPT_BYTES) return tell.error("A transcript can be up to 2 MB")
+    if (file.size > TRANSCRIPT_BYTES) return tell.error("A transcript can be up to 2 MB", "warning")
     const { lines } = parseTranscript(await file.text())
-    if (!lines.length) return tell.error(`“${file.name}” has no lines to write up`)
+    if (!lines.length) return tell.error(`“${file.name}” has no lines to write up`, "warning")
     try {
       const made = await addTranscript(host, {
         title: titleOf(file.name),
@@ -411,7 +413,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
       try {
         const value = await go()
         if (value) read.put(value)
-        if (done) tell(done)
+        if (done) tell(done, "success")
         read.reread()
         return true
       } catch (error) {
@@ -474,6 +476,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const copy = (m: HostMeeting) =>
     void navigator.clipboard
       .writeText(notesMarkdown(m))
+      .then(() => play("copy"))
       .catch(() => tell.error("Couldn’t copy the notes"))
   const startFrom = (m: HostMeeting, mo: PlanMoment) =>
     onStart(m.projectId, `${mo.t}\n\nFrom the meeting “${m.title}”.`)
@@ -957,7 +960,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
           if (recorder.state !== "idle") return
           setStartChoice(id)
           if (id === "record" && !canHear)
-            tell(`${bot.name} can’t transcribe audio. Upload a transcript instead.`)
+            tell(`${bot.name} can’t transcribe audio. Upload a transcript instead.`, "warning")
         }}
         text={startText}
         onText={setStartText}
@@ -1252,7 +1255,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
               kinds="Audio, or an MP4 or WebM video"
               off={!canHear}
               onClick={() => {
-                if (!canHear) return tell(read.unavailable || `${bot.name} can’t transcribe audio`)
+                if (!canHear)
+                  return tell(read.unavailable || `${bot.name} can’t transcribe audio`, "warning")
                 setSheet("")
                 recordInput.current?.click()
               }}
@@ -1330,6 +1334,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
               <SheetRow
                 icon={CopyIcon}
                 title="Copy notes"
+                sound="none"
                 onClick={() => {
                   setSheet("")
                   copy(x)

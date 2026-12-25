@@ -34,7 +34,7 @@ import {
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
-import { AppearanceSettings } from "@/components/appearance-settings"
+import { AppearanceSettings, SoundSettings } from "@/components/appearance-settings"
 import { AccountSettings, SignInSettings } from "@/components/account-settings"
 import { CommunitySettings } from "@/components/community-settings"
 import { DictationSection } from "@/components/bubble-settings"
@@ -348,6 +348,7 @@ export function SettingsPage({
         <>
           <AppearanceSettings />
           <LayoutSettings />
+          <SoundSettings />
         </>
       ) : current === "developer" ? (
         <DeveloperPage onOpen={onOpen} />
@@ -653,7 +654,7 @@ function TestRow({ on }: { on: boolean }) {
     setBusy(true)
     try {
       await sendTestPush()
-      tell("Test notification sent")
+      tell("Test notification sent", "success")
     } catch (error) {
       said(error, "Couldn't send the test notification")
     }

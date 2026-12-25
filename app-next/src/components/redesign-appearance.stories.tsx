@@ -5,7 +5,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { ThemeProvider } from "next-themes"
 
-import { AppearanceSettings } from "./appearance-settings"
+import { AppearanceSettings, SoundSettings } from "./appearance-settings"
 
 const meta = {
   title: "Redesign/Molecules/Appearance",
@@ -33,6 +33,15 @@ export const Picker: Story = {
   render: () => (
     <div className="mx-auto w-[390px] max-w-full">
       <AppearanceSettings />
+    </div>
+  ),
+}
+
+/** Appearance's last part: whether this device makes the app's sounds. */
+export const Sound: Story = {
+  render: () => (
+    <div className="mx-auto w-[390px] max-w-full">
+      <SoundSettings />
     </div>
   ),
 }

@@ -133,6 +133,7 @@ export function ApprovalCard({
         {has("once") && (
           <button
             type="button"
+            data-sound="accept"
             onClick={() => onAnswer?.("once")}
             className={cn(
               has("no") ? "col-span-2" : "col-span-3",
@@ -145,6 +146,7 @@ export function ApprovalCard({
         {has("chat") && (
           <button
             type="button"
+            data-sound="accept"
             onClick={() => onAnswer?.("chat")}
             className="col-span-3 h-12 rounded-full bg-muted font-medium whitespace-nowrap hover:bg-accent"
           >
@@ -154,6 +156,7 @@ export function ApprovalCard({
         {has("always") && (
           <button
             type="button"
+            data-sound="accept"
             onClick={() => onAnswer?.("always")}
             className="col-span-3 h-12 rounded-full font-medium whitespace-nowrap text-muted-foreground hover:bg-accent"
           >

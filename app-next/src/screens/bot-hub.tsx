@@ -312,7 +312,8 @@ function BotHubFor({
   /** Adds the canvas to the Places this hub draws, or takes it out. */
   const placeIt = (id: string, on: boolean) => {
     const next = withCanvasPlace(order, pinCount, canvasPlaceId(bot.id, id), on)
-    if (next.full) return tell.error(`The sidebar holds ${MAX_PLACE_CANVASES} canvases at most.`)
+    if (next.full)
+      return tell.error(`The sidebar holds ${MAX_PLACE_CANVASES} canvases at most.`, "warning")
     saveOrder(next.order, next.pinCount)
   }
   const [wideMoreOpen, saveWideMoreOpen] = useWidePlacesMore()
