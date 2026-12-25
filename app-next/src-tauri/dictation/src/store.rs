@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::apple::Apple;
-use crate::catalogue::{self, Kind, Model};
+use crate::catalogue::{self, Kind, Model, SmartEngine};
 
 pub(crate) const VERIFIED: &str = ".verified";
 const CHOICES: &str = "choices.json";
@@ -30,6 +30,8 @@ struct Choices {
     cleanup: Option<String>,
     /// Developer › Dictation › Smart Cleanup, as the page last said.
     smart_cleanup: Option<bool>,
+    /// Developer › Dictation › Smart model, as the page last said; unset is the default engine.
+    smart_engine: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -51,13 +53,19 @@ pub struct ModelsState {
     pub selected: Option<&'static str>,
     pub models: Vec<ModelStatus>,
     pub cleanup: &'static str,
+    /// The engine standing behind Smart, whose file its row speaks for.
+    pub smart_engine: &'static str,
 }
 
+/// What is being fetched, by the folder it lands in: each Smart engine has its own, so one stopped by
+/// a switch never touches what is said about the next.
 #[derive(Default)]
 struct Live {
     progress: HashMap<&'static str, u8>,
     failures: HashMap<&'static str, String>,
     cancelled: HashMap<&'static str, Arc<AtomicBool>>,
+    /// Held while a folder is written, so a download asked for again waits for the stopped one.
+    writing: HashMap<&'static str, Arc<Mutex<()>>>,
 }
 
 pub struct Store {
@@ -98,8 +106,38 @@ impl Store {
         self
     }
 
-    pub fn dir(&self, id: &str) -> PathBuf {
-        self.root.join(id)
+    /// The engine standing behind Smart now.
+    pub fn smart_engine(&self) -> &'static SmartEngine {
+        catalogue::smart_engine(self.read_choices().smart_engine.as_deref())
+    }
+
+    /// A model's row on this Mac: Smart carries the file of the engine Developer picked.
+    fn model(&self, id: &str) -> Option<&'static Model> {
+        if id == catalogue::SMART_ID {
+            return Some(&self.smart_engine().model);
+        }
+        catalogue::model(id)
+    }
+
+    pub fn dir(&self, model: &Model) -> PathBuf {
+        self.root.join(model.folder)
+    }
+
+    /// Points Smart at another engine; false where it was that one already. A download of the engine
+    /// left behind stops, and its part stays to resume from if that engine comes back.
+    pub fn set_smart_engine(&self, id: &str) -> Result<bool, String> {
+        if !catalogue::SMART_ENGINES.iter().any(|one| one.id == id) {
+            return Err("Unknown Smart model.".into());
+        }
+        let before = self.smart_engine();
+        if before.id == id {
+            return Ok(false);
+        }
+        self.change_choices(|choices| choices.smart_engine = Some(id.to_string()))?;
+        if let Some(flag) = self.live.lock().unwrap().cancelled.get(before.model.folder) {
+            flag.store(true, Ordering::SeqCst);
+        }
+        Ok(true)
     }
 
     fn read_choices(&self) -> Choices {
@@ -126,10 +164,11 @@ impl Store {
         if id == catalogue::APPLE_ID {
             return self.apple.as_ref().is_some_and(|apple| apple.ready());
         }
-        let Some(model) = catalogue::model(id) else {
-            return false;
-        };
-        let folder = self.dir(id);
+        self.model(id).is_some_and(|model| self.holds(model))
+    }
+
+    fn holds(&self, model: &Model) -> bool {
+        let folder = self.dir(model);
         folder.join(VERIFIED).is_file()
             && model.files.iter().all(|file| {
                 fs::metadata(folder.join(file.name))
@@ -193,6 +232,7 @@ impl Store {
     }
 
     pub fn status(&self, id: &'static str) -> ModelStatus {
+        let folder = self.model(id).map_or(id, |model| model.folder);
         let live = self.live.lock().unwrap();
         if self.is_ready(id) {
             ModelStatus {
@@ -201,14 +241,14 @@ impl Store {
                 progress: None,
                 error: None,
             }
-        } else if let Some(error) = live.failures.get(id) {
+        } else if let Some(error) = live.failures.get(folder) {
             ModelStatus {
                 id,
                 phase: "error",
                 progress: None,
                 error: Some(error.clone()),
             }
-        } else if let Some(progress) = live.progress.get(id) {
+        } else if let Some(progress) = live.progress.get(folder) {
             ModelStatus {
                 id,
                 phase: "downloading",
@@ -238,24 +278,25 @@ impl Store {
             selected: self.selected().map(|model| model.id),
             models,
             cleanup: self.cleanup(),
+            smart_engine: self.smart_engine().id,
         }
     }
 
     /// Deletes a model's files, stopping a download still in flight.
     pub fn remove(&self, id: &str) -> Result<(), String> {
-        let model = catalogue::model(id).ok_or("Unknown model.")?;
+        let model = self.model(id).ok_or("Unknown model.")?;
         if model.id == catalogue::APPLE_ID {
             return Err("Apple Speech is part of macOS.".into());
         }
         {
             let mut live = self.live.lock().unwrap();
-            if let Some(flag) = live.cancelled.get(model.id) {
+            if let Some(flag) = live.cancelled.get(model.folder) {
                 flag.store(true, Ordering::SeqCst);
             }
-            live.progress.remove(model.id);
-            live.failures.remove(model.id);
+            live.progress.remove(model.folder);
+            live.failures.remove(model.folder);
         }
-        let folder = self.dir(model.id);
+        let folder = self.dir(model);
         if folder.exists() {
             fs::remove_dir_all(&folder).map_err(|error| error.to_string())?;
         }
@@ -272,27 +313,35 @@ impl Store {
     /// Downloads and verifies every file of a model on the caller's thread, calling `progress` with
     /// whole percents. A second call while one runs returns at once.
     pub fn download(&self, id: &str, progress: impl Fn(u8)) -> Result<(), String> {
-        let model = catalogue::model(id).ok_or("Unknown model.")?;
-        if self.is_ready(model.id) {
+        let model = self.model(id).ok_or("Unknown model.")?;
+        if self.is_ready(id) {
             return Ok(());
         }
-        let cancelled = {
+        let (cancelled, writing) = {
             let mut live = self.live.lock().unwrap();
-            if live.progress.contains_key(model.id) {
+            let stopping = live
+                .cancelled
+                .get(model.folder)
+                .is_some_and(|flag| flag.load(Ordering::SeqCst));
+            if live.progress.contains_key(model.folder) && !stopping {
                 return Ok(());
             }
-            live.failures.remove(model.id);
-            live.progress.insert(model.id, 0);
+            live.failures.remove(model.folder);
+            live.progress.insert(model.folder, 0);
             let flag = Arc::new(AtomicBool::new(false));
-            live.cancelled.insert(model.id, flag.clone());
-            flag
+            live.cancelled.insert(model.folder, flag.clone());
+            let writing = live.writing.entry(model.folder).or_default().clone();
+            (flag, writing)
         };
+        let _writing = writing.lock().unwrap_or_else(|held| held.into_inner());
         progress(0);
         let result = if model.id == catalogue::APPLE_ID {
             // The system downloads Apple's model and keeps it; the store only reports the percent.
             match self.apple.as_ref() {
                 Some(apple) => apple
-                    .install(|percent| self.report(model.id, percent.into(), 100, &progress))
+                    .install(|percent| {
+                        self.report(model.folder, percent.into(), 100, &cancelled, &progress)
+                    })
                     .map_err(Stop::Failed),
                 None => Err(Stop::Failed(
                     "Apple Speech isn’t available on this Mac.".into(),
@@ -302,8 +351,16 @@ impl Store {
             self.fetch_all(model, &cancelled, &progress)
         };
         let mut live = self.live.lock().unwrap();
-        live.progress.remove(model.id);
-        live.cancelled.remove(model.id);
+        // A download asked for again after this one was stopped has its own say by now.
+        let current = live
+            .cancelled
+            .get(model.folder)
+            .is_some_and(|flag| Arc::ptr_eq(flag, &cancelled));
+        if !current {
+            return Ok(());
+        }
+        live.progress.remove(model.folder);
+        live.cancelled.remove(model.folder);
         match result {
             Ok(()) => {
                 progress(100);
@@ -311,19 +368,29 @@ impl Store {
             }
             Err(Stop::Cancelled) => Ok(()),
             Err(Stop::Failed(error)) => {
-                live.failures.insert(model.id, error.clone());
+                live.failures.insert(model.folder, error.clone());
                 Err(error)
             }
         }
     }
 
-    fn report(&self, id: &'static str, done: u64, total: u64, progress: &impl Fn(u8)) {
+    fn report(
+        &self,
+        folder: &'static str,
+        done: u64,
+        total: u64,
+        cancelled: &AtomicBool,
+        progress: &impl Fn(u8),
+    ) {
+        if cancelled.load(Ordering::SeqCst) {
+            return;
+        }
         let percent = (done * 100)
             .checked_div(total)
             .map_or(0, |one| one.min(99) as u8);
         let mut live = self.live.lock().unwrap();
-        if live.progress.get(id) != Some(&percent) {
-            live.progress.insert(id, percent);
+        if live.progress.get(folder) != Some(&percent) {
+            live.progress.insert(folder, percent);
             drop(live);
             progress(percent);
         }
@@ -335,7 +402,7 @@ impl Store {
         cancelled: &AtomicBool,
         progress: &impl Fn(u8),
     ) -> Result<(), Stop> {
-        let folder = self.dir(model.id);
+        let folder = self.dir(model);
         fs::create_dir_all(&folder)?;
         let present: Vec<String> = fs::read_dir(&folder)?
             .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
@@ -355,12 +422,20 @@ impl Store {
                 && sha256(&target)? == file.sha256
             {
                 completed += file.bytes;
-                self.report(model.id, completed, total, progress);
+                self.report(model.folder, completed, total, cancelled, progress);
                 continue;
             }
             let _ = fs::remove_file(&target);
             let part = folder.join(format!("{}.part", file.name));
-            self.fetch_with_retries(model.id, file, &part, completed, total, cancelled, progress)?;
+            self.fetch_with_retries(
+                model.folder,
+                file,
+                &part,
+                completed,
+                total,
+                cancelled,
+                progress,
+            )?;
             if sha256(&part)? != file.sha256 {
                 let _ = fs::remove_file(&part);
                 return Err(Stop::Failed(format!(
@@ -370,7 +445,7 @@ impl Store {
             }
             fs::rename(&part, &target)?;
             completed += file.bytes;
-            self.report(model.id, completed, total, progress);
+            self.report(model.folder, completed, total, cancelled, progress);
         }
         fs::write(folder.join(VERIFIED), format!("{}\n", model.id))?;
         Ok(())
@@ -379,7 +454,7 @@ impl Store {
     #[allow(clippy::too_many_arguments)]
     fn fetch_with_retries(
         &self,
-        id: &'static str,
+        landing: &'static str,
         file: &catalogue::File,
         part: &Path,
         base: u64,
@@ -397,7 +472,7 @@ impl Store {
             if held == file.bytes {
                 return Ok(());
             }
-            match self.fetch_into(id, file, part, held, base, total, cancelled, progress) {
+            match self.fetch_into(landing, file, part, held, base, total, cancelled, progress) {
                 Ok(()) => continue,
                 Err(Stop::Cancelled) => return Err(Stop::Cancelled),
                 Err(Stop::Failed(error)) => {
@@ -421,7 +496,7 @@ impl Store {
     #[allow(clippy::too_many_arguments)]
     fn fetch_into(
         &self,
-        id: &'static str,
+        landing: &'static str,
         file: &catalogue::File,
         part: &Path,
         held: u64,
@@ -482,7 +557,7 @@ impl Store {
                 )));
             }
             out.write_all(&chunk[..read])?;
-            self.report(id, base + written, total, progress);
+            self.report(landing, base + written, total, cancelled, progress);
         }
         out.flush()?;
         if written < file.bytes {
@@ -544,8 +619,8 @@ mod tests {
     #[test]
     fn a_set_counts_as_ready_only_when_verified_at_its_sizes() {
         let store = store();
-        let smart = catalogue::model("smart").unwrap();
-        let folder = store.dir("smart");
+        let smart = store.model("smart").unwrap();
+        let folder = store.dir(smart);
         fs::create_dir_all(&folder).unwrap();
         let file = fs::File::create(folder.join(smart.files[0].name)).unwrap();
         file.set_len(smart.files[0].bytes).unwrap();
@@ -562,6 +637,61 @@ mod tests {
         store.remove("smart").unwrap();
         assert_eq!(store.cleanup(), "normal");
         assert!(!folder.exists());
+        let _ = fs::remove_dir_all(&store.root);
+    }
+
+    fn plant(store: &Store) -> PathBuf {
+        let model = store.model("smart").unwrap();
+        let folder = store.dir(model);
+        fs::create_dir_all(&folder).unwrap();
+        fs::File::create(folder.join(model.files[0].name))
+            .unwrap()
+            .set_len(model.files[0].bytes)
+            .unwrap();
+        fs::write(folder.join(VERIFIED), "smart\n").unwrap();
+        folder
+    }
+
+    #[test]
+    fn each_smart_engine_keeps_its_own_download() {
+        let store = store();
+        assert_eq!(store.state().smart_engine, "muesli");
+        assert_eq!(store.set_smart_engine("muesli"), Ok(false));
+        assert!(store.set_smart_engine("gone").is_err());
+        store.set_smart_switch(true).unwrap();
+        let muesli = plant(&store);
+        store.set_cleanup("smart").unwrap();
+
+        assert_eq!(store.set_smart_engine("coot"), Ok(true));
+        assert_eq!(store.state().smart_engine, "coot");
+        assert!(!store.is_ready("smart"), "Coot is not on this Mac yet");
+        assert_eq!(store.cleanup(), "normal", "a take keeps its heard words");
+        let coot = plant(&store);
+        assert_eq!(store.cleanup(), "smart", "Smart is still the choice");
+
+        store.remove("smart").unwrap();
+        assert!(!coot.exists());
+        assert!(muesli.exists(), "only the engine behind Smart is deleted");
+        store.set_smart_engine("muesli").unwrap();
+        assert!(store.is_ready("smart"));
+        let _ = fs::remove_dir_all(&store.root);
+    }
+
+    #[test]
+    fn a_switch_stops_only_the_download_left_behind() {
+        let store = store();
+        let flag = Arc::new(AtomicBool::new(false));
+        {
+            let mut live = store.live.lock().unwrap();
+            live.progress.insert("smart-muesli", 40);
+            live.cancelled.insert("smart-muesli", flag.clone());
+        }
+        assert_eq!(store.status("smart").progress, Some(40));
+        store.set_smart_engine("emberon").unwrap();
+        assert!(flag.load(Ordering::SeqCst));
+        assert_eq!(store.status("smart").phase, "missing");
+        store.report("smart-muesli", 50, 100, &flag, &|_| {});
+        assert_eq!(store.live.lock().unwrap().progress["smart-muesli"], 40);
         let _ = fs::remove_dir_all(&store.root);
     }
 }

@@ -8,7 +8,7 @@ package dev.hermesgots
  */
 object LocalSttModels {
     const val REPO = "litert-community/fluid-speech-pro"
-    const val SMART_REPO = "Coot-AI/coot-scribe-0.8b"
+    const val COOT_REPO = "Coot-AI/coot-scribe-0.8b"
     const val REVISION = "main"
     const val SMART_ID = "smart"
     const val CLEANUP_CONTEXT_SIZE = 4096
@@ -86,26 +86,18 @@ object LocalSttModels {
     const val COOT = "coot"
     const val MUESLI = "muesli"
     const val EMBERON = "emberon"
-    const val DEFAULT_SMART_ENGINE = COOT
+    const val SPEAKOFLOW = "speakoflow"
+    const val DEFAULT_SMART_ENGINE = MUESLI
 
     /** Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B, as a Q4_K_M GGUF. */
-    private val SMART_FILE = SttFile(
+    private val COOT_FILE = SttFile(
         "coot-scribe-0.8b-Q4_K_M.gguf",
         534_701_696L,
         "1793963f204f8a48ad712afe02f2ff90e957e010006654800a142cf4a1095175",
-        SMART_REPO,
+        COOT_REPO,
     )
 
     val SMART_ENGINES: List<SmartEngine> = listOf(
-        SmartEngine(
-            COOT,
-            "Coot Scribe 0.8B",
-            "Qwen3.5-0.8B fine-tune, MIT",
-            "0.5 GB",
-            SMART_ID,
-            SMART_FILE,
-            1_300L * 1024 * 1024,
-        ),
         SmartEngine(
             MUESLI,
             "Muesli Cleanup 0.8B",
@@ -118,6 +110,15 @@ object LocalSttModels {
                 "3e3eabc91542e66f672230b7361917f5fa3a1e06ace61e8157c7a34d121abf8a",
                 "Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf",
             ),
+            1_300L * 1024 * 1024,
+        ),
+        SmartEngine(
+            COOT,
+            "Coot Scribe 0.8B",
+            "Qwen3.5-0.8B fine-tune, MIT",
+            "0.5 GB",
+            SMART_ID,
+            COOT_FILE,
             1_300L * 1024 * 1024,
         ),
         SmartEngine(
@@ -134,13 +135,27 @@ object LocalSttModels {
             ),
             500L * 1024 * 1024,
         ),
+        SmartEngine(
+            SPEAKOFLOW,
+            "SpeakoFlow Mini 0.8B",
+            "Qwen3.5-0.8B fine-tune, Apache-2.0",
+            "0.5 GB",
+            "smart-speakoflow",
+            SttFile(
+                "SpeakoFlow-Mini-0.8B-Q4_K_M.gguf",
+                541_903_616L,
+                "530e0a5d4e9314e3bae2c92aecf3ab39ca48e8cfecac41372058f9fcb742329d",
+                "SpeakoFlow/speakoflow-mini",
+            ),
+            1_300L * 1024 * 1024,
+        ),
     )
 
     /** The engine `id` names, or the default for an unknown or unset one. */
     fun smartEngine(id: String?): SmartEngine =
         SMART_ENGINES.firstOrNull { it.id == id } ?: SMART_ENGINES.first { it.id == DEFAULT_SMART_ENGINE }
 
-    /** The Smart catalogue row with the chosen engine's file in place of Coot's. */
+    /** The Smart catalogue row with the chosen engine's file in place of the default's. */
     fun smartModel(engine: SmartEngine): SttModel =
         model(SMART_ID)!!.copy(sizeLabel = engine.sizeLabel, files = listOf(engine.file))
 
@@ -169,7 +184,7 @@ object LocalSttModels {
             title = "Smart",
             detail = "Cleans up filler words and punctuation.",
             sizeLabel = "0.5 GB",
-            files = listOf(SMART_FILE),
+            files = listOf(smartEngine(null).file),
             encoders = emptyList(),
         ),
     )
@@ -193,7 +208,7 @@ object LocalSttModels {
     data class RecordedTake(val text: String, val level: String?, val cleaned: Boolean)
 
     /**
-     * A finished local take's row: Coot Scribe's reply where the model answered, the words as heard
+     * A finished local take's row: the Smart model's reply where it answered, the words as heard
      * where it did not. A reply that repeats the words it was given is cleanup having run and found
      * nothing to change, so the level names Smart and `cleaned` says only that the words did not move.
      */

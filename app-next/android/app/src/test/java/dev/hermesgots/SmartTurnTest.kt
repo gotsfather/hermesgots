@@ -51,6 +51,14 @@ class SmartTurnTest {
     }
 
     @Test
+    fun speakoflowReadsTheWordsAloneAfterItsSystemPrompt() {
+        val turn = SmartTurn.turn(LocalSttModels.SPEAKOFLOW, "SYS", "hello there")
+        assertEquals("<|im_start|>system\nSYS<|im_end|>\n<|im_start|>user\n", turn.prefix)
+        assertEquals("hello there<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", turn.body)
+        assertTrue(prompt(LocalSttModels.SPEAKOFLOW).startsWith("You clean up SpeakoFlow dictation."))
+    }
+
+    @Test
     fun theFixedPartIsTheSameOnEveryTake() {
         for (engine in LocalSttModels.SMART_ENGINES) {
             assertEquals(

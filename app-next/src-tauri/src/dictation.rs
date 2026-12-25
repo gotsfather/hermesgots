@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use base64::Engine as _;
 use gots_dictation::hold::Action;
 use gots_dictation::overlay::{Frame, Frames, PAGE_INSET, Placement};
+use gots_dictation::room::Memory;
 use gots_dictation::settings::{HoldSettings, Look, SettingsFile};
 use gots_dictation::{Cleaned, Dictation, ModelsState};
 use serde::Serialize;
@@ -145,6 +146,22 @@ fn total_memory() -> u64 {
         .unwrap_or(0)
 }
 
+/// What the kernel says is free: the percentage `memory_pressure` prints, and whether it has asked apps
+/// to give memory back. Anything unreadable is no room, which keeps one model in memory at a time.
+fn memory(total: u64) -> Memory {
+    std::process::Command::new("sysctl")
+        .args([
+            "-n",
+            "kern.memorystatus_level",
+            "kern.memorystatus_vm_pressure_level",
+        ])
+        .output()
+        .ok()
+        .and_then(|out| String::from_utf8(out.stdout).ok())
+        .map(|printed| Memory::from_sysctl(&printed, total))
+        .unwrap_or_default()
+}
+
 /// Where `libLiteRt` and its Metal accelerator are: the bundle's Frameworks, or `src-tauri/lib` (or
 /// `GOTS_LITERT_DIR`) while developing.
 fn runtime_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
@@ -163,7 +180,9 @@ fn runtime_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
 pub fn state<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<State> {
     let data = app.path().app_data_dir()?;
     let config = app.path().app_config_dir()?;
-    let dictation = Dictation::new(data.join("models"), runtime_dir(app), total_memory());
+    let total = total_memory();
+    let dictation = Dictation::new(data.join("models"), runtime_dir(app), total)
+        .with_memory(move || memory(total));
     // Apple Speech's helper is the `gots-speech` sidecar, which Tauri puts beside the app's own
     // binary in a bundle and in a development build alike.
     #[cfg(target_os = "macos")]
@@ -218,6 +237,8 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             move |dragged| on_drag(&dragging, dragged),
         );
         crate::mac::set_key(listened(&settings));
+        let dictation = app.state::<State>().dictation.clone();
+        crate::mac::on_memory_pressure(move || dictation.release());
     }
     #[cfg(not(target_os = "macos"))]
     let _ = settings;
@@ -471,6 +492,20 @@ pub fn dictation_set_cleanup(state: tauri::State<'_, State>, mode: String) -> Re
 #[tauri::command]
 pub fn dictation_set_smart_switch(state: tauri::State<'_, State>, on: bool) -> Result<(), String> {
     state.dictation.store.set_smart_switch(on)
+}
+
+/// Developer › Dictation › Smart model, mirrored like the switch. The engine left behind is released
+/// off this thread: a take being tidied holds it until it is done.
+#[tauri::command]
+pub fn dictation_set_smart_engine(
+    state: tauri::State<'_, State>,
+    engine: String,
+) -> Result<(), String> {
+    if state.dictation.store.set_smart_engine(&engine)? {
+        let dictation = state.dictation.clone();
+        std::thread::spawn(move || dictation.release_left_engine());
+    }
+    Ok(())
 }
 
 /// Hears one piece: `wav` is base64 of a 16 kHz mono 16-bit WAV.

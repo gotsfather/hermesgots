@@ -1,7 +1,6 @@
 package dev.hermesgots
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
 import java.io.File
 
@@ -57,6 +56,6 @@ class SmartPassTest {
 
     @Test
     fun aListWithoutTwoItemsStaysProse() {
-        assertFalse(SmartPass.prepare("Grocery list. Milk.").changed)
+        assertEquals("Grocery list. Milk.", SmartPass.prepare("Grocery list. Milk.").text)
     }
 }

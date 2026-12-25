@@ -62,6 +62,7 @@ pub fn run() {
             dictation::dictation_select,
             dictation::dictation_set_cleanup,
             dictation::dictation_set_smart_switch,
+            dictation::dictation_set_smart_engine,
             dictation::dictation_transcribe,
             dictation::dictation_clean,
             dictation::hold_settings,

@@ -63,7 +63,7 @@ import { LEADERBOARD_URL } from "@/lib/community"
 import { setLayout, useLayout } from "@/lib/layout-choice"
 import { useSyncServer } from "@/lib/link-host-runtime"
 import { linkedHostSummaries, type LinkedHostSummary } from "@/lib/linked-hosts"
-import { localModelAvailable } from "@/lib/local-model-bridge"
+import { liveLocalModelBridge } from "@/lib/local-model-bridge"
 import { openNotificationSettings } from "@/lib/native"
 import {
   disablePush,
@@ -379,7 +379,7 @@ function DeveloperPage({ onOpen }: { onOpen: (id: SettingsSectionId) => void }) 
       settings={settings}
       onSpeedTest={() => onOpen("speed-test")}
       onSmartCleanup={(on) => void saveSettings({ smartCleanup: on })}
-      smartEngines={localModelAvailable() && !isDesktop()}
+      smartEngines={liveLocalModelBridge.available()}
       onSmartEngine={(engine) => void saveSettings({ smartEngine: engine })}
       onComposerModelPicker={(on) => void saveSettings({ composerModelPicker: on })}
       onOpenaiAnthropicAgents={(on) => void saveSettings({ openaiAnthropicAgents: on })}

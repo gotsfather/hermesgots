@@ -49,7 +49,7 @@ def parser() -> argparse.ArgumentParser:
         ),
     )
     command.add_argument(
-        "--engine", choices=sorted(ENGINES), default="coot", help="the Smart engine to run"
+        "--engine", choices=sorted(ENGINES), default="muesli", help="the Smart engine to run"
     )
     command.add_argument("--prompt", type=Path, help="the system prompt to test (default: the engine's)")
     command.add_argument("--model", type=Path, help="the engine's GGUF file (default: in the cache)")
@@ -118,6 +118,11 @@ def phone_turn(engine: str, system: str, words: str) -> Tuple[str, str]:
         return (
             f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n",
             f"{words}<|im_end|>\n<|im_start|>assistant\n",
+        )
+    if engine == "speakoflow":
+        return (
+            f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n",
+            f"{words}<|im_end|>\n<|im_start|>assistant\n{THINK_OFF}",
         )
     return (
         f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n<transcript>\n",

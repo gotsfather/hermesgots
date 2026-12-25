@@ -121,7 +121,7 @@ class LocalSttPlugin : Plugin() {
     }
 
     /**
-     * Tidies one finished local take's words on the phone with Coot Scribe when Smart cleanup's
+     * Tidies one finished local take's words on the phone with the Smart model when Smart cleanup's
      * switch is on, it is chosen and its model is ready, otherwise the words as heard. The model's
      * reply is answered exactly as it came back, and `smart` says whether the model answered at all:
      * a reply that is the words it was given is cleanup having run, not cleanup having failed. A

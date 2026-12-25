@@ -29,7 +29,7 @@ export interface DeviceSettings {
   developer?: boolean
   /** Developer › Dictation › Smart Cleanup: off by default (ADR 0279). */
   smartCleanup?: boolean
-  /** Developer › Dictation › Smart model: which model stands behind Smart on a phone; Coot Scribe when unset. */
+  /** Developer › Dictation › Smart model: which model stands behind Smart on a phone; Muesli Cleanup when unset. */
   smartEngine?: SmartEngineId
   /** Developer › Composer › Model selector: off by default (ADR 0299). */
   composerModelPicker?: boolean

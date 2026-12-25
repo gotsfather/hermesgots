@@ -2,6 +2,11 @@
 status: accepted
 ---
 
+**Superseded on the default engine by [ADR 0342](0342-smart-cleanups-rules-act-only-on-plain-commands.md)**
+(2026-12-25): Muesli Cleanup stands behind Smart, not Coot Scribe. **And on the Mac by
+[ADR 0341](0341-mac-and-android-dictation-stay-in-sync.md)**: it no longer keeps Coot, and shows the
+Smart model row too.
+
 # Smart cleanup keeps both models where the phone has room, and Developer picks its model
 
 Three changes to the phone's Smart cleanup, made together because each needed the same rebuilt

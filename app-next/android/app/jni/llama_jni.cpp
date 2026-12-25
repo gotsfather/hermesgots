@@ -41,22 +41,6 @@ std::string jstr(JNIEnv *env, jstring s) {
     return out;
 }
 
-std::string json_escape(const std::string &in) {
-    std::string o;
-    o.reserve(in.size() + 8);
-    for (char c : in) {
-        switch (c) {
-            case '"':  o += "\\\""; break;
-            case '\\': o += "\\\\"; break;
-            case '\n': o += "\\n";  break;
-            case '\r': o += "\\r";  break;
-            case '\t': o += "\\t";  break;
-            default:   o += c;      break;
-        }
-    }
-    return o;
-}
-
 std::vector<llama_token> tokenize(const llama_vocab *vocab, const std::string &text,
                                   bool add_special) {
     int n = -llama_tokenize(vocab, text.c_str(), (int32_t) text.size(),
@@ -198,7 +182,7 @@ Java_dev_ffmpegkit_llama_LlamaJNI_nativeComplete(
     const long gen_ms = (long) ((t2 - t1) / 1000);
     const float tps = gen_ms > 0 ? (n_gen * 1000.0f / gen_ms) : 0.0f;
 
-    std::string json = "{\"text\":\"" + json_escape(out) +
+    std::string json = "{\"text\":\"" + smart::json_escape(out) +
         "\",\"tokensGenerated\":" + std::to_string(n_gen) +
         ",\"promptTokens\":" + std::to_string(n_prompt) +
         ",\"tokensPerSecond\":" + std::to_string(tps) +
@@ -218,10 +202,10 @@ Java_dev_ffmpegkit_llama_LlamaJNI_nativeCompleteTurn(
     const smart::Result r = smart::complete(h->session, jstr(env, prefix), jstr(env, body),
                                             (int) maxTokens, lookup == JNI_TRUE);
     if (!r.ok) {
-        return env->NewStringUTF(("{\"text\":\"\",\"error\":\"" + json_escape(r.error) + "\"}").c_str());
+        return env->NewStringUTF(("{\"text\":\"\",\"error\":\"" + smart::json_escape(r.error) + "\"}").c_str());
     }
     const float tps = r.generate_ms > 0 ? (r.generated * 1000.0f / r.generate_ms) : 0.0f;
-    std::string json = "{\"text\":\"" + json_escape(r.text) +
+    std::string json = "{\"text\":\"" + smart::json_escape(r.text) +
         "\",\"tokensGenerated\":" + std::to_string(r.generated) +
         ",\"promptTokens\":" + std::to_string(r.prompt_tokens) +
         ",\"cachedTokens\":" + std::to_string(r.cached_tokens) +

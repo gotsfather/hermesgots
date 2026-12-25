@@ -1,9 +1,8 @@
-//! The models Settings › Dictation offers the Mac: the same Fluid Speech Pro sets and Smart cleanup
-//! model the phone downloads (`LocalSttModels.kt`, `src/lib/local-model.ts`), file for file, with the
-//! same checksums. Pure data, so the tests pin the catalogue against the phone's.
+//! The models Settings › Dictation offers the Mac: the same Fluid Speech Pro sets and the same Smart
+//! engines the phone downloads (`LocalSttModels.kt`, `src/lib/local-model.ts`), file for file, with
+//! the same checksums. Pure data, so the tests pin the catalogue against the phone's.
 
 pub const SPEECH_REPO: &str = "litert-community/fluid-speech-pro";
-pub const SMART_REPO: &str = "Coot-AI/coot-scribe-0.8b";
 pub const REVISION: &str = "main";
 pub const SMART_ID: &str = "smart";
 /// Apple Speech: macOS's own model, which the system downloads and keeps (`apple.rs`).
@@ -39,6 +38,8 @@ pub struct Model {
     pub id: &'static str,
     pub kind: Kind,
     pub title: &'static str,
+    /// The folder its files live in, under the store's root.
+    pub folder: &'static str,
     pub files: &'static [File],
     /// The encoder graph; the f16 one runs on the GPU, the i8 one on the CPU.
     pub encoder: Option<&'static str>,
@@ -74,19 +75,109 @@ const TOKENIZER_FILE: File = File {
     sha256: "45a7f44c5e012cfd09e72b333274370ba7785740d27fb1486364e0bb7bbf8b1a",
     repo: SPEECH_REPO,
 };
-/// Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B, as a Q4_K_M GGUF.
-pub const SMART_FILE: File = File {
-    name: "coot-scribe-0.8b-Q4_K_M.gguf",
-    bytes: 534_701_696,
-    sha256: "1793963f204f8a48ad712afe02f2ff90e957e010006654800a142cf4a1095175",
-    repo: SMART_REPO,
-};
+/// A model Smart cleanup can run, picked in Settings › Developer as on the phone: Smart stays one row
+/// wherever a reader sees it, and this decides which weights and which prompt format stand behind it.
+/// Each keeps its own folder, so switching back to one already downloaded is instant.
+#[derive(Debug, Clone, Copy)]
+pub struct SmartEngine {
+    pub id: &'static str,
+    /// Smart's row while this engine stands behind it.
+    pub model: Model,
+    /// What it holds in memory once loaded and answering: the phone's figure, measured on a host.
+    pub resident_bytes: u64,
+}
 
-pub const MODELS: &[Model] = &[
+const MB: u64 = 1024 * 1024;
+
+pub const COOT: &str = "coot";
+pub const MUESLI: &str = "muesli";
+pub const EMBERON: &str = "emberon";
+pub const SPEAKOFLOW: &str = "speakoflow";
+
+const fn smart(folder: &'static str, files: &'static [File]) -> Model {
+    Model {
+        id: SMART_ID,
+        kind: Kind::Cleanup,
+        title: "Smart",
+        folder,
+        files,
+        encoder: None,
+    }
+}
+
+/// The phone's `SMART_ENGINES`, in its order. The first is the default.
+pub static SMART_ENGINES: [SmartEngine; 4] = [
+    SmartEngine {
+        id: MUESLI,
+        model: smart(
+            "smart-muesli",
+            &[File {
+                name: "qwen35-0.8b-muesli-v12-Q4_K_M.gguf",
+                bytes: 529_296_832,
+                sha256: "3e3eabc91542e66f672230b7361917f5fa3a1e06ace61e8157c7a34d121abf8a",
+                repo: "Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf",
+            }],
+        ),
+        resident_bytes: 1_300 * MB,
+    },
+    SmartEngine {
+        id: COOT,
+        // `smart` is where Coot Scribe was before there was a choice, so a Mac that has it keeps it.
+        model: smart(
+            SMART_ID,
+            &[File {
+                name: "coot-scribe-0.8b-Q4_K_M.gguf",
+                bytes: 534_701_696,
+                sha256: "1793963f204f8a48ad712afe02f2ff90e957e010006654800a142cf4a1095175",
+                repo: "Coot-AI/coot-scribe-0.8b",
+            }],
+        ),
+        resident_bytes: 1_300 * MB,
+    },
+    SmartEngine {
+        id: EMBERON,
+        model: smart(
+            "smart-emberon",
+            &[File {
+                name: "Emberon-2-Q4_K_M.gguf",
+                bytes: 199_996_928,
+                sha256: "18fead8b8df3808ed47a84cd41a5a0617e3374d1a62dd52e3ba4bfb839810ffd",
+                repo: "PromethicLabs/Emberon-2",
+            }],
+        ),
+        resident_bytes: 500 * MB,
+    },
+    SmartEngine {
+        id: SPEAKOFLOW,
+        model: smart(
+            "smart-speakoflow",
+            &[File {
+                name: "SpeakoFlow-Mini-0.8B-Q4_K_M.gguf",
+                bytes: 541_903_616,
+                sha256: "530e0a5d4e9314e3bae2c92aecf3ab39ca48e8cfecac41372058f9fcb742329d",
+                repo: "SpeakoFlow/speakoflow-mini",
+            }],
+        ),
+        resident_bytes: 1_300 * MB,
+    },
+];
+
+/// The engine saved as `id`; the default where none is, or one this build doesn't know.
+pub fn smart_engine(id: Option<&str>) -> &'static SmartEngine {
+    SMART_ENGINES
+        .iter()
+        .find(|one| Some(one.id) == id)
+        .unwrap_or(&SMART_ENGINES[0])
+}
+
+/// The rows of the Model sheet. Smart's carries the default engine's file; the store swaps in the
+/// picked one's (`Store::model`).
+pub static MODELS: [Model; 3] = [
     Model {
         id: "full",
         kind: Kind::Speech,
         title: "Fluid Speech Pro",
+        folder: "full",
         files: &[MEL_FILE, ENCODER_F16, DECODER_FILE, TOKENIZER_FILE],
         encoder: Some(ENCODER_F16.name),
     },
@@ -94,24 +185,20 @@ pub const MODELS: &[Model] = &[
         id: "lite",
         kind: Kind::Speech,
         title: "Fluid Speech Pro Lite",
+        folder: "lite",
         files: &[MEL_FILE, ENCODER_I8, DECODER_FILE, TOKENIZER_FILE],
         encoder: Some(ENCODER_I8.name),
     },
-    Model {
-        id: SMART_ID,
-        kind: Kind::Cleanup,
-        title: "Smart",
-        files: &[SMART_FILE],
-        encoder: None,
-    },
+    SMART_ENGINES[0].model,
 ];
 
 /// Apple Speech has no files of ours: the system downloads its model and keeps it. It is not in
 /// `MODELS`, which is the phone's catalogue file for file; the store lists it only where it runs.
-pub const APPLE: Model = Model {
+pub static APPLE: Model = Model {
     id: APPLE_ID,
     kind: Kind::Speech,
     title: "Apple Speech",
+    folder: APPLE_ID,
     files: &[],
     encoder: None,
 };
@@ -188,42 +275,81 @@ pub fn url(file: &File) -> String {
 mod tests {
     use super::*;
 
-    /// The phone's catalogue in TypeScript, read as text: a file renamed or re-hashed on one side and
-    /// not the other fails here rather than as a checksum error on someone's Mac.
+    const KOTLIN: &str =
+        include_str!("../../../android/app/src/main/java/dev/hermesgots/LocalSttModels.kt");
+    const TYPESCRIPT: &str = include_str!("../../../src/lib/local-model.ts");
+
+    fn grouped(bytes: u64) -> String {
+        let digits = bytes.to_string();
+        let mut out = String::new();
+        for (at, digit) in digits.chars().enumerate() {
+            if at > 0 && (digits.len() - at).is_multiple_of(3) {
+                out.push('_');
+            }
+            out.push(digit);
+        }
+        out
+    }
+
+    /// The phone's catalogue read as text: a file renamed or re-hashed on one side and not the other
+    /// fails here rather than as a checksum error on someone's Mac.
     #[test]
     fn matches_the_phone_catalogue() {
-        let ts = include_str!("../../../src/lib/local-model.ts");
-        for model in MODELS {
-            for file in model.files {
+        let smart = SMART_ENGINES.iter().map(|engine| &engine.model);
+        for file in MODELS.iter().chain(smart).flat_map(|model| model.files) {
+            for wanted in [
+                format!("\"{}\"", file.name),
+                format!("\"{}\"", file.sha256),
+                format!("\"{}\"", file.repo),
+                format!("{}L", grouped(file.bytes)),
+            ] {
                 assert!(
-                    ts.contains(&format!("\"{}\"", file.name)),
-                    "{} is not in local-model.ts",
-                    file.name
-                );
-                assert!(
-                    ts.contains(file.sha256),
-                    "{}'s checksum differs from local-model.ts",
-                    file.name
-                );
-                let bytes = file.bytes.to_string();
-                let grouped: String = bytes
-                    .chars()
-                    .rev()
-                    .collect::<Vec<_>>()
-                    .chunks(3)
-                    .map(|chunk| chunk.iter().collect::<String>())
-                    .collect::<Vec<_>>()
-                    .join("_")
-                    .chars()
-                    .rev()
-                    .collect();
-                assert!(
-                    ts.contains(&grouped),
-                    "{}'s size differs from local-model.ts",
+                    KOTLIN.contains(&wanted),
+                    "{}: {wanted} is not in LocalSttModels.kt",
                     file.name
                 );
             }
         }
+    }
+
+    /// The Mac and the phone keep one dictation: the same engines, in the same order, in the same
+    /// folders, with the same one standing behind Smart until Developer picks another.
+    #[test]
+    fn offers_the_phone_s_smart_engines() {
+        let ids: Vec<String> = SMART_ENGINES
+            .iter()
+            .map(|engine| engine.id.to_uppercase())
+            .collect();
+        let listed: Vec<String> = KOTLIN
+            .split("        SmartEngine(\n            ")
+            .skip(1)
+            .map(|rest| rest.split(',').next().unwrap().to_string())
+            .collect();
+        assert_eq!(ids, listed);
+        assert!(KOTLIN.contains(&format!("const val DEFAULT_SMART_ENGINE = {}", ids[0])));
+        for engine in &SMART_ENGINES {
+            assert!(KOTLIN.contains(&format!(
+                "const val {} = \"{}\"",
+                engine.id.to_uppercase(),
+                engine.id
+            )));
+            assert!(TYPESCRIPT.contains(&format!("id: \"{}\"", engine.id)));
+            assert!(
+                engine.model.folder == SMART_ID
+                    || KOTLIN.contains(&format!("\"{}\"", engine.model.folder))
+            );
+            assert!(KOTLIN.contains(&format!("{}L * 1024 * 1024", {
+                let mb = engine.resident_bytes / MB;
+                if mb >= 1000 {
+                    grouped(mb)
+                } else {
+                    mb.to_string()
+                }
+            })));
+        }
+        assert_eq!(smart_engine(None).id, MUESLI);
+        assert_eq!(smart_engine(Some("gone")).id, MUESLI);
+        assert_eq!(smart_engine(Some(COOT)).model.folder, SMART_ID);
     }
 
     #[test]
@@ -256,7 +382,7 @@ mod tests {
     #[test]
     fn a_url_points_at_the_pinned_revision() {
         assert_eq!(
-            url(&SMART_FILE),
+            url(&smart_engine(Some(COOT)).model.files[0]),
             "https://huggingface.co/Coot-AI/coot-scribe-0.8b/resolve/main/coot-scribe-0.8b-Q4_K_M.gguf"
         );
     }

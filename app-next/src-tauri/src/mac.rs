@@ -542,3 +542,54 @@ pub fn float(ns_window: *mut c_void, show: bool) {
         window.orderOut(None);
     }
 }
+
+/// `dispatch_source_type_s`, which only libdispatch reads.
+#[repr(C)]
+struct SourceType([u8; 0]);
+
+unsafe extern "C" {
+    #[link_name = "_dispatch_source_type_memorypressure"]
+    static MEMORY_PRESSURE: SourceType;
+    fn dispatch_get_global_queue(identifier: isize, flags: usize) -> *mut c_void;
+    fn dispatch_source_create(
+        kind: *const SourceType,
+        handle: usize,
+        mask: usize,
+        queue: *mut c_void,
+    ) -> *mut c_void;
+    fn dispatch_set_context(object: *mut c_void, context: *mut c_void);
+    fn dispatch_source_set_event_handler_f(
+        source: *mut c_void,
+        handler: extern "C" fn(*mut c_void),
+    );
+    fn dispatch_resume(object: *mut c_void);
+}
+
+/// `DISPATCH_MEMORYPRESSURE_WARN | DISPATCH_MEMORYPRESSURE_CRITICAL`.
+const PRESSED: usize = 0x02 | 0x04;
+
+type Pressed = Box<dyn Fn() + Send + Sync>;
+
+/// Calls `then`, off the main thread, whenever macOS asks apps to give memory back: the Mac's
+/// `onTrimMemory`. Heard for as long as the app runs.
+pub fn on_memory_pressure(then: impl Fn() + Send + Sync + 'static) {
+    extern "C" fn asked(context: *mut c_void) {
+        let then = unsafe { &*(context as *const Pressed) };
+        then();
+    }
+    unsafe {
+        let source = dispatch_source_create(
+            &raw const MEMORY_PRESSURE,
+            0,
+            PRESSED,
+            dispatch_get_global_queue(0, 0),
+        );
+        if source.is_null() {
+            return;
+        }
+        let context: Box<Pressed> = Box::new(Box::new(then));
+        dispatch_set_context(source, Box::into_raw(context) as *mut c_void);
+        dispatch_source_set_event_handler_f(source, asked);
+        dispatch_resume(source);
+    }
+}

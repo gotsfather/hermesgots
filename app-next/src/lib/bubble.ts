@@ -29,7 +29,7 @@ import { smartCleanupShown } from "@/lib/developer-settings"
 import { setDesktopSmartCleanup } from "@/lib/desktop-dictation"
 import { localTakeLogBot, type LogBot } from "@/lib/dictation-log"
 import { smartEngine } from "@/lib/local-model"
-import { setPhoneSmartEngine } from "@/lib/local-model-bridge"
+import { setDeviceSmartEngine } from "@/lib/local-model-bridge"
 import { postDictation } from "@/lib/dictations-host"
 import type { KeptTake } from "@/lib/dictation-take"
 import { readSyncServer, subscribeSyncServer } from "@/lib/link-host"
@@ -322,7 +322,7 @@ export function useBubbleMirror() {
   }, [smartCleanup])
   const engine = useLiveQuery(async () => smartEngine((await getSettings())?.smartEngine).id, [])
   useEffect(() => {
-    if (engine) void setPhoneSmartEngine(engine)
+    if (engine) void setDeviceSmartEngine(engine)
   }, [engine])
   const bots = useAllProfiles()
   const server = useSyncExternalStore(subscribeSyncServer, readSyncServer)

@@ -46,19 +46,19 @@ class LocalSttModelsTest {
         assertTrue(LocalSttModels.totalBytes(lite) < LocalSttModels.totalBytes(full))
         assertEquals("cleanup", smart!!.kind)
         assertEquals("Smart", smart.title)
-        assertEquals(534_701_696L, LocalSttModels.totalBytes(smart))
-        assertTrue(smart.files.all { it.repo == LocalSttModels.SMART_REPO })
-        assertEquals("coot-scribe-0.8b-Q4_K_M.gguf", smart.files.single().name)
+        assertEquals(529_296_832L, LocalSttModels.totalBytes(smart))
+        assertEquals("Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf", smart.files.single().repo)
+        assertEquals("qwen35-0.8b-muesli-v12-Q4_K_M.gguf", smart.files.single().name)
     }
 
     @Test
-    fun smartCanRunThreeEnginesEachInAFolderOfItsOwn() {
-        assertEquals(listOf("coot", "muesli", "emberon"), LocalSttModels.SMART_ENGINES.map { it.id })
-        assertEquals(3, LocalSttModels.SMART_ENGINES.map { it.folder }.toSet().size)
+    fun smartRunsEachEngineFromAFolderOfItsOwn() {
+        assertEquals(listOf("muesli", "coot", "emberon", "speakoflow"), LocalSttModels.SMART_ENGINES.map { it.id })
+        assertEquals(4, LocalSttModels.SMART_ENGINES.map { it.folder }.toSet().size)
         // Coot keeps the folder Smart always had, so a phone that downloaded it keeps it.
         assertEquals("smart", LocalSttModels.smartEngine("coot").folder)
-        assertEquals("coot", LocalSttModels.smartEngine(null).id)
-        assertEquals("coot", LocalSttModels.smartEngine("nope").id)
+        assertEquals("muesli", LocalSttModels.smartEngine(null).id)
+        assertEquals("muesli", LocalSttModels.smartEngine("nope").id)
         for (engine in LocalSttModels.SMART_ENGINES) {
             assertTrue(engine.file.name.endsWith(".gguf"))
             assertTrue(engine.file.sha256.matches(Regex("[0-9a-f]{64}")))
@@ -78,7 +78,7 @@ class LocalSttModelsTest {
         assertEquals(listOf("Emberon-2-Q4_K_M.gguf"), emberon.files.map { it.name })
         assertEquals(
             LocalSttModels.model(LocalSttModels.SMART_ID)!!.files,
-            LocalSttModels.smartModel(LocalSttModels.smartEngine("coot")).files,
+            LocalSttModels.smartModel(LocalSttModels.smartEngine("muesli")).files,
         )
     }
 
@@ -95,7 +95,7 @@ class LocalSttModelsTest {
 
     @Test
     fun staleFilesFromAnOlderSmartModelArePruned() {
-        val smart = LocalSttModels.model("smart")!!
+        val smart = LocalSttModels.smartModel(LocalSttModels.smartEngine("coot"))
         assertEquals(
             listOf("Qwen3.5-0.8B_mixed48_h1024.litertlm", "orphan.bin"),
             LocalSttModels.staleModelFiles(
@@ -160,7 +160,7 @@ class LocalSttModelsTest {
             "https://huggingface.co/litert-community/fluid-speech-pro/resolve/main/fluid_speech_pro_encoder_20s_i8.tflite",
             LocalSttModels.url(encoder),
         )
-        val smart = LocalSttModels.model("smart")!!.files.single()
+        val smart = LocalSttModels.smartModel(LocalSttModels.smartEngine("coot")).files.single()
         assertEquals(
             "https://huggingface.co/Coot-AI/coot-scribe-0.8b/resolve/main/coot-scribe-0.8b-Q4_K_M.gguf",
             LocalSttModels.url(smart),

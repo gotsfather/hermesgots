@@ -193,7 +193,7 @@ test("a typed Developer address stays on Settings until Developer is unlocked", 
   )
 })
 
-test("on a phone with Smart Cleanup on, Smart model picks the engine behind Smart", async () => {
+test("where the device runs Smart, with Smart Cleanup on, Smart model picks the engine behind Smart", async () => {
   const picked: string[] = []
   const row = () =>
     buttonNamed("Smart model") ??
@@ -237,7 +237,7 @@ test("on a phone with Smart Cleanup on, Smart model picks the engine behind Smar
   )
 })
 
-test("Smart model hides off a phone and while Smart Cleanup is off", async () => {
+test("Smart model hides in a browser and while Smart Cleanup is off", async () => {
   for (const [settings, phone] of [
     [{ developer: true, smartCleanup: true }, false],
     [{ developer: true, smartCleanup: false }, true],

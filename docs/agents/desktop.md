@@ -56,6 +56,12 @@ that needs a *Mac* native call is a new line in `desktop.ts` and a command in `a
 [ADR 0310](../adr/0310-the-mac-app-dictates-with-a-held-key-and-the-phones-models.md) is the decision;
 `app-next/docs/specs/dictation.md` is what it draws. The parts:
 
+- **Dictation on the Mac and on Android is one feature, kept in sync** (ADR 0341). A change to either
+  side's models, Smart engines, prompts, rules, settings or defaults lands on both in the same pull
+  request, or the pull request says why one side can't have it. What differs is only what the platform
+  forces: the held key and overlay for the Bubble, Apple Speech, Metal. The crate's tests read
+  `LocalSttModels.kt`, `SmartTurn.kt`, the prompt files and `pass_cases.txt`, so a change to those on
+  one side alone fails.
 - `app-next/src-tauri/dictation/` is the engine, a crate of its own: the model catalogue and download
   store, the LiteRT calls (loaded at run time from `libLiteRt.dylib`), the TDT decoder and tokenizer,
   Smart cleanup through llama.cpp (feature `smart`, with `metal`, on Apple Silicon only), SmartPass,
@@ -70,6 +76,10 @@ that needs a *Mac* native call is a new line in `desktop.ts` and a command in `a
 - `app-next/hold.html` and `app-next/src/hold/` are the overlay page; `app-next/src/lib/desktop-dictation.ts`
   is the page's side of the commands, and `liveLocalModelBridge` sends the model sheet and the
   composer's local takes to it on a Mac.
+- `llama-cpp-2` is pinned to a git revision: the llama.cpp in its newest release refuses Coot Scribe's
+  GGUF, and that failure only ever showed as takes landing as heard. No gate builds the `smart`
+  feature with real weights, so after moving the pin run the four models by hand, on Linux or a Mac:
+  `GOTS_SMART_MODELS=<folder of the GGUFs> cargo test --release --manifest-path app-next/src-tauri/dictation/Cargo.toml smart::tests -- --nocapture`.
 - LiteRT's dylibs are not committed: `app-next/scripts/fetch-litert.mjs` fetches them by hash into
   `src-tauri/lib/`, the bundle's `macOS.frameworks` copies them into `Contents/Frameworks`, and CI
   fails a bundle without them. Bump the version with Android's Gradle pin, and both hashes with it.
