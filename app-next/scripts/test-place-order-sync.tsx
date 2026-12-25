@@ -4,7 +4,7 @@ import { db, type Profile } from "@/lib/db"
 import { getSettings, saveBotPlaceOrder, saveSettings } from "@/lib/device-settings"
 import type { DocTransport } from "@/lib/doc-transport"
 import { DEFAULT_PLACE_ORDER } from "@/lib/place-order"
-import { syncPlaceOrders } from "@/lib/place-order-sync"
+import { syncAppSettings } from "@/lib/place-order-sync"
 import { moveNavigationPlace } from "@/lib/places-navigation"
 import { usePlaceOrder } from "@/lib/use-place-order"
 import { act } from "react"
@@ -48,16 +48,16 @@ test("Places arrangement converges across empty/legacy devices, resets, and inde
   try {
     await resetDevice()
     await saveSettings({ placeOrder: legacy, widePlacesMoreOpen: true })
-    await syncPlaceOrders(transport)
+    await syncAppSettings(transport)
     assert.deepEqual(remote["places:a"], { at: 1, value: { order: legacy, pinCount: 4 } })
     await saveBotPlaceOrder("a", custom, 2)
-    await syncPlaceOrders(transport)
+    await syncAppSettings(transport)
     assert.ok((remote["places:a"] as { at: number }).at > 1)
     assert.deepEqual(remote.unrelated, { at: 1, value: true })
     // Another device with a conflicting legacy value must not overwrite the actual edit.
     await resetDevice()
     await saveSettings({ placeOrder: DEFAULT_PLACE_ORDER.slice(), widePlacesMoreOpen: false })
-    await syncPlaceOrders(transport)
+    await syncAppSettings(transport)
     assert.deepEqual((await getSettings()).botPlaceOrders?.a, custom)
     assert.equal((await getSettings()).botPlacePinCounts?.a, 2)
     assert.equal((await getSettings()).widePlacesMoreOpen, false)
@@ -78,13 +78,13 @@ test("Places arrangement converges across empty/legacy devices, resets, and inde
       await click(find("button"))
       await until(() => find("output")?.textContent === "chat:4", "reset immediately visible")
       await act(async () => {
-        await syncPlaceOrders(transport)
+        await syncAppSettings(transport)
       })
     })
     await saveBotPlaceOrder("b", legacy, 3)
-    await syncPlaceOrders(transport)
+    await syncAppSettings(transport)
     await resetDevice()
-    await syncPlaceOrders(transport)
+    await syncAppSettings(transport)
     const result = await getSettings()
     assert.deepEqual(result.botPlaceOrders?.a, DEFAULT_PLACE_ORDER)
     assert.equal(result.botPlacePinCounts?.a, 4)
@@ -210,17 +210,17 @@ test("migration belongs to the first group and cannot replay to a different grou
       botPlaceOrders: { a: custom },
       botPlacePinCounts: { a: 2 },
     })
-    await syncPlaceOrders(transport("first"), () => true, "first")
+    await syncAppSettings(transport("first"), () => true, "first")
     assert.equal((await getSettings()).botPlaceOrderGroups?.a, "first")
     assert.equal((await getSettings()).placeOrderMigrationGroup, "first")
-    await syncPlaceOrders(transport("other"), () => true, "other")
+    await syncAppSettings(transport("other"), () => true, "other")
     assert.equal(docs.has("other"), false, "old group's local values never upload to the new group")
     docs.set("other", { "places:a": { at: 1, value: { order: DEFAULT_PLACE_ORDER, pinCount: 3 } } })
-    await syncPlaceOrders(transport("other"), () => true, "other")
+    await syncAppSettings(transport("other"), () => true, "other")
     assert.equal((await getSettings()).botPlaceOrderGroups?.a, "other")
     assert.equal((await getSettings()).botPlacePinCounts?.a, 3)
     await db.settings.clear()
-    await syncPlaceOrders(transport("first"), () => false, "first")
+    await syncAppSettings(transport("first"), () => false, "first")
     assert.deepEqual(
       await getSettings(),
       {},

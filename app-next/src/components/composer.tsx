@@ -632,7 +632,7 @@ export function Composer({
                 {onContinuousTalk && (
                   <button
                     type="button"
-                    aria-label="Start Continuous Talk"
+                    aria-label="Start a call"
                     onClick={onContinuousTalk}
                     className={cn(voiceControl, idleVoice)}
                   >

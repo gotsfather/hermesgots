@@ -27,8 +27,9 @@ import {
   SparklesIcon,
   WrenchIcon,
 } from "lucide-react"
-import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
+import { offersHostSttGuide, type HostGuideEntry } from "@/lib/host-stt-guide"
 import { readDictation } from "@/chat-next/api"
 import { Button } from "@/components/ui/button"
 
@@ -45,6 +46,7 @@ import { ProvidersPage } from "@/components/providers-page"
 import { SkillsPage } from "@/components/skills-page"
 import { ModelChooser } from "@/components/model-picker"
 import { BrowseTabPage, OpenTabsHere } from "@/components/browse-page"
+import { PhoneHere, PhonePage } from "@/components/phone-page"
 import { Presence } from "@/components/presence"
 import { Previewer } from "@/components/previewer"
 import {
@@ -68,6 +70,7 @@ import { OptionsMenu } from "@/components/options-menu"
 import { AskOnce, BottomSheet, SheetRow } from "@/components/sheets"
 import { renameBot } from "@/lib/bots"
 import { BROWSE_FEATURE, SETUP_PROMPT } from "@/lib/browse"
+import { PHONE_FEATURE } from "@/lib/phone"
 import { cronJobsOf } from "@/lib/cron-jobs"
 import {
   db,
@@ -135,6 +138,9 @@ import { useHostRead } from "@/screens/host-reads"
 const HostSttGuide = lazy(() =>
   import("@/components/host-stt-guide").then((m) => ({ default: m.HostSttGuide })),
 )
+const HostSttSetupCheck = lazy(() =>
+  import("@/components/host-stt-guide").then((m) => ({ default: m.HostSttSetupCheck })),
+)
 const GuideTip = lazy(() =>
   import("@/components/setup-guide-tip").then((m) => ({ default: m.GuideTip })),
 )
@@ -167,6 +173,8 @@ type Sheet =
   | { kind: "delete" }
 
 export interface ProfilePlaceOptions {
+  replayHostStt?: boolean
+  onReplayHandled?: () => void
   /** Whether the profile is the page shown: the hook stays mounted, and reads only then. */
   onScreen: boolean
   tab: ProfileTab
@@ -215,7 +223,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     step: HostGuideStep
     route?: HostGuideRoute
     provider?: string
-    entry?: string
+    entry?: HostGuideEntry
   }>()
   // Coaching state belongs to this bot’s visible profile, not to the app-wide hub.
   const guideScope = onScreen && tab === "profile" ? bot.id : undefined
@@ -405,7 +413,24 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     speechModelOn ? `${speechModelOn.baseUrl}\n${speechModelOn.apiKey}` : "",
   )
   const shownSpeech = speechModel.read.state === "read" ? speechModel.read.value : undefined
-  const setupOffered = has(CONFIG_TABS.stt.feature) && has(SPEECH_MODEL) && has("stt_settings")
+  const setupOffered = offersHostSttGuide(info?.features)
+  // An explicit Settings visit is independent of the first-enable marker. Consume its intent
+  // once so returning from Providers or navigating Back does not restart a dismissed guide.
+  const replay = !!(options.replayHostStt && guideScope && info !== undefined)
+  const [claimedReplay, setClaimedReplay] = useState(false)
+  if (replay !== claimedReplay) {
+    setClaimedReplay(replay)
+    if (replay && setupOffered) setGuide({ step: "offer", entry: "settings-guides" })
+  }
+  const consumeReplay = useEffectEvent(() => {
+    if (!setupOffered) tell.error("This host’s speech guide isn’t available.")
+    options.onReplayHandled?.()
+  })
+  useLayoutEffect(() => {
+    if (replay) consumeReplay()
+  }, [replay])
+  const checkingSetup = stt.read.state !== "read" || speechModel.read.state !== "read"
+  const setupFailed = stt.read.state === "failed" || speechModel.read.state === "failed"
   const setupSeen = useLiveQuery(
     async () =>
       onScreen ? Boolean((await db.settings.get(speechSetupKey(bot.id)))?.value) : false,
@@ -569,9 +594,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const fileHeld = fileOpen ? shownFiles?.find((f) => f.id === fileOpen.id) : undefined
 
   const parent = page ? subpageBack(page) : undefined
-  // A tab of your Chrome covers the whole app, so it is drawn over the hub rather than in its page.
+  // A tab of your Chrome, or the phone, covers the whole app, so it is drawn over the hub rather than in its page.
   const body =
-    page === "browserTab" ? null : page ? (
+    page === "browserTab" || page === "phone" ? null : page ? (
       <ProfileFrame
         name={name}
         back={options.backTo ?? (parent ? subpageTitle(parent) : "Profile")}
@@ -848,6 +873,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
               </>
             ))}
           {tab === "upcoming" && <Upcoming name={name} jobs={jobs} onOpen={onRoutine} />}
+          {tab === "browser" && host && has(PHONE_FEATURE) && (
+            <PhoneHere key={bot.id} name={name} host={host} onOpen={() => onSettings("phone")} />
+          )}
           {tab === "browser" &&
             (host && has(BROWSE_FEATURE) ? (
               <OpenTabsHere
@@ -876,6 +904,9 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const close = () => setSheet(undefined)
   const over = (
     <>
+      {page === "phone" && (
+        <PhonePage key={bot.id} name={name} host={host!} onClose={() => onSettings(undefined)} />
+      )}
       {page === "browserTab" && (
         <BrowseTabPage
           key={`${bot.id}:${options.browserTab}`}
@@ -1061,7 +1092,16 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         !sheet &&
         (!page || page === "providers" || (page === "stt" && guide.step === "offer")) && (
           <Suspense fallback={null}>
-            {guide.step === "route" && (!shownSpeech || (!guideLocal && !guideCloud)) ? (
+            {guide.entry === "settings-guides" && guide.step === "offer" && checkingSetup ? (
+              <HostSttSetupCheck
+                failed={setupFailed}
+                onClose={exitGuide}
+                onRetry={() => {
+                  stt.again()
+                  speechModel.again()
+                }}
+              />
+            ) : guide.step === "route" && (!shownSpeech || (!guideLocal && !guideCloud)) ? (
               <GuideTip
                 alignAnchor="host-stt-dictation-card"
                 anchor="host-stt-enable"
@@ -1095,10 +1135,20 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 local={guideLocal}
                 cloud={guideCloud}
                 readyCloud={readyCloud}
+                configured={
+                  guide.entry === "settings-guides" &&
+                  !!hears &&
+                  rowOn(hears, DICTATION_KEY) &&
+                  !!shownSpeech?.providers.some((p) => p.chosen && p.inUse)
+                }
+                onUseCurrent={() => {
+                  if (shownSpeech)
+                    setGuide({ step: "practice", provider: shownSpeech.provider.name })
+                }}
                 onAccept={startGuide}
                 onDecline={() => {
                   exitGuide()
-                  void rememberSetup().catch(() => undefined)
+                  if (guide.entry !== "settings-guides") void rememberSetup().catch(() => undefined)
                 }}
                 onRoute={chooseRoute}
                 onPractice={() => void practice()}

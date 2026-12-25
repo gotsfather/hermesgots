@@ -2,7 +2,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { chatRows, dayLabel, titleOf, wordsOf } from "../src/chat-next/rows.ts"
+import {
+  chatRows,
+  dayLabel,
+  settledWork,
+  titleOf,
+  withWork,
+  wordsOf,
+} from "../src/chat-next/rows.ts"
 
 const NOW = new Date(2026, 11, 15, 12).getTime()
 const turn = (fields) => ({ user: "", parts: [], done: true, delivered: [], ...fields })
@@ -868,6 +875,56 @@ test("a hand-off is open until the chat moves on, and only the newest one is", (
   )
 })
 
+test("work in your Chrome draws its tab under it, live only while that work goes on", () => {
+  const look = { id: "b1", name: "browse_snapshot", arguments: '{"tab":7}', result: "- link" }
+  const kinds = (rows) => rows.map((row) => (row.k === "browsing" ? `browsing:${row.live}` : row.k))
+  const working = chatRows({
+    turns: [turn({ user: "Find my parcel", done: false, parts: [{ kind: "tools", calls: [look] }] })],
+    running: true,
+  })
+  assert.deepEqual(kinds(working), ["me", "work", "browsing:true"])
+  const said = chatRows({
+    turns: [
+      turn({
+        user: "Find my parcel",
+        parts: [
+          { kind: "tools", calls: [look] },
+          { kind: "text", text: "It comes today." },
+          { kind: "tools", calls: [{ id: "t1", name: "terminal", arguments: '{"command":"ls"}', result: "{}" }] },
+        ],
+      }),
+    ],
+  })
+  assert.deepEqual(kinds(said), ["me", "work", "browsing:false", "bot", "work"])
+  // A simple chat keeps the work for the reply it made, with the tab standing between them.
+  const reply = withWork(said).find(({ row }) => row.k === "bot")
+  assert.equal(reply.work.k, "work")
+})
+
+test("work on the bot's phone draws the phone under it, live only while that work goes on", () => {
+  const tap = { id: "p1", name: "phone_click", arguments: '{"x":10,"y":20}', result: "{}" }
+  const kinds = (rows) => rows.map((row) => (row.k === "phoning" ? `phoning:${row.live}` : row.k))
+  const working = chatRows({
+    turns: [turn({ user: "Mute my phone", done: false, parts: [{ kind: "tools", calls: [tap] }] })],
+    running: true,
+  })
+  assert.deepEqual(kinds(working), ["me", "work", "phoning:true"])
+  const said = chatRows({
+    turns: [
+      turn({
+        user: "Mute my phone",
+        parts: [
+          { kind: "tools", calls: [tap] },
+          { kind: "text", text: "It's on Do Not Disturb." },
+        ],
+      }),
+    ],
+  })
+  assert.deepEqual(kinds(said), ["me", "work", "phoning:false", "bot"])
+  const reply = withWork(said).find(({ row }) => row.k === "bot")
+  assert.equal(reply.work.k, "work")
+})
+
 test("a clarify call with no result yet draws no asked row", () => {
   const rows = chatRows({
     turns: [
@@ -1025,4 +1082,32 @@ test("your bubble carries the names it mentioned, for it to accent", () => {
     ],
   })
   assert.deepEqual(rows.find((row) => row.k === "me").names, ["Scout"])
+})
+
+test("a stretch that left the chat at work keeps its steps, with none of them still running", () => {
+  const [work] = chatRows({
+    turns: [
+      turn({
+        done: false,
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              { id: "a", name: "terminal", label: "pnpm lint", result: "ok" },
+              { id: "b", name: "terminal", label: "pnpm test" },
+            ],
+          },
+        ],
+      }),
+    ],
+    running: true,
+  })
+  assert.equal(work.done, false)
+  assert.equal(work.steps.at(-1).running, true)
+  const settled = settledWork(work)
+  assert.equal(settled.done, true)
+  assert.equal(settled.title, "Ran 2 commands", "it says what it did, not what it is on")
+  assert.equal(settled.steps.length, 2, "every step stays")
+  assert.ok(settled.steps.every((step) => !step.running))
+  assert.equal(settledWork(settled), settled, "one that is over is left as it is")
 })

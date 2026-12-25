@@ -1044,6 +1044,41 @@
   transition: none;
 }
 
+/* The tab of your Chrome under a work row: it grows out of the row as its first picture lands, and
+ * once the work is over it folds back up into it — its track closing, the gap above it taken back,
+ * the picture shrinking toward the row's head as it fades. */
+.browse-live {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: browse-live-in var(--dur-medium2) var(--ease-emphasized-decelerate) both;
+  transition:
+    grid-template-rows var(--dur-medium4) var(--ease-emphasized-accelerate),
+    margin-top var(--dur-medium4) var(--ease-emphasized-accelerate);
+}
+.browse-live-inner {
+  min-height: 0;
+  overflow: hidden;
+  transform-origin: top left;
+  transition:
+    transform var(--dur-medium4) var(--ease-emphasized-accelerate),
+    opacity var(--dur-medium4) var(--ease-emphasized-accelerate);
+}
+.browse-live[data-leaving] {
+  grid-template-rows: 0fr;
+  /* The log's own gap above the row closes with it, so nothing jumps when it goes. */
+  margin-top: -1rem;
+}
+.browse-live[data-leaving] .browse-live-inner {
+  transform: translateY(-1.5rem) scale(0.3);
+  opacity: 0;
+}
+@keyframes browse-live-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem) scale(0.97);
+  }
+}
+
 /* The status pill under the face folds away while Roster is open, so Roster hangs from the face
  * without the name pill between them. Its box stays in the flow and the pill fades up toward the
  * coin; the Roster drop uses the same 200ms decelerate to close the gap. */
@@ -1501,8 +1536,13 @@
   }
   .work-fold,
   .work-fold > .work-fold-inner,
+  .browse-live,
+  .browse-live-inner,
   .status-pill-away {
     transition: none !important;
+  }
+  .browse-live {
+    animation: m-fade-in var(--dur-short2) var(--ease-standard) both !important;
   }
   ::view-transition-old(*) {
     animation: m-fade-out var(--dur-short2) var(--ease-standard) both !important;

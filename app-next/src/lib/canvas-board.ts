@@ -1,13 +1,13 @@
 /**
  * Which canvases show their widget in place of their card in Canvas's list, from which bots, and at
- * which size. Kept on this device, so another phone or computer has its own (the spec's honest needs
- * say so). It is stored under the key the board of widgets used, so the widgets a device had on its
- * board become the canvases that show as their widget.
+ * which size. Kept on this device and synced with the appearance document, so the reader's other
+ * phones and computers show the same faces at the same sizes; what a tile caches of its canvas
+ * (title, version, refresh) is this device's own read and is never synced. It is stored under the key
+ * the board of widgets used, so the widgets a device had on its board became the canvases that show
+ * as their widget.
  */
-import { useSyncExternalStore } from "react"
-
-import { WIDGET_SIZES, type WidgetSize } from "@/lib/widget-sizes"
-import { readLocal, writeLocal } from "@/lib/local"
+import { WIDGET_SIZES, type WidgetSize } from "./widget-sizes.ts"
+import { localRecord } from "./local-record.ts"
 
 export interface BoardTile {
   /** The bot whose canvas it is. */
@@ -27,67 +27,58 @@ export interface BoardTile {
   pending?: boolean
 }
 
-const KEY = "canvas-board"
 const SIZES = new Set<string>(WIDGET_SIZES)
-const heard = new Set<() => void>()
-let held: BoardTile[] | undefined
 
-function read(): BoardTile[] {
-  if (held) return held
-  try {
-    const raw = JSON.parse(readLocal(KEY) ?? "[]") as unknown
-    held = Array.isArray(raw)
-      ? raw.flatMap((t: Record<string, unknown>) =>
-          t && typeof t.bot === "string" && typeof t.id === "string" && SIZES.has(t.size as string)
-            ? [
-                {
-                  bot: t.bot,
-                  id: t.id,
-                  size: t.size as WidgetSize,
-                  ...(typeof t.title === "string" ? { title: t.title } : {}),
-                  ...(typeof t.version === "number" ? { version: t.version } : {}),
-                  ...(typeof t.docsAt === "number" ? { docsAt: t.docsAt } : {}),
-                  ...(typeof t.at === "number" ? { at: t.at } : {}),
-                  ...(typeof t.refresh === "number" ? { refresh: t.refresh } : {}),
-                  ...(t.pending === true ? { pending: true } : {}),
-                  ...(Array.isArray(t.sizes)
-                    ? {
-                        sizes: t.sizes.filter((s): s is WidgetSize => SIZES.has(s as string)),
-                      }
-                    : {}),
-                },
-              ]
-            : [],
-        )
-      : []
-  } catch {
-    held = []
-  }
-  return held
-}
-
-export function setBoard(change: (was: BoardTile[]) => BoardTile[]) {
-  const was = read()
-  const next = change(was)
-  if (next === was) return
-  held = next
-  writeLocal(KEY, JSON.stringify(held))
-  for (const f of heard) f()
+function parseBoard(raw: unknown): BoardTile[] {
+  return Array.isArray(raw)
+    ? raw.flatMap((t: Record<string, unknown>) =>
+        t && typeof t.bot === "string" && typeof t.id === "string" && SIZES.has(t.size as string)
+          ? [
+              {
+                bot: t.bot,
+                id: t.id,
+                size: t.size as WidgetSize,
+                ...(typeof t.title === "string" ? { title: t.title } : {}),
+                ...(typeof t.version === "number" ? { version: t.version } : {}),
+                ...(typeof t.docsAt === "number" ? { docsAt: t.docsAt } : {}),
+                ...(typeof t.at === "number" ? { at: t.at } : {}),
+                ...(typeof t.refresh === "number" ? { refresh: t.refresh } : {}),
+                ...(t.pending === true ? { pending: true } : {}),
+                ...(Array.isArray(t.sizes)
+                  ? {
+                      sizes: t.sizes.filter((s): s is WidgetSize => SIZES.has(s as string)),
+                    }
+                  : {}),
+              },
+            ]
+          : [],
+      )
+    : []
 }
 
 export const sameTile = (a: { bot: string; id: string }, b: { bot: string; id: string }) =>
   a.bot === b.bot && a.id === b.id
 
-export function useBoard(): BoardTile[] {
-  return useSyncExternalStore(
-    (f) => {
-      heard.add(f)
-      return () => heard.delete(f)
-    },
-    read,
-    read,
-  )
-}
+/** The board as the reader chose it: which canvases, at which size. */
+const chosen = (tiles: BoardTile[]) =>
+  tiles.map(({ bot, id, size, pending }) => ({ bot, id, size, ...(pending ? { pending } : {}) }))
+
+export const boardRecord = localRecord<BoardTile[]>({
+  key: "canvas-board",
+  parse: parseBoard,
+  shared: chosen,
+  join: (remote, local) =>
+    remote.map((t) => {
+      const kept = local.find((l) => sameTile(l, t))
+      if (!kept) return t
+      const { pending: _, ...cached } = kept
+      return { ...cached, ...t }
+    }),
+})
+
+export const setBoard = (change: (was: BoardTile[]) => BoardTile[]) => boardRecord.set(change)
+
+export const useBoard = (): BoardTile[] => boardRecord.use()
 
 /**
  * The board's tiles for one bot brought up to date with its canvases as just read: titles, sizes,

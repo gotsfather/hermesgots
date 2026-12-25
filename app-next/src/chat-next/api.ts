@@ -322,14 +322,26 @@ export async function readLiveRun(
   session: string,
   signal?: AbortSignal,
 ): Promise<string | null | undefined> {
+  return (await readLiveWork(connection, session, signal))?.run
+}
+
+/** The same account, with when the session's last run ended, in ms, where the host has seen one end. */
+export async function readLiveWork(
+  connection: Connection,
+  session: string,
+  signal?: AbortSignal,
+): Promise<{ run: string | null; ended?: number } | undefined> {
   try {
     const response = await callHost(connection, `${plugin(connection)}/runs/live`, {
       headers: headers(connection),
       signal: within(signal),
     })
     if (!response.ok) return undefined
-    const { run_ids } = (await response.json()) as { run_ids?: Record<string, string> }
-    return run_ids ? (run_ids[session] ?? null) : undefined
+    const { run_ids, ended } = (await response.json()) as {
+      run_ids?: Record<string, string>
+      ended?: Record<string, number>
+    }
+    return run_ids ? { run: run_ids[session] ?? null, ended: ended?.[session] } : undefined
   } catch {
     return undefined
   }

@@ -434,6 +434,11 @@ function BotHubFor({
       if (segment) turnPage(() => navigate(`${botPath(bot.id, "routines")}/${segment}`), "forward")
     },
     onBrowserTab: (tab) => openBrowserTab(tab),
+    onPhone: () =>
+      turnPage(
+        () => navigate(`${botPath(bot.id, "profile")}/${subpageSegment("phone")}`),
+        "forward",
+      ),
     // The new thread has its chat now: the address names it, so back and a reload find it.
     onStarted: (id) => void navigate(threadPath(bot.id, id), { replace: true }),
   })
@@ -694,6 +699,11 @@ function BotHubFor({
   const useProfileRun = () => useProfilePlace(bot, bots, {
     onScreen: !passing && page === "profile",
     tab: profileTab,
+    replayHostStt: !thread && location.state?.replayGuide === "host-stt",
+    onReplayHandled: () => navigate(location.pathname, {
+      replace: true,
+      state: { ...location.state, replayGuide: undefined },
+    }),
     counts: todayCounts(threads.rows, threads.later),
     jobs: threads.jobs,
     // A tab is a place on the same page, so the address follows it without a step back to undo.
@@ -993,6 +1003,7 @@ function BotHubFor({
   const livePill = (
     <LiveActivityPill
       line={chat.workingLine ?? chat.bot.name}
+      busy={chat.workingLine !== undefined}
       onOpen={chat.workingLine ? chat.openActivity : undefined}
     />
   )
@@ -1259,6 +1270,11 @@ function BotHubFor({
           section={section}
           backTo={backTo}
           hostUrl={hostKey}
+          activeBotId={bot.id}
+          onHostStt={(id) => turnPage(
+            () => navigate(botPath(id, "profile"), { state: { replayGuide: "host-stt" } }),
+            "forward",
+          )}
           onOpen={openSettings}
           onOpenHost={openHost}
           onBack={leaveSettings}

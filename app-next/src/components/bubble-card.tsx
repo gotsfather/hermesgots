@@ -15,10 +15,12 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import type { ReactNode } from "react"
+import { lazy, Suspense, useState, type ReactNode } from "react"
 
 import { BotCoin } from "@/components/bot-coin"
+import { ResizeToggle } from "@/components/resize-corners"
 import { BottomSheet } from "@/components/sheets"
+import type { BubbleFrame } from "@/lib/bubble-frame"
 import {
   BUBBLE_GRANTS,
   allGranted,
@@ -63,7 +65,17 @@ export interface BubbleCardProps {
   onGrant: (grant: BubbleGrant) => void
   onNotNow: () => void
   onPickBot: () => void
+  /** The Bubble's size and transparency; none until the phone answers, and then no Resize. */
+  frame?: BubbleFrame
+  onFrame?: (frame: BubbleFrame) => void
+  /** Starts with Resize open, for its story. */
+  resizing?: boolean
 }
+
+/** Drawn only while Resize is open, so it loads when Resize is pressed. */
+const BubbleResize = lazy(() =>
+  import("@/components/bubble-resize").then((module) => ({ default: module.BubbleResize })),
+)
 
 const FALLBACK_BOT: BubbleBotView = { name: "Bubble", face: readyFace(4) }
 
@@ -82,7 +94,11 @@ export function BubbleCard({
   onGrant,
   onNotNow,
   onPickBot,
+  frame,
+  onFrame,
+  resizing = false,
 }: BubbleCardProps) {
+  const [resize, setResize] = useState(resizing)
   const on = state.enabled
   const lit = on || asking !== null
   const step = asking ? bubbleStep(asking) : null
@@ -263,6 +279,25 @@ export function BubbleCard({
                   <span className="text-[15px] text-muted-foreground">{bot.name}</span>
                   <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
                 </button>
+              )}
+              {frame && (
+                <div
+                  role="group"
+                  aria-label="Bubble size"
+                  className="flex flex-col gap-2 border-t border-border pb-1"
+                >
+                  <ResizeToggle open={resize} onOpen={setResize} />
+                  {resize && (
+                    <Suspense fallback={null}>
+                      <BubbleResize
+                        frame={frame}
+                        onFrame={(next) => onFrame?.(next)}
+                        bot={bot}
+                        local={state.localTranscription}
+                      />
+                    </Suspense>
+                  )}
+                </div>
               )}
             </div>
           )}

@@ -1,44 +1,37 @@
 /**
- * The order you arranged Canvas's grid in, as `bot/id` keys. Kept on this device, like which
- * canvases show as their widget. A canvas you haven't placed yet stands before the ones you have,
- * newest first, so a new one is seen.
+ * The order you arranged Canvas's grid in, as `bot/id` keys, and the cards you made small. Kept on
+ * this device and synced with the appearance document, like which canvases show as their widget, so
+ * every device draws the grid the same. A canvas you haven't placed yet stands before the ones you
+ * have, newest first, so a new one is seen.
  */
-import { useSyncExternalStore } from "react"
+import { localRecord } from "./local-record.ts"
 
-import { readLocal, writeLocal } from "@/lib/local"
+const strings = (raw: unknown) =>
+  Array.isArray(raw) ? raw.filter((k): k is string => typeof k === "string") : []
 
-const KEY = "canvas-order"
-const heard = new Set<() => void>()
-let held: string[] | undefined
-
-function read(): string[] {
-  if (held) return held
-  try {
-    const raw = JSON.parse(readLocal(KEY) ?? "[]") as unknown
-    held = Array.isArray(raw) ? raw.filter((k): k is string => typeof k === "string") : []
-  } catch {
-    held = []
-  }
-  return held
-}
+export const orderRecord = localRecord<string[]>({ key: "canvas-order", parse: strings })
 
 export function setCanvasOrder(change: (was: string[]) => string[]) {
-  const was = read()
-  const next = change(was)
-  if (next === was || String(next) === String(was)) return
-  held = next
-  writeLocal(KEY, JSON.stringify(held))
-  for (const f of heard) f()
+  orderRecord.set((was) => {
+    const next = change(was)
+    return String(next) === String(was) ? was : next
+  })
 }
 
-export function useCanvasOrder(): string[] {
-  return useSyncExternalStore(
-    (f) => {
-      heard.add(f)
-      return () => heard.delete(f)
-    },
-    read,
-    read,
+export const useCanvasOrder = (): string[] => orderRecord.use()
+
+/**
+ * The canvases whose card stands at 2×2 rather than 4×2, by `bot/id` key. A card left out is 4×2, so
+ * a device that never made one small keeps nothing.
+ */
+export const smallCardsRecord = localRecord<string[]>({ key: "canvas-small-cards", parse: strings })
+
+export const useSmallCards = (): string[] => smallCardsRecord.use()
+
+/** Makes one canvas's card small or puts it back to 4×2. */
+export function setCardSmall(key: string, small: boolean) {
+  smallCardsRecord.set((was) =>
+    was.includes(key) === small ? was : small ? [...was, key] : was.filter((k) => k !== key),
   )
 }
 

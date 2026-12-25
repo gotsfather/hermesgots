@@ -518,6 +518,15 @@ const button = (name: string) =>
 
 const says = (words: string) => (document.body.textContent ?? "").includes(words)
 
+/** Presses a tile while the grid is arranged, which puts the resize corners on it. */
+const press = async (key: string) => {
+  const el = document.querySelector(`[data-tile="${key}"] button`)!
+  await act(async () => {
+    for (const type of ["pointerdown", "pointerup", "click"])
+      el.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+  })
+}
+
 test("Canvas's widget sheet offers the home screen in the Android app alone", async () => {
   await mount(at("phone", <CanvasScreen start="widget" />), async () => {
     assert.ok(button("Add to home screen"))
@@ -543,6 +552,9 @@ test("Canvas shows a canvas as its widget where chosen, and its card elsewhere",
 test("arranging the board: tiles open nothing, a face's handle steps its size, a tap outside ends it", async () => {
   await mount(at("tablet", <CanvasScreen start="arrange" />), async () => {
     assert.equal(button("Done"), null, "no Done button")
+    assert.ok(button("Make Energy use another size"), "the first face's corners show")
+    await press("hermes/plants")
+    assert.equal(button("Make Energy use another size"), null, "one tile's corners at a time")
     const handle = button("Make Plant care another size")
     assert.ok(handle)
     await click(handle)
@@ -559,6 +571,24 @@ test("arranging the board: tiles open nothing, a face's handle steps its size, a
     })
     assert.equal(button("Make Plant care another size"), null, "a tap outside ends it")
   })
+})
+
+test("arranging, a card's corner brackets step it to 2×2 and back", async () => {
+  localStorage.clear()
+  await mount(at("tablet", <CanvasScreen start="arrange" />), async () => {
+    const card = () => document.querySelector<HTMLElement>('[data-tile="hermes/spend"]')
+    assert.equal(card()?.dataset.card, "4x2", "a card starts at 4×2")
+    await press("hermes/spend")
+    const frame = card()?.querySelector("[data-resize]")
+    assert.ok(frame, "brackets mark it resizable")
+    assert.equal(frame?.querySelectorAll("[data-corner]").length, 4, "one at each corner")
+    await click(button("Make Spending another size")!)
+    assert.equal(card()?.dataset.card, "2x2", "made small")
+    assert.equal(card()?.style.gridColumn, "span 1")
+    await click(button("Make Spending another size")!)
+    assert.equal(card()?.dataset.card, "4x2", "and back")
+  })
+  localStorage.clear()
 })
 
 test("on a phone only the held tile is arranged, and a tap on another ends it and opens nothing", async () => {
@@ -581,9 +611,10 @@ test("on a phone only the held tile is arranged, and a tap on another ends it an
   })
   await mount(at("tablet", <CanvasScreen start="arrange" />), async () => {
     assert.ok(
-      document.querySelectorAll("[data-resize]").length > 1,
-      "wider, every face is arranged together",
+      document.querySelectorAll('[data-tile][class*="wiggle"]').length > 1,
+      "wider, every tile is arranged together",
     )
+    assert.equal(document.querySelectorAll("[data-resize]").length, 1, "one tile's corners")
   })
 })
 
@@ -1328,7 +1359,7 @@ test("shared research sources preserve claim counts, checked status, callbacks a
   }
 })
 
-test("Continuous Talk keeps the call when browsing and ends only the call", async () => {
+test("a call stays up when browsing and ends only the call", async () => {
   const previous = Object.getOwnPropertyDescriptor(window, "innerWidth")
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
   try {
@@ -1374,7 +1405,7 @@ test("Continuous Talk keeps the call when browsing and ends only the call", asyn
     if (previous) Object.defineProperty(window, "innerWidth", previous)
   }
 })
-test("Continuous Talk shows the latest line and stops the bot from its face", async () => {
+test("a call shows the latest line and stops the bot from its face", async () => {
   await mount(at("phone", <ContinuousTalkPreview start="speaking" />), async () => {
     const panel = document.querySelector("[data-talk-panel]")!
     assert.ok(!panel.querySelector('[aria-label="Toggle captions"]'))
@@ -1389,7 +1420,7 @@ test("Continuous Talk shows the latest line and stops the bot from its face", as
     assert.ok(!document.querySelector('[data-talk-panel] [aria-label="Stop Hermes"]'))
   })
 })
-test("Continuous Talk's Speaker is on out loud and off at the ear", async () => {
+test("a call's Speaker is on out loud and off at the ear", async () => {
   await mount(at("phone", <ContinuousTalkPreview start="earpiece" />), async () => {
     const speaker = () =>
       document.querySelector<HTMLElement>('[data-talk-panel] [aria-label="Speaker"]')!
@@ -1398,7 +1429,7 @@ test("Continuous Talk's Speaker is on out loud and off at the ear", async () => 
     assert.equal(speaker().getAttribute("aria-pressed"), "true")
   })
 })
-test("Continuous Talk has exactly two width-appropriate presentations", async () => {
+test("a call has exactly two width-appropriate presentations", async () => {
   const previous = Object.getOwnPropertyDescriptor(window, "innerWidth")
   try {
     for (const width of [360, 390, 768, 1024, 1280, 1536]) {

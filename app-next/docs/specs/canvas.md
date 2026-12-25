@@ -30,7 +30,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Standalone** · `standalone` · Works today · phone
   Opened from its home-screen shortcut, the page is the whole screen: no head, no list, edge to edge.
 - **Its widget** · `widget` · Works today · phone
-  The widget on a 4×4 home screen grid drawn in lines: drag its corner and it snaps to 2×2, 4×2 or 4×4. Refresh as a stepper under it, then its actions as list rows.
+  The widget one cell in on a 6×6 home screen grid drawn in lines: drag a corner bracket and it lands on 2×2, 4×2 or 4×4. Refresh as a stepper under it, then its actions as list rows.
 - **On the home screen** · `homescreen` · Works today · phone
   The same widgets on Android. Tap one to open the canvas.
 
@@ -52,7 +52,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Every canvas as its card** · `cards` · New in the app · phone
   Nothing chosen yet: every canvas wears its card, a widget or not.
 - **Arrange the board** · `arrange` · New in the app · phone
-  Hold a tile: on a phone it alone wiggles, wider every tile does; a drag moves the one held, a widget's corner handle makes it bigger or smaller, a tap outside ends it.
+  Hold a tile: on a phone it alone wiggles, wider every tile does; a drag moves the one held, a corner bracket makes it bigger or smaller, a tap outside ends it.
 - **Choose a widget** · `picker` · Works today · phone
   Android’s picker when you add a Gots Canvas widget.
 
@@ -96,18 +96,21 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Sizes
 
 - Widget tiles: 170 px a step, so 2×2 is 170 × 170, 4×2 is 356 × 170 and 4×4 is 356 × 356.
-- The widget sheet's grid: 4 × 4 cells of 77 px with 16 px gaps, so two cells are one 170 px step;
-  it scales down to fit a phone sheet.
+- The widget sheet's grid: 6 × 6 cells of 77 px with 16 px gaps, so two cells are one 170 px step,
+  558 px in all, scaled to fit the sheet and never past 350 px: a 2×2 draws at 107 px and a 4×4 at
+  223 px.
 - One grid of square cells, about the 170 px a widget step is drawn at: 2 across on a phone, 4 on a
   tablet, 6 on a desktop, each cell as tall as it is wide. The phone's layout counts its columns by
   the grid's width, so a 768 px tablet held upright draws 4 across rather than twice-size cells.
-- A card takes 4×2 cells. A face takes its widget's size: 2×2, 4×2 or 4×4.
+- A card takes 4×2 cells, or 2×2 made small: its picture keeps the room and the line under the
+  title is left to the bigger card. A face takes its widget's size: 2×2, 4×2 or 4×4.
 - The grid packs densely, so a 2×2 face fills a gap a card leaves.
 - Changes beside a page: 380 px. On a phone they cover the page.
 
 ### Where Canvas lives
 
-- Stays one of the places, after Threads.
+- Stays one of the places, after Threads. Its icon is three shapes (`Shapes`), anything it can
+  make: not the frame a page or a widget wears, nor a grid like More's.
 - Opens on the canvases: the title and its lead line, then the grid. No second heading and no
   filters; archived canvases stand faded at the end of the grid.
 - The Gallery's canvases, and importing a canvas file, are in the Marketplace under Canvases
@@ -133,15 +136,20 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   The arrangement syncs with the rest of Places, up to 12 canvases: a 13th is refused with a note,
   never swapped for one already in. A canvas this device saw and a later read no longer has, or one
   whose bot is gone, leaves Places; one added on another device and not read here yet stays, drawn
-  with the frame and named Canvas. Its open page stays a nested screen: no dock under it on a phone.
+  with the Canvas icon and named Canvas. Its open page stays a nested screen: no dock under it on a phone.
 
 ### The widget sheet
 
 - The widget stands on a home screen's grid, drawn as hairlines down the middle of the gaps between
-  cells, at the top left, drawn at its size.
-- Drag the corner: a frame follows the finger and the widget snaps to the nearest of 2×2, 4×2 and
-  4×4, drawn at that size as it goes. There is no tall 2×4. A tap on a cell sizes it to the smallest
-  size that reaches it, and the corner, 44 px whatever the grid's scale, takes the arrow keys.
+  cells, drawn at its size. The grid is 6×6 with the widget one cell in from the top left, so even
+  at 4×4 a free cell stands round it on every side. It is scaled to fit 350 px, what a phone's
+  sheet gives it, and no wider screen draws it bigger; the sheet's card there is 390 px, a phone's
+  width, so the grid fills it from side to side.
+- Its handles are the brackets Canvas's tiles and Mac dictation's overlay wear, one round each
+  corner. Dragging any of them grows or shrinks the widget itself under the finger, from its top
+  left, drawn for the nearest of 2×2, 4×2 and 4×4 with a tick as it crosses into another, and it
+  lands on that size when let go. There is no tall 2×4. A tap on a cell sizes it to the smallest
+  size that reaches it, and the first bracket, 44 px whatever the grid's scale, takes the arrow keys.
 - No size label: the grid says it. A size the widget isn't made for is drawn faded inside a dashed
   frame, with Not made yet over the grid and a line saying to ask for it in Change it.
 - Light or dark is one icon button over the grid. Under a divider, Refresh is a stepped slider from
@@ -164,14 +172,28 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - Hold any tile for about half a second to start arranging; the press that starts it opens
   nothing. On a phone only the tile held is arranged, one at a time: it alone wiggles and shows its
-  handle, and the rest of the list still scrolls. Wider, every tile wiggles. A tap on a tile being
+  brackets, and the rest of the list still scrolls. Wider, every tile wiggles. A tap on a tile being
   arranged opens nothing; a tap anywhere else ends it, and a tap on another tile opens nothing
   either. A scroll doesn't end it. There is no Done button.
 - Drag the held tile over another to move it there; the grid packs around it.
-- A face's corner handle drags it bigger or smaller among the sizes its widget allows (a tap on
-  the handle steps to the next size). A card stays 4×2: to make it small, show it as its widget.
-- The order is kept on this device. A canvas not placed yet stands first, so a new one is seen;
-  pinning a canvas puts it first in your order.
+- A tile that can change size is resized as Mac dictation's overlay is: a rounded bracket round
+  each of its four corners, following the tile's own curve a few pixels out; no icon and no border.
+  One tile shows its brackets at a time, so two tiles' corners never meet in a gap: on a phone the
+  one held, wider the last one pressed. A face sizes among the sizes its widget allows, a card
+  between 2×2 and 4×2.
+- Dragging any bracket grows or shrinks the tile itself under the finger, away from the opposite
+  corner, with the held bracket in the accent colour and a haptic tick each time it crosses into
+  another size; letting go lands it on the nearest size. A tap on a bracket steps to the next size,
+  and the first one takes the arrow keys.
+- The layout follows the reader to every device (ADR 0339): which canvases show as their widget, at
+  which size, the order and the small cards. A canvas not placed yet stands first, so a new one is
+  seen; pinning a canvas puts it first in your order.
+
+### Drawing tiles
+
+- A face opens on what it last drew in this session, never a spinner, and a new drawing (fresher
+  data, another size, the other mode) is made behind it and swapped in once drawn. A read that
+  brings back the same version and data draws nothing again.
 
 ### What widgets do today
 

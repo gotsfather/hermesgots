@@ -60,7 +60,7 @@ def near(a, b, delta=1.5):
 
 def check_state(page, state, w, h, theme):
     if state == "intro":
-        dlg = page.get_by_role("alertdialog", name="Set up Host STT?")
+        dlg = page.get_by_role("alertdialog", name="Set up speech-to-text?")
         dlg.wait_for()
         r = dlg.bounding_box()
         assert r and r["x"] >= 12 and r["y"] >= 12 and r["y"]+r["height"] <= h-12, (state, w, theme, r)

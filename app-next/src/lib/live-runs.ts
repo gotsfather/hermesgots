@@ -9,6 +9,7 @@ import type { Profile } from "@/lib/db"
 import { equal } from "@/lib/equal"
 import { READ_TIMEOUT_MS, RUNS_MS } from "@/lib/freshness"
 import { pluginCall } from "@/lib/plugin-info"
+import { onWake } from "@/lib/wake"
 
 import { reasonText, type WaitingReason } from "./wait-text"
 
@@ -273,6 +274,22 @@ function announce() {
   for (const listener of listeners) listener()
 }
 
+const answerListeners = new Map<string, Set<(live: LiveRuns) => void>>()
+
+/**
+ * Hears every answer this bot's host gives, the ones that say what the last did included, which the
+ * hooks below never announce. Returns the cleanup.
+ */
+export function onRunsAnswer(botId: string, listener: (live: LiveRuns) => void) {
+  const held = answerListeners.get(botId) ?? new Set()
+  answerListeners.set(botId, held)
+  held.add(listener)
+  return () => {
+    held.delete(listener)
+    if (!held.size && answerListeners.get(botId) === held) answerListeners.delete(botId)
+  }
+}
+
 const known = new Map<string, Profile>()
 
 async function poll(first: Profile, chain: number) {
@@ -295,6 +312,8 @@ async function poll(first: Profile, chain: number) {
       if (changed) answers.set(bot.id, next)
       const dropped = dropSeenMarks(bot.id, askedAt)
       if (changed || dropped) announce()
+      const answer = answers.get(bot.id) ?? next
+      for (const listener of answerListeners.get(bot.id) ?? []) listener(answer)
     } catch {
       // An older plugin or an unreachable host: the last answer stands until one comes.
     }
@@ -317,6 +336,15 @@ function restart(bot: Profile) {
 export function refreshRuns(bot: Profile) {
   restart(bot)
 }
+
+// Nothing is read while the app is out of view, so coming back to it reads at once rather than
+// drawing the bots as they were for the rest of a poll's wait.
+onWake(() => {
+  for (const id of watchers.keys()) {
+    const bot = known.get(id)
+    if (bot) restart(bot)
+  }
+})
 
 const EMPTY_RUNS = new Map<string, LiveRuns>()
 interface Cached {

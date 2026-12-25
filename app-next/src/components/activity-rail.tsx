@@ -6,7 +6,7 @@
  * stream, where a developer reads it.
  */
 import { ChevronRightIcon, SparklesIcon, XIcon } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import type { ChatRow } from "@/chat-next/rows"
 import { cn } from "@/lib/utils"
@@ -22,12 +22,21 @@ export type ActivityWork = Extract<ChatRow, { k: "work" }>
  * activity. When the bot is idle it shows its name as a plain label instead — there is no live
  * activity to open, so it is not a button and carries no chevron. It sits almost on the coin and
  * carries no spinner of its own — the coin's working state says the bot is busy. */
-export function LiveActivityPill({ line, onOpen }: { line: string; onOpen?: () => void }) {
+export function LiveActivityPill({
+  line,
+  busy = false,
+  onOpen,
+}: {
+  line: string
+  /** The bot works with no step to open yet: the line says so, and takes no press. */
+  busy?: boolean
+  onOpen?: () => void
+}) {
   const base =
     "-mt-1 inline-flex h-7 max-w-[220px] items-center gap-1.5 rounded-full bg-popover/95 px-2.5 text-sm font-semibold whitespace-nowrap text-foreground shadow-sm ring-1 ring-border backdrop-blur-md"
   if (!onOpen) {
     return (
-      <span data-live-pill="idle" className={base}>
+      <span data-live-pill={busy ? "working" : "idle"} className={base}>
         <span className="truncate">{line}</span>
       </span>
     )
@@ -76,7 +85,7 @@ function subtitleOf(work: ActivityWork) {
   return `${work.title} - ${stepsOf(work)}`
 }
 
-/** A finished reply: prose, and the one pill its tap reveals. */
+/** A finished reply: prose, and the one pill its tap reveals until the next tap elsewhere. */
 export function ActivityReveal({
   work,
   onOpen,
@@ -88,9 +97,20 @@ export function ActivityReveal({
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  // A tap anywhere else puts the reply back. A click rather than a press, so scrolling the chat
+  // leaves it open, and caught on the way down, so a control that keeps its click still counts.
+  useEffect(() => {
+    if (!open) return
+    const outside = (event: MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener("click", outside, true)
+    return () => document.removeEventListener("click", outside, true)
+  }, [open])
   if (!work) return children
   return (
-    <div className="flex flex-col gap-1.5">
+    <div ref={root} className="flex flex-col gap-1.5">
       {/* A plain tap on the reply's words, never on its own buttons or links, and never a drag
           that selects text. Not a button itself: the reply holds real ones. The reply's markdown
           carries its own data-slot, so guard only the actions row and the real controls. */}
