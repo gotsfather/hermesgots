@@ -349,7 +349,8 @@ export function FactoryScreen({ start = "line" }: { start?: FactoryStart }) {
       held={resting || start === "blocked"}
       onOpen={open}
       empty={{
-        ready: (
+        // With nothing at all waiting, the page has said this already.
+        ready: start !== "quiet" && (
           <Hint>
             {start === "blocked" ? "Can’t read issues" : "Label an issue ready-for-agent"}
           </Hint>
