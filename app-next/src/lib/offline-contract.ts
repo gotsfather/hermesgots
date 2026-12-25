@@ -395,7 +395,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "src/lib/market-host.ts",
     kind: "host-read",
     contract: "online-only",
-    note: "The marketplace's shelves, listings and pictures come from the bot's host, which reads the sources; adding, switching off and removing are writes and are refused with it away.",
+    note: "The marketplace's shelves, listings, pictures and canvas screenshots come from the bot's host, which reads the sources; adding, switching off and removing are writes and are refused with it away.",
   },
   {
     item: "src/lib/webbridge-host.ts",

@@ -227,25 +227,50 @@ def _canvas_row(entry: Dict[str, Any]) -> Dict[str, Any]:
         "does": sources.one_line(summary), "about": summary, "by": GALLERY_BY,
         "version": entry["version"], "canvasMark": text(entry.get("mark")),
         "tags": [text(entry.get("category")).lower()] if entry.get("category") else [],
+        "category": text(entry.get("category")), "screens": entry.get("screens") or None,
     }
     return {k: v for k, v in row.items() if v not in ("", None, [])}
+
+
+def _gallery() -> Dict[str, Any]:
+    from . import gallery
+    from .canvases import CanvasError
+
+    try:
+        return gallery.listing(_plugin_version())
+    except CanvasError as error:
+        raise MarketError(str(error), error.status) from error
 
 
 def _canvas_rows() -> List[Dict[str, Any]]:
     """The Gallery's canvases this host can install, as listings. One that needs a newer plugin is
     left out, as the Gallery's own sheet left it out, since adding it could only be refused."""
-    from . import gallery
-    from .canvases import CanvasError
+    return [_canvas_row(entry) for entry in _gallery()["canvases"] if not entry.get("needs")]
 
-    try:
-        found = gallery.listing(_plugin_version())["canvases"]
-    except CanvasError as error:
-        raise MarketError(str(error), error.status) from error
-    return [_canvas_row(entry) for entry in found if not entry.get("needs")]
+
+OTHER_CANVASES = "More canvases"
 
 
 def _canvas_shelves() -> List[Shelf]:
-    return [("gallery", "Gallery", _canvas_rows)]
+    """One shelf a category, in the order the store names them, then any it doesn't name by name,
+    and the ones with no category last. A store that can't be read is one shelf whose read fails,
+    so the tab says so as it did before it had shelves (ADR 0335)."""
+    try:
+        held = _gallery()
+    except MarketError:
+        return [("gallery", "Gallery", _canvas_rows)]
+    found = {row.get("category", "") for row in _canvas_rows()}
+    order = [one for one in held.get("categories", []) if one in found]
+    order += sorted(one for one in found if one and one not in order)
+    order += [""] if "" in found else []
+
+    def of(category: str) -> List[Dict[str, Any]]:
+        return [row for row in _canvas_rows() if row.get("category", "") == category]
+
+    return [
+        (f"category-{one.lower() or 'other'}", one or OTHER_CANVASES, lambda one=one: of(one))
+        for one in order
+    ]
 
 
 def search_canvases(query: str) -> List[Dict[str, Any]]:
@@ -440,6 +465,20 @@ def _fetched(reader: Any, url: str) -> Optional[Tuple[bytes, str]]:
         return None
     kind = _picture_type(body)
     return (body, kind) if kind and len(body) <= MAX_PICTURE else None
+
+
+def screen(_profile: Optional[str], listing_id: Any, number: Any, theme: Any) -> bytes:
+    """One of a Gallery canvas's screenshots, fetched by the host at the commit the index pins. Blocking."""
+    from . import gallery
+    from .canvases import CanvasError
+
+    kind, key = _split(listing_id)
+    if kind != "canvas":
+        raise MarketError("Only a canvas has screenshots.", 404)
+    try:
+        return gallery.screen(key, number, text(theme))
+    except CanvasError as error:
+        raise MarketError(str(error), error.status) from error
 
 
 # ---------------------------------------------------------------------------------------- what's added

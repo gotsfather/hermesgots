@@ -49,6 +49,7 @@ const CANVAS = {
   does: "Saves links",
   by: "Gots Gallery",
   canvasMark: "bookmark",
+  screens: 2,
 }
 const LISTED = [SKILL, SERVER, KEYED, CANVAS]
 
@@ -103,6 +104,10 @@ function host(ends: Record<string, Raw>, features = ["market", "market_skills", 
       mine.added = []
       mine.jobs = []
       return has()
+    }
+    if (route === "/market/screen") {
+      writes.push({ at: url.host, route, body: Object.fromEntries(url.searchParams) })
+      return new Response(new Blob(["RIFF"], { type: "image/webp" }))
     }
     if (route === "/mcp/custom") return json({})
     if (route === "/canvases/import" && body)
@@ -496,6 +501,30 @@ test("a sign-in comes back to the bot and server it was started for, and nowhere
 })
 
 const CANVAS_HOST = ["market", "market_skills", "market_canvases"]
+
+test("a canvas's page shows its screenshots, each asked of the host in the app's theme", async () => {
+  const at = host({}, CANVAS_HOST)
+  const make = URL.createObjectURL
+  URL.createObjectURL = (() => "blob:screen") as typeof URL.createObjectURL
+  try {
+    await place(`item?id=${encodeURIComponent(CANVAS.id)}`, async () => {
+      await until(
+        () => document.querySelectorAll('img[alt^="Pocket, screenshot"]').length === 2,
+        "both screenshots are drawn",
+      )
+      assert.deepEqual(
+        at.of("/market/screen").map((one) => [one.n, one.theme]),
+        [
+          ["1", "light"],
+          ["2", "light"],
+        ],
+      )
+      assert.equal(at.of("/market/screen")[0].id, CANVAS.id)
+    })
+  } finally {
+    URL.createObjectURL = make
+  }
+})
 
 test("a Gallery canvas is added like any listing, for the bot the app names", async () => {
   const at = host({}, CANVAS_HOST)
