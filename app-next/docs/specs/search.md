@@ -5,7 +5,7 @@ across every bot at once. It lies over the page it was opened on, so closing it 
 were.
 
 The owner picked the list over a timeline and a board of cards (2026-12-25). What is inside a thing
-needs a host on Gots plugin 0.174.0 or newer; names need nothing.
+needs a host on Gots plugin 0.177.0 or newer; names need nothing.
 
 - **In the app:** `LiveSearch` in `src/screens/live-search.tsx`, over `Search` in
   `src/components/search-panel.tsx`
@@ -140,7 +140,7 @@ named, tagged or started unlike its line here fails the tests.
 | Canvas | The kept list | Future: a page's text isn't indexed |
 | Routines, projects | The kept lists | |
 
-- **The host's half is one route**, `GET search?q=` (`plugin/search.py`, ADR 0334), asked of each bot
+- **The host's half is one route**, `GET search?q=` (`plugin/search.py`, ADR 0336), asked of each bot
   by itself, since a bot's sessions are in its own profile's store. It is asked once the typing rests,
   from the second letter on. A host on an older plugin gives names, and a line says so.
 - Opening Search reads each host's lists again, at most once a minute.
