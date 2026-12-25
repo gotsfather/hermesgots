@@ -11,12 +11,27 @@ import {
   type SettingSource,
 } from "@anthropic-ai/claude-agent-sdk"
 import { SKIPPED_ANSWER, type ApprovalChoice, type Usage } from "../model/runs.ts"
-import type { Agent, AgentTurnHandle, PermissionMode, TurnCallbacks, TurnRequest } from "./types.ts"
+import type {
+  Agent,
+  AgentModelInfo,
+  AgentTurnHandle,
+  PermissionMode,
+  TurnCallbacks,
+  TurnRequest,
+} from "./types.ts"
 
 const DEFAULT_IDLE_MS = 180_000
 const DEFAULT_MAX_LINE_BYTES = 4 * 1024 * 1024
 const DEFAULT_SETTING_SOURCES: SettingSource[] = ["user", "project", "local"]
 const INTERRUPT_WAIT_MS = 1500
+const MODELS_CACHE_MS = 5 * 60_000
+const FALLBACK_MODELS: AgentModelInfo[] = [
+  { id: "default", displayName: "Default", isDefault: true },
+  { id: "opus", displayName: "Opus" },
+  { id: "sonnet", displayName: "Sonnet" },
+  { id: "haiku", displayName: "Haiku" },
+]
+const VALID_TODO_STATUSES = new Set(["pending", "in_progress", "completed", "cancelled"])
 
 export type ClaudeQueryFn = (params: {
   prompt: string | AsyncIterable<SDKUserMessage>
@@ -217,6 +232,10 @@ interface ActiveClaudeTurn {
   emittedToolEnds: Set<string>
   clarifyToolIds: Set<string>
   toolNames: Map<string, string>
+  todoPayloads: Map<
+    string,
+    { revision: number; todos: Array<{ id: string; content: string; status: string }> }
+  >
   stopping: boolean
   settled: boolean
   resolveDone: () => void
@@ -256,6 +275,8 @@ export class ClaudeAgent implements Agent {
   #settingSources: SettingSource[]
   #defaultMode: PermissionMode
   #sessions = new Map<string, WarmSession>()
+  #todoRevisionByKey = new Map<string, number>()
+  #cachedModels?: { at: number; models: AgentModelInfo[] }
 
   constructor(options: ClaudeAgentOptions = {}) {
     this.#queryFn = options.queryFn ?? sdkQuery
@@ -585,8 +606,30 @@ export class ClaudeAgent implements Agent {
                 if (block.name === "AskUserQuestion") continue
                 if (turn.emittedToolStarts.has(block.id)) continue
                 turn.emittedToolStarts.add(block.id)
-                turn.toolNames.set(block.id, block.name)
                 const inputObj = isPlainRecord(block.input) ? block.input : {}
+                if (block.name === "TodoWrite") {
+                  const rawTodos = Array.isArray(inputObj.todos) ? inputObj.todos : []
+                  const todos = rawTodos.flatMap((entry, idx) => {
+                    if (!isPlainRecord(entry)) return []
+                    const content = typeof entry.content === "string" ? entry.content.trim() : ""
+                    const status = typeof entry.status === "string" ? entry.status : ""
+                    if (!content || !VALID_TODO_STATUSES.has(status)) return []
+                    return [{ id: String(idx + 1), content, status }]
+                  })
+                  const revision = (this.#todoRevisionByKey.get(session.key) ?? 0) + 1
+                  this.#todoRevisionByKey.set(session.key, revision)
+                  turn.toolNames.set(block.id, "todo_list")
+                  turn.todoPayloads.set(block.id, { revision, todos })
+                  await turn.callbacks.emit({
+                    type: "tool_started",
+                    toolCallId: block.id,
+                    tool: "todo_list",
+                    argumentsJson: JSON.stringify({ todos }),
+                    preview: `planning ${todos.length} task(s)`,
+                  })
+                  continue
+                }
+                turn.toolNames.set(block.id, block.name)
                 await turn.callbacks.emit({
                   type: "tool_started",
                   toolCallId: block.id,
@@ -628,6 +671,18 @@ export class ClaudeAgent implements Agent {
               }
               turn.emittedToolEnds.add(toolCallId)
               const tool = turn.toolNames.get(toolCallId) ?? "tool"
+              const todoPayload = turn.todoPayloads.get(toolCallId)
+              if (todoPayload && !block.is_error) {
+                await turn.callbacks.emit({
+                  type: "tool_completed",
+                  toolCallId,
+                  tool: "todo_list",
+                  result: JSON.stringify(todoPayload),
+                  error: false,
+                  preview: `${todoPayload.todos.length} task(s)`,
+                })
+                continue
+              }
               const result = toolResultText(block.content)
               await turn.callbacks.emit({
                 type: "tool_completed",
@@ -762,6 +817,7 @@ export class ClaudeAgent implements Agent {
       emittedToolEnds: new Set(),
       clarifyToolIds: new Set(),
       toolNames: new Map(),
+      todoPayloads: new Map(),
       stopping: false,
       settled: false,
       resolveDone,
@@ -799,7 +855,51 @@ export class ClaudeAgent implements Agent {
       }
     }
 
-    return { done, stop }
+    const steer = async (text: string): Promise<boolean> => {
+      if (turn.settled || turn.stopping || session.closed || turn.callbacks.isStopping()) {
+        return false
+      }
+      session.channel.push(makeUserMessage(text, session.agentSessionId))
+      return true
+    }
+
+    return { done, stop, steer }
+  }
+
+  async listModels(): Promise<AgentModelInfo[]> {
+    if (this.#cachedModels && Date.now() - this.#cachedModels.at < MODELS_CACHE_MS) {
+      return this.#cachedModels.models
+    }
+    const warm = [...this.#sessions.values()].find(
+      (s) => !s.closed && typeof s.query.supportedModels === "function",
+    )
+    if (warm) {
+      try {
+        const listed = await warm.query.supportedModels()
+        if (Array.isArray(listed) && listed.length > 0) {
+          const models: AgentModelInfo[] = listed
+            .filter((entry) => typeof entry?.value === "string" && entry.value.trim())
+            .map((entry, idx) => ({
+              id: entry.value,
+              displayName:
+                typeof entry.displayName === "string" && entry.displayName.trim()
+                  ? entry.displayName.trim()
+                  : entry.value,
+              ...(typeof entry.resolvedModel === "string" && entry.resolvedModel
+                ? { resolvedModel: entry.resolvedModel }
+                : {}),
+              ...(entry.value === "default" || idx === 0 ? { isDefault: true } : {}),
+            }))
+          if (models.length > 0) {
+            this.#cachedModels = { at: Date.now(), models }
+            return models
+          }
+        }
+      } catch {
+        // Fall back to static list if live query refuses.
+      }
+    }
+    return FALLBACK_MODELS.map((m) => ({ ...m }))
   }
 
   async shutdown(): Promise<void> {

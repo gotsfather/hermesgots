@@ -166,13 +166,20 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
     let closed = false
     let interruptWake: (() => void) | undefined
     let interruptedThisTurn = false
+    let runningTurn = false
+    let inputDone = false
+    const pendingSteers: string[] = []
+    const incomingTurns: string[] = []
+    let wakeInput: (() => void) | undefined
     activeSessions += 1
 
     const finishSession = () => {
       if (closed) return
       closed = true
+      inputDone = true
       activeSessions = Math.max(0, activeSessions - 1)
       interruptWake?.()
+      wakeInput?.()
       out.end()
     }
 
@@ -398,8 +405,34 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
           total += chunk
           emitTextDelta(chunk, msgId)
           await sleep(fakeOptions.slowDelayMs ?? 40)
+          while (pendingSteers.length > 0) {
+            const steerText = pendingSteers.shift()!
+            const addon = ` [steered: ${steerText}]`
+            total += addon
+            emitTextDelta(addon, msgId)
+          }
         }
         if (!closed && !interruptedThisTurn) emitSuccessResult(total)
+        return
+      }
+
+      if (prompt.includes("todo-check")) {
+        const toolUseId = `toolu_${randomUUID().slice(0, 8)}`
+        emitToolUseAndResult(
+          toolUseId,
+          "TodoWrite",
+          {
+            todos: [
+              { content: "Read code", status: "completed", activeForm: "Reading code" },
+              { content: "Write tests", status: "in_progress", activeForm: "Writing tests" },
+              { content: "Ship PR", status: "pending", activeForm: "Shipping PR" },
+            ],
+          },
+          "Todos have been modified successfully.",
+        )
+        const reply = "Updated task list."
+        emitTextDelta(reply, msgId)
+        emitSuccessResult(reply)
         return
       }
 
@@ -577,12 +610,47 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
     void (async () => {
       try {
         if (typeof params.prompt === "string") {
+          runningTurn = true
           await runTurn(params.prompt)
+          runningTurn = false
         } else {
-          for await (const msg of params.prompt) {
-            if (closed) break
-            await runTurn(userTextOf(msg))
+          const promptStream = params.prompt
+          const readerDone = (async () => {
+            try {
+              for await (const msg of promptStream) {
+                if (closed) break
+                const text = userTextOf(msg)
+                if (runningTurn) {
+                  pendingSteers.push(text)
+                } else {
+                  incomingTurns.push(text)
+                  wakeInput?.()
+                }
+              }
+            } finally {
+              inputDone = true
+              wakeInput?.()
+            }
+          })()
+
+          while (!closed) {
+            if (incomingTurns.length === 0) {
+              if (inputDone) break
+              await new Promise<void>((resolve) => {
+                wakeInput = resolve
+              })
+              wakeInput = undefined
+              continue
+            }
+            const nextPrompt = incomingTurns.shift()!
+            runningTurn = true
+            try {
+              await runTurn(nextPrompt)
+            } finally {
+              runningTurn = false
+            }
           }
+          await readerDone
         }
       } catch (err) {
         out.fail(err)
@@ -610,6 +678,34 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
         interruptedThisTurn = true
         interruptWake?.()
         return undefined
+      },
+      async supportedModels() {
+        return [
+          {
+            value: "default",
+            resolvedModel: "claude-opus-5-5",
+            displayName: "Default (recommended)",
+            description: "Opus 5.5",
+          },
+          {
+            value: "opus",
+            resolvedModel: "claude-opus-5-5",
+            displayName: "Opus 5.5",
+            description: "For complex work",
+          },
+          {
+            value: "sonnet",
+            resolvedModel: "claude-sonnet-5",
+            displayName: "Sonnet",
+            description: "Balanced",
+          },
+          {
+            value: "haiku",
+            resolvedModel: "claude-haiku-5-5",
+            displayName: "Haiku",
+            description: "Fast",
+          },
+        ]
       },
       close() {
         finishSession()

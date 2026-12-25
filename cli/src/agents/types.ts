@@ -57,13 +57,22 @@ export interface TurnCallbacks {
   isStopping(): boolean
 }
 
+export interface AgentModelInfo {
+  id: string
+  displayName: string
+  resolvedModel?: string
+  isDefault?: boolean
+}
+
 export interface AgentTurnHandle {
   done: Promise<void>
   stop(): Promise<void>
+  steer?(text: string): Promise<boolean>
 }
 
 export interface Agent {
   readonly kind: "claude" | "codex" | "fake"
   startTurn(request: TurnRequest, callbacks: TurnCallbacks): AgentTurnHandle
+  listModels?(): Promise<AgentModelInfo[]>
   shutdown(): Promise<void>
 }
