@@ -263,8 +263,11 @@ export type ThreadEvent =
   | { type: "steers-lapsed" }
   /** A read the host answered with something other than the rows: said as a toast, drawn nowhere. */
   | { type: "read-failed" }
-  /** `run` is the run being joined: a wait this page already read for it is that run's own. */
-  | { type: "attach"; run: string }
+  /**
+   * `run` is the run being joined: a wait this page already read for it is that run's own. `fresh` is
+   * a run that began after the last turn here was over, whose own row the host has yet to write.
+   */
+  | { type: "attach"; run: string; fresh?: boolean }
   /**
    * The prompt the run's own status says it waits on, read as the page joins it: a host sends a
    * request only to the subscribers it has at the time, so one that joins in flight has no other
@@ -1331,7 +1334,8 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         landing === undefined &&
         !folded.some(
           (one) =>
-            one.user === watched.user &&
+            // A turn joined before its row was written has no words of its own to be known by.
+            (!watched.user || one.user === watched.user) &&
             one.row !== undefined &&
             (before === undefined || one.row > before),
         )
@@ -1511,8 +1515,12 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // again from nothing — but the wait this page read off the run's own status is the run's, and
       // a join of the same run keeps it.
       const folded = foldedOf(state.rows, state)
-      const fresh = startedBy(state, event.run)
-      const last = fresh ? startedTurn(fresh) : turnsOf(folded, state.live, state.waiting).at(-1)
+      const queued = startedBy(state, event.run)
+      const last = queued
+        ? startedTurn(queued)
+        : event.fresh
+          ? undefined
+          : turnsOf(folded, state.live, state.waiting).at(-1)
       const waiting = state.waiting?.run === event.run ? state.waiting : undefined
       // A join of the run this page was already on keeps the rest of what that run carries too: its
       // replay omits a prompt raised while the page was away, and the call's set is the key a taken

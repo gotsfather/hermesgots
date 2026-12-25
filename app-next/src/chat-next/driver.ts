@@ -43,6 +43,7 @@ import {
   queueMessage,
   readAgents,
   readLiveRun,
+  readLiveWork,
   readNewest,
   readPage,
   readQueue,
@@ -381,6 +382,7 @@ export class ChatDriver {
     this.live = live
     const after = this.hostWorking()
     if (before !== after) this.set({})
+    if (session && !live.running.has(session) && !live.runs[session]) this.noteRest()
     // Work this page never followed — a wake after a helper, a turn sent from elsewhere, a Main turn
     // the host ran with no run to join — ends with the poll alone saying so: its reply is read then,
     // rather than when the chat is next opened.
@@ -390,6 +392,32 @@ export class ChatDriver {
     const moved = ended !== undefined && (first ? ended > this.readAt : ended !== endedBefore)
     if (!after && (before || moved || (!this.opening && this.unfinished()))) void this.catchUp()
     this.joinLive()
+  }
+
+  /** The row of the last turn that stood finished here while the host named no run at work. */
+  private restedOn?: number
+
+  /** Takes the host's word that no run goes: the last turn here, where it is finished, is over. */
+  private noteRest() {
+    const last = this.snap.turns.at(-1)
+    if (!this.snap.busy) this.restedOn = last?.done ? last.row : undefined
+  }
+
+  /**
+   * Whether the last turn here was over before the run now going began: a turn started on another
+   * device, or a wake after a helper, whose row Hermes has yet to write. Its work would otherwise be
+   * taken for the finished turn's and stay hidden behind it. A copy can read as finished while its own
+   * run still goes, so something has to say otherwise: the host at rest over it, or a run that `ended`
+   * after it began. A routine's note is written by no run of this chat's.
+   */
+  private overBefore(ended: number | undefined): boolean {
+    const last = this.snap.turns.at(-1)
+    if (!last?.done) return false
+    return Boolean(
+      last.routine ||
+      (last.row !== undefined && last.row === this.restedOn) ||
+      (last.at !== undefined && ended !== undefined && ended >= last.at),
+    )
   }
 
   /** When the open's read of the rows was asked for, in ms: a run end after it is news to this page. */
@@ -454,7 +482,7 @@ export class ChatDriver {
     const run = this.live.runs[session]
     if (!run || this.following || this.joined.has(run)) return
     this.joined.add(run)
-    this.apply({ type: "attach", run })
+    this.apply({ type: "attach", run, fresh: this.overBefore(this.live.ended[session]) })
     void this.follow(run)
     // A host sends a prompt only to whoever follows at the time: one raised before this page
     // joined is read off the run itself.
@@ -655,7 +683,10 @@ export class ChatDriver {
     }
     // A send this device started from a page that closed may still be on its way: its run is the one
     // to follow, since the host has no sign of it yet. Either way it is asked beside the rows.
-    const live = sendOf(this.session) ?? readLiveRun(this.connection, this.session, signal)
+    const sent = sendOf(this.session)
+    const live = sent
+      ? sent.then((run) => ({ run, ended: undefined }))
+      : readLiveWork(this.connection, this.session, signal)
     this.readAt = Date.now()
     try {
       // The copy already drawn is what the read joins: one page says whether the chat moved, and the
@@ -689,17 +720,19 @@ export class ChatDriver {
     void this.readBeside()
     void this.readFailure()
     void this.readCompactions()
-    const run = await live
+    const { run, ended } = (await live) ?? {}
     if (run && !signal.aborted && !this.following && !this.joined.has(run)) {
       this.joined.add(run)
-      this.apply({ type: "attach", run })
+      this.apply({ type: "attach", run, fresh: this.overBefore(ended) })
       void this.follow(run)
       await this.readWaiting(run)
     }
     if (signal.aborted) return
     this.joinLive()
-    // The host runs nothing here: a turn still unfinished on this page is the rows' to say again.
-    if (run === null && this.unfinished()) void this.catchUp()
+    if (run !== null) return
+    this.noteRest()
+    // Nothing runs, so a turn still unfinished on this page is the rows' to say again.
+    if (this.unfinished()) void this.catchUp()
   }
 
   /** Whether the thread draws a turn of this device's that never ended and that nothing follows. */

@@ -49,6 +49,7 @@ const OLD = [
     timestamp: 2,
   },
 ]
+/** A run begun after the last reply was over: Hermes has written no row for it yet. */
 const RUNNING = { sessions: { "s-main": "running" }, run_ids: { "s-main": "r1" } }
 
 /** A host with one run, `r1`, whose stream the test writes, drops and ends. */
@@ -178,6 +179,11 @@ test("the open activity stays through the bot's words, its next steps and the re
     await fake.event({ event: "message.delta", delta: "First I ran the tests. " })
     await fake.event(command("c2", "pnpm build"))
     await until(() => pill()?.tagName === "BUTTON", "the pill opens the work")
+    assert.match(
+      find('[role="log"]')?.textContent ?? "",
+      /3:12/,
+      "the reply before keeps its place",
+    )
     await click(pill())
     assert.match(panel()?.textContent ?? "", /pnpm build/)
 
@@ -297,23 +303,69 @@ test("coming back to the app asks at once what the bots are doing", async () => 
   })
 })
 
-test("a message sent before leaving a chat is still there, at work, on coming back", async () => {
+/** Drives chats with no screen around them, on a device that holds the bot's chat and nothing of it. */
+async function withDrivers(
+  body: (
+    fake: ReturnType<typeof host>,
+    open: () => ChatDriver,
+    wait: (ok: () => boolean, words: string) => Promise<void>,
+  ) => Promise<void>,
+) {
   const realFetch = globalThis.fetch
   await db.conversations.clear()
   await db.sessionRows.clear()
   await db.sessionStates.clear()
   await db.conversations.put(chat("main", { main: true }))
-  const fake = host()
-  const connection = { server: `${HOST}/v1`, key: "k" }
-  const wait = async (ok: () => boolean, words: string) => {
-    for (let i = 0; i < 100 && !ok(); i += 1) await new Promise((done) => setTimeout(done, 10))
-    assert.ok(ok(), words)
-  }
-  const newest = (driver: ChatDriver) => driver.get().turns.at(-1)
-  const calls = (driver: ChatDriver) =>
-    (newest(driver)?.parts ?? []).flatMap((part) => (part.kind === "tools" ? part.calls : []))
   try {
-    const first = new ChatDriver("p1", connection)
+    await body(
+      host(),
+      () => new ChatDriver("p1", { server: `${HOST}/v1`, key: "k" }),
+      async (ok, words) => {
+        for (let i = 0; i < 100 && !ok(); i += 1) await new Promise((done) => setTimeout(done, 10))
+        assert.ok(ok(), words)
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    await db.conversations.clear()
+    await db.sessionRows.clear()
+    await db.sessionStates.clear()
+  }
+}
+
+const newest = (driver: ChatDriver) => driver.get().turns.at(-1)
+const calls = (driver: ChatDriver) =>
+  (newest(driver)?.parts ?? []).flatMap((part) => (part.kind === "tools" ? part.calls : []))
+
+test("a run begun elsewhere draws its work under the finished reply, not behind it", async () => {
+  await withDrivers(async (fake, open, wait) => {
+    fake.said.live = { ...RUNNING, ended: { "s-main": 2_500 } }
+    const driver = open()
+    await driver.open()
+    await wait(() => fake.said.streams === 1, "the run is followed")
+    await fake.event(command("c1", "pnpm build"))
+    await wait(() => calls(driver).length === 1, "its first step is drawn at once")
+    assert.equal(driver.get().turns.length, 2, "as a turn of its own")
+    driver.close()
+  })
+})
+
+test("a reply that reads as finished while its own run goes on is not drawn twice", async () => {
+  await withDrivers(async (fake, open, wait) => {
+    // The last run the host saw end is from before this turn was asked for.
+    fake.said.live = { ...RUNNING, ended: { "s-main": 500 } }
+    const driver = open()
+    await driver.open()
+    await wait(() => fake.said.streams === 1, "the run is followed")
+    await fake.event({ event: "message.delta", delta: "Yes, it finished at 3:12." })
+    assert.equal(driver.get().turns.length, 1)
+    driver.close()
+  })
+})
+
+test("a message sent before leaving a chat is still there, at work, on coming back", async () => {
+  await withDrivers(async (fake, open, wait) => {
+    const first = open()
     await first.open()
     await first.send("Check the build")
     await wait(() => fake.said.streams === 1, "the run is followed")
@@ -324,7 +376,7 @@ test("a message sent before leaving a chat is still there, at work, on coming ba
 
     // Hermes writes a turn's rows once its first round of calls is over, so the host still has none.
     fake.said.live = RUNNING
-    const back = new ChatDriver("p1", connection)
+    const back = open()
     await back.open()
     await wait(() => fake.said.streams === 2, "the run is followed again")
     assert.equal(newest(back)?.user, "Check the build", "the message is still in the chat")
@@ -333,27 +385,13 @@ test("a message sent before leaving a chat is still there, at work, on coming ba
     await wait(() => calls(back).length === 1, "and its work is drawn on it")
     assert.equal(back.get().turns[0].user, "Is the backup done?", "the turn before keeps its reply")
     back.close()
+    await new Promise((done) => setTimeout(done, 50))
 
-    // A run that ended meanwhile, on a host that never wrote the message, leaves nothing standing.
+    // The run ended while the chat was closed and the host never wrote the message.
     fake.said.live = {}
-    const late = new ChatDriver("p1", connection)
+    const late = open()
     await late.open()
-    late.see({
-      running: new Set(),
-      runs: {},
-      approval: new Set(),
-      waiting: {},
-      ranOut: {},
-      subagents: {},
-      waking: {},
-      ended: {},
-    })
     await wait(() => late.get().turns.length === 1, "a turn nothing runs is the host's to say")
     late.close()
-  } finally {
-    globalThis.fetch = realFetch
-    await db.conversations.clear()
-    await db.sessionRows.clear()
-    await db.sessionStates.clear()
-  }
+  })
 })
