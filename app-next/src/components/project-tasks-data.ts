@@ -1,4 +1,4 @@
-/** Sample work for a project's board: its lanes, its tasks, what each lane checks, and its health. */
+/** Sample work for a project's tasks: its lanes, its tasks, what each lane checks, and its health. */
 import { botById } from "./bots"
 import { GREEN_FILL, type Tone } from "./work-marks"
 
@@ -7,45 +7,12 @@ export type WhoId = "you" | "hermes" | "scout" | "courier"
 export type TaskSource = "chat" | "github" | "linear" | "jira" | "meeting"
 export type BoardTone = "muted" | "info" | "green" | "danger" | "merged"
 
-export interface LaneInfo {
-  id: LaneId
-  name: string
-  /** What moves a card on, before lanes check anything, then once they do. */
-  hand: string
-  auto: string
-  empty: string
-}
-
-export const BOARD_LANES: readonly LaneInfo[] = [
-  {
-    id: "backlog",
-    name: "Backlog",
-    hand: "You pick what’s next",
-    auto: "You pick what’s next",
-    empty: "Ideas for later",
-  },
-  {
-    id: "todo",
-    name: "To do",
-    hand: "2 at once",
-    auto: "2 at once",
-    empty: "Ready for a bot to take",
-  },
-  {
-    id: "progress",
-    name: "In progress",
-    hand: "Until its pull request",
-    auto: "4 checks to pass",
-    empty: "Nobody’s on anything",
-  },
-  {
-    id: "review",
-    name: "In review",
-    hand: "You merge it",
-    auto: "2 checks, then you",
-    empty: "No pull requests waiting",
-  },
-  { id: "done", name: "Done", hand: "This week", auto: "This week", empty: "Merged work" },
+export const BOARD_LANES: readonly { id: LaneId; name: string }[] = [
+  { id: "backlog", name: "Backlog" },
+  { id: "todo", name: "To do" },
+  { id: "progress", name: "In progress" },
+  { id: "review", name: "In review" },
+  { id: "done", name: "Done" },
 ]
 
 export const laneOf = (id: LaneId) => BOARD_LANES.find((l) => l.id === id) ?? BOARD_LANES[0]
@@ -77,11 +44,11 @@ export interface Task {
   pr?: TaskPr
   /** How many of its lane's checks it has met. */
   gate?: [number, number]
-  /** Written by someone outside the team. */
-  outside?: boolean
+  /** What its page tells, where that isn't the task's own story. */
+  told?: string
 }
 
-export const REQUEST = "Use Gots offline"
+const REQUEST = "Use Gots offline"
 
 export const TASKS: Task[] = [
   {
@@ -241,45 +208,23 @@ export const TASKS: Task[] = [
 /** The drawer's check failed again after its last try, so it stops and asks. */
 export const STUCK_TASKS = TASKS.map((t): Task =>
   t.id === "drawer"
-    ? { ...t, line: "Stuck after 2 tries", tone: "info", spin: false, needs: true }
+    ? { ...t, line: "Stuck after 2 tries", tone: "info", spin: false, needs: true, told: "stuck" }
     : t,
 )
 
-/** Before lanes check anything, a failed check is yours to look at, and nobody reads the code first. */
-const FIRST: Record<string, Partial<Task>> = {
-  drawer: { line: "A check failed", tone: "danger", spin: false, needs: true },
-  roster: { line: "Ready for you", tone: "info", spin: false, needs: true },
-  read: { line: "Ready for you" },
-}
-const without = (t: Task): Task => ({ ...t, gate: undefined, ...FIRST[t.id] })
-
-export const FIRST_TASKS = TASKS.map(without)
-
-/** What the board can fill today: labelled issues and their pull requests, nothing made in a chat. */
-export const GITHUB_TASKS = FIRST_TASKS.filter((t) => t.source === "github" && t.lane !== "backlog")
-
-/** Work that came in from Linear and Jira, and an issue from someone outside the team. */
-export const SOURCE_TASKS: Task[] = [
+/** An issue someone outside the team wrote. No bot reads it until you say so. */
+export const OUTSIDE_TASKS: Task[] = [
   {
-    id: "stranger",
+    id: "outsider",
     no: "#284",
     source: "github",
     title: "App closes when I open a long thread",
     lane: "backlog",
     line: "From outside your team",
-    tone: "info",
     needs: true,
-    outside: true,
+    told: "outsider",
   },
-  ...TASKS.map((t): Task =>
-    t.id === "dark"
-      ? { ...t, source: "linear", no: "GOT-31" }
-      : t.id === "roster"
-        ? { ...t, source: "jira", no: "APP-118" }
-        : t.id === "since"
-          ? { ...t, source: "linear", no: "GOT-44" }
-          : t,
-  ),
+  ...TASKS,
 ]
 
 export interface BoardProject {
@@ -291,8 +236,8 @@ export interface BoardProject {
   phase: number
   grade: string
   score: number
-  /** Cards in each lane, in the board's order. */
-  lanes: [number, number, number, number, number]
+  /** Tasks a bot is on now. */
+  working: number
   needs: number
   who: WhoId[]
 }
@@ -307,7 +252,7 @@ export const BOARD_PROJECTS: BoardProject[] = [
     phase: 0.2,
     grade: "B",
     score: 82,
-    lanes: [3, 3, 3, 2, 14],
+    working: 3,
     needs: 2,
     who: ["hermes", "scout", "courier"],
   },
@@ -320,7 +265,7 @@ export const BOARD_PROJECTS: BoardProject[] = [
     phase: 0.6,
     grade: "A",
     score: 91,
-    lanes: [2, 4, 1, 1, 6],
+    working: 1,
     needs: 0,
     who: ["courier"],
   },
@@ -333,7 +278,7 @@ export const BOARD_PROJECTS: BoardProject[] = [
     phase: 0.4,
     grade: "C",
     score: 71,
-    lanes: [5, 1, 0, 1, 2],
+    working: 0,
     needs: 1,
     who: ["scout", "hermes"],
   },
@@ -406,64 +351,7 @@ export const REVIEW_CHECKS: LaneCheck[] = [
   { id: "yes", t: "You said yes", by: "you", sub: "You" },
 ]
 
-export const MERGE_CHECKS: LaneCheck[] = [
-  { id: "green", t: "Every GitHub check passes", by: "github", sub: "GitHub" },
-  { id: "small", t: "Under 200 changed lines", by: "github", sub: "GitHub" },
-  { id: "safe", t: "Leaves sign-in, billing and releases alone", by: "github", sub: "GitHub" },
-  { id: "second", t: "A second bot found nothing", by: "bot", sub: "Scout judges" },
-]
-
 /* ---------- Health ---------- */
-
-export const MONTHS = ["Sep", "Oct", "Nov", "Dec"]
-
-/** What one merged pull request cost, by what the bots were doing. Estimated from tokens. */
-export const COST_SERIES = [
-  { name: "Building", color: "var(--chart-3)", values: [5.1, 4.6, 3.8, 2.9] },
-  { name: "Fixing", color: "var(--chart-2)", values: [2.6, 2.9, 1.7, 0.8] },
-  { name: "Reviewing", color: "var(--chart-4)", values: [0.7, 0.8, 0.7, 0.5] },
-]
-
-export const TRENDS = [
-  {
-    id: "quality",
-    name: "Code quality",
-    value: "93%",
-    max: 100,
-    unit: "%",
-    values: [61, 72, 84, 93],
-  },
-  {
-    id: "efficiency",
-    name: "Efficiency",
-    value: "75%",
-    max: 100,
-    unit: "%",
-    values: [58, 66, 62, 75],
-  },
-  {
-    id: "touches",
-    name: "Your touches per PR",
-    value: "1.4",
-    max: 5,
-    unit: "",
-    values: [4.1, 3.2, 2.1, 1.4],
-  },
-  { id: "reverts", name: "Reverted", value: "3%", max: 20, unit: "%", values: [12, 9, 5, 3] },
-]
-
-/** The middle card's wait in each lane, in minutes. */
-export const LANE_WAITS: { id: LaneId; min: number; t: string; you?: boolean }[] = [
-  { id: "todo", min: 40, t: "40 min" },
-  { id: "progress", min: 35, t: "35 min" },
-  { id: "review", min: 210, t: "3 h 30 min", you: true },
-]
-
-export const COSTLY = [
-  { no: "#268", t: "Smoother drawer", cost: "$11.20", why: "5 failed runs" },
-  { no: "#251", t: "Meetings on Android", cost: "$9.80", why: "Asked twice" },
-  { no: "#247", t: "Previewer zoom", cost: "$7.10", why: "Large change" },
-]
 
 export const SCORES = [
   { id: "quality", name: "Code quality", v: 93 },
@@ -515,19 +403,7 @@ export const CHECKUPS = [
   { on: "Dec 24", v: 82 },
 ]
 
-/** How far 20 merge decisions, made without acting on them, matched yours. */
-export const PRACTICE = Array.from({ length: 20 }, (_, i) => i !== 6 && i !== 13)
-
 /* ---------- Words and colours for the above ---------- */
-
-/** Each lane's own colour: its dot, its tint, and its ink on that tint. */
-export const LANE_LOOK: Record<LaneId, { dot: string; tint: string; ink: string }> = {
-  backlog: { dot: "bg-muted-foreground/50", tint: "bg-muted/60", ink: "text-foreground" },
-  todo: { dot: "bg-info", tint: "bg-info/8", ink: "text-info-ink" },
-  progress: { dot: GREEN_FILL, tint: "bg-success/10", ink: "text-success-ink" },
-  review: { dot: "bg-(--chart-2)", tint: "bg-(--chart-2)/10", ink: "text-foreground" },
-  done: { dot: "bg-merged", tint: "bg-merged/8", ink: "text-merged" },
-}
 
 /** Each lane's dot and ink, as the app's other lists open: green is at work, violet is merged. */
 export const LANE_MARK: Record<LaneId, { dot: string; tone?: Tone }> = {
@@ -546,20 +422,3 @@ export const gradeInk = (grade: string) =>
     : grade === "C"
       ? "text-warning-ink"
       : "text-destructive-ink"
-
-/** Which moment of a task's life a page shows. */
-export type TaskMoment =
-  "first" | "working" | "fixing" | "stuck" | "ready" | "merged" | "stranger" | "question"
-
-/** Which moment a task opens at, once lanes check their cards or before they do. */
-export function momentOf(t: Task): TaskMoment {
-  if (t.outside) return "stranger"
-  if (t.lane === "review") return t.gate ? "ready" : "first"
-  if (t.id === "drawer") return t.gate ? "fixing" : "first"
-  if (t.needs) return "question"
-  if (t.lane === "done") return "merged"
-  return t.gate ? "working" : "first"
-}
-
-export const boxLabel = (t: Task) =>
-  t.who && t.who !== "you" ? `Work with ${whoName(t.who)} on this` : "Say what to do with this"

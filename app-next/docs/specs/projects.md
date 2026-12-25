@@ -8,7 +8,7 @@ A project is where your bot builds things for you. Home is a gallery that shows 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
 
-A project’s own page is to be replaced by the board in [project-board.md](project-board.md). Until that
+A project’s own page is to be replaced by its tasks in [project-tasks.md](project-tasks.md). Until that
 is built, the moments below stand.
 
 ## Moments

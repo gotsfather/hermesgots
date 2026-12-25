@@ -13,6 +13,7 @@ import {
   MessagesSquareIcon,
   PauseIcon,
   PlusIcon,
+  RepeatIcon,
   StethoscopeIcon,
 } from "lucide-react"
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
@@ -25,18 +26,20 @@ import { WorkAside } from "./code-parts"
 import { Toast } from "./hub"
 import { MoreButton, OptionsMenu } from "./options-menu"
 import { BackButton, HeadAction, PageFrame, PageSheet, PillButton, SectionHead } from "./page-frame"
-import { ProjectBox } from "./project-board-chat"
+import { ProjectBox } from "./project-tasks-parts"
 import {
   BOARD_LANES,
   FINDINGS,
   GOTS_PROJECT,
   LANE_MARK,
+  OUTSIDE_TASKS,
   PROGRESS_CHECKS,
+  STUCK_TASKS,
   TASKS,
   laneOf,
   type LaneId,
   type Task,
-} from "./project-board-data"
+} from "./project-tasks-data"
 import { FixBody, ProjectHealth, type HealthPage } from "./project-health"
 import { LaneColumn } from "./project-parts"
 import { TaskChat, TaskPage, YesBar } from "./project-task-page"
@@ -48,9 +51,19 @@ import {
   TaskGroup,
   TaskLineRow,
 } from "./project-tasks-parts"
+import { ProjectTasksHome } from "./project-tasks-home"
+import {
+  GitHubSheet,
+  LinearSheet,
+  MergeSheet,
+  SourcesSheet,
+  SprintSheet,
+} from "./project-tasks-sheets"
 import { useDevice } from "./responsive"
 import { SheetFrame, SheetHead, SheetRow } from "./sheets"
-import { LeadParts, LetterCoin } from "./work-marks"
+import { EmptyState, GREEN_FILL, LeadParts, LetterCoin } from "./work-marks"
+
+type SheetId = "options" | "lane" | "sources" | "github" | "linear" | "merge" | "sprint"
 
 interface Begin {
   /** The project’s chat, open. */
@@ -62,8 +75,18 @@ interface Begin {
   shown?: LaneId[]
   task?: string
   checks?: boolean
-  sheet?: "options" | "lane"
+  sheet?: SheetId
   made?: boolean
+  /** The tasks it holds, where they aren't the everyday ones. */
+  tasks?: Task[]
+  /** Every project, rather than this one. */
+  all?: boolean
+  sprint?: boolean
+  paused?: boolean
+  /** GitHub merges what meets your rules. */
+  auto?: boolean
+  /** GitHub can't reach the host. */
+  slow?: boolean
 }
 
 const BEGIN = {
@@ -80,6 +103,19 @@ const BEGIN = {
   failed: { task: "drawer" },
   options: { sheet: "options" },
   lane: { sheet: "lane" },
+  all: { all: true },
+  sources: { sheet: "sources" },
+  github: { sheet: "github" },
+  "github-slow": { sheet: "github", slow: true },
+  linear: { sheet: "linear" },
+  merging: { sheet: "merge" },
+  "auto-merge": { sheet: "merge", auto: true },
+  sprint: { sprint: true },
+  "sprint-set": { sprint: true, sheet: "sprint" },
+  empty: { tasks: [] },
+  paused: { paused: true },
+  stuck: { tasks: STUCK_TASKS, task: "drawer" },
+  outsider: { tasks: OUTSIDE_TASKS, task: "outsider" },
   health: { health: "grade" },
   fix: { health: "grade", fix: "build" },
   checkup: { health: "running" },
@@ -114,12 +150,15 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
   const [health, setHealth] = useState(begin.health)
   const [fix, setFix] = useState(begin.fix ?? "")
   const [open, setOpen] = useState(begin.task ?? "")
-  const [sheet, setSheet] = useState(begin.sheet ?? "")
+  const [sheet, setSheet] = useState<SheetId | "">(begin.sheet ?? "")
   const [made, setMade] = useState(begin.made ? 4 : 0)
-  const [tasks, setTasks] = useState(begin.made ? JUST_MADE : TASKS)
+  const [tasks, setTasks] = useState(begin.tasks ?? (begin.made ? JUST_MADE : TASKS))
   const [shown, setShown] = useState<LaneId[]>(begin.shown ?? [])
   const [toast, setToast] = useState("")
-  const [paused, setPaused] = useState(false)
+  const [all, setAll] = useState(!!begin.all)
+  const [paused, setPaused] = useState(!!begin.paused)
+  const [sprint, setSprint] = useState(!!begin.sprint)
+  const [auto, setAuto] = useState(!!begin.auto)
   const menuButton = useRef<HTMLElement>(null)
 
   const task = tasks.find((t) => t.id === open)
@@ -232,7 +271,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
   const head = (
     <header className={cn("flex min-h-14 items-center gap-3", phone && "pt-1")}>
       <span className="-mx-1.5">
-        <BackButton to="Projects" />
+        <BackButton to="Projects" onClick={() => setAll(true)} />
       </span>
       <LetterCoin
         hue={GOTS_PROJECT.hue}
@@ -246,8 +285,8 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
         <p className="truncate text-[13px] text-muted-foreground">
           <LeadParts
             parts={
-              paused
-                ? [{ t: "Paused" }]
+              !tasks.length
+                ? [{ t: "No tasks yet" }]
                 : [
                     { t: `${needs} ${needs === 1 ? "needs" : "need"} you`, tone: "info" },
                     { t: ", " },
@@ -274,7 +313,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
     </header>
   )
   // You ask in the chat, so the page has no box of its own: one button opens it.
-  const talking = chat && !health
+  const talking = chat && !health && !all
   const talk = task ? (
     <TaskChat task={task} onSay={setToast} onClose={() => setChat(false)} />
   ) : (
@@ -291,7 +330,40 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
   let content: ReactNode = (
     <div className={cn("flex flex-col gap-5", phone ? "px-4 pt-1 pb-6" : "px-7 pt-4 pb-8")}>
       {head}
-      {phone ? list : board}
+      {paused && tasks.length > 0 && (
+        <Strip>
+          <PauseIcon aria-hidden className="size-4.5 shrink-0" />
+          <p className="min-w-0 flex-1 text-[15px] leading-snug text-pretty">
+            <span className="font-semibold">Paused.</span> Nothing new starts. The {working} at work
+            finish.
+          </p>
+          <PillButton size={38} dark onClick={() => setPaused(false)}>
+            Start again
+          </PillButton>
+        </Strip>
+      )}
+      {sprint && <SprintStrip tasks={tasks} onOpen={() => setSheet("sprint")} />}
+      {!tasks.length ? (
+        <EmptyState
+          icon={<MessagesSquareIcon aria-hidden />}
+          className={phone ? "pt-28" : "py-32"}
+          action={
+            <PillButton
+              size={48}
+              className="px-6 text-base"
+              onClick={() => setToast("12 issues are on their way")}
+            >
+              Bring in 12 from GitHub
+            </PillButton>
+          }
+        >
+          Say what you want built in the chat, and it becomes tasks here.
+        </EmptyState>
+      ) : phone ? (
+        list
+      ) : (
+        board
+      )}
     </div>
   )
   const yours = task?.lane === "review" && !!task.needs
@@ -355,7 +427,21 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
     )
     foot = undefined
   }
-  if (task) {
+  if (all) {
+    content = (
+      <div className="@container">
+        <ProjectTasksHome
+          onOpen={() => setAll(false)}
+          onTask={(id) => {
+            setAll(false)
+            setOpen(id)
+          }}
+          onSay={setToast}
+        />
+      </div>
+    )
+    foot = undefined
+  } else if (task) {
     content = (
       <TaskPage
         key={task.id}
@@ -419,10 +505,10 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
               <SheetRow
                 icon={ActivityIcon}
                 title="Health"
-                sub={`${GOTS_PROJECT.grade} at yesterday’s checkup`}
+                sub={tasks.length ? `${GOTS_PROJECT.grade} at yesterday’s checkup` : "No grade yet"}
                 onClick={() => {
                   close()
-                  setHealth("grade")
+                  setHealth(tasks.length ? "grade" : "early")
                 }}
               />
               <SheetRow
@@ -435,13 +521,19 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
                 icon={InboxIcon}
                 title="Tasks come from"
                 sub="Chat and GitHub"
-                onClick={() => setToast("Opens the sources")}
+                onClick={() => setSheet("sources")}
               />
               <SheetRow
                 icon={GitMergeIcon}
                 title="Merging"
-                sub="You do it on GitHub"
-                onClick={() => setToast("Opens the merge rules")}
+                sub={auto ? "GitHub, by your rules" : "You do it on GitHub"}
+                onClick={() => setSheet("merge")}
+              />
+              <SheetRow
+                icon={RepeatIcon}
+                title="Sprints"
+                sub={sprint ? "Every 2 weeks" : "Off"}
+                onClick={() => setSheet("sprint")}
               />
               <SheetRow
                 icon={PauseIcon}
@@ -473,6 +565,20 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
                 </button>
               </div>
             </PageSheet>
+          )}
+          {sheet === "sources" && (
+            <SourcesSheet onOpen={setSheet} onSay={setToast} onClose={close} />
+          )}
+          {sheet === "github" && <GitHubSheet slow={begin.slow} onSay={setToast} onClose={close} />}
+          {sheet === "linear" && <LinearSheet onSay={setToast} onClose={close} />}
+          {sheet === "merge" && <MergeSheet auto={auto} onAuto={setAuto} onClose={close} />}
+          {sheet === "sprint" && (
+            <SprintSheet
+              on={sprint}
+              onSwitch={() => setSprint(!sprint)}
+              onSay={setToast}
+              onClose={close}
+            />
           )}
           {found && (
             <PageSheet
@@ -508,6 +614,42 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
     >
       {content}
     </PageFrame>
+  )
+}
+
+/** One quiet line over the tasks, for what is true of all of them. */
+function Strip({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-16 items-center gap-3 rounded-3xl bg-muted/70 py-3 pr-3 pl-5">
+      {children}
+    </div>
+  )
+}
+
+/** How far this sprint is: what's done, then what's at work, over all it holds. */
+function SprintStrip({ tasks, onOpen }: { tasks: Task[]; onOpen: () => void }) {
+  const inIt = tasks.filter((t) => t.lane !== "backlog")
+  const done = inIt.filter((t) => t.lane === "done").length
+  const going = inIt.filter((t) => t.lane === "progress" || t.lane === "review").length
+  const part = (n: number) => ({ width: `${(100 * n) / Math.max(inIt.length, 1)}%` })
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full flex-col gap-3 rounded-3xl bg-muted/70 px-5 py-4 text-left hover:bg-accent"
+    >
+      <span className="flex w-full items-baseline gap-2">
+        <span className="font-semibold">Dec 15 to 28</span>
+        <span className="text-[13px] text-muted-foreground">3 days left</span>
+        <span className="ml-auto text-[13px] text-muted-foreground tabular-nums">
+          {done} of {inIt.length} done
+        </span>
+      </span>
+      <span aria-hidden className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-border">
+        <span className="bg-merged" style={part(done)} />
+        <span className={GREEN_FILL} style={part(going)} />
+      </span>
+    </button>
   )
 }
 

@@ -8,7 +8,7 @@ import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { PillButton, SectionHead } from "./page-frame"
-import { CHECKUPS, FINDINGS, FIX_DIFF, GOTS_PROJECT, SCORES } from "./project-board-data"
+import { CHECKUPS, FINDINGS, FIX_DIFF, GOTS_PROJECT, SCORES } from "./project-tasks-data"
 import { RowCard } from "./project-tasks-parts"
 import { useDevice } from "./responsive"
 import { GREEN_FILL, GREEN_TEXT, StageList } from "./work-marks"

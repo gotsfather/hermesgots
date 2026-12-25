@@ -21,7 +21,7 @@ import { BotText, MyBubble } from "./chat-parts"
 import { CoinFace } from "./coin-face"
 import { MoreButton } from "./options-menu"
 import { BackButton, FootSlot, PillButton } from "./page-frame"
-import { EventLine, ProjectBox } from "./project-board-chat"
+import { EventLine, ProjectBox } from "./project-tasks-parts"
 import {
   PROGRESS_CHECKS,
   REVIEW_CHECKS,
@@ -29,7 +29,7 @@ import {
   type LaneCheck,
   type LaneId,
   type Task,
-} from "./project-board-data"
+} from "./project-tasks-data"
 import { PrIcon, RowCard, TaskCoin } from "./project-tasks-parts"
 import { useDevice } from "./responsive"
 import { SheetHead } from "./sheets"
@@ -122,6 +122,41 @@ const TOLD: Record<string, Told> = {
       </>
     ),
   },
+  stuck: {
+    line: "The drawer closes 40 ms later than its test allows, and two fixes didn’t change that.",
+    stage: {
+      kind: "ask",
+      q: "How long may the drawer take?",
+      why: "At 200 ms the new animation has to go. At 240 ms the test changes.",
+      options: ["200 ms", "240 ms"],
+    },
+    tried: [
+      { t: "Waited for the animation to end", state: "fail", got: "240 ms", proof: "log" },
+      { t: "Drew fewer rows while it moves", state: "fail", got: "236 ms", proof: "log" },
+      { t: "It follows your finger", state: "pass", got: "0:09", proof: "clip" },
+    ],
+    files: 3,
+    met: { asked: true, tests: true, shots: true },
+    note: { ci: "drawer.test.tsx failed" },
+    talk: (
+      <>
+        <EventLine t="The second fix failed too" tone="danger" at="13:58" />
+        <BotText text="I stopped after two tries. It needs a choice from you." />
+      </>
+    ),
+  },
+  outsider: {
+    line: "“It closes as soon as I open a thread with 2,000 messages, on a Pixel 6.”",
+    stage: {
+      kind: "ask",
+      q: "Let a bot read this?",
+      why: "Someone outside your team wrote it, so no bot has seen it yet.",
+      options: ["Not now", "Let it read"],
+    },
+    tried: [],
+    met: {},
+    talk: <BotText text="I haven’t read this one. Say the word and I will." />,
+  },
   sync: {
     line: "Sync stops when an old phone and a new one write at the same time.",
     stage: {
@@ -154,7 +189,12 @@ const TOLD: Record<string, Told> = {
 }
 
 const toldOf = (t: Task): Told =>
-  TOLD[t.id] ?? { line: "", tried: [], met: {}, talk: <BotText text="I’ll write here as I go." /> }
+  TOLD[t.told ?? t.id] ?? {
+    line: "",
+    tried: [],
+    met: {},
+    talk: <BotText text="I’ll write here as I go." />,
+  }
 
 const checksOf = (lane: LaneId) =>
   lane === "review" ? REVIEW_CHECKS : lane === "progress" ? PROGRESS_CHECKS : []
@@ -181,7 +221,9 @@ function TaskHead({
       </span>
       <TaskCoin task={t} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-lg leading-tight font-semibold">{whoName(t.who)}</p>
+        <p className="truncate text-lg leading-tight font-semibold">
+          {t.told === "outsider" ? t.no : whoName(t.who)}
+        </p>
         <p
           className={cn(
             "truncate text-[13px]",

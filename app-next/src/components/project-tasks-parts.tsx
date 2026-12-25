@@ -8,15 +8,42 @@ import {
   GitMergeIcon,
   GitPullRequestDraftIcon,
   GitPullRequestIcon,
+  UserIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import { CoinFace } from "./coin-face"
-import { SectionHead } from "./page-frame"
-import { WhoFace } from "./project-board-parts"
-import { LANE_MARK, whoName, type LaneId, type Task, type TaskPr } from "./project-board-data"
+import { AskBox, SectionHead } from "./page-frame"
+import {
+  LANE_MARK,
+  whoName,
+  type LaneId,
+  type Task,
+  type TaskPr,
+  type WhoId,
+} from "./project-tasks-data"
+
+/** Who has a task: a bot's face, a plain mark for you, or an empty ring. */
+export function WhoFace({ id, size = 24 }: { id?: WhoId; size?: number }) {
+  if (id && id !== "you") return <CoinFace coin={botById(id)} size={size} label={whoName(id)} />
+  return (
+    <span
+      role="img"
+      aria-label={whoName(id)}
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center rounded-full",
+        id
+          ? "bg-foreground text-background"
+          : "border-[1.5px] border-dashed border-muted-foreground/60",
+      )}
+      style={{ width: size, height: size }}
+    >
+      {id && <UserIcon aria-hidden style={{ width: size * 0.55, height: size * 0.55 }} />}
+    </span>
+  )
+}
 
 /** Who has a task and how far it is: the bot's face in a ring its met checks fill. */
 export function TaskCoin({ task: t }: { task: Task }) {
@@ -107,7 +134,9 @@ export function TaskLineRow({
       <TaskCoin task={t} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base leading-snug">{t.title}</span>
-        {t.needs && <span className="block text-[13px] leading-snug text-info-ink">{t.line}</span>}
+        {t.needs && (
+          <span className="block truncate text-[13px] leading-snug text-info-ink">{t.line}</span>
+        )}
       </span>
       {fresh && <span className="shrink-0 text-[13px] text-muted-foreground">New</span>}
       {t.pr && (
@@ -249,5 +278,62 @@ export function PlainRow({
       <span className="min-w-0">{name}</span>
       {end}
     </div>
+  )
+}
+
+/** A line in a task's story: something that happened, not something said. */
+export function EventLine({
+  t,
+  tone,
+  at,
+}: {
+  t: string
+  tone?: "green" | "danger" | "merged"
+  at: string
+}) {
+  return (
+    <p className="flex items-center gap-2.5 text-[13px] text-muted-foreground">
+      <span
+        aria-hidden
+        className={cn(
+          "size-2 shrink-0 rounded-full",
+          tone === "green"
+            ? "bg-success"
+            : tone === "danger"
+              ? "bg-destructive"
+              : tone === "merged"
+                ? "bg-merged"
+                : "bg-muted-foreground/50",
+        )}
+      />
+      <span className="min-w-0 flex-1">{t}</span>
+      <span className="shrink-0 tabular-nums">{at}</span>
+    </p>
+  )
+}
+
+/** The box every project page ends on. */
+export function ProjectBox({
+  label = "Tell Hermes what you need",
+  onSend,
+  className,
+}: {
+  label?: string
+  onSend?: (text: string) => void
+  className?: string
+}) {
+  const [text, setText] = useState("")
+  return (
+    <AskBox
+      label={label}
+      value={text}
+      onChange={setText}
+      onSend={() => {
+        if (!text.trim()) return
+        onSend?.(text.trim())
+        setText("")
+      }}
+      className={className}
+    />
   )
 }

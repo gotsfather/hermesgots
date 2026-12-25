@@ -36,3 +36,73 @@ export const Lane: Story = {
     </Screen>
   ),
 }
+
+export const Sources: Story = {
+  name: "Where tasks come from",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="sources" />
+    </Screen>
+  ),
+}
+
+export const GitHub: Story = {
+  name: "From GitHub",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="github" />
+    </Screen>
+  ),
+}
+
+export const GitHubSlow: Story = {
+  name: "GitHub can’t reach your host",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="github-slow" />
+    </Screen>
+  ),
+}
+
+export const Linear: Story = {
+  name: "From Linear",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="linear" />
+    </Screen>
+  ),
+}
+
+export const Merging: Story = {
+  name: "Who merges",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="merging" />
+    </Screen>
+  ),
+}
+
+export const AutoMerge: Story = {
+  name: "GitHub merges for you",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="auto-merge" />
+    </Screen>
+  ),
+}
+
+export const SprintSet: Story = {
+  name: "How sprints run",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="sprint-set" />
+    </Screen>
+  ),
+}

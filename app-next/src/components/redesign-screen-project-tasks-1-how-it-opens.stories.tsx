@@ -36,3 +36,23 @@ export const Backlog: Story = {
     </Screen>
   ),
 }
+
+export const All: Story = {
+  name: "All your projects",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="all" />
+    </Screen>
+  ),
+}
+
+export const Sprint: Story = {
+  name: "In a sprint",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="sprint" />
+    </Screen>
+  ),
+}
