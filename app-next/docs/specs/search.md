@@ -68,7 +68,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Twenty bots** · `many-bots` · Needs plugin work · phone
   Only the bots that found something, or are still looking, stand in the row.
 - **Twenty bots** · `many-bots` · Needs plugin work · desktop
-  The faces and kinds share one row, which scrolls sideways where it must.
+  The faces keep to under half of the field’s row and scroll sideways there where they must.
 
 ### While hosts look
 
@@ -133,7 +133,8 @@ named, tagged or started unlike its line here fails the tests.
 
 ### Narrowing
 
-- One row: bots, then kinds, in an order that never changes with the counts. One of each at most.
+- Bots, then kinds, in an order that never changes with the counts. One of each at most. A phone has
+  them in one row over the field; wider, the faces stand in the field's row and the kinds under it.
 - Each side counts what the other leaves, so no pick leads to an empty list.
 - A turning ring on a face means its host is still looking, grey means it is offline.
 
