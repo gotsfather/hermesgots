@@ -151,7 +151,7 @@ export function ChatLog({
           case "stuck":
             return <StuckCard key={i} bot={bot} message={x.t} onOpen={noop} />
           case "browsing":
-            return <LiveTab key={i} name={bot.name} frame={x.frame} live onOpen={noop} />
+            return <LiveTab key={i} name={bot.name} frame={x.frame} live onOpen={noop} onHold={noop} />
           case "failed":
             return (
               <Failed

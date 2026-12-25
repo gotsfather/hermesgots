@@ -5,9 +5,11 @@
 import { useEffect, useState } from "react"
 
 import type { BrowseFrame } from "@/lib/browse"
-import { useBrowseFrame } from "@/lib/browse-host"
+import { holdBrowseTab, useBrowseFrame } from "@/lib/browse-host"
 import { reducedMotion } from "@/lib/motion"
 import type { HostConnection } from "@/lib/plugin-info"
+import { words } from "@/lib/profile-words"
+import { tell } from "@/lib/tell"
 import { LiveTab } from "./browse-parts"
 
 /** How long a finished tab stays in the chat before it folds away. */
@@ -50,6 +52,21 @@ export function BrowseLive({
     return () => window.clearTimeout(timer)
   }, [phase])
   // Nothing is drawn before the first picture, so a host that can't name the tab shows nothing.
+  const [busy, setBusy] = useState(false)
+  // Taking it over goes straight to the full screen, where you use it; handing it back stays here.
+  const hold = async (tab: number, held: boolean) => {
+    if (!host) return
+    setBusy(true)
+    try {
+      await holdBrowseTab(host, tab, held)
+      read.now()
+      if (held) onOpen?.(tab)
+    } catch (error) {
+      tell.error(words(error, held ? "Couldn’t take it over." : "Couldn’t hand it back."))
+    } finally {
+      setBusy(false)
+    }
+  }
   if (phase === "gone" || !frame?.image) return null
   return (
     <LiveTab
@@ -57,7 +74,9 @@ export function BrowseLive({
       frame={{ ...frame, image: frame.image }}
       live={phase === "live"}
       leaving={phase === "leaving"}
+      busy={busy}
       onOpen={onOpen && !gone ? () => onOpen(frame.id) : undefined}
+      onHold={host ? (held) => void hold(frame.id, held) : undefined}
     />
   )
 }

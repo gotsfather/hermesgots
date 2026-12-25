@@ -23,18 +23,23 @@ const TAB = {
 /** Answers `/browse/frame` as the plugin does, with no tab until `open` says so. */
 function relay() {
   const asked: string[] = []
+  const held: unknown[] = []
   const state = { open: true }
   const realFetch = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+    if (url.pathname.endsWith("/browse/control")) {
+      held.push(JSON.parse(String(init?.body)))
+      return json({})
+    }
     if (!url.pathname.endsWith("/browse/frame")) return new Promise(() => undefined)
     asked.push(url.search)
     return state.open
       ? json({ ...TAB, id: "f1", image: "AA==", width: 1280, height: 800 })
       : json({ error: { message: "This chat isn't using a tab.", code: "no_tab" } }, 404)
   }) as typeof fetch
-  return { asked, state, done: () => void (globalThis.fetch = realFetch) }
+  return { asked, held, state, done: () => void (globalThis.fetch = realFetch) }
 }
 
 async function draw(
@@ -127,6 +132,30 @@ test("a tap opens the tab whole, and a chat opened after the work draws and asks
       assert.equal(find("[data-browse-live]"), null)
     })
     assert.deepEqual(host.asked, [])
+  } finally {
+    host.done()
+  }
+})
+
+test("Take over holds the tab and opens it full screen", async () => {
+  const host = relay()
+  try {
+    const opened = await draw(true, async () => {
+      await until(
+        () => find("[data-browse-live] footer") !== null,
+        "the frame's controls are drawn",
+      )
+      const take = [...document.querySelectorAll("[data-browse-live] footer button")].find(
+        (button) => button.textContent === "Take over",
+      )
+      await act(async () => {
+        take?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+      })
+      await until(() => host.held.length > 0, "the hold is sent")
+      await settle()
+    })
+    assert.deepEqual(host.held, [{ tab: 7, control: "human" }])
+    assert.deepEqual(opened, [7])
   } finally {
     host.done()
   }
