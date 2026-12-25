@@ -532,14 +532,10 @@ export function Nothing({
             </Button>
           )}
           <Button
-            className={cn(
-              HUB_CLASS,
-              "h-11 gap-2 bg-(--hub) pr-5 pl-2 whitespace-nowrap hover:bg-(--hub)/85",
-            )}
+            className={cn(HUB_CLASS, "h-11 bg-(--hub) px-5 whitespace-nowrap hover:bg-(--hub)/85")}
             style={hubStyle(asks.face.hue)}
             onClick={onAsk}
           >
-            <CoinFace coin={asks} size={28} cue={false} />
             Ask {asks.name} to look
           </Button>
         </div>
