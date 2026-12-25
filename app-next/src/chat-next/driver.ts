@@ -43,6 +43,7 @@ import {
   queueMessage,
   readAgents,
   readLiveRun,
+  readLiveWork,
   readNewest,
   readPage,
   readQueue,
@@ -381,6 +382,7 @@ export class ChatDriver {
     this.live = live
     const after = this.hostWorking()
     if (before !== after) this.set({})
+    if (session && !live.running.has(session) && !live.runs[session]) this.noteRest()
     // Work this page never followed — a wake after a helper, a turn sent from elsewhere, a Main turn
     // the host ran with no run to join — ends with the poll alone saying so: its reply is read then,
     // rather than when the chat is next opened.
@@ -388,8 +390,34 @@ export class ChatDriver {
     // the open's read is the news: the host may have written the reply after that read.
     const ended = session ? live.ended[session] : undefined
     const moved = ended !== undefined && (first ? ended > this.readAt : ended !== endedBefore)
-    if (!after && (before || moved)) void this.catchUp()
+    if (!after && (before || moved || (!this.opening && this.unfinished()))) void this.catchUp()
     this.joinLive()
+  }
+
+  /** The row of the last turn that stood finished here while the host named no run at work. */
+  private restedOn?: number
+
+  /** Takes the host's word that no run goes: the last turn here, where it is finished, is over. */
+  private noteRest() {
+    const last = this.snap.turns.at(-1)
+    if (!this.snap.busy) this.restedOn = last?.done ? last.row : undefined
+  }
+
+  /**
+   * Whether the last turn here was over before the run now going began: a turn started on another
+   * device, or a wake after a helper, whose row Hermes has yet to write. Its work would otherwise be
+   * taken for the finished turn's and stay hidden behind it. A copy can read as finished while its own
+   * run still goes, so something has to say otherwise: the host at rest over it, or a run that `ended`
+   * after it began. A routine's note is written by no run of this chat's.
+   */
+  private overBefore(ended: number | undefined): boolean {
+    const last = this.snap.turns.at(-1)
+    if (!last?.done) return false
+    return Boolean(
+      last.routine ||
+      (last.row !== undefined && last.row === this.restedOn) ||
+      (last.at !== undefined && ended !== undefined && ended >= last.at),
+    )
   }
 
   /** When the open's read of the rows was asked for, in ms: a run end after it is news to this page. */
@@ -454,7 +482,7 @@ export class ChatDriver {
     const run = this.live.runs[session]
     if (!run || this.following || this.joined.has(run)) return
     this.joined.add(run)
-    this.apply({ type: "attach", run })
+    this.apply({ type: "attach", run, fresh: this.overBefore(this.live.ended[session]) })
     void this.follow(run)
     // A host sends a prompt only to whoever follows at the time: one raised before this page
     // joined is read off the run itself.
@@ -602,8 +630,20 @@ export class ChatDriver {
     return mainChat(this.profileId)
   }
 
+  /** Opens still asking the host for the chat and its run. */
+  private opening = 0
+
   /** Opens the chat: its rows, and the run still going in it, if one is. */
   async open() {
+    this.opening += 1
+    try {
+      await this.readChat()
+    } finally {
+      this.opening -= 1
+    }
+  }
+
+  private async readChat() {
     this.alive = new AbortController()
     this.reconciled = undefined
     this.answered = undefined
@@ -643,7 +683,10 @@ export class ChatDriver {
     }
     // A send this device started from a page that closed may still be on its way: its run is the one
     // to follow, since the host has no sign of it yet. Either way it is asked beside the rows.
-    const live = sendOf(this.session) ?? readLiveRun(this.connection, this.session, signal)
+    const sent = sendOf(this.session)
+    const live = sent
+      ? sent.then((run) => ({ run, ended: undefined }))
+      : readLiveWork(this.connection, this.session, signal)
     this.readAt = Date.now()
     try {
       // The copy already drawn is what the read joins: one page says whether the chat moved, and the
@@ -654,7 +697,14 @@ export class ChatDriver {
         opening: true,
       })
       if (signal.aborted) return
-      this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
+      // What this device sent and the host has not written yet stays until its run is known below.
+      this.apply({
+        type: "transcript",
+        rows: read.rows,
+        more: read.more,
+        joined: read.joined,
+        unsure: true,
+      })
       this.copy?.confirm()
       this.set({ todos: todosOf(this.snap.thread.rows) ?? undefined })
       this.set({ away: false, hasCopy: true, read: true })
@@ -670,14 +720,25 @@ export class ChatDriver {
     void this.readBeside()
     void this.readFailure()
     void this.readCompactions()
-    const run = await live
+    const { run, ended } = (await live) ?? {}
     if (run && !signal.aborted && !this.following && !this.joined.has(run)) {
       this.joined.add(run)
-      this.apply({ type: "attach", run })
+      this.apply({ type: "attach", run, fresh: this.overBefore(ended) })
       void this.follow(run)
       await this.readWaiting(run)
     }
-    if (!signal.aborted) this.joinLive()
+    if (signal.aborted) return
+    this.joinLive()
+    if (run !== null) return
+    this.noteRest()
+    // Nothing runs, so a turn still unfinished on this page is the rows' to say again.
+    if (this.unfinished()) void this.catchUp()
+  }
+
+  /** Whether the thread draws a turn of this device's that never ended and that nothing follows. */
+  private unfinished() {
+    const { live, running } = this.snap.thread
+    return Boolean(live && !live.turn.done && !running && !this.following && !this.starting)
   }
 
   /** Lets go of the host: a page that leaves follows nothing. */
@@ -1181,6 +1242,8 @@ export class ChatDriver {
     this.startQuietCheck()
     this.set({})
     let reconnects = 0
+    /** The stream was let go of and the host could not say whether the run still goes. */
+    let unsure = false
     for (;;) {
       let ended = false
       let letGo = false
@@ -1231,6 +1294,7 @@ export class ChatDriver {
         if (signal.aborted) return
         if (still === undefined) {
           // The host could not say: the shared poll joins the run again when it can.
+          unsure = true
           this.joined.delete(followed)
         } else if (still !== null) {
           // The host still works a run: keep following it. The same run resumes after the last event
@@ -1262,7 +1326,7 @@ export class ChatDriver {
     try {
       const rows = await readTranscript(this.connection, session, signal)
       if (!signal.aborted) {
-        this.apply({ type: "transcript", rows, final: true, more: false })
+        this.apply({ type: "transcript", rows, final: true, more: false, unsure })
         this.set({ todos: todosOf(rows) ?? undefined })
       }
     } catch {

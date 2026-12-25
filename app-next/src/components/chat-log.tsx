@@ -47,8 +47,17 @@ import { cardsOf } from "@/chat-next/agents"
 import type { ChatDriver, ChatSnapshot } from "@/chat-next/driver"
 import type { SentFile } from "@/chat-next/fold"
 import { loaderLook } from "@/chat-next/loader"
-import { chatRows, heldIn, withWork, type ChatRow, type HeldRow } from "@/chat-next/rows"
+import {
+  chatRows,
+  doingNow,
+  heldIn,
+  withWork,
+  type ChatRow,
+  type Doing,
+  type HeldRow,
+} from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
+import { equal } from "@/lib/equal"
 import { afterPageMoves } from "@/lib/motion"
 import type { HostConnection } from "@/lib/plugin-info"
 import type { PickNames } from "@/lib/remark-picks"
@@ -172,8 +181,8 @@ export function ChatLog({
   seams?: boolean
   /** Opens one stretch of work in the activity rail. */
   onOpenActivity?: (work: ActivityWork) => void
-  /** What the bot is doing now, for the pill and the live activity; undefined once it stops. */
-  onWorking?: (work: ActivityWork | undefined) => void
+  /** What the bot is doing now, for the pill and the live activity. */
+  onWorking?: (doing: Doing) => void
   /** The words Search opened this chat at. */
   finding?: Finding
 }) {
@@ -564,14 +573,22 @@ export function ChatLog({
     return lightWords(box, words, now)
   }, [words, finding, place, rows, room])
 
-  // What the bot is doing now: the stretch of work still at it, in its own words. A simple chat
-  // wears it on the pill under its coin, so a reader can see it without the stream filling up.
-  const doing = rows.findLast((row) => row.k === "work" && !row.done)
-  const doingWork = doing?.k === "work" ? doing : undefined
+  // What the bot is doing now, in its own words. A simple chat wears it on the pill under its coin,
+  // so a reader can see it without the stream filling up. The rows are new objects for every word of
+  // a reply, so it is told only when it says something new, and again for each chat this log draws.
+  const doing = doingNow(rows, {
+    working,
+    turn: `t${origin + turns.length - 1}`,
+    last: turns.at(-1),
+  })
   const tellWorking = useEffectEvent(onWorking ?? (() => undefined))
+  const told = useRef<{ chat?: object; now: Doing }>(undefined)
   useEffect(() => {
-    tellWorking(doingWork)
-  }, [doingWork])
+    const now = { line: doing.line, work: doing.work }
+    if (told.current?.chat === chat && equal(told.current?.now, now)) return
+    told.current = { chat, now }
+    tellWorking(now)
+  }, [chat, doing.line, doing.work])
 
   // The open sub-agent's sheet follows its card, so its status, and whether it still reads, stay true.
   const live = openAgent

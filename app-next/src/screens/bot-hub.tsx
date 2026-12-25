@@ -1003,6 +1003,7 @@ function BotHubFor({
   const livePill = (
     <LiveActivityPill
       line={chat.workingLine ?? chat.bot.name}
+      busy={chat.workingLine !== undefined}
       onOpen={chat.workingLine ? chat.openActivity : undefined}
     />
   )
