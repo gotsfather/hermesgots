@@ -40,6 +40,11 @@ STOPPED = {"cancelled", "failed", "interrupted"}
 KEEP_SENT_MS = 60 * 60 * 1000
 FORGET_SENT_MS = 24 * 60 * 60 * 1000
 TICK_SECONDS = 1.0
+# How often the dispatcher reads every served profile's queue for a session no watch named. On a host
+# that serves several profiles each one loads its own copy of the plugin, and only the launch
+# profile's copy runs this dispatcher, so a hook in another profile's copy — a canvas check's
+# report, a build carried on — files its turn where no watcher is looking; this read is what finds it.
+RECONCILE_SECONDS = 5.0
 MAX_TEXT = 100_000
 # What one queued message carries. A canvas's start is held to the same number, since a longer list
 # would be trimmed here without a word.
@@ -52,6 +57,8 @@ _watched: Dict[str, Tuple[Optional[str], Path]] = {}
 # The key each profile's requests came with, for posting its runs ("" is the default profile).
 _keys: Dict[str, str] = {}
 _ticker = ticker.Ticker("queue")
+# The reason last logged for each item that couldn't start, so a retry each tick warns once.
+_warned: Dict[str, str] = {}
 
 
 class StartError(Exception):
@@ -399,6 +406,52 @@ def waiting_sessions(path: Path) -> List[Tuple[str, Optional[str]]]:
         conn.close()
 
 
+def _served_profile(home: Path) -> Optional[str]:
+    """The profile a home's runs are posted under: None for the default profile's."""
+    name = link.profile_name(home)
+    return None if name == "default" else name
+
+
+def reconcile(homes: List[Path]) -> List[str]:
+    """Watches every session that has a turn waiting in any of ``homes``; answers the ones it added.
+
+    A turn goes to the profile it was filed under, and one filed under none, or the default, goes to
+    the home's own: a home's store holds that profile's sessions. A session already watched keeps
+    its entry: the dispatcher ticks it once either way, and a turn is posted with its own id as the
+    idempotency key, so a watch and this read finding the same row never start it twice.
+    """
+    added: List[str] = []
+    for home in homes:
+        path = db_path(home)
+        try:
+            waiting = waiting_sessions(path)
+        except Exception:
+            logger.debug("gots: couldn't read the queue in %s", path, exc_info=True)
+            continue
+        own = _served_profile(home)
+        with _lock:
+            for session_id, filed in waiting:
+                if session_id not in _watched:
+                    _watched[session_id] = (filed if filed and filed != "default" else own, path)
+                    added.append(session_id)
+    return added
+
+
+def _warn(profile: Optional[str], session_id: str, item_id: str, reason: str) -> None:
+    """Says why a queued turn couldn't start, once per item and reason rather than every tick."""
+    with _lock:
+        if _warned.get(item_id) == reason:
+            return
+        _warned[item_id] = reason
+    logger.warning(
+        "gots: couldn't start queued turn %s for session %s on profile %s: %s",
+        item_id,
+        session_id,
+        profile or "default",
+        reason,
+    )
+
+
 def session_runs(adapter: Any, ids: set) -> List[Dict[str, Any]]:
     statuses = getattr(adapter, "_run_statuses", None)
     if not isinstance(statuses, dict):
@@ -642,15 +695,25 @@ async def tick(adapter: Any, session_id: str, profile: Optional[str], path: Path
             idempotency_key=row["id"],
         )
     except StartError as error:
-        logger.warning("gots: couldn't start the queued turn for %s: %s", session_id, error)
+        _warn(profile, session_id, row["id"], str(error))
         if error.permanent:
             await asyncio.to_thread(mark, path, row["id"], None, str(error))
             events.note("session", session_id, path, True)
         return
     run_id = started.get("run_id")
     if not isinstance(run_id, str) or not run_id:
+        _warn(profile, session_id, row["id"], "Hermes didn't start the run.")
         await asyncio.to_thread(mark, path, row["id"], None, "Hermes didn't start the run.")
         return
+    with _lock:
+        _warned.pop(row["id"], None)
+    logger.info(
+        "gots: started queued turn %s for session %s on profile %s as run %s",
+        row["id"],
+        target,
+        profile or "default",
+        run_id,
+    )
     if build is not None:
         await asyncio.to_thread(builds.note_run, path, build["id"], run_id)
         if await asyncio.to_thread(builds.stopped_session, path, target):
@@ -715,9 +778,26 @@ def _run_body(row: Any, target: str, build: Optional[Dict[str, Any]], path: Path
 
 
 async def run(adapter: Any, home: Path) -> None:
-    """Starts each session's next queued turn once its run is over, for as long as the server runs."""
+    """Starts each session's next queued turn once its run is over, for as long as the server runs.
+
+    One dispatcher serves every profile the process serves: it starts by reading each one's queue,
+    so a restart picks up what every profile left waiting, and reads them again every
+    ``RECONCILE_SECONDS`` for turns a hook in another profile's copy of the plugin queued.
+    """
+    swept = 0.0
+
+    async def sweep() -> List[str]:
+        nonlocal swept
+        swept = time.monotonic()
+        homes = await asyncio.to_thread(lambda: link.served_homes(adapter) or [home])
+        return await asyncio.to_thread(reconcile, homes)
 
     async def watched() -> None:
+        if time.monotonic() - swept >= RECONCILE_SECONDS:
+            try:
+                await sweep()
+            except Exception:
+                logger.debug("gots: couldn't read the served profiles' queues", exc_info=True)
         for session_id, (profile, path) in list(_watched.items()):
             try:
                 await tick(adapter, session_id, profile, path)
@@ -726,12 +806,11 @@ async def run(adapter: Any, home: Path) -> None:
 
     async def resume() -> None:
         try:
-            found = await asyncio.to_thread(waiting_sessions, db_path(home))
+            found = await sweep()
         except Exception:
             logger.debug("gots: couldn't read the queue", exc_info=True)
             return
-        for session_id, profile in found:
-            if not profile or profile == "default":
-                watch(session_id, None, db_path(home))
+        if found:
+            logger.info("gots: resuming %d queued session(s) after a restart", len(found))
 
     await _ticker.run(TICK_SECONDS, watched, before=resume)
