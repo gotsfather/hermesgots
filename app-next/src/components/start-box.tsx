@@ -27,6 +27,7 @@ import { type Draft, useDraftWords } from "@/lib/draft"
 import { keyboardClick } from "@/lib/keyboard-click"
 import { cn } from "@/lib/utils"
 import { ComposerBox, PromptForm, type FieldMark } from "./composer"
+import { CompactComposerLauncher, type CompactComposerPlus } from "./compact-composer-launcher"
 import { Layer, Presence } from "./presence"
 
 /** How a picked choice looks: the bot's hub colour, the red of Record, or a kind's own pair. */
@@ -160,7 +161,7 @@ export interface StartBoxProps {
   label?: string
   before?: ReactNode
   /** Only on the Spotlight board, whose actual onActivate opens the existing editor. */
-  launcherLeading?: ReactNode
+  launcherPlus?: CompactComposerPlus
   /** Affirmatively ready selected STT route, never inferred from !micOff. */
   launcherMic?: boolean
   /** The mic, where this place can hear you: starts a new thread with the mic on. */
@@ -212,7 +213,7 @@ function StartBoxBase({
   placeholder,
   label,
   before,
-  launcherLeading,
+  launcherPlus,
   launcherMic,
   after,
   onTalk,
@@ -331,10 +332,10 @@ function StartBoxBase({
     e.preventDefault()
     pick(to)
   }
-  const launching = launcherLeading !== undefined
+  const launching = launcherPlus !== undefined
   const controls = (typed: boolean) => (
     <>
-      {onTalk && (!launching || (launcherMic && !typed)) && (
+      {onTalk && (
         <button
           type="button"
           aria-label={micOff ? "Talk, not available yet" : "Talk"}
@@ -346,17 +347,13 @@ function StartBoxBase({
           onContextMenu={(event) => event.preventDefault()}
           className={cn(
             "inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full select-none",
-            launching
-              ? "bg-background text-foreground ring-1 ring-border"
-              : micOff
-                ? "text-muted-foreground opacity-50"
-                : "text-muted-foreground hover:bg-accent",
+            micOff ? "text-muted-foreground opacity-50" : "text-muted-foreground hover:bg-accent",
           )}
         >
           <MicIcon className="size-5" />
         </button>
       )}
-      {(!launching || typed || !launcherMic || !onTalk) && after?.(typed)}
+      {after?.(typed)}
     </>
   )
   return (
@@ -487,57 +484,54 @@ function StartBoxBase({
             </Layer>
           )}
         </Presence>
-        {children ?? voice ?? (
-          <PromptForm
-            multiline
-            fieldRef={fieldRef}
-            value={text}
-            onChange={onText}
-            onCaret={onCaret}
-            onFieldKey={onFieldKey}
-            onSend={
-              launching
-                ? () => {
-                    // Context is hidden on this launcher. Review the original destination and draft in
-                    // its existing full writer before the explicit Send (do not play a send sound yet).
-                    activate()
-                    return false
-                  }
-                : onSend
-            }
-            onEscape={onEscape}
-            onFieldFocus={onActivate ? activate : undefined}
-            noKeyboard={Boolean(onActivate)}
-            onPasteFiles={onPasteFiles}
-            autoFocus={autoFocus}
-            ready={ready}
-            marks={marks}
-            label={
-              launching && files?.length && !text
-                ? `${files.length} file${files.length === 1 ? "" : "s"} attached`
-                : placeholder
-            }
-            ariaLabel={label}
-            before={launching ? undefined : before}
-            launcherLeading={
-              launching && files?.length ? (
-                <>
-                  {launcherLeading}
-                  <span
-                    aria-label={`${files.length} file${files.length === 1 ? "" : "s"} attached`}
-                    className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground"
-                  >
-                    <FileIcon aria-hidden className="size-3.5" />
-                    {files.length}
-                  </span>
-                </>
-              ) : (
-                launcherLeading
-              )
-            }
-            after={controls}
-          />
-        )}
+        {children ??
+          voice ??
+          (launcherPlus ? (
+            <CompactComposerLauncher
+              text={text}
+              placeholder={
+                files?.length && !text
+                  ? `${files.length} file${files.length === 1 ? "" : "s"} attached`
+                  : placeholder
+              }
+              fieldLabel={label ?? placeholder}
+              files={files?.length}
+              ready={ready}
+              plus={launcherPlus}
+              onOpen={activate}
+              onTalk={launcherMic ? onTalk : undefined}
+              activatingField={{
+                ref: fieldRef,
+                onText,
+                onCaret,
+                onKey: onFieldKey,
+                onPasteFiles,
+                onEscape,
+                autoFocus,
+              }}
+            />
+          ) : (
+            <PromptForm
+              multiline
+              fieldRef={fieldRef}
+              value={text}
+              onChange={onText}
+              onCaret={onCaret}
+              onFieldKey={onFieldKey}
+              onSend={onSend}
+              onEscape={onEscape}
+              onFieldFocus={onActivate ? activate : undefined}
+              noKeyboard={Boolean(onActivate)}
+              onPasteFiles={onPasteFiles}
+              autoFocus={autoFocus}
+              ready={ready}
+              marks={marks}
+              label={placeholder}
+              ariaLabel={label}
+              before={before}
+              after={controls}
+            />
+          ))}
       </ComposerBox>
     </div>
   )

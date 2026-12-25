@@ -1,8 +1,9 @@
 /**
  * The box at the bottom of a chat, and what sits on its top edge. Every composer in the app shares
- * `ComposerBox`: two rows inside `rounded-[26px] bg-muted` — the words on top, the controls under
- * them — with any attached files standing as the topmost row inside the box. The mic stays beside
- * one action button: Send (muted until there is something to send, the bot's colour once there is)
+ * `ComposerBox`. The full writer uses two rows inside `rounded-[26px] bg-muted` — the words on top,
+ * the controls under them — with any attached files standing as the topmost row inside the box.
+ * `CompactComposerLauncher` presents the separate 52px resting phone row. In the full writer the
+ * mic stays beside one action button: Send (muted until there is something to send, the bot's colour once there is)
  * and Stop while the bot works with an empty box. While the bot is busy and you type, the edge asks
  * how to send it: Next joins the host's queue, Right now is today's steer.
  */
@@ -174,7 +175,6 @@ export function PromptForm({
   label,
   ariaLabel,
   before,
-  launcherLeading,
   after,
   ready,
   className,
@@ -218,8 +218,6 @@ export function PromptForm({
   /** The accessible name, where it differs from the placeholder. */
   ariaLabel?: string
   before?: ReactNode
-  /** Leading control of the compact, focus-only Spotlight board launcher; not a new editor. */
-  launcherLeading?: ReactNode
   /** What follows the words, told whether anything is typed: the send, stop or talk button. */
   after: (typed: boolean) => ReactNode
   className?: string
@@ -245,14 +243,13 @@ export function PromptForm({
   const sendIt = () => {
     if (onSend && onSend() !== false) play("send")
   }
-  const launcher = launcherLeading !== undefined
   const compact = !before
   const box = useRef<HTMLTextAreaElement>(null)
   const mirror = useRef<HTMLDivElement>(null)
   const [wrapped, setWrapped] = useState(false)
   const wrappedAt = useRef(Infinity)
   const lastEscape = useRef(-Infinity)
-  const twoRow = !launcher && (!compact || (value.length > 0 && (value.includes("\n") || wrapped)))
+  const twoRow = !compact || (value.length > 0 && (value.includes("\n") || wrapped))
   const pasted = (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
     if (!onPasteFiles) return
     const files = pastedFiles(event.clipboardData)
@@ -273,11 +270,6 @@ export function PromptForm({
   )
   const syncWrap = useCallback(
     (el: HTMLTextAreaElement) => {
-      if (launcher) {
-        el.style.height = "24px"
-        el.style.overflowY = "hidden"
-        return
-      }
       fitBox(el)
       if (!compact) return
       const text = el.value
@@ -301,7 +293,7 @@ export function PromptForm({
         setWrapped(false)
       }
     },
-    [compact, launcher],
+    [compact],
   )
   useLayoutEffect(() => {
     const el = box.current
@@ -329,20 +321,12 @@ export function PromptForm({
     return (
       <form
         data-layout={twoRow ? "two-row" : "single-row"}
-        className={cn(
-          twoRow
-            ? "flex flex-col"
-            : launcher
-              ? "flex min-h-[52px] items-center gap-1 px-1 py-1"
-              : COMPOSER_SINGLE_ROW,
-          className,
-        )}
+        className={cn(twoRow ? "flex flex-col" : COMPOSER_SINGLE_ROW, className)}
         onSubmit={(e) => {
           e.preventDefault()
           if (typed) sendIt()
         }}
       >
-        {launcher && launcherLeading}
         <div
           data-slot="composer-field"
           className={cn(
@@ -357,7 +341,6 @@ export function PromptForm({
               data-setup-anchor={fieldGuideAnchor}
               ref={attachBox}
               rows={1}
-              wrap={launcher ? "off" : undefined}
               value={value}
               onChange={(e) => onChange?.(e.target.value, e.target.selectionStart)}
               onSelect={(e) =>
@@ -394,12 +377,11 @@ export function PromptForm({
               aria-label={ariaLabel ?? label}
               className={cn(
                 "block max-h-[192px] w-full min-w-0 resize-none overflow-hidden bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
-                marked && !launcher && "text-transparent caret-foreground",
-                launcher && "overflow-hidden text-ellipsis whitespace-nowrap",
+                marked && "text-transparent caret-foreground",
                 inputClassName,
               )}
             />
-            {marked && !launcher && (
+            {marked && (
               <div
                 ref={attachMirror}
                 aria-hidden="true"

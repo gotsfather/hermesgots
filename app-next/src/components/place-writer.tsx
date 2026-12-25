@@ -1,13 +1,12 @@
 /** A place without a separate start route keeps its controller and presents its existing dock
  * in a phone-only full-page writer. Nothing is submitted from the collapsed launcher. */
 import { Dialog } from "@base-ui/react/dialog"
-import { ArrowUpIcon, MicIcon, PlusIcon, PaperclipIcon } from "lucide-react"
 import { useRef, useState, useEffect, type ReactNode } from "react"
 import { useWide } from "@/lib/media"
 import { afterPageMoves, morphBox } from "@/lib/motion"
-import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
 import { ComposerBox } from "./composer"
+import { CompactComposerLauncher } from "./compact-composer-launcher"
 import { HubScope } from "./hub-scope"
 import { InSlot, type Slots } from "./lineup-gather"
 import { OverlayFrameContext, useOverlayLayer } from "./overlay"
@@ -26,7 +25,6 @@ export interface PlaceWriterOptions {
   /** Pass only an affirmatively ready, existing voice action. */
   onTalk?: () => void
 }
-const round = "inline-flex size-11 shrink-0 items-center justify-center rounded-full"
 
 // oxlint-disable-next-line react/only-export-components
 export function usePlaceWriter(options: PlaceWriterOptions) {
@@ -75,61 +73,19 @@ export function usePlaceWriter(options: PlaceWriterOptions) {
     close,
     present(dock: ReactNode, over: ReactNode) {
       if (!compact || !dock) return { dock, over }
-      const ready = Boolean(text.trim() || hasFiles)
       const launcher = (
         <div className="px-4" data-place-launcher="" data-start-box="">
           <ComposerBox>
-            <div className="flex min-h-[52px] items-center gap-1 px-1 py-1">
-              <button
-                type="button"
-                className={cn(round, "text-muted-foreground hover:bg-accent")}
-                aria-label={`Open ${title} actions`}
-                onClick={() => open("plus")}
-              >
-                <PlusIcon className="size-5" />
-              </button>
-              <button
-                type="button"
-                ref={opener}
-                data-slot="composer-field"
-                className={cn(
-                  "flex h-11 min-w-0 flex-1 items-center gap-1 text-left",
-                  !ready && "text-muted-foreground",
-                )}
-                aria-label={`Open ${title} composer`}
-                onClick={() => open("focus")}
-              >
-                {hasFiles && <PaperclipIcon className="size-4 shrink-0" />}
-                <span className="truncate">
-                  {text.trim() || (hasFiles ? "Files attached" : placeholder)}
-                </span>
-              </button>
-              {!ready && onTalk ? (
-                <button
-                  type="button"
-                  aria-label="Talk"
-                  className={cn(round, "bg-background ring-1 ring-border")}
-                  onClick={() => open("talk")}
-                >
-                  <MicIcon className="size-5" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  aria-label={ready ? "Review and send" : "Send"}
-                  disabled={!ready}
-                  className={cn(
-                    round,
-                    ready
-                      ? "bg-(--hub) text-primary-foreground"
-                      : "bg-muted-foreground/25 text-background",
-                  )}
-                  onClick={() => open("focus")}
-                >
-                  <ArrowUpIcon className="size-5" />
-                </button>
-              )}
-            </div>
+            <CompactComposerLauncher
+              text={text.trim()}
+              placeholder={hasFiles ? "Files attached" : placeholder}
+              fieldLabel={`Open ${title} composer`}
+              files={hasFiles}
+              plus={{ label: `Open ${title} actions`, onClick: () => open("plus") }}
+              onOpen={() => open("focus")}
+              opener={opener}
+              onTalk={onTalk ? () => open("talk") : undefined}
+            />
           </ComposerBox>
         </div>
       )

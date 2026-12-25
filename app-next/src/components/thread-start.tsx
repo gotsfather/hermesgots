@@ -441,10 +441,7 @@ export function useThreadStart({
     faces ? (
       sendFace.face(typed, onFace)
     ) : (
-      <StartSend
-        typed={typed && (compactLauncher || !(codeOn && !code?.project))}
-        label={compactLauncher && typed ? "Review and send" : "Send"}
-      />
+      <StartSend typed={typed && !(codeOn && !code?.project)} />
     )
   const placeholder = codeOn
     ? "What should it do?"
@@ -583,7 +580,19 @@ export function useThreadStart({
           </>
         ) : undefined
       }
-      launcherLeading={compactLauncher ? plusButton : undefined}
+      launcherPlus={
+        compactLauncher
+          ? {
+              label: codeOn
+                ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+                : "Add a photo, file or skill",
+              anchor: plusAnchor,
+              open: plus,
+              onClick: () => setPlus((open) => !open),
+              mode: codeOn ? mode : undefined,
+            }
+          : undefined
+      }
       launcherMic={launcherMic}
       before={
         <>

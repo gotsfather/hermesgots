@@ -993,11 +993,13 @@ wide on a phone and 448px wider, with 22px corners. The composer is one box in o
 full width on top and the controls on the row under them; one 52px row when it carries only a
 trailing action button, growing to two rows as soon as the words become multiline. On phone widths
 below 768px, the resting composer is a 52px launcher: +, a single preview line, and one 44px
-trailing action. It hides context chips (not the selected context), attachment rows and Thinking;
-tap its field to open the existing full-page writer. Empty and affirmatively ready STT shows the
-mic in the trailing slot, otherwise disabled Send. A held draft's arrow reviews the actual target
-and existing writer before sending, never starts hidden work. In a working chat with no draft,
-the existing Stop action remains available. Back keeps the unsent draft, and open voice, approval,
+trailing action. Only the resting launcher hides context chips, attachment rows and Thinking;
+the chosen project, repositories, destination, place-specific choices, staged files, model and
+mode remain in their existing controller. The field opens the real full-page writer, revealing
+the same selected context and controls. A held draft, including a file-only draft, opens review
+rather than silently submitting work. An empty working chat offers its existing Stop action;
+otherwise an empty launcher with affirmative STT readiness shows its mic, and any other empty
+launcher draws disabled Send. Back keeps the unsent draft, and open voice, approval,
 and other blocking controls remain the real interface. Larger widths keep the full existing box.
 The full writer's 44px send
 button stands in the row from the start — muted until there is something to send, then the bot's
