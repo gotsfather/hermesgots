@@ -35,6 +35,7 @@ import { MeetingsScreen } from "@/components/meetings-screen"
 import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
 import { ProjectBoardScreen } from "@/components/project-board-screen"
+import { ProjectTasksScreen } from "@/components/project-tasks-screen"
 import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
 import { CompareWorkspace } from "@/components/research-compare-workspace"
@@ -77,6 +78,9 @@ import * as projectBoard3Stories from "@/components/redesign-screen-project-boar
 import * as projectBoard4Stories from "@/components/redesign-screen-project-board-4-merging.stories"
 import * as projectBoard5Stories from "@/components/redesign-screen-project-board-5-more-sources.stories"
 import * as projectBoard6Stories from "@/components/redesign-screen-project-board-6-checkup.stories"
+import * as projectTasks1Stories from "@/components/redesign-screen-project-tasks-1-how-it-opens.stories"
+import * as projectTasks2Stories from "@/components/redesign-screen-project-tasks-2-working-in-it.stories"
+import * as projectTasks3Stories from "@/components/redesign-screen-project-tasks-3-a-tap-away.stories"
 import * as projectsStories from "@/components/redesign-screen-projects.stories"
 import * as researchStories from "@/components/redesign-screen-research.stories"
 import * as canvasStories from "@/components/redesign-screen-canvas.stories"
@@ -128,6 +132,11 @@ const BOARDS: Board[] = [
     ...projectBoard4Stories,
     ...projectBoard5Stories,
     ...projectBoard6Stories,
+  }),
+  board("project-tasks", (start) => <ProjectTasksScreen start={start} />, {
+    ...projectTasks1Stories,
+    ...projectTasks2Stories,
+    ...projectTasks3Stories,
   }),
   board("continuous-talk", (start) => <ContinuousTalkPreview start={start} />, talkStories),
   board("code", (start) => <CodeScreen start={start} />, codeStories),
@@ -235,6 +244,14 @@ const SAYS = new Map<string, Record<string, string>>([
       "health-early": "A grade after 10 finished tasks",
       practice: "of 20 matched yours",
       stranger: "No bot has read this yet.",
+    },
+  ],
+  [
+    "project-tasks",
+    {
+      made: "Hermes made 4 tasks",
+      you: "Everything else",
+      ready: "Send back",
     },
   ],
   [
