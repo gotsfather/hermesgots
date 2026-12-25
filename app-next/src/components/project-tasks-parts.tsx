@@ -26,7 +26,6 @@ import {
   type Task,
   type TaskPr,
 } from "./project-board-data"
-import { useDevice } from "./responsive"
 import { GREEN_FILL, StepRing } from "./work-marks"
 
 /** Who has a task and how far it is: the bot's face in a ring its met checks fill. */
@@ -95,7 +94,7 @@ export function PrIcon({ pr, number }: { pr: TaskPr; number?: boolean }) {
   )
 }
 
-/** One task, one line. Only what waits on you gets a second one on a phone. */
+/** One task, one line. Only what waits on you gets a second one. */
 export function TaskLineRow({
   task: t,
   fresh,
@@ -106,7 +105,6 @@ export function TaskLineRow({
   fresh?: boolean
   onOpen?: () => void
 }) {
-  const wide = useDevice() !== "phone"
   return (
     <button
       type="button"
@@ -119,21 +117,12 @@ export function TaskLineRow({
       <TaskCoin task={t} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base leading-snug">{t.title}</span>
-        {!wide && t.needs && (
-          <span className="block text-[13px] leading-snug text-info-ink">{t.line}</span>
-        )}
+        {t.needs && <span className="block text-[13px] leading-snug text-info-ink">{t.line}</span>}
       </span>
-      {wide && (t.needs || t.spin) && (
-        <span
-          className={cn("shrink-0 text-sm", t.needs ? "text-info-ink" : "text-muted-foreground")}
-        >
-          {t.line}
-        </span>
-      )}
       {fresh && <span className="shrink-0 text-[13px] text-muted-foreground">New</span>}
-      {(t.pr || wide) && (
-        <span className={cn("flex shrink-0 pr-1", wide && "w-16")}>
-          {t.pr && <PrIcon pr={t.pr} number={wide} />}
+      {t.pr && (
+        <span className="flex shrink-0 pr-1">
+          <PrIcon pr={t.pr} />
         </span>
       )}
     </button>
@@ -233,10 +222,10 @@ export function QuietCard({
         <TaskCoin task={t} />
       </span>
       {(t.needs || t.pr || fresh) && (
-        <span className="flex min-h-5 w-full items-center gap-3 text-[13px]">
+        <span className="flex min-h-5 w-full flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
           {t.pr && <PrIcon pr={t.pr} number />}
           {fresh && <span className="text-muted-foreground">New</span>}
-          {t.needs && <span className={cn("text-info-ink", t.pr && "ml-auto")}>{t.line}</span>}
+          {t.needs && <span className="whitespace-nowrap text-info-ink">{t.line}</span>}
         </span>
       )}
     </button>
