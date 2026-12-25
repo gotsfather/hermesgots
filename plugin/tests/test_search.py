@@ -102,6 +102,8 @@ class SearchTest(unittest.TestCase):
         self.say("s1", "Le caf\u00e9 is beside the station.")
         self.say("s1", "The museum closes at five.")
         self.assertEqual(self.ids("CAFE stat"), [("chat", "s1")])
+        self.say("s1", "Heating with a heat-pump")
+        self.assertEqual(self.ids("heat-pu"), [("chat", "s1")], "a hyphen splits words, and each is a prefix")
         for miss in ("tation", "cafe museum", "beside hotel"):
             self.assertEqual(self.ids(miss), [], miss)
 
@@ -129,6 +131,7 @@ class SearchTest(unittest.TestCase):
         self.say("s1", "undone zebra", active=0)
         self.say("s1", "zebra for the model", display_kind="hidden")
         self.say("s1", "zebra in a tool's answer", "tool")
+        self.say("s1", "", tool_name="zebra")
         self.say("s1", "", tool_calls='{"q": "zebra"}')
         self.assertEqual(self.ids("zebra"), [])
         # A compaction puts a message away, and it is still part of the thread.

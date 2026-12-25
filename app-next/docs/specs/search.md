@@ -115,8 +115,8 @@ named, tagged or started unlike its line here fails the tests.
 ### Matching
 
 - Every word typed must start a word in the thing, whatever its case or accents: `heat pu` finds
-  “Heat pump”. Hermes's index reads `heat pu*` the same way, so a row never leaves once its host
-  answers.
+  “Heat pump” and “Heating pumps”. The host's index is asked `"heat"* AND "pu"*`, every word a prefix,
+  so a row never leaves once its host answers. A hyphen or a dot splits words, for both.
 - It matches words, not meaning. Asking a bot is the way to look by meaning.
 - Names come first and never move once shown. Hosts only add under them.
 - One thing is one row, however many places in it were found.
@@ -144,7 +144,11 @@ named, tagged or started unlike its line here fails the tests.
   by itself, since a bot's sessions are in its own profile's store. It is asked once the typing rests,
   from the second letter on. A host on an older plugin gives names, and a line says so.
 - Opening Search reads each host's lists again, at most once a minute.
-- Only a chat this device lists is shown. A sub-agent's or a routine's own session never is.
+- It keeps what you and the bot said, never a tool's name, arguments or answer, which Hermes's index
+  holds too. A host whose index can't be read says so, and a line says it couldn't look through
+  everything.
+- Only a chat this device lists is shown. One from another platform or the command line, a routine's
+  or a sub-agent's has no thread here to open, so it never is.
 - While a host is offline, the device looks through what it keeps of the chats opened on it.
 - A chat, code session or bot's own chat opens at the newest message found. The log reads older
   messages in as it always does, and the bar counts them as they come. A room, a meeting, a mission
