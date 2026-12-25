@@ -36,6 +36,7 @@ import {
 import { ProjectBox } from "./project-board-chat"
 import {
   BOARD_LANES,
+  FINDINGS,
   GOTS_PROJECT,
   LANE_MARK,
   PROGRESS_CHECKS,
@@ -46,7 +47,7 @@ import {
   type LaneId,
   type Task,
 } from "./project-board-data"
-import { ProjectHealth, type HealthLook } from "./project-health"
+import { FixBody, ProjectHealth, type HealthPage } from "./project-health"
 import { LaneColumn } from "./project-parts"
 import {
   ChecksCard,
@@ -66,7 +67,9 @@ import { FlowPill, LeadParts, LetterCoin } from "./work-marks"
 interface Begin {
   /** The project’s chat, open. */
   chat?: boolean
-  health?: HealthLook
+  health?: HealthPage
+  /** The fix that is open. */
+  fix?: string
   /** Lanes put away that stand open. */
   shown?: LaneId[]
   task?: string
@@ -85,9 +88,10 @@ const BEGIN = {
   ready: { task: "read" },
   options: { sheet: "options" },
   lane: { sheet: "lane" },
-  "health-grade": { health: "grade" },
-  "health-time": { health: "time" },
-  "health-bots": { health: "bots" },
+  health: { health: "grade" },
+  fix: { health: "grade", fix: "build" },
+  checkup: { health: "running" },
+  early: { health: "early" },
 } satisfies Record<string, Begin>
 
 export type ProjectTasksStart = keyof typeof BEGIN
@@ -116,6 +120,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
   const phone = device === "phone"
   const [chat, setChat] = useState(!!begin.chat)
   const [health, setHealth] = useState(begin.health)
+  const [fix, setFix] = useState(begin.fix ?? "")
   const [open, setOpen] = useState(begin.task ?? "")
   const [sheet, setSheet] = useState(begin.sheet ?? "")
   const [made, setMade] = useState(begin.made ? 4 : 0)
@@ -333,15 +338,18 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg leading-tight font-semibold">Health</h1>
             <p className="truncate text-[13px] text-muted-foreground">
-              {GOTS_PROJECT.name} · Checked yesterday
+              {GOTS_PROJECT.name}
+              {health === "grade" && " · Checked yesterday"}
             </p>
           </div>
-          <HeadAction icon={StethoscopeIcon} onClick={() => setToast("Runs a checkup")}>
-            Run a checkup
-          </HeadAction>
+          {health === "grade" && (
+            <HeadAction icon={StethoscopeIcon} onClick={() => setHealth("running")}>
+              Run a checkup
+            </HeadAction>
+          )}
         </header>
         <div className="mx-auto w-full max-w-[1080px]">
-          <ProjectHealth look={health} onTask={setOpen} onSay={setToast} />
+          <ProjectHealth page={health} onFix={setFix} onStop={() => setHealth("grade")} />
         </div>
       </div>
     )
@@ -366,6 +374,11 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
   }
 
   const close = () => setSheet("")
+  const found = FINDINGS.find((f) => f.id === fix)
+  const answer = (words: string) => {
+    setFix("")
+    setToast(words)
+  }
   return (
     <PageFrame
       current="projects"
@@ -452,6 +465,34 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
                   Add a check
                 </button>
               </div>
+            </PageSheet>
+          )}
+          {found && (
+            <PageSheet
+              title={found.t}
+              sub={`In ${found.sub}`}
+              onClose={() => setFix("")}
+              foot={
+                <>
+                  <PillButton
+                    size={48}
+                    className="flex-1 text-base"
+                    onClick={() => answer("Skipped")}
+                  >
+                    Skip
+                  </PillButton>
+                  <PillButton
+                    dark
+                    size={48}
+                    className="flex-[2] text-base"
+                    onClick={() => answer("Its pull request is on the board")}
+                  >
+                    Open a pull request
+                  </PillButton>
+                </>
+              }
+            >
+              <FixBody id={found.id} />
             </PageSheet>
           )}
           {toast && <Toast>{toast}</Toast>}

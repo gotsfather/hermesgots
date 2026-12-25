@@ -1,52 +1,33 @@
 /**
- * How well a project's bots work, drawn three ways so one can be picked. Each answers one question
- * first: how good the work is and what would lift it, where a task's time goes, or how each bot
- * does. All three take the page's whole width, so a tablet and a desktop show more at once rather
- * than a phone's column with room beside it.
+ * How well a project's bots work: a grade, the checkups that led to it, three edits that would lift
+ * it, and the scores it is made of. A checkup is a run that reads finished sessions. The page takes
+ * its whole width, so a tablet and a desktop show more at once than a phone's column.
  */
 import { ChevronRightIcon } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
-import { botById } from "./bots"
-import { CoinFace } from "./coin-face"
-import { SectionHead } from "./page-frame"
-import { CHECKUPS, FINDINGS, GOTS_PROJECT, SCORES, TASKS, gradeInk } from "./project-board-data"
-import { RowCard, TaskLineRow } from "./project-tasks-parts"
+import { PillButton, SectionHead } from "./page-frame"
+import { CHECKUPS, FINDINGS, FIX_DIFF, GOTS_PROJECT, SCORES } from "./project-board-data"
+import { RowCard } from "./project-tasks-parts"
 import { useDevice } from "./responsive"
-import { GREEN_FILL, GREEN_TEXT } from "./work-marks"
+import { GREEN_FILL, GREEN_TEXT, StageList } from "./work-marks"
 
-export type HealthLook = "grade" | "time" | "bots"
+/** The page as it opens, with a checkup running, or before there is enough work to grade. */
+export type HealthPage = "grade" | "running" | "early"
 
-interface HealthProps {
-  look: HealthLook
-  onTask: (id: string) => void
-  onSay: (words: string) => void
-}
-
-export function ProjectHealth({ look, onTask, onSay }: HealthProps) {
-  if (look === "time") return <TimeLook onTask={onTask} />
-  if (look === "bots") return <BotsLook onSay={onSay} />
-  return <GradeLook onSay={onSay} />
-}
-
-function Card({
-  label,
-  className,
-  children,
+export function ProjectHealth({
+  page,
+  onFix,
+  onStop,
 }: {
-  label: string
-  className?: string
-  children: ReactNode
+  page: HealthPage
+  onFix: (id: string) => void
+  onStop: () => void
 }) {
-  return (
-    <section
-      aria-label={label}
-      className={cn("flex min-w-0 flex-col rounded-3xl bg-card p-5 ring-1 ring-border", className)}
-    >
-      {children}
-    </section>
-  )
+  if (page === "early") return <TooEarly />
+  if (page === "running") return <Running onStop={onStop} />
+  return <Grade onFix={onFix} />
 }
 
 /** A list under its name, as the project's lanes are on a phone. */
@@ -85,7 +66,7 @@ function LineRow({ title, sub, onClick }: { title: string; sub: string; onClick:
   )
 }
 
-/* ---------- One: the grade, and what would lift it ---------- */
+/* ---------- The grade, and what would lift it ---------- */
 
 const RUNGS = [
   { grade: "A", from: 90 },
@@ -95,12 +76,19 @@ const RUNGS = [
 ]
 
 /** Every checkup so far on the grades it climbed, the latest standing in its own. */
-function GradeLadder({ height }: { height: number }) {
+function GradeLadder({
+  height,
+  narrow,
+}: {
+  height: number
+  /** Beside the letter on a phone: only the first and last checkups are named. */
+  narrow?: boolean
+}) {
   const y = (v: number) => ((100 - v) / 40) * 100
   const x = (i: number) => 10 + (i / (CHECKUPS.length - 1)) * 80
   const last = CHECKUPS.length - 1
   return (
-    <div className="flex w-full flex-col gap-2">
+    <div className="flex min-w-0 flex-1 flex-col gap-2">
       <div
         role="img"
         aria-label={`Checkups: ${CHECKUPS.map((c) => `${c.on} ${c.v}`).join(", ")}`}
@@ -152,7 +140,7 @@ function GradeLadder({ height }: { height: number }) {
                   i === last ? "font-semibold" : "text-muted-foreground",
                 )}
               >
-                {c.v}
+                {(!narrow || i === last) && c.v}
               </span>
             </span>
           ))}
@@ -162,6 +150,7 @@ function GradeLadder({ height }: { height: number }) {
         {CHECKUPS.map((c, i) => (
           <span
             key={c.on}
+            hidden={narrow && i > 0 && i < last}
             className="absolute -translate-x-1/2 whitespace-nowrap"
             style={{ left: `${x(i)}%` }}
           >
@@ -173,49 +162,51 @@ function GradeLadder({ height }: { height: number }) {
   )
 }
 
-function GradeLook({ onSay }: { onSay: (words: string) => void }) {
+/** The grade itself. Its line height goes last, since a text size resets it. */
+function Letter({ className }: { className: string }) {
+  return (
+    <span
+      className={cn("shrink-0 font-bold tracking-tighter", GREEN_TEXT, className, "leading-[0.8]")}
+    >
+      {GOTS_PROJECT.grade}
+    </span>
+  )
+}
+
+function Grade({ onFix }: { onFix: (id: string) => void }) {
   const device = useDevice()
   const phone = device === "phone"
   return (
     <div className={cn("flex flex-col", phone ? "gap-6" : "gap-8")}>
-      <section
-        aria-label="Grade"
-        className={cn("flex", phone ? "flex-col gap-4" : "items-center gap-10")}
-      >
-        <div
-          className={cn(
-            "flex shrink-0 items-baseline-last gap-4",
-            !phone && "w-60 flex-col items-start",
-          )}
-        >
-          <span
-            className={cn(
-              "font-bold tracking-tighter",
-              // The line height goes last: a text size resets it.
-              phone ? "text-[112px]" : "text-[168px]",
-              "leading-[0.8]",
-              GREEN_TEXT,
-            )}
-          >
-            {GOTS_PROJECT.grade}
-          </span>
-          <span className={cn(!phone && "mt-3")}>
-            <span className="block text-xl font-semibold">82 of 100</span>
-            <span className="block text-[15px] text-muted-foreground">8 more is an A</span>
-          </span>
-        </div>
-        <GradeLadder height={phone ? 176 : 232} />
-      </section>
+      {phone ? (
+        <section aria-label="Grade" className="flex flex-col gap-3">
+          {/* The letter and its climb share the row, so neither leaves half of it empty. */}
+          <div className="flex items-start gap-5">
+            <Letter className="mt-2.5 text-[136px]" />
+            <GradeLadder height={132} narrow />
+          </div>
+          <p className="flex items-baseline justify-between gap-3">
+            <span className="text-xl font-semibold">82 of 100</span>
+            <span className="text-[15px] text-muted-foreground">8 more is an A</span>
+          </p>
+        </section>
+      ) : (
+        <section aria-label="Grade" className="flex items-center gap-10">
+          <div className="flex w-60 shrink-0 flex-col items-start gap-7">
+            <Letter className="text-[168px]" />
+            <p>
+              <span className="block text-xl font-semibold">82 of 100</span>
+              <span className="block text-[15px] text-muted-foreground">8 more is an A</span>
+            </p>
+          </div>
+          <GradeLadder height={232} />
+        </section>
+      )}
       <div className={cn("grid items-start gap-6", !phone && "grid-cols-2")}>
         <Listed name="What would lift it" count={FINDINGS.length}>
           <RowCard>
             {FINDINGS.map((f) => (
-              <LineRow
-                key={f.id}
-                title={f.t}
-                sub={`In ${f.sub}`}
-                onClick={() => onSay("Opens the fix, one edit to approve")}
-              />
+              <LineRow key={f.id} title={f.t} sub={`In ${f.sub}`} onClick={() => onFix(f.id)} />
             ))}
           </RowCard>
         </Listed>
@@ -250,234 +241,107 @@ function GradeLook({ onSay }: { onSay: (words: string) => void }) {
   )
 }
 
-/* ---------- Two: where a task's time goes ---------- */
+/* ---------- One fix ---------- */
 
-/** The average task's hours each week: waiting to start, with the bots, waiting for you. */
-const HOURS = [
-  [1.4, 1.9, 9.5],
-  [1.5, 1.8, 9.8],
-  [1.3, 1.9, 8.9],
-  [1.4, 1.6, 9.1],
-  [1.2, 1.5, 8],
-  [1.1, 1.4, 8.2],
-  [1, 1.2, 6.9],
-  [0.9, 1, 6.1],
-  [0.9, 0.9, 5.4],
-  [0.8, 0.8, 4.6],
-  [0.7, 0.7, 4],
-  [40 / 60, 35 / 60, 3.5],
-]
-const WEEK_OF = ["Oct 5", "Oct 12", "Oct 19", "Oct 26", "Nov 2", "Nov 9"].concat(
-  ["Nov 16", "Nov 23", "Nov 30", "Dec 7", "Dec 14"],
-  "This week",
-)
-/** Green is at work and blue is you, as everywhere in the app. */
-const PARTS = [
-  { name: "Waiting to start", fill: "bg-muted-foreground/45" },
-  { name: "Bots at work", fill: GREEN_FILL },
-  { name: "Waiting for you", fill: "bg-info" },
-]
-
-const span = (hours: number) => {
-  const minutes = Math.round((hours * 60) / 5) * 5
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`
-}
-const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0)
-
-function TimeLook({ onTask }: { onTask: (id: string) => void }) {
-  const device = useDevice()
-  const phone = device === "phone"
-  const now = HOURS.length - 1
-  const [week, setWeek] = useState(now)
-  const top = Math.max(...HOURS.map(sum))
-  const total = sum(HOURS[week])
+/** One edit to a skill or a rules file, and what it is for. Its two answers stand in the sheet's foot. */
+export function FixBody({ id }: { id: string }) {
+  const f = FINDINGS.find((one) => one.id === id) ?? FINDINGS[0]
   return (
-    <div className={cn("flex flex-col", phone ? "gap-6" : "gap-8")}>
-      <section aria-label="Time a task takes" className="flex flex-col gap-4">
-        <div>
-          <p
-            className={cn(
-              "font-bold tracking-tight tabular-nums",
-              phone ? "text-5xl" : "text-7xl",
-              "leading-none",
-            )}
-          >
-            {span(total)}
-          </p>
-          <p className="mt-2 text-[15px] text-muted-foreground">
-            From ask to merged, on average. {WEEK_OF[week]}
-          </p>
-        </div>
-        <div aria-hidden className={cn("flex gap-0.5", phone ? "h-12" : "h-16")}>
-          {PARTS.map((p, i) => (
-            <span
-              key={p.name}
+    <>
+      <p className="text-[15px] text-muted-foreground">{f.cost}</p>
+      <section aria-label="The edit" className="overflow-hidden rounded-2xl ring-1 ring-border">
+        <h3 className="truncate border-b border-border px-4 py-2.5 font-mono text-[13px] text-muted-foreground">
+          {f.file}
+        </h3>
+        <ul className="py-2 font-mono text-[13px] leading-relaxed">
+          {FIX_DIFFS[f.id].map((l) => (
+            <li
+              key={l.k + l.t}
               className={cn(
-                "min-w-2 rounded-md first:rounded-l-2xl last:rounded-r-2xl motion-safe:transition-[flex-grow]",
-                p.fill,
+                "grid grid-cols-[20px_1fr] px-4 py-0.5",
+                l.k === "+" && "bg-success/12 text-success-ink",
+                l.k === "-" && "bg-destructive/10 text-destructive-ink",
               )}
-              style={{ flexGrow: HOURS[week][i], flexBasis: 0 }}
-            />
-          ))}
-        </div>
-        <ul className={cn("flex", phone ? "flex-col gap-2" : "gap-10")}>
-          {PARTS.map((p, i) => (
-            <li key={p.name} className="flex items-center gap-2 text-[15px]">
-              <span aria-hidden className={cn("size-2.5 rounded-full", p.fill)} />
-              <span className={cn(phone && "flex-1")}>{p.name}</span>
-              <span className="font-semibold tabular-nums">{span(HOURS[week][i])}</span>
+            >
+              <span aria-hidden>{l.k}</span>
+              <span className="[overflow-wrap:anywhere]">
+                {l.k !== " " && (
+                  <span className="sr-only">{l.k === "+" ? "Added: " : "Removed: "}</span>
+                )}
+                {l.t}
+              </span>
             </li>
           ))}
         </ul>
       </section>
-      <div className={cn("grid items-start gap-6", !phone && "grid-cols-2")}>
-        <Listed name="Waiting for you now" count={2}>
-          <RowCard>
-            {TASKS.filter((t) => t.needs).map((t) => (
-              <TaskLineRow key={t.id} task={t} onOpen={() => onTask(t.id)} />
-            ))}
-          </RowCard>
-        </Listed>
-        <Listed name="Week by week">
-          <Card label="Hours a task took, week by week">
-            <div className="flex h-36 items-stretch gap-1">
-              {HOURS.map((h, i) => (
-                <button
-                  key={WEEK_OF[i]}
-                  type="button"
-                  aria-pressed={i === week}
-                  aria-label={`${WEEK_OF[i]}: ${span(sum(h))}`}
-                  onClick={() => setWeek(i)}
-                  className={cn(
-                    "flex min-w-0 flex-1 flex-col-reverse items-center gap-0.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    i !== week && "opacity-45 hover:opacity-80",
-                  )}
-                >
-                  {PARTS.map((p, k) => (
-                    <span
-                      key={p.name}
-                      className={cn("w-full max-w-5 rounded-sm last:rounded-t-md", p.fill)}
-                      style={{ height: `${(h[k] / top) * 100}%` }}
-                    />
-                  ))}
-                </button>
-              ))}
-            </div>
-            <p aria-hidden className="mt-2 flex justify-between text-xs text-muted-foreground">
-              <span>{WEEK_OF[0]}</span>
-              <span>{WEEK_OF[now]}</span>
-            </p>
-          </Card>
-        </Listed>
+    </>
+  )
+}
+
+/** What each fix changes. */
+const FIX_DIFFS: Record<string, { k: " " | "+" | "-"; t: string }[]> = {
+  build: FIX_DIFF,
+  template: [
+    { k: " ", t: "## Pull requests" },
+    { k: "+", t: "Fill in .github/pull_request_template.md, every heading." },
+  ],
+  touch: [
+    { k: "-", t: "description: Touch targets" },
+    { k: "+", t: "description: Use for every screen change. Checks button sizes." },
+  ],
+}
+
+/* ---------- A checkup running, and too early for one ---------- */
+
+function Running({ onStop }: { onStop: () => void }) {
+  return (
+    <div className="mx-auto flex w-full max-w-[560px] flex-col gap-5 pt-2">
+      <div>
+        <h2 className="text-[26px] leading-tight font-semibold tracking-tight">
+          Checking 48 sessions
+        </h2>
+        <p className="mt-1 text-[15px] text-muted-foreground">
+          Your last grade stays until it’s done
+        </p>
       </div>
+      <StageList
+        steps={[
+          { t: "Collect the sessions", done: true, now: false },
+          { t: "Score each one", sub: "31 of 48", done: false, now: true },
+          { t: "Find what fails most", done: false, now: false },
+          { t: "Write the fixes", done: false, now: false },
+        ]}
+      />
+      <PillButton size={48} className="self-start px-6 text-base" onClick={onStop}>
+        Stop
+      </PillButton>
     </div>
   )
 }
 
-/* ---------- Three: each bot, and how its last tasks went ---------- */
-
-type Outcome = "clean" | "helped" | "undone"
-const went = (marks: string): Outcome[] =>
-  [...marks].map((m) => (m === "h" ? "helped" : m === "u" ? "undone" : "clean"))
-
-/** Each bot's last 14 tasks, the latest last. */
-const CREW = [
-  { id: "hermes", grade: "A", went: went("ccchccccchcccc"), note: "Mostly works alone" },
-  { id: "scout", grade: "B", went: went("hcchcchcccchcc"), note: "Asks before it starts" },
-  { id: "courier", grade: "C", went: went("chccuhcchcchcc"), note: "Its checks fail often" },
-]
-const OUTCOMES: Record<Outcome, { name: string; mark: string }> = {
-  clean: { name: "Went through alone", mark: cn("h-full", GREEN_FILL) },
-  helped: { name: "Needed you", mark: "h-3/5 bg-info" },
-  undone: { name: "Undone later", mark: "h-1/4 bg-destructive" },
-}
-const count = (all: Outcome[], one: Outcome) => all.filter((o) => o === one).length
-
-function BotsLook({ onSay }: { onSay: (words: string) => void }) {
-  const phone = useDevice() === "phone"
-  const all = CREW.flatMap((c) => c.went)
-  const alone = count(all, "clean")
+/** Too little work to judge yet, and how far off a grade is. */
+function TooEarly() {
   return (
-    <div className={cn("flex flex-col", phone ? "gap-6" : "gap-8")}>
-      <section
-        aria-label="Went through alone"
-        className={cn("flex gap-4", phone ? "flex-col" : "items-end justify-between gap-10")}
+    <div className="mx-auto flex w-full max-w-[560px] flex-col items-center gap-5 pt-16 text-center">
+      <h2 className="text-[26px] leading-tight font-semibold tracking-tight text-balance">
+        A grade after 10 finished tasks
+      </h2>
+      <span
+        role="meter"
+        aria-label="Finished tasks"
+        aria-valuemin={0}
+        aria-valuemax={10}
+        aria-valuenow={4}
+        className="grid w-full max-w-[320px] grid-cols-10 gap-1.5"
       >
-        <div>
-          <p
-            className={cn(
-              "font-bold tracking-tight tabular-nums",
-              phone ? "text-7xl" : "text-[112px]",
-              "leading-none",
-            )}
-          >
-            {Math.round((alone / all.length) * 100)}%
-          </p>
-          <p className="mt-2 text-[15px] text-muted-foreground">
-            {alone} of the last {all.length} tasks went through without you
-          </p>
-        </div>
-        <ul className={cn("flex flex-wrap gap-x-5 gap-y-2 text-[13px]", !phone && "pb-0.5")}>
-          {(Object.keys(OUTCOMES) as Outcome[]).map((o) => (
-            <li key={o} className="flex items-center gap-2 whitespace-nowrap">
-              <span aria-hidden className="flex h-4 items-end">
-                <span className={cn("w-1.5 rounded-full", OUTCOMES[o].mark)} />
-              </span>
-              {OUTCOMES[o].name}
-              <span className="text-muted-foreground tabular-nums">{count(all, o)}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <div className={cn("grid gap-3", !phone && "grid-cols-3")}>
-        {CREW.map((c) => {
-          const bot = botById(c.id)
-          return (
-            <Card key={c.id} label={bot.name} className={cn("gap-4", phone && "p-4")}>
-              <div className="flex items-center gap-3">
-                <CoinFace coin={bot} size={phone ? 48 : 56} cue={false} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-base font-semibold">{bot.name}</h2>
-                  <p className="text-[13px] leading-snug text-muted-foreground">{c.note}</p>
-                </div>
-                <span className={cn("text-4xl font-bold tracking-tight", gradeInk(c.grade))}>
-                  {c.grade}
-                </span>
-              </div>
-              <span
-                role="img"
-                aria-label={(Object.keys(OUTCOMES) as Outcome[])
-                  .map((o) => `${OUTCOMES[o].name} ${count(c.went, o)}`)
-                  .join(", ")}
-                className={cn("flex items-end justify-between", phone ? "h-10" : "h-16")}
-              >
-                {c.went.map((o, i) => (
-                  <span
-                    key={i}
-                    className={cn("w-[4.5%] max-w-2.5 rounded-full", OUTCOMES[o].mark)}
-                  />
-                ))}
-              </span>
-            </Card>
-          )
-        })}
-      </div>
-      <Listed name="What needed you most">
-        <RowCard>
-          <div className={cn("grid", !phone && "grid-cols-3")}>
-            {FINDINGS.map((f) => (
-              <LineRow
-                key={f.id}
-                title={f.t}
-                sub={`In ${f.sub}`}
-                onClick={() => onSay("Opens the fix, one edit to approve")}
-              />
-            ))}
-          </div>
-        </RowCard>
-      </Listed>
+        {Array.from({ length: 10 }, (_, i) => (
+          <span
+            key={i}
+            className={cn("h-3 rounded-full", i < 4 ? GREEN_FILL : "bg-muted-foreground/20")}
+          />
+        ))}
+      </span>
+      <p className="text-[15px] text-muted-foreground">4 so far</p>
     </div>
   )
 }

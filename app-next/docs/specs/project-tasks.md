@@ -3,7 +3,7 @@
 A second go at [a project’s board](project-board.md), which was too cluttered. It takes Linear’s simplicity and flow, and draws them in this app’s own pieces. A task is one line, and everything you don’t need each time is behind one button. Only the main screens are drawn. Once they are agreed, they replace project-board.md and its stories.
 
 - **Screen:** `ProjectTasksScreen` in `src/components/project-tasks-screen.tsx`, with its marks in `project-tasks-parts.tsx` and the board’s own sample data in `project-board-data.ts`. Health is in `project-health.tsx`
-- **Stories:** `Redesign/Screens/Project tasks/1 How it opens` to `4 Health, three ways`, in `src/components/redesign-screen-project-tasks-*.stories.tsx`
+- **Stories:** `Redesign/Screens/Project tasks/1 How it opens` to `4 Health`, in `src/components/redesign-screen-project-tasks-*.stories.tsx`
 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
@@ -73,25 +73,21 @@ unlike its line here fails the tests.
 - **What a lane checks** · `lane` · Needs plugin work · phone
   Plain sentences with a switch each.
 
-### 4 Health, three ways
+### 4 Health
 
-One choice, drawn three ways. The … button opens the first until one is picked. A checkup is a run of its own that reads finished sessions, so all three need the plugin to do one.
+A checkup is a run that reads finished sessions on your own host and scores them. The plugin has none today.
 
-- **The grade, and what would lift it** · `health-grade` · Needs plugin work · phone
-  How good the work is: the letter, the checkups that led to it, three edits that would lift it, and the scores it is made of, weakest first.
-- **The grade, and what would lift it** · `health-grade` · Needs plugin work · tablet
-  The letter stands beside its checkups, and the two lists side by side.
-- **The grade, and what would lift it** · `health-grade` · Needs plugin work · desktop
+- **How good the work is** · `health` · Needs plugin work · phone
+  The letter beside the checkups that led to it, three edits that would lift it, and the scores it is made of, weakest first.
+- **How good the work is** · `health` · Needs plugin work · tablet
+  The letter and its climb share the top, with the two lists side by side.
+- **How good the work is** · `health` · Needs plugin work · desktop
   The same page with the desktop’s width.
-- **Where a task’s time goes** · `health-time` · Needs plugin work · phone
-  The average task from ask to merged, split into waiting to start, bots at work and waiting for you. Tapping a week shows that week’s split.
-- **Where a task’s time goes** · `health-time` · Needs plugin work · tablet
-  The split takes the whole width, with what waits on you beside the weeks.
-- **Where a task’s time goes** · `health-time` · Needs plugin work · desktop
-  The same page with the desktop’s width.
-- **Bot by bot** · `health-bots` · Needs plugin work · phone
-  How many tasks went through without you, then each bot with its grade and its last 14 tasks: tall went through alone, middle needed you, short was undone.
-- **Bot by bot** · `health-bots` · Needs plugin work · tablet
-  The bots stand side by side.
-- **Bot by bot** · `health-bots` · Needs plugin work · desktop
-  The same page with the desktop’s width.
+- **A fix, opened** · `fix` · Needs plugin work · phone
+  One edit to a skill or a rules file, as a diff. Opening its pull request puts it on the board like any task.
+- **A fix, opened** · `fix` · Needs plugin work · desktop
+  The same moment on a desktop.
+- **A checkup running** · `checkup` · Needs plugin work · phone
+  Its stages, with a count while it scores. The last grade stays until it’s done.
+- **Too early to grade** · `early` · Needs plugin work · phone
+  No grade from fewer than 10 finished tasks.
