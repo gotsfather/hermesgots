@@ -29,7 +29,7 @@ It opens on what the task is for, in a sentence. Then the proof, because that is
 
 Then what the bot tested before it called itself ready. Until it has tested anything, the same list says what has to be true for the task to be done. Every row that passed or failed opens the recording or the log that shows it, so a bot’s word alone never counts as a test. What it couldn’t test is listed too, last. Its facts stand in one card, a line each: its lane, where it came from, its pull request and its lane’s checks. The card is beside the rest on a desktop and under it on anything narrower. The talk opens from the chat button, as on the project.
 
-The app never merges. Open on GitHub takes you to the pull request, and the task moves to Done once GitHub says it’s merged. Send back stays in the app: it tells the bot what to change.
+The app never merges. Open on GitHub takes you to the pull request, and the task moves to Done once GitHub says it’s merged. Send back stays in the app: it tells the bot what to change. Both stand in the header on a desktop, and at the foot of anything narrower.
 
 The plugin keeps no pictures, recordings or test results for a task today. A bot would have to save them as it works, and the plugin hand them to the app.
 

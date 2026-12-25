@@ -36,6 +36,7 @@ import {
   PROGRESS_CHECKS,
   STUCK_TASKS,
   TASKS,
+  awaitsMerge,
   laneOf,
   type LaneId,
   type Task,
@@ -389,7 +390,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       )}
     </div>
   )
-  const yours = task?.lane === "review" && !!task.needs
+  const ready = !!task && awaitsMerge(task)
   const chatFab = (
     <button
       type="button"
@@ -398,7 +399,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       className={cn(
         "pointer-events-auto inline-flex shrink-0 items-center justify-center rounded-full shadow-lg",
         // Beside Open on GitHub it steps back, so one button on the page is green.
-        yours ? "size-12 bg-muted hover:bg-accent" : "size-14 bg-(--hub) text-primary-foreground",
+        ready ? "size-12 bg-muted hover:bg-accent" : "size-14 bg-(--hub) text-primary-foreground",
       )}
     >
       <MessagesSquareIcon aria-hidden className="size-6" />
@@ -488,7 +489,13 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
         }
       />
     )
-    foot = <YesBar yours={yours} chat={phone && !mute && chatFab} onSay={setToast} />
+    foot = (
+      <YesBar
+        ready={ready && device !== "desktop"}
+        chat={phone && !mute && chatFab}
+        onSay={setToast}
+      />
+    )
   }
 
   const close = () => setSheet("")

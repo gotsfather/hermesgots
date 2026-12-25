@@ -10,6 +10,7 @@ import {
   ExternalLinkIcon,
   PlayIcon,
   TerminalIcon,
+  Undo2Icon,
   WifiOffIcon,
   XIcon,
 } from "lucide-react"
@@ -25,6 +26,7 @@ import { EventLine, ProjectBox } from "./project-tasks-parts"
 import {
   PROGRESS_CHECKS,
   REVIEW_CHECKS,
+  awaitsMerge,
   laneOf,
   whoName,
   type LaneCheck,
@@ -284,7 +286,9 @@ function TaskHead({
   onSay: (words: string) => void
   children?: ReactNode
 }) {
-  const phone = useDevice() === "phone"
+  const device = useDevice()
+  const phone = device === "phone"
+  const desktop = device === "desktop"
   return (
     <header className={cn("flex min-h-14 items-center gap-3", phone && "pt-1")}>
       <span className="-mx-1.5">
@@ -309,6 +313,16 @@ function TaskHead({
         <HeadAction icon={PlayIcon} dark onClick={onStart}>
           Start now
         </HeadAction>
+      )}
+      {awaitsMerge(t) && desktop && (
+        <>
+          <HeadAction icon={Undo2Icon} onClick={() => onSay("Sent back")}>
+            Send back
+          </HeadAction>
+          <HeadAction icon={ExternalLinkIcon} dark onClick={() => onSay("Opens it on GitHub")}>
+            Open on GitHub
+          </HeadAction>
+        </>
       )}
       {children}
       <MoreButton label="Task options" onOpen={() => onSay("Assign, link, copy or delete")} />
@@ -363,7 +377,8 @@ const PHONE_SHOT = "w-[42%] max-w-[172px] @xl:w-auto @xl:flex-1"
 const SHOT_SHAPE: Partial<Record<ShotKind, [box: string, picture: string]>> = {
   "roster-before": ["w-[78%] @xl:w-auto @xl:flex-1", "aspect-[4/3] rounded-[20px]"],
   "roster-after": ["w-[78%] @xl:w-auto @xl:flex-1", "aspect-[4/3] rounded-[20px]"],
-  page: ["min-w-0 flex-1 max-w-[412px]", "aspect-[4/5] rounded-[14px] @xl:aspect-[4/3]"],
+  page: ["min-w-0 flex-1 max-w-[412px]", "aspect-[4/5] rounded-[14px] @xl:aspect-[16/9]"],
+  "page-phone": [PHONE_SHOT, "aspect-[3/4] rounded-[20px]"],
   icon: ["w-28", "aspect-square rounded-[28px]"],
 }
 
@@ -684,7 +699,8 @@ function Facts({
     <section aria-label="About this task">
       <RowCard>
         <dl>
-          <Fact name="Lane">{laneOf(t.lane).name}</Fact>
+          {/* The top already says a finished one is done, and when. */}
+          {t.lane !== "done" && <Fact name="Lane">{laneOf(t.lane).name}</Fact>}
           <Fact name="From">
             {SOURCE_NAME[t.source]} · {t.no}
           </Fact>
@@ -784,24 +800,24 @@ export function TaskChat({
 
 /**
  * Your part in one line, with the chat's button beside it on a phone. The app never merges: you do that
- * on GitHub, and the task follows once GitHub says so.
+ * on GitHub, and the task follows once GitHub says so. A desktop has both buttons in its header instead.
  */
 export function YesBar({
-  yours,
+  ready,
   chat,
   onSay,
 }: {
   /** It waits on you; until then the bar holds the chat's button alone. */
-  yours?: boolean
+  ready?: boolean
   chat?: ReactNode
   onSay: (words: string) => void
 }) {
   const phone = useDevice() === "phone"
-  if (!yours && !chat) return null
+  if (!ready && !chat) return null
   return (
     <FootSlot>
-      <div className={cn("flex items-center gap-2", !yours ? "justify-end" : "justify-center")}>
-        {yours && (
+      <div className={cn("flex items-center gap-2", !ready ? "justify-end" : "justify-center")}>
+        {ready && (
           <>
             <PillButton
               size={48}

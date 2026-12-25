@@ -50,6 +50,9 @@ export interface Task {
   told?: string
 }
 
+/** It is ready, and waits for you to merge it on GitHub. */
+export const awaitsMerge = (t: Task) => t.lane === "review" && !!t.needs
+
 const REQUEST = "Use Gots offline"
 
 export const TASKS: Task[] = [
