@@ -173,4 +173,4 @@ anywhere”) and never what they open. The ways in stay. What is new, and why:
 - A phone's search covered one bot. Lineup is the default layout now, so it covers every bot and
   narrows to one.
 - It was to be a page. As a layer it keeps the page under it, which a quick look needs.
-- The field moves to the foot on a phone, where the thumb is.
+- The field moves to the foot on a phone, where the thumb is, and a short list stands just over it.

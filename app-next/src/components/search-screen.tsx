@@ -434,10 +434,8 @@ function Search({
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-[calc(var(--safe-top)+8px)]"
           style={{ paddingBottom: footHeight + 8 }}
         >
-          {/* Before typing there is little to show, so it stands by the thumb. */}
-          <div className={cn("flex min-h-full flex-col", !words.length && "justify-end")}>
-            {results}
-          </div>
+          {/* A short list stands by the thumb, not at the far end of the screen. */}
+          <div className="flex min-h-full flex-col justify-end">{results}</div>
         </div>
         <div
           ref={foot}

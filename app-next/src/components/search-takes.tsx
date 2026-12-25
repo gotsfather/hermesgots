@@ -47,7 +47,7 @@ export function DayTake({ hits, words, faces, active, onOpen, onOver }: TakeProp
                 key={day}
                 type="button"
                 disabled={!found.length}
-                aria-label={`${day === 0 ? "Today" : `${day} days ago`}, ${found.length} found`}
+                aria-label={`${day === 0 ? "Today" : day === 1 ? "Yesterday" : `${day} days ago`}, ${found.length} found`}
                 onClick={() => jump(day)}
                 style={tint === undefined ? undefined : hubStyle(tint)}
                 className={cn(
