@@ -81,21 +81,21 @@ function Download({ row }: { row: DownloadRow }) {
           ? job.reason || "Download failed"
           : "Installed"
   return (
-    <li className="flex min-w-0 items-start gap-3 border-b border-border py-3 @min-[560px]:rounded-3xl @min-[560px]:border @min-[560px]:bg-card @min-[560px]:p-4">
+    <li className="flex min-h-15 min-w-0 items-start gap-3.5 py-2">
       <ItemIcon item={item} size={44} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 truncate text-[15px] font-medium" title={item.name}>
+          <div className="min-w-0 truncate font-medium" title={item.name}>
             {item.name}
           </div>
           {active && percent !== undefined && !unavailable && (
             <span className="shrink-0 text-sm font-medium tabular-nums">{percent}%</span>
           )}
           {!active && !failed && (
-            <CheckIcon aria-label="Installed" className="size-4.5 shrink-0 text-success" />
+            <CheckIcon aria-label="Installed" className="size-5 shrink-0 text-muted-foreground" />
           )}
         </div>
-        <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <div className="mt-0.5 flex items-center gap-1.5 text-xs leading-snug text-muted-foreground">
           <CoinFace coin={bot} size={18} cue={false} />
           <span className="min-w-0 truncate" title={bot.name}>
             {bot.name}
@@ -111,7 +111,7 @@ function Download({ row }: { row: DownloadRow }) {
             role="progressbar"
             aria-label={`Downloading ${item.name} for ${bot.name}`}
             aria-valuenow={percent}
-            className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"
+            className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
           >
             <div
               className="h-full rounded-full bg-(--hub) transition-[width] motion-reduce:transition-none"
@@ -160,8 +160,8 @@ export function DownloadList({
     .toSorted((a, b) => (b.job.at ?? 0) - (a.job.at ?? 0))
   const section = (title: string, entries: DownloadRow[]) =>
     entries.length > 0 && (
-      <section className="space-y-2">
-        <h2 className="text-lg font-semibold @min-[560px]:px-4">
+      <section className="flex flex-col gap-1">
+        <h2 className="text-lg font-semibold">
           {title}{" "}
           <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">
             {entries.length}
@@ -169,7 +169,7 @@ export function DownloadList({
         </h2>
         <ul
           aria-label={title}
-          className="grid grid-cols-1 @min-[560px]:grid-cols-2 @min-[560px]:gap-3 @min-[880px]:grid-cols-3"
+          className="grid grid-cols-1 gap-x-8 gap-y-0.5 @min-[560px]:grid-cols-2 @min-[880px]:grid-cols-3"
         >
           {entries.map((row) => (
             <Download key={row.key} row={row} />
