@@ -8,38 +8,19 @@ import { ScalingIcon } from "lucide-react"
 import { useState, type KeyboardEvent, type PointerEvent } from "react"
 
 import { StepSlider } from "@/components/step-slider"
+import { bracket, CORNERS, GAP, TARGET, type Corner } from "@/lib/corners"
 import { cn } from "@/lib/utils"
 
-/** A corner's target, how far it reaches in over the card, and the gap to the bracket drawn in it. */
-const TARGET = 44
+/** How far a corner's target reaches in over the card. */
 const REACH = 10
-const GAP = 6
 /** How far an arrow key sizes the card. */
 const STEP = 0.05
-
-/** The corners, as which way out of the card each points. The first is the one the keyboard holds. */
-const CORNERS = [
-  { side: 1, rise: 1, cursor: "cursor-nesw-resize" },
-  { side: -1, rise: 1, cursor: "cursor-nwse-resize" },
-  { side: 1, rise: -1, cursor: "cursor-nwse-resize" },
-  { side: -1, rise: -1, cursor: "cursor-nesw-resize" },
-] as const
-type Corner = (typeof CORNERS)[number]
 
 /** The card's size at a zoom of 1, in the stage's own pixels before `fit`. */
 export interface ResizeCard {
   width: number
   height: number
   radius: number
-}
-
-/** The middle of a quarter circle of radius `r`, top right, from its box's bottom left. */
-function bracket(r: number) {
-  const at = (degrees: number) => {
-    const angle = (degrees * Math.PI) / 180
-    return `${(r * Math.cos(angle)).toFixed(2)} ${(-r * Math.sin(angle)).toFixed(2)}`
-  }
-  return `M${at(75)} A${r} ${r} 0 0 1 ${at(15)}`
 }
 
 export function ResizeCorners({
@@ -85,7 +66,7 @@ export function ResizeCorners({
     const [dx, dy] = [(e.clientX - drag.x) / fit, (e.clientY - drag.y) / fit]
     // Out of the card is what grows it, whichever corner is held.
     const { side, rise } = drag.corner
-    onHeld(grow(drag.from, side * dx, rise * dy))
+    onHeld(grow(drag.from, side * dx, -rise * dy))
   }
   const onUp = () => {
     if (!drag) return
@@ -118,7 +99,7 @@ export function ResizeCorners({
         aria-label={index ? undefined : label}
         aria-hidden={index ? true : undefined}
         tabIndex={index ? -1 : undefined}
-        data-corner={`${rise > 0 ? "top" : "bottom"}-${side > 0 ? "right" : "left"}`}
+        data-corner={`${rise > 0 ? "bottom" : "top"}-${side > 0 ? "right" : "left"}`}
         onPointerDown={onDown(corner)}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -135,7 +116,7 @@ export function ResizeCorners({
           width: TARGET,
           height: TARGET,
           left: `calc(50% + ${side * ((card.width * scale) / 2 - REACH + TARGET / 2) - TARGET / 2}px)`,
-          bottom: bottom + (rise > 0 ? card.height * scale - REACH : REACH - TARGET),
+          bottom: bottom + (rise > 0 ? REACH - TARGET : card.height * scale - REACH),
         }}
       >
         <svg
@@ -146,7 +127,7 @@ export function ResizeCorners({
           strokeLinecap="round"
         >
           <g
-            transform={`translate(${TARGET / 2} ${TARGET / 2}) scale(${side} ${rise}) translate(${inner - TARGET / 2} ${TARGET / 2 - inner})`}
+            transform={`translate(${TARGET / 2} ${TARGET / 2}) scale(${side} ${-rise}) translate(${inner - TARGET / 2} ${TARGET / 2 - inner})`}
           >
             {/* A rim in the background's colour keeps the bracket clear of any wallpaper. */}
             <path d={bracket(radius)} strokeWidth={8} className="stroke-background" />
