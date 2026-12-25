@@ -2385,8 +2385,12 @@ def data_page(
     collection: Any,
     after: Any = None,
     limit: Any = None,
+    doc_id: Any = None,
 ) -> Dict[str, Any]:
     """One page of one collection, the key the next page starts after, and the collection's size.
+
+    ``doc_id`` asks for that one document instead, in the same shape: how a device reads a document
+    of a collection it didn't read ahead because of its weight.
 
     The page is a keyset on ``(collection, id)`` — the order every read here uses — so ``after``,
     the last id the caller holds, starts the page past it whether or not that document is still
@@ -2401,11 +2405,14 @@ def data_page(
         raise CanvasError("There is no such canvas.", 404)
     collection = _name(collection, "collection")
     after = _name(after, "id") if after else None
+    doc_id = _name(doc_id, "id") if doc_id else None
     size = _limit(limit)
     conn = connect(path)
     try:
         if not _exists(conn, canvas_id):
             raise CanvasError("There is no such canvas.", 404)
+        if doc_id is not None:
+            return canvas_docs.one(conn, canvas_id, collection, doc_id)
         return canvas_docs.page(conn, canvas_id, collection, after, size)
     finally:
         conn.close()
