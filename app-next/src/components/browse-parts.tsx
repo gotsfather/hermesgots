@@ -3,7 +3,14 @@
  * tab, and the card a stuck bot leaves in the chat. Each takes what it draws and says what was
  * pressed; `browse-page.tsx` is where the host comes in, and `browse-screen.tsx` draws one tab.
  */
-import { ExternalLinkIcon, GlobeIcon, HandIcon, RadioIcon, XIcon } from "lucide-react"
+import {
+  ExternalLinkIcon,
+  GlobeIcon,
+  HandIcon,
+  Maximize2Icon,
+  RadioIcon,
+  XIcon,
+} from "lucide-react"
 
 import {
   BROWSE_URL,
@@ -112,6 +119,125 @@ export function BrowseStatusCard({
         </div>
       )}
     </SettingsSection>
+  )
+}
+
+/**
+ * The tab of your Chrome the bot is at work in, drawn live under its work row in a small browser
+ * frame: what it is on above the page, and below it the two ways in, taking the tab over and the full
+ * screen. Once the work is over it says so for a beat, then folds up into the row (`leaving`).
+ */
+export function LiveTab({
+  name,
+  frame,
+  live,
+  leaving,
+  busy,
+  onOpen,
+  onHold,
+}: {
+  /** The bot's name, for what a reader hears the picture is. */
+  name: string
+  frame: {
+    image: string
+    width: number
+    height: number
+    title: string
+    url: string
+    held?: boolean
+  }
+  live: boolean
+  leaving?: boolean
+  /** A take-over or a hand-back is on its way. */
+  busy?: boolean
+  /** Opens the tab full screen. Missing once the tab is gone, with its controls. */
+  onOpen?: () => void
+  /** Takes the tab over, or hands it back. */
+  onHold?: (held: boolean) => void
+}) {
+  const page = tabName(frame)
+  const site = siteOf(frame.url)
+  const held = Boolean(frame.held)
+  const picture = (
+    <img
+      src={frame.image}
+      alt=""
+      draggable={false}
+      style={{ aspectRatio: `${frame.width || 16} / ${frame.height || 10}` }}
+      className="block max-h-80 w-full object-cover object-top"
+    />
+  )
+  return (
+    <div
+      data-browse-live={live ? "live" : "done"}
+      data-leaving={leaving ? "" : undefined}
+      inert={leaving ? true : undefined}
+      className="browse-live w-full max-w-[520px] self-start"
+    >
+      <div className="browse-live-inner">
+        {/* A border rather than a ring: the fold clips whatever is drawn outside the card. */}
+        <figure
+          aria-label={`${name} in ${page}`}
+          className="m-0 flex flex-col overflow-hidden rounded-[20px] border border-border bg-card"
+        >
+          <header className="flex h-11 items-center gap-2 border-b border-border px-3.5">
+            <span
+              aria-hidden
+              className={cn(
+                "size-2 shrink-0 rounded-full",
+                held
+                  ? "bg-foreground"
+                  : live
+                    ? "bg-(--hub) motion-safe:animate-pulse"
+                    : "bg-muted-foreground",
+              )}
+            />
+            <span className="shrink-0 text-xs font-semibold">
+              {held ? "You" : live ? "Live" : "Done"}
+            </span>
+            <span className="min-w-0 truncate text-[13px] text-muted-foreground">
+              <span className="font-medium text-foreground">{page}</span>
+              {site && site !== page ? ` · ${site}` : ""}
+            </span>
+          </header>
+          {onOpen ? (
+            <button
+              type="button"
+              aria-label={`Open ${page} full screen`}
+              onClick={onOpen}
+              className="block w-full bg-background"
+            >
+              {picture}
+            </button>
+          ) : (
+            picture
+          )}
+          {onOpen && (
+            <footer className="flex items-center gap-1 border-t border-border p-1.5">
+              {onHold && (
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => onHold(!held)}
+                  className="h-11 gap-2 rounded-full px-3.5"
+                >
+                  <HandIcon aria-hidden className="size-4" />
+                  {held ? "Hand back" : "Take over"}
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                onClick={onOpen}
+                className="ml-auto h-11 gap-2 rounded-full px-3.5"
+              >
+                <Maximize2Icon aria-hidden className="size-4" />
+                Full screen
+              </Button>
+            </footer>
+          )}
+        </figure>
+      </div>
+    </div>
   )
 }
 

@@ -64,6 +64,8 @@ MESSAGE_MAX = 300
 # What a tab's hold or message is worth keeping for: long past any sign-in, short of a store that
 # collects every tab ever taken over.
 KEEP_S = 7 * 24 * 3600
+# A chat at work in the tab it used last is written down again no oftener than this.
+USED_AGAIN_S = 30.0
 
 # Loopback is never a proxy's business, whatever the process's environment names one for.
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -373,7 +375,7 @@ def _change(home: Path, tab: int, mutate: Any) -> Any:
         kept = {k: v for k, v in _clean(raw).items() if now - float(v.get("at") or 0) < KEEP_S}
         note = kept.pop(tab, {})
         result = mutate(note)
-        if note.get("control") == HUMAN or note.get("wait") or note.get("stopped"):
+        if note.get("control") == HUMAN or note.get("wait") or note.get("stopped") or note.get("used"):
             kept[tab] = {**note, "at": now}
         return ({str(k): v for k, v in kept.items()} or None), result
 
@@ -407,14 +409,19 @@ def take(home: Path, tab: int) -> None:
     _change(home, tab, mutate)
 
 
-def give_back(home: Path, tab: int) -> List[Waiting]:
-    """The user is done with a tab, or it is closed, and everything kept about it goes. Answers the
-    chats that were waiting for it, of any bot, which the caller sends on: the one that asked for
-    help, and any a hold stopped mid-turn."""
+def give_back(home: Path, tab: int, gone: bool = False) -> List[Waiting]:
+    """The user is done with a tab, or it is closed (``gone``), and what is kept about it goes.
+    Answers the chats that were waiting for it, of any bot, which the caller sends on: the one that
+    asked for help, and any a hold stopped mid-turn.
+
+    The chat at work there is kept while the tab is still open, so a phone watching it still draws it."""
 
     def mutate(note: Dict[str, Any]) -> List[Dict[str, Any]]:
-        asked, stopped = note.get("wait"), note.get("stopped")
+        asked, stopped, used = note.get("wait"), note.get("stopped"), note.get("used")
         note.clear()
+        # The chat that worked there still does: a phone watching it keeps drawing this tab.
+        if used and not gone:
+            note["used"] = used
         return [asked, *(stopped if isinstance(stopped, list) else [])]
 
     chats = [
@@ -472,6 +479,39 @@ def moved_on(home: Path, tab: int, session: str) -> None:
             note.pop("wait", None)
 
     _change(home, tab, mutate)
+
+
+def watched(home: Path, session: str) -> Optional[int]:
+    """The tab this bot's chat used last, which a phone watching the chat draws in it."""
+    bot, best = _bot(home), None
+    for tab, note in notes(home).items():
+        used = note.get("used")
+        if isinstance(used, dict) and used.get("bot") == bot and used.get("session") == session:
+            at = float(used.get("at") or 0)
+            if best is None or at > best[0]:
+                best = (at, tab)
+    return best[1] if best else None
+
+
+def used(home: Path, tab: int, session: str) -> None:
+    """The chat is at work in this tab. Written again only when another tab was its last, or a while
+    has passed, so a bot clicking through a page costs no write a call. Never raises."""
+    try:
+        note = notes(home).get(tab, {}).get("used")
+        if (
+            isinstance(note, dict)
+            and time.time() - float(note.get("at") or 0) < USED_AGAIN_S
+            and watched(home, session) == tab
+        ):
+            return
+        chat = {"bot": _bot(home), "session": session}
+
+        def mutate(kept: Dict[str, Any]) -> None:
+            kept["used"] = {**chat, "at": time.time()}
+
+        _change(home, tab, mutate)
+    except Exception:
+        logger.warning("gots: couldn't note which tab a chat uses", exc_info=True)
 
 
 def shown(home: Path, tab: Dict[str, Any], note: Dict[str, Any], human: bool) -> Dict[str, Any]:
