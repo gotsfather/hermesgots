@@ -23,6 +23,11 @@ const SIDE = 4 * CELL + 3 * GAP
  */
 const CELLS = 6
 const BOX = CELLS * STEP
+/**
+ * As wide as the grid is ever drawn: what a 390 px phone's sheet leaves it. A wider screen keeps
+ * that size, since a widget only ever stands on a phone and is never bigger than it is there.
+ */
+const WIDEST = 350
 /** Where the widget's own cell starts: one cell in, past half a gap. */
 const AT = STEP + GAP / 2
 
@@ -55,13 +60,13 @@ export function WidgetResizeGrid({
   children: (size: WidgetSize) => ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(1)
+  const [scale, setScale] = useState(WIDEST / BOX)
   const [drag, setDrag] = useState<{ w: number; h: number; corner: Corner } | null>(null)
 
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    const fit = () => setScale(Math.min(1, el.clientWidth / BOX))
+    const fit = () => setScale(Math.min(WIDEST, el.clientWidth) / BOX)
     fit()
     const watch = new ResizeObserver(fit)
     watch.observe(el)

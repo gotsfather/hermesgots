@@ -141,7 +141,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 
 - The widget stands on a home screen's grid, drawn as hairlines down the middle of the gaps between
   cells, drawn at its size. The grid is 6×6 with the widget one cell in from the top left, so even
-  at 4×4 a free cell stands round it on every side.
+  at 4×4 a free cell stands round it on every side. It is drawn at its phone size on every screen,
+  350 px at most and centred, since the widget itself is never bigger than it is on a phone.
 - Its handles are the brackets Canvas's tiles and Mac dictation's overlay wear, one round each
   corner. Dragging any of them grows or shrinks the widget itself under the finger, from its top
   left, drawn for the nearest of 2×2, 4×2 and 4×4 with a tick as it crosses into another, and it
@@ -182,7 +183,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   corner, with the held bracket in the accent colour and a haptic tick each time it crosses into
   another size; letting go lands it on the nearest size. A tap on a bracket steps to the next size,
   and the first one takes the arrow keys.
-- The layout follows the reader to every device (ADR 0336): which canvases show as their widget, at
+- The layout follows the reader to every device (ADR 0339): which canvases show as their widget, at
   which size, the order and the small cards. A canvas not placed yet stands first, so a new one is
   seen; pinning a canvas puts it first in your order.
 
