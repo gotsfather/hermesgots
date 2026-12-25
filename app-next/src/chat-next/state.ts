@@ -201,9 +201,18 @@ export type Waiting = RunPrompt
 export type ThreadEvent =
   /**
    * `more` says older rows are left unread; where it is left out they are as they were. With `joined`
-   * the rows are only the newest ones, laid over the rows held from where they start.
+   * the rows are only the newest ones, laid over the rows held from where they start. `unsure` is a
+   * read taken before the host has said whether a run still goes: a turn this device sent stays over
+   * rows that don't hold it, since Hermes writes a turn's rows only after its first round of calls.
    */
-  | { type: "transcript"; rows: Row[]; final?: boolean; more?: boolean; joined?: boolean }
+  | {
+      type: "transcript"
+      rows: Row[]
+      final?: boolean
+      more?: boolean
+      joined?: boolean
+      unsure?: boolean
+    }
   /** An older page of the transcript, to go above the rows held; `last` is the start of the chat. */
   | { type: "older"; rows: Row[]; last: boolean }
   | { type: "earlier"; rows: Row[] }
@@ -1281,13 +1290,14 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       // or a row this state has not seen, which a repeated prompt read before the host wrote the new
       // request would otherwise take for the previous turn's.
       const watched = state.live?.turn
+      const before = state.lastRow ?? foldedOf(state.rows, state).at(-1)?.row
       const landing = !watched
         ? undefined
         : watched.row !== undefined && folded.some((one) => one.row === watched.row)
           ? watched.row
           : last?.row !== undefined &&
               last.user === watched.user &&
-              (last.row !== state.lastRow || last.row === watched.row)
+              (last.row !== before || last.row === watched.row)
             ? last.row
             : undefined
       // What the turn cost, and the thinking it thought, go with that row (ADR 0038).
@@ -1311,14 +1321,30 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         !watched.failed &&
         !copy?.done &&
         (landing !== undefined ? last?.row === landing : last?.row === state.lastRow)
-      const kept = !behind
-        ? live
-        : landing !== undefined
-          ? (() => {
-              const over = anchored(state.live, last)
-              return over && { ...over, turn: { ...over.turn, done: true } }
-            })()
-          : state.live
+      // Rows that hold the message anywhere above the ones held before are the host's word of it.
+      const awaited =
+        event.unsure === true &&
+        !held &&
+        watched !== undefined &&
+        !watched.done &&
+        watched.row === undefined &&
+        landing === undefined &&
+        !folded.some(
+          (one) =>
+            one.user === watched.user &&
+            one.row !== undefined &&
+            (before === undefined || one.row > before),
+        )
+      const kept = awaited
+        ? state.live
+        : !behind
+          ? live
+          : landing !== undefined
+            ? (() => {
+                const over = anchored(state.live, last)
+                return over && { ...over, turn: { ...over.turn, done: true } }
+              })()
+            : state.live
       return withStandIn({
         ...state,
         status: "ready",

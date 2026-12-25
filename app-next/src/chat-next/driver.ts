@@ -388,7 +388,7 @@ export class ChatDriver {
     // the open's read is the news: the host may have written the reply after that read.
     const ended = session ? live.ended[session] : undefined
     const moved = ended !== undefined && (first ? ended > this.readAt : ended !== endedBefore)
-    if (!after && (before || moved)) void this.catchUp()
+    if (!after && (before || moved || (!this.opening && this.unfinished()))) void this.catchUp()
     this.joinLive()
   }
 
@@ -602,8 +602,20 @@ export class ChatDriver {
     return mainChat(this.profileId)
   }
 
+  /** Opens still asking the host for the chat and its run. */
+  private opening = 0
+
   /** Opens the chat: its rows, and the run still going in it, if one is. */
   async open() {
+    this.opening += 1
+    try {
+      await this.readChat()
+    } finally {
+      this.opening -= 1
+    }
+  }
+
+  private async readChat() {
     this.alive = new AbortController()
     this.reconciled = undefined
     this.answered = undefined
@@ -654,7 +666,14 @@ export class ChatDriver {
         opening: true,
       })
       if (signal.aborted) return
-      this.apply({ type: "transcript", rows: read.rows, more: read.more, joined: read.joined })
+      // What this device sent and the host has not written yet stays until its run is known below.
+      this.apply({
+        type: "transcript",
+        rows: read.rows,
+        more: read.more,
+        joined: read.joined,
+        unsure: true,
+      })
       this.copy?.confirm()
       this.set({ todos: todosOf(this.snap.thread.rows) ?? undefined })
       this.set({ away: false, hasCopy: true, read: true })
@@ -677,7 +696,16 @@ export class ChatDriver {
       void this.follow(run)
       await this.readWaiting(run)
     }
-    if (!signal.aborted) this.joinLive()
+    if (signal.aborted) return
+    this.joinLive()
+    // The host runs nothing here: a turn still unfinished on this page is the rows' to say again.
+    if (run === null && this.unfinished()) void this.catchUp()
+  }
+
+  /** Whether the thread draws a turn of this device's that never ended and that nothing follows. */
+  private unfinished() {
+    const { live, running } = this.snap.thread
+    return Boolean(live && !live.turn.done && !running && !this.following && !this.starting)
   }
 
   /** Lets go of the host: a page that leaves follows nothing. */
@@ -1181,6 +1209,8 @@ export class ChatDriver {
     this.startQuietCheck()
     this.set({})
     let reconnects = 0
+    /** The stream was let go of and the host could not say whether the run still goes. */
+    let unsure = false
     for (;;) {
       let ended = false
       let letGo = false
@@ -1231,6 +1261,7 @@ export class ChatDriver {
         if (signal.aborted) return
         if (still === undefined) {
           // The host could not say: the shared poll joins the run again when it can.
+          unsure = true
           this.joined.delete(followed)
         } else if (still !== null) {
           // The host still works a run: keep following it. The same run resumes after the last event
@@ -1262,7 +1293,7 @@ export class ChatDriver {
     try {
       const rows = await readTranscript(this.connection, session, signal)
       if (!signal.aborted) {
-        this.apply({ type: "transcript", rows, final: true, more: false })
+        this.apply({ type: "transcript", rows, final: true, more: false, unsure })
         this.set({ todos: todosOf(rows) ?? undefined })
       }
     } catch {

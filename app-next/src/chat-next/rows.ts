@@ -666,6 +666,45 @@ function workedMs(entries: Entry[]): number | undefined {
 /** One stretch of work as a chat lists it. */
 export type WorkRowForChat = Extract<ChatRow, { k: "work" }>
 
+/** What a chat's bot is on now: a line for the pill while it works, and the turn's newest work. */
+export interface Doing {
+  line?: string
+  work?: WorkRowForChat
+}
+
+/**
+ * What the bot is on, from the rows of the chat. The line names the call at work, and says as much
+ * when there is none: a reply being written, thinking before a first call, a helper still going. The
+ * work is the last turn's alone, so an older turn's steps never stand in for this one's.
+ */
+export function doingNow(
+  rows: ChatRow[],
+  { working, turn, last }: { working: boolean; turn: string; last?: Turn },
+): Doing {
+  const work = rows.findLast(
+    (row): row is WorkRowForChat => row.k === "work" && row.id.startsWith(`${turn}-`),
+  )
+  if (!working) return { work }
+  if (work && !work.done) return { line: work.title, work }
+  if (last && !last.done) {
+    if (last.pendingThought?.trim()) return { line: "Thinking…", work }
+    const part = last.parts.at(-1)
+    if (part?.kind === "text" && part.text.trim()) return { line: "Writing…", work }
+  }
+  return { line: "Working…", work }
+}
+
+/** A stretch that left the chat while it was at work, as it stood: nothing in it runs any more. */
+export function settledWork(work: WorkRowForChat): WorkRowForChat {
+  if (work.done) return work
+  return {
+    ...work,
+    done: true,
+    title: work.summary ?? thinkingLabel({ thinking: false }),
+    steps: work.steps.map(({ running: _running, ...step }) => step),
+  }
+}
+
 export function withWork(rows: ChatRow[]) {
   const shown: { row: ChatRow; work?: WorkRowForChat }[] = []
   let pending: WorkRowForChat | undefined

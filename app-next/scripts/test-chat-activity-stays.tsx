@@ -119,6 +119,12 @@ const command = (id: string, preview: string) => ({
   preview,
   tool_call_id: id,
 })
+const finished = (id: string) => ({
+  event: "tool.completed",
+  tool: "terminal",
+  preview: "ok",
+  tool_call_id: id,
+})
 const pill = () => find("[data-live-pill]")
 const panel = () => find('[aria-label="Activity"]')
 
@@ -168,18 +174,21 @@ test("the open activity stays through the bot's words, its next steps and the re
     await fake.poll(RUNNING)
     await until(() => fake.said.streams === 1, "the run is followed")
     await fake.event(command("c1", "pnpm test"))
+    await fake.event(finished("c1"))
     await fake.event({ event: "message.delta", delta: "First I ran the tests. " })
     await fake.event(command("c2", "pnpm build"))
     await until(() => pill()?.tagName === "BUTTON", "the pill opens the work")
     await click(pill())
     assert.match(panel()?.textContent ?? "", /pnpm build/)
 
+    await fake.event(finished("c2"))
     await fake.event({ event: "message.delta", delta: "Now I am writing it up." })
     assert.ok(panel(), "the bot writing its words leaves the activity open")
     assert.match(panel()?.textContent ?? "", /pnpm build/, "on the steps it showed")
 
     await fake.event(command("c3", "pnpm lint"))
     assert.match(panel()?.textContent ?? "", /pnpm lint/, "the next steps show in it")
+    await fake.event(finished("c3"))
 
     fake.said.rows = [
       ...OLD,
@@ -232,6 +241,7 @@ test("the pill says the bot works while it writes, and while only a helper is at
     await until(() => fake.said.streams === 1, "the run is followed")
     await fake.event(command("c1", "pnpm test"))
     assert.match(pill()?.textContent ?? "", /command/)
+    await fake.event(finished("c1"))
     await fake.event({ event: "message.delta", delta: "The tests pass, and here is what I saw." })
     await fake.event({ event: "message.delta", delta: " More of it." })
     await until(() => pill()?.textContent === "Writing…", "words being written count")
