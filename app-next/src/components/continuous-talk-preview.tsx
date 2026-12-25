@@ -1,4 +1,4 @@
-/** Interactive fixture-only stories for the live Continuous Talk surface. */
+/** Interactive fixture-only stories for the live call surface. */
 import { useState } from "react"
 import { useWide } from "@/lib/media"
 import { BOTS } from "./bots"
@@ -110,7 +110,7 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
           className="absolute right-4 bottom-20 z-50 h-11 shadow-lg lg:bottom-4"
           onClick={reset}
         >
-          Continuous Talk
+          Start a call
         </Button>
       ) : (
         <ContinuousTalkSurface

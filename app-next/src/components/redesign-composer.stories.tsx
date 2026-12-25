@@ -62,7 +62,7 @@ type Story = StoryObj<typeof meta>
 export const Empty: Story = {
   render: () => <ChatInteractiveDemo />,
 }
-/** Main chat with Continuous Talk enabled: the waveform opens a live conversation, while the mic remains dictation. */
+/** Main chat with Calls enabled: the waveform opens a live conversation, while the mic remains dictation. */
 export const ContinuousTalk: Story = {
   render: () => <Composer botName="Hermes" value="" onContinuousTalk={() => undefined} />,
 }

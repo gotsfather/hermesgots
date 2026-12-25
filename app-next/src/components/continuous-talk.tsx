@@ -1,4 +1,4 @@
-/** Shared live/Storybook Continuous Talk surface. The host owns the conversation and jobs. */
+/** Shared live/Storybook call surface (Calls). The host owns the conversation and jobs. */
 import {
   AudioLinesIcon,
   ChevronDownIcon,
@@ -126,7 +126,7 @@ export function ContinuousTalkSurface({
   if (compact && live)
     return (
       <div
-        aria-label="Continuous Talk minimized"
+        aria-label="Call minimized"
         data-talk-compact
         className="pointer-events-auto absolute right-3 bottom-[calc(164px+var(--safe-bottom,0px))] z-50 flex h-[60px] max-w-[calc(100%-24px)] items-center gap-1 rounded-full border border-border bg-popover p-1.5 shadow-xl lg:right-5 lg:bottom-[160px]"
       >
@@ -162,7 +162,7 @@ export function ContinuousTalkSurface({
     )
   return (
     <section
-      aria-label="Continuous Talk"
+      aria-label="Call"
       data-talk-panel={full ? "fullscreen" : "medium"}
       style={hubStyle(bot.face.hue)}
       className={cn(

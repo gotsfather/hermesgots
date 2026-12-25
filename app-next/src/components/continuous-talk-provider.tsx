@@ -83,7 +83,7 @@ export function ContinuousTalkProvider({ children }: { children: ReactNode }) {
         setCall(next)
         void controller.start()
       })
-      .catch(() => tell.error("Couldn’t open Continuous Talk."))
+      .catch(() => tell.error("Couldn’t open the call."))
       .finally(() => {
         opening.current = false
         if (alive.current) setLoading(false)

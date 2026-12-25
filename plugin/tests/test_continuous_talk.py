@@ -1,4 +1,4 @@
-"""Continuous Talk host contracts: no real provider, GitHub or network is contacted."""
+"""Call host contracts: no real provider, GitHub or network is contacted."""
 import asyncio
 import json
 import sys
