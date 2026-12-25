@@ -1,0 +1,781 @@
+/* The film in the new app's look, layered over today's gots.css. Tokens are
+   the new app's: white and .145 surfaces, one green primary, the bot's hub
+   colour (Nova is Sky, hue 210) for its own accents, blue for "needs you". */
+.gn .ss-stage {
+  --gn-bg: oklch(1 0 0);
+  --gn-fg: oklch(0.145 0 0);
+  --gn-muted: oklch(0.97 0 0);
+  --gn-mfg: oklch(0.556 0 0);
+  --gn-line: oklch(0.922 0 0);
+  --gn-side: oklch(0.985 0 0);
+  --gn-info: oklch(0.55 0.17 255);
+  --gn-info-ink: oklch(0.48 0.17 255);
+  --gn-hub: oklch(0.56 0.15 210);
+  --gn-hub-fg: oklch(0.44 0.14 210);
+  --gn-hub-soft: oklch(0.56 0.15 210 / 0.12);
+  --gn-primary: oklch(0.527 0.154 150.069);
+  --ss-accent: var(--gn-primary);
+  --ss-surface: var(--gn-bg);
+  --gh-green: var(--gn-primary);
+  --gh-line: var(--gn-line);
+  font-family: 'Figtree', system-ui, sans-serif;
+}
+
+.gn .ss-stage[data-theme='dark'] {
+  --gn-bg: oklch(0.145 0 0);
+  --gn-fg: oklch(0.985 0 0);
+  --gn-muted: oklch(0.269 0 0);
+  --gn-mfg: oklch(0.708 0 0);
+  --gn-line: oklch(1 0 0 / 10%);
+  --gn-side: oklch(0.205 0 0);
+  --gn-info: oklch(0.62 0.17 255);
+  --gn-info-ink: oklch(0.76 0.12 255);
+  --gn-hub-fg: oklch(0.84 0.1 210);
+  --gn-hub-soft: oklch(0.56 0.15 210 / 0.22);
+  --gn-primary: oklch(0.448 0.119 151.328);
+}
+
+/* The phone's Gots screen stays light, as the phone's other apps do */
+.gn .gh-phone {
+  --gn-bg: oklch(1 0 0);
+  --gn-fg: oklch(0.145 0 0);
+  --gn-muted: oklch(0.97 0 0);
+  --gn-mfg: oklch(0.556 0 0);
+  --gn-line: oklch(0.922 0 0);
+  --gn-info: oklch(0.55 0.17 255);
+  --gn-info-ink: oklch(0.48 0.17 255);
+  --gn-hub-fg: oklch(0.44 0.14 210);
+  --gn-hub-soft: oklch(0.56 0.15 210 / 0.12);
+  --gn-primary: oklch(0.527 0.154 150.069);
+}
+
+.gn-coin {
+  display: inline-block;
+  flex: none;
+  line-height: 0;
+}
+
+.gn-coin > svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Floating header (phone and laptop pane) ---------- */
+
+.gn-head {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 92px;
+  padding: 8px 12px 0;
+  align-items: flex-start;
+  background: linear-gradient(180deg, var(--gn-bg) 0%, color-mix(in oklab, var(--gn-bg) 85%, transparent) 55%, transparent 100%);
+  pointer-events: none;
+}
+
+.gn-float,
+.gn-face {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--gn-bg) 86%, transparent);
+  box-shadow: 0 0 0 1px var(--gn-line), 0 1px 3px rgb(0 0 0 / 0.08);
+  color: var(--gn-fg);
+}
+
+.gn-float {
+  width: 48px;
+  height: 48px;
+}
+
+.gn-face {
+  width: 56px;
+  height: 56px;
+}
+
+/* ---------- Gots on the phone ---------- */
+
+.gn-app {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+}
+
+.gn-today,
+.gn-thread {
+  position: absolute;
+  inset: 76px 0 auto;
+  padding: 0 16px;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+
+.gn-today[data-on],
+.gn-thread[data-on] {
+  opacity: 1;
+}
+
+.gn-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 44px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--gn-muted);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--gn-mfg);
+}
+
+.gn-switch span {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.gn-switch span[data-on] {
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.gn-today__date {
+  margin-top: 22px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.gn-today__line {
+  margin: 2px 0 10px;
+  color: var(--gn-mfg);
+  font-size: 15px;
+}
+
+.gn-group {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 12px 4px;
+  color: var(--gn-mfg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gn-group[data-info] {
+  color: var(--gn-info-ink);
+}
+
+.gn-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  transition: background 200ms ease;
+}
+
+.gn-app .gn-row {
+  min-height: 64px;
+  border-radius: 18px;
+}
+
+.gn-row[data-selected] {
+  background: var(--gn-muted);
+}
+
+.gn-row__tile {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--gn-muted);
+  color: var(--gn-mfg);
+  transition: background 200ms ease, color 200ms ease;
+}
+
+.gn-row[data-tone='info'] .gn-row__tile {
+  background: color-mix(in oklab, var(--gn-info) 12%, transparent);
+  color: var(--gn-info-ink);
+}
+
+.gn-row[data-tone='hub'] .gn-row__tile {
+  background: var(--gn-hub-soft);
+  color: var(--gn-hub-fg);
+}
+
+.gn-row__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+}
+
+.gn-row[data-filler] .gn-row__text {
+  gap: 9px;
+}
+
+.gn-row__title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gn-row__title[data-unread] {
+  font-weight: 650;
+}
+
+.gn-row__line {
+  overflow: hidden;
+  color: var(--gn-mfg);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.gn-row[data-tone='info'] .gn-row__line {
+  color: var(--gn-info-ink);
+}
+
+.gn-row__end {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  color: var(--gn-hub);
+}
+
+.gn-row__spin,
+.gn-row__dot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.gn-row__dot::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gn-info);
+}
+
+.gn-row__spin[data-on],
+.gn-row__dot[data-on] {
+  opacity: 1;
+}
+
+/* A thread opened from Threads: your message, then Nova at work */
+.gn-mine {
+  max-width: 290px;
+  margin-left: auto;
+  padding: 12px 18px;
+  border-radius: 22px;
+  background: var(--gn-muted);
+  color: var(--gn-fg);
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.gn-thread .gn-mine {
+  margin-top: 8px;
+}
+
+.gn-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 0;
+  color: var(--gn-hub-fg);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.gn-foot {
+  padding: 0 16px 14px;
+  background: var(--gn-bg);
+}
+
+.gn-composer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 52px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--gn-muted);
+  color: var(--gn-fg);
+  font-size: 16px;
+}
+
+.gn-composer__plus,
+.gn-composer__mic {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  color: var(--gn-mfg);
+}
+
+.gn-composer__mic[data-off] {
+  display: none;
+}
+
+.gn-composer__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gn-composer__hint {
+  color: var(--gn-mfg);
+}
+
+.gn-composer__send {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--gn-primary) 45%, var(--gn-bg));
+  color: #fff;
+  transition: background 200ms ease;
+}
+
+.gn-composer__send[data-ready] {
+  background: var(--gn-primary);
+}
+
+/* The five places in a row, the current one on the bot's pill */
+.gn-places {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: 56px;
+  margin-top: 8px;
+  transition: opacity 200ms ease;
+}
+
+.gn-foot[data-keys] .gn-places {
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.gn-places__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin: 6px 0;
+  border-radius: 999px;
+  color: var(--gn-mfg);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.gn-places__item[data-on] {
+  background: var(--gn-hub-soft);
+  color: var(--gn-hub-fg);
+  font-weight: 600;
+}
+
+/* The lock screen's notification wears the Face */
+.gn-note__mark {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+}
+
+/* ---------- The laptop: sidebar ---------- */
+
+.gn-side {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 44px 10px 10px;
+  background: var(--gn-side);
+  color: var(--gn-fg);
+  font-size: 13px;
+}
+
+.gn-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 8px;
+  border-radius: 14px;
+  color: var(--gn-mfg);
+}
+
+.gn-card__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.gn-card__name {
+  color: var(--gn-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.gn-card__line {
+  font-size: 11px;
+}
+
+.gn-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin: 8px 0 6px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--gn-muted);
+  color: var(--gn-mfg);
+  white-space: nowrap;
+}
+
+.gn-find span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gn-find kbd {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--gn-bg);
+  font: 500 10px 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.gn-placelist {
+  display: grid;
+}
+
+.gn-place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-weight: 500;
+  transition: background 200ms ease, color 200ms ease;
+}
+
+.gn-place[data-on] {
+  background: var(--gn-hub-soft);
+  color: var(--gn-hub-fg);
+  font-weight: 600;
+}
+
+.gn-place__name {
+  flex: 1;
+}
+
+.gn-place__line {
+  color: var(--gn-hub-fg);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.gn-place__line[data-tone='info'] {
+  color: var(--gn-info-ink);
+}
+
+.gn-groups {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--gn-line);
+}
+
+.gn-tiles {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--gn-muted);
+}
+
+.gn-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 50px;
+  border-radius: 10px;
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* ---------- The laptop: main pane ---------- */
+
+.gn-main {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+}
+
+.gn-main .gn-head {
+  height: 84px;
+}
+
+.gn-main .gn-float {
+  width: 40px;
+  height: 40px;
+}
+
+.gn-main .gn-face {
+  width: 50px;
+  height: 50px;
+}
+
+.gn-main .gn-face .gn-coin {
+  width: 42px !important;
+  height: 42px !important;
+}
+
+.gn-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 80px 16px 0;
+  transition: opacity 320ms ease;
+}
+
+.gn-pane--thread {
+  opacity: 0;
+}
+
+.gh-scene[data-open] .gn-pane--thread {
+  opacity: 1;
+}
+
+.gh-scene[data-open] .gn-pane--chat {
+  opacity: 0;
+}
+
+.gn-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.gn-main .gn-mine {
+  max-width: 260px;
+  padding: 9px 14px;
+  border-radius: 18px;
+  font-size: 13.5px;
+}
+
+.gn-mine--bar {
+  padding: 13px 16px;
+}
+
+.gn-said {
+  display: grid;
+  gap: 9px;
+}
+
+.gn-dock {
+  position: absolute;
+  right: 16px;
+  bottom: 270px;
+  left: 16px;
+}
+
+.gn-dock .gn-composer {
+  max-width: 520px;
+  height: 44px;
+  margin: 0 auto;
+  font-size: 13.5px;
+}
+
+/* The quiet record of what you answered */
+.gn-answer {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--gn-hub-soft);
+  color: var(--gn-hub-fg);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* The interface Nova drew, as a plain card: no shadow, a hairline */
+.gn-ui {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--gn-line);
+  border-radius: 24px;
+  background: var(--gn-bg);
+}
+
+.gn-ui__title {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.gn-ui__intro {
+  color: var(--gn-mfg);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.gn-ui__spots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gn-spot {
+  display: grid;
+  gap: 4px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 300ms ease, transform 400ms var(--gh-ease);
+}
+
+.gn-spot[data-on] {
+  opacity: 1;
+  transform: none;
+}
+
+.gn-spot .gh-photo {
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+}
+
+.gn-spot__name {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.gn-spot__where {
+  color: var(--gn-mfg);
+  font-size: 11.5px;
+}
+
+.gn-ui__table {
+  display: grid;
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: var(--gn-muted);
+  font-size: 12.5px;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.gn-ui__table[data-on] {
+  opacity: 1;
+}
+
+.gn-ui__caption {
+  padding: 4px 0;
+  color: var(--gn-mfg);
+  font-weight: 600;
+}
+
+.gn-ui__tr {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-top: 1px solid var(--gn-line);
+}
+
+/* ---------- Compact: the sidebar pans to the thread, as the list did ---------- */
+
+.gn .ss-stage[data-layout='compact'] .gn-side {
+  padding-top: 12px;
+}
+
+.gn .ss-stage[data-layout='compact'] .gn-tiles,
+.gn .ss-stage[data-layout='compact'] .gn-find {
+  display: none;
+}
+
+/* The stage shows only the left 341px of the 410px main pane once the grid
+   pans, so the pane and its header keep 84px clear on the right, as the old
+   film's compact thread did */
+.gn .ss-stage[data-layout='compact'] .gn-pane {
+  padding: 62px 84px 0 12px;
+}
+
+.gn .ss-stage[data-layout='compact'] .gn-main .gn-head {
+  padding: 6px 84px 0 12px;
+}
+
+.gn .ss-stage[data-layout='compact'] .gn-pane--thread .gn-mine,
+.gn .ss-stage[data-layout='compact'] .gn-answer,
+.gn .ss-stage[data-layout='compact'] .gn-ui__table,
+.gn .ss-stage[data-layout='compact'] .gn-dock {
+  display: none;
+}
+
+.gn .ss-stage[data-layout='compact'] .gn-ui {
+  padding: 12px;
+  gap: 8px;
+}
+
+.gn .ss-stage[data-layout='compact'] .gn-ui__spots {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.gn .ss-stage[data-layout='compact'] .gn-spot:nth-child(3),
+.gn .ss-stage[data-layout='compact'] .gn-spot__where {
+  display: none;
+}
+
+.gn .ss-stage[data-layout='compact'] .gn-ui__title {
+  font-size: 14px;
+}
+
+.gn .ss-stage[data-layout='compact'] .gn-ui__intro {
+  font-size: 11.5px;
+}

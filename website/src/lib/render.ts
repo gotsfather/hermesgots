@@ -1,4 +1,5 @@
 import { MODES, type ModelRow, type Period, type ProviderRow, type Row } from "./board"
+import { coinSvg, READY_FACES } from "./coin"
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
 export const formatTokens = (value: number) => compact.format(value)
@@ -14,11 +15,8 @@ export interface RenderOptions {
   limit?: number
 }
 
-const BOTS = ["pixel", "bubble", "wink", "byte", "sunny", "pip", "nova", "lovey", "crumb"]
-
 function picture(row: Row, index: number, live: boolean) {
-  if (!live)
-    return `<img class="avatar" src="/bots/${BOTS[index % BOTS.length]}/happy.webp" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" />`
+  if (!live) return `<span class="avatar">${coinSvg(READY_FACES[index % READY_FACES.length], "ready", { size: 44, still: true })}</span>`
   // A GitHub login has a picture at github.com; a name Gots minted has only its first letter.
   if (row.via === "google")
     return `<span class="avatar round letter" aria-hidden="true">${escape(row.login.slice(0, 1).toUpperCase())}</span>`
