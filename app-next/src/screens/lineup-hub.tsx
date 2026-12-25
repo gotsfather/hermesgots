@@ -43,6 +43,7 @@ import { lineupLines } from "@/lib/lineup-lines"
 import { marketAt } from "@/lib/market-features"
 import { changePage, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
+import { openSearch } from "@/lib/search-open"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { tell } from "@/lib/tell"
 import { todayActions } from "@/lib/today-actions"
@@ -72,7 +73,7 @@ const LineupMarket = lazy(() =>
   import("./lineup-market").then((m) => ({ default: m.LineupMarket })),
 )
 
-type Page = HubPlaceId | "search" | "settings"
+type Page = HubPlaceId | "settings"
 
 /** The places that gather every bot's own board (`components/lineup-gather.tsx`). */
 const GATHERED: Partial<Record<Page, ComponentType<LineupPlaceProps>>> = {
@@ -121,7 +122,7 @@ function Lineup() {
   const section = head === "settings" && isSettingsSection(sub) ? sub : undefined
   const inMarket = head === "market" && marketAt(sub, search) !== undefined
   if (
-    !(isHubPlace(head) || head === "search" || head === "settings") ||
+    !(isHubPlace(head) || head === "settings") ||
     (sub !== undefined && !section && !inMarket)
   )
     return <Redirect to={lineupPath()} replace />
@@ -160,8 +161,7 @@ function LineupFor({
   const name =
     page === "chat"
       ? "Bots"
-      : (HUB_PLACES.find((p) => p.id === page)?.name ??
-        (page === "settings" ? "Settings" : "Search"))
+      : (HUB_PLACES.find((p) => p.id === page)?.name ?? "Settings")
   const { visit, back, backTo } = useHubNavigation(lineupPath(), name)
   useBubbleMirror()
   useBubbleTakeaways()
@@ -232,7 +232,7 @@ function LineupFor({
         search="Search every bot"
         count={count}
         onMenu={() => setDrawer(true)}
-        onSearch={() => go("search")}
+        onSearch={openSearch}
         end={end}
       >
         {title}
@@ -377,7 +377,7 @@ function LineupFor({
         const of = canvasOfPlace(next)
         if (of) openIn(of.bot, `canvas/${encodeURIComponent(of.id)}`)
       }}
-      onSearch={() => go("search")}
+      onSearch={openSearch}
       threads={side}
       onNewThread={newThread}
       onNewCode={newCode}

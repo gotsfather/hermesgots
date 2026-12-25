@@ -171,6 +171,33 @@ class BubblePlugin : Plugin() {
         call.resolve()
     }
 
+    /** The mark's size and transparency, as Settings' Resize shows them. */
+    @PluginMethod
+    fun frame(call: PluginCall) {
+        val frame = BubbleConfig.frame(context)
+        call.resolve(
+            JSObject()
+                .put("size", frame.size.toDouble())
+                .put("transparency", frame.transparency.toDouble()),
+        )
+    }
+
+    /** Saves a new size and transparency; a mark on screen is drawn again by them. */
+    @PluginMethod
+    fun setFrame(call: PluginCall) {
+        val now = BubbleConfig.frame(context)
+        BubbleConfig.saveFrame(
+            context,
+            BubbleConfig.Frame(
+                size = call.getFloat("size") ?: now.size,
+                transparency = call.getFloat("transparency") ?: now.transparency,
+            ),
+        )
+        val work = runCatching { if (BubbleService.watching()) BubbleService.refresh(context) }
+        if (work.isFailure) call.reject(work.exceptionOrNull()?.message ?: "The Bubble couldn't be resized.")
+        else call.resolve()
+    }
+
     /** Mirrors Developer's Smart Cleanup switch to the phone's prefs. */
     @PluginMethod
     fun setSmartCleanup(call: PluginCall) {

@@ -2,6 +2,7 @@
 import { Button } from "@/components/ui/button"
 import { GuideTip } from "@/components/setup-guide-tip"
 import { AskOnce } from "@/components/sheets"
+import type { HostGuideEntry } from "@/lib/host-stt-guide"
 
 export type HostGuideStep =
   "offer" | "route" | "add-provider" | "providers" | "return" | "model" | "enable" | "practice"
@@ -25,7 +26,7 @@ export function HostSttGuide({
   onClose,
 }: {
   step: HostGuideStep
-  entry?: string
+  entry?: HostGuideEntry
   route?: HostGuideRoute
   name: string
   local: boolean
@@ -153,6 +154,34 @@ export function HostSttGuide({
             {practiceBusy ? "Checking…" : "Try in new thread"}
           </Button>
         </>
+      }
+    />
+  )
+}
+
+/** Replaying a guide reads existing settings before offering the next step. */
+export function HostSttSetupCheck({
+  failed,
+  onClose,
+  onRetry,
+}: {
+  failed?: boolean
+  onClose: () => void
+  onRetry: () => void
+}) {
+  return (
+    <GuideTip
+      anchor="host-stt-enable"
+      alignAnchor="host-stt-dictation-card"
+      title={failed ? "Couldn’t read this bot’s setup" : "Checking this bot’s setup"}
+      body="Your existing dictation settings stay as they are."
+      onClose={onClose}
+      actions={
+        failed && (
+          <Button size="lg" variant="secondary" onClick={onRetry}>
+            Retry
+          </Button>
+        )
       }
     />
   )

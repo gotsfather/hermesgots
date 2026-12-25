@@ -7,8 +7,9 @@ import test from "node:test"
 import { act } from "react"
 
 import { DeviceProvider, type Device } from "@/components/responsive"
-import { THINGS, hitsOf, litRanges, look, matches, sayer, wordsOf } from "@/components/search-data"
+import { THINGS, lookThrough } from "@/components/search-data"
 import { SearchScreen, type SearchStart } from "@/components/search-screen"
+import { cutShort, hitsOf, litRanges, matches, wordsOf } from "@/lib/search"
 import { click, find, mount } from "./component-kit"
 
 const lit = (text: string, query: string) =>
@@ -19,6 +20,9 @@ test("every word typed starts a word of the text, whatever its case or accents",
   assert.ok(matches("Café in Évora", wordsOf("cafe evora")))
   assert.ok(!matches("The heat pump", wordsOf("ump")), "a word's middle is not its start")
   assert.ok(!matches("The heat pump", wordsOf("heat tiles")), "all of them, not any")
+  const eight = "one two three four five six seven eight"
+  assert.ok(!matches(eight, wordsOf(`${eight} nine`)), "a long query's last word counts too")
+  assert.ok(!matches("x".repeat(64), wordsOf("x".repeat(70))), "and a long word whole")
   assert.ok(!matches("Anything", wordsOf("  ,. ")), "nothing typed finds nothing")
 })
 
@@ -33,8 +37,10 @@ test("found words are lit where they stand, side by side as one phrase", () => {
 })
 
 test("a host that hasn't answered gives its names, and this device what it keeps", () => {
-  const asked = look("heat pump", { answers: { hermes: "asking", ledger: "away", scout: "old" } })
-  const from = (bot: string) => hitsOf(asked).filter((h) => h.thing.bot === bot)
+  const asked = lookThrough("heat pump", {
+    answers: { hermes: "asking", ledger: "away", scout: "old" },
+  })
+  const from = (bot: string) => hitsOf(asked).filter((h) => h.thing.bot.id === bot)
   assert.ok(from("hermes").length && from("hermes").every((h) => h.by === "name"))
   assert.deepEqual(
     from("ledger").map((h) => h.thing.id),
@@ -44,16 +50,24 @@ test("a host that hasn't answered gives its names, and this device what it keeps
   assert.ok(from("scout").length && from("scout").every((h) => h.by === "name"))
   assert.ok(from("homelab").some((h) => h.count > 0))
   assert.equal(
-    new Set(hitsOf(look("heat pump")).map((h) => h.thing.id)).size,
-    hitsOf(look("heat pump")).length,
+    new Set(hitsOf(lookThrough("heat pump")).map((h) => h.thing.id)).size,
+    hitsOf(lookThrough("heat pump")).length,
   )
   assert.equal(new Set(THINGS.map((t) => t.id)).size, THINGS.length)
 })
 
-test("a line is credited to whoever said it", () => {
-  assert.equal(sayer({ by: "me", text: "" }), "You")
-  assert.equal(sayer({ by: "scout", text: "" }), "Scout")
-  assert.equal(sayer({ by: "Anna", text: "" }), "Anna", "a name that is no bot's is itself")
+test("a host that holds more says so for what is picked", () => {
+  const cut = [{ bot: "scout", kind: "chat" as const }]
+  assert.ok(cutShort(cut, {}))
+  assert.ok(cutShort(cut, { bot: "scout", kind: "code" }), "a code session is a chat to the host")
+  assert.ok(!cutShort(cut, { kind: "research" }))
+  assert.ok(!cutShort(cut, { bot: "hermes" }))
+})
+
+test("an offline bot's face counts what was found, inside or by name", async () => {
+  await mount(screen("host-away", "phone"), async () => {
+    assert.ok(find('[aria-label="Scout, offline, 1 found"]'))
+  })
 })
 
 const screen = (start: SearchStart, device: Device) => (

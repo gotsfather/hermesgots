@@ -22,21 +22,23 @@ type Props = {
 /** Shared card: each guide owns its replay action and scope; no setup marker gates discovery. */
 export function GuidesCard({
   description,
+  notice,
   disabled,
   onHostStt,
   children,
 }: {
   description?: string
+  notice?: string
   disabled?: boolean
   onHostStt: () => void
   children?: ReactNode
 }) {
   return (
-    <SettingsSection title="Guides">
+    <SettingsSection title="Guides" note={notice} noteRole="status">
       <SettingsRow
         icon={MicIcon}
-        title="Host speech to text"
-        sub={description ?? "Set up dictation or try it in a thread"}
+        title="Host STT"
+        sub={description ?? "Set up or try it in a thread"}
         disabled={disabled}
         onClick={onHostStt}
       />
@@ -92,6 +94,7 @@ export function SettingsGuides({ profiles, activeBotId, onHostStt, children }: P
                 ? "Link a bot to use this guide"
                 : undefined
         }
+        notice={notice}
         disabled={!canLaunch || checking}
         onHostStt={() => {
           if (target) void choose(target)
@@ -103,27 +106,41 @@ export function SettingsGuides({ profiles, activeBotId, onHostStt, children }: P
       >
         {children}
       </GuidesCard>
-      {notice && (
-        <p role="status" className="-mt-4 px-2 text-sm text-muted-foreground">
-          {notice}
-        </p>
-      )}
       <Presence>
         {choosing && (
-          <BottomSheet label="Choose a bot" onClose={() => setChoosing(false)}>
-            <p className="px-2 pb-1 text-sm font-semibold">Choose a bot</p>
-            {available?.map((p) => (
-              <SheetRow
-                key={p.id}
-                title={p.name}
-                sub={hostLabel(p.baseUrl)}
-                lead={<BotCoin face={faceOf(p.face, p.id)} label={p.name} size={36} still />}
-                onClick={() => void choose(p)}
-              />
-            ))}
-          </BottomSheet>
+          <GuidesBotPicker
+            profiles={available ?? []}
+            onPick={(profile) => void choose(profile)}
+            onClose={() => setChoosing(false)}
+          />
         )}
       </Presence>
     </>
+  )
+}
+
+/** One shared picker for the real guide and its Storybook moment. */
+export function GuidesBotPicker({
+  profiles,
+  onPick,
+  onClose,
+}: {
+  profiles: Profile[]
+  onPick: (profile: Profile) => void
+  onClose: () => void
+}) {
+  return (
+    <BottomSheet label="Choose a bot" onClose={onClose}>
+      <p className="px-2 pb-1 text-sm font-semibold">Choose a bot</p>
+      {profiles.map((p) => (
+        <SheetRow
+          key={p.id}
+          title={p.name}
+          sub={hostLabel(p.baseUrl)}
+          lead={<BotCoin face={faceOf(p.face, p.id)} label={p.name} size={36} still />}
+          onClick={() => onPick(p)}
+        />
+      ))}
+    </BottomSheet>
   )
 }

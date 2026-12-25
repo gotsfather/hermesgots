@@ -29,7 +29,7 @@ import {
 } from "lucide-react"
 import { lazy, Suspense, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { offersHostSttGuide } from "@/lib/host-stt-guide"
+import { offersHostSttGuide, type HostGuideEntry } from "@/lib/host-stt-guide"
 import { readDictation } from "@/chat-next/api"
 import { Button } from "@/components/ui/button"
 
@@ -136,6 +136,9 @@ import { useHostRead } from "@/screens/host-reads"
 const HostSttGuide = lazy(() =>
   import("@/components/host-stt-guide").then((m) => ({ default: m.HostSttGuide })),
 )
+const HostSttSetupCheck = lazy(() =>
+  import("@/components/host-stt-guide").then((m) => ({ default: m.HostSttSetupCheck })),
+)
 const GuideTip = lazy(() =>
   import("@/components/setup-guide-tip").then((m) => ({ default: m.GuideTip })),
 )
@@ -218,7 +221,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
     step: HostGuideStep
     route?: HostGuideRoute
     provider?: string
-    entry?: string
+    entry?: HostGuideEntry
   }>()
   // Coaching state belongs to this bot’s visible profile, not to the app-wide hub.
   const guideScope = onScreen && tab === "profile" ? bot.id : undefined
@@ -1082,20 +1085,13 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
         (!page || page === "providers" || (page === "stt" && guide.step === "offer")) && (
           <Suspense fallback={null}>
             {guide.entry === "settings-guides" && guide.step === "offer" && checkingSetup ? (
-              <GuideTip
-                anchor="host-stt-enable"
-                alignAnchor="host-stt-dictation-card"
-                title={setupFailed ? "Couldn’t read this bot’s setup" : "Checking this bot’s setup"}
-                body="Your existing dictation settings stay as they are."
+              <HostSttSetupCheck
+                failed={setupFailed}
                 onClose={exitGuide}
-                actions={setupFailed && (
-                  <Button size="lg" variant="secondary" onClick={() => {
-                    stt.again()
-                    speechModel.again()
-                  }}>
-                    Retry
-                  </Button>
-                )}
+                onRetry={() => {
+                  stt.again()
+                  speechModel.again()
+                }}
               />
             ) : guide.step === "route" && (!shownSpeech || (!guideLocal && !guideCloud)) ? (
               <GuideTip
@@ -1132,11 +1128,14 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
                 cloud={guideCloud}
                 readyCloud={readyCloud}
                 configured={
-                  guide.entry === "settings-guides" && !!hears && rowOn(hears, DICTATION_KEY) &&
+                  guide.entry === "settings-guides" &&
+                  !!hears &&
+                  rowOn(hears, DICTATION_KEY) &&
                   !!shownSpeech?.providers.some((p) => p.chosen && p.inUse)
                 }
                 onUseCurrent={() => {
-                  if (shownSpeech) setGuide({ step: "practice", provider: shownSpeech.provider.name })
+                  if (shownSpeech)
+                    setGuide({ step: "practice", provider: shownSpeech.provider.name })
                 }}
                 onAccept={startGuide}
                 onDecline={() => {

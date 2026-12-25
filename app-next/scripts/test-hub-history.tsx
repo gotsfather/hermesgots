@@ -9,6 +9,7 @@ import { saveSettings } from "@/lib/device-settings"
 import { DEFAULT_PLACE_ORDER, canvasPlaceId } from "@/lib/place-order"
 import { notePlaceCanvases } from "@/lib/place-canvases"
 import { BotHubScreen } from "@/screens/bot-hub"
+import { closeSearch, searchNow } from "@/lib/search-open"
 import { click, find, mount, settle, until } from "./component-kit"
 
 // One bot at a time is what these screens show; Lineup, the default, has tests of its own.
@@ -119,9 +120,9 @@ test("a sidebar selection goes on top of the page it was made on, so Back return
           (b) => b.textContent?.trim() === "Search",
         ) ?? null,
       )
-      await at("search")
-      await click(find("[data-browser-back]"))
+      assert.ok(searchNow().shown, "Search lies over the page")
       await at("settings/appearance")
+      closeSearch()
     })
   } finally {
     HTMLElement.prototype.getBoundingClientRect = wasRect
