@@ -101,13 +101,15 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - One grid of square cells, about the 170 px a widget step is drawn at: 2 across on a phone, 4 on a
   tablet, 6 on a desktop, each cell as tall as it is wide. The phone's layout counts its columns by
   the grid's width, so a 768 px tablet held upright draws 4 across rather than twice-size cells.
-- A card takes 4×2 cells. A face takes its widget's size: 2×2, 4×2 or 4×4.
+- A card takes 4×2 cells, or 2×2 made small: its picture keeps the room and the line under the
+  title is left to the bigger card. A face takes its widget's size: 2×2, 4×2 or 4×4.
 - The grid packs densely, so a 2×2 face fills a gap a card leaves.
 - Changes beside a page: 380 px. On a phone they cover the page.
 
 ### Where Canvas lives
 
-- Stays one of the places, after Threads.
+- Stays one of the places, after Threads. Its icon is three shapes (`Shapes`), anything it can
+  make: not the frame a page or a widget wears, nor a grid like More's.
 - Opens on the canvases: the title and its lead line, then the grid. No second heading and no
   filters; archived canvases stand faded at the end of the grid.
 - The Gallery's canvases, and importing a canvas file, are in the Marketplace under Canvases
@@ -133,7 +135,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   The arrangement syncs with the rest of Places, up to 12 canvases: a 13th is refused with a note,
   never swapped for one already in. A canvas this device saw and a later read no longer has, or one
   whose bot is gone, leaves Places; one added on another device and not read here yet stays, drawn
-  with the frame and named Canvas. Its open page stays a nested screen: no dock under it on a phone.
+  with the Canvas icon and named Canvas. Its open page stays a nested screen: no dock under it on a phone.
 
 ### The widget sheet
 
@@ -168,10 +170,22 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   arranged opens nothing; a tap anywhere else ends it, and a tap on another tile opens nothing
   either. A scroll doesn't end it. There is no Done button.
 - Drag the held tile over another to move it there; the grid packs around it.
-- A face's corner handle drags it bigger or smaller among the sizes its widget allows (a tap on
-  the handle steps to the next size). A card stays 4×2: to make it small, show it as its widget.
-- The order is kept on this device. A canvas not placed yet stands first, so a new one is seen;
-  pinning a canvas puts it first in your order.
+- A tile that can change size wears a border in the accent colour while it is arranged, a few
+  pixels out, with a grip on its right edge, its foot and its corner; no icon. A face sizes among
+  the sizes its widget allows, a card between 2×2 and 4×2.
+- Dragging a grip draws the border under the finger as it goes, tinted, while the tile underneath
+  snaps to the nearest size, with a haptic tick each time it snaps; letting go fits the border back
+  round the tile. The edges drag one way, the corner both, and a tap on the corner steps to the next
+  size.
+- The layout follows the reader to every device (ADR 0336): which canvases show as their widget, at
+  which size, the order and the small cards. A canvas not placed yet stands first, so a new one is
+  seen; pinning a canvas puts it first in your order.
+
+### Drawing tiles
+
+- A face opens on what it last drew in this session, never a spinner, and a new drawing (fresher
+  data, another size, the other mode) is made behind it and swapped in once drawn. A read that
+  brings back the same version and data draws nothing again.
 
 ### What widgets do today
 

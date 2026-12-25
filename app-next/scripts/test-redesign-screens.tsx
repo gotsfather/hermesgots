@@ -492,6 +492,23 @@ test("arranging the board: tiles open nothing, a face's handle steps its size, a
   })
 })
 
+test("arranging, a card's border steps it to 2×2 and back, and the border's grips draw nothing else", async () => {
+  localStorage.clear()
+  await mount(at("tablet", <CanvasScreen start="arrange" />), async () => {
+    const card = () => document.querySelector<HTMLElement>('[data-tile="hermes/spend"]')
+    assert.equal(card()?.dataset.card, "4x2", "a card starts at 4×2")
+    const frame = card()?.querySelector("[data-resize]")
+    assert.ok(frame, "a border, not a floating icon, marks it resizable")
+    assert.equal(frame?.querySelectorAll("svg").length, 0)
+    await click(button("Make Spending another size")!)
+    assert.equal(card()?.dataset.card, "2x2", "made small")
+    assert.equal(card()?.style.gridColumn, "span 1")
+    await click(button("Make Spending another size")!)
+    assert.equal(card()?.dataset.card, "4x2", "and back")
+  })
+  localStorage.clear()
+})
+
 test("on a phone only the held tile is arranged, and a tap on another ends it and opens nothing", async () => {
   await mount(at("phone", <CanvasScreen start="arrange" />), async () => {
     const wiggling = () =>

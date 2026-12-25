@@ -12,7 +12,6 @@ import {
   FrameIcon,
   HistoryIcon,
   LockIcon,
-  MoveDiagonal2Icon,
   PinIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -224,12 +223,150 @@ function useArranging(key: string) {
   }
 }
 
+/** A tile's cells across and down, in the grid's own cells. */
+const cellsOf = (size: WidgetSize): [number, number] => [
+  size === "2x2" ? 1 : 2,
+  size === "4x4" ? 2 : 1,
+]
+
+/** A haptic tick as a resize snaps to a new size, where the device has one. */
+const tick = () => navigator.vibrate?.(8)
+
+/**
+ * The border round a tile being arranged that can change size, Android's resize frame: a line in the
+ * accent colour a few pixels out from the tile, with a grip on its right edge, its foot and its
+ * corner. Dragging any grip draws the frame under the finger as it goes, while the tile underneath
+ * snaps to the nearest size it allows (with a tick as it does); letting go fits the frame back round
+ * the tile. A tap on the corner steps to the next size. The edges drag one way, the corner both.
+ */
+function ResizeFrame({
+  title,
+  size,
+  sizes,
+  box,
+  onResize,
+}: {
+  title: string
+  size: WidgetSize
+  sizes: WidgetSize[]
+  box: RefObject<HTMLElement | null>
+  onResize: (size: WidgetSize) => void
+}) {
+  /** The frame's size while a grip is dragged, in pixels; none while it hugs the tile. */
+  const [frame, setFrame] = useState<{ w: number; h: number }>()
+  /** A drag on the corner just ended, so the click it lifts as doesn't step the size too. */
+  const dragged = useRef(false)
+  const drag = (axes: "x" | "y" | "xy") => (e: ReactPointerEvent<HTMLElement>) => {
+    const el = box.current
+    if (!el) return
+    e.stopPropagation()
+    e.preventDefault()
+    const grip = e.currentTarget
+    capture(grip, e.pointerId)
+    const r = el.getBoundingClientRect()
+    const [cols, rows] = cellsOf(size)
+    const gap = parseFloat(getComputedStyle(el.parentElement ?? el).columnGap) || 0
+    const cellW = (r.width - (cols - 1) * gap) / cols
+    const cellH = (r.height - (rows - 1) * gap) / rows
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let shown = size
+    dragged.current = false
+    const move = (ev: PointerEvent) => {
+      const dx = axes === "y" ? 0 : ev.clientX - x0
+      const dy = axes === "x" ? 0 : ev.clientY - y0
+      if (Math.hypot(dx, dy) > 8) dragged.current = true
+      if (!dragged.current) return
+      // The frame follows the finger, held between one cell and two each way.
+      const w = Math.min(2 * cellW + gap, Math.max(cellW, r.width + dx))
+      const h = Math.min(2 * cellH + gap, Math.max(cellH, r.height + dy))
+      setFrame({ w, h })
+      const next = sizeFor(
+        Math.round((w + gap) / (cellW + gap)),
+        Math.round((h + gap) / (cellH + gap)),
+        sizes,
+      )
+      if (next !== shown) {
+        shown = next
+        tick()
+        onResize(next)
+      }
+    }
+    const end = () => {
+      setFrame(undefined)
+      grip.removeEventListener("pointermove", move)
+      grip.removeEventListener("pointerup", end)
+      grip.removeEventListener("pointercancel", end)
+    }
+    grip.addEventListener("pointermove", move)
+    grip.addEventListener("pointerup", end)
+    grip.addEventListener("pointercancel", end)
+  }
+  const step = () => {
+    if (dragged.current) {
+      dragged.current = false
+      return
+    }
+    tick()
+    onResize(sizes[(sizes.indexOf(size) + 1) % sizes.length] ?? size)
+  }
+  /** A grip's hit area: 44 px, centred on the line, over a short bar drawn on it. */
+  const GRIP =
+    "absolute z-10 inline-flex size-11 touch-none items-center justify-center outline-none"
+  const BAR =
+    "pointer-events-none rounded-full bg-background ring-2 ring-primary shadow-sm transition-transform"
+  return (
+    <span
+      data-resize
+      data-resizing={frame ? "" : undefined}
+      className={cn(
+        "pointer-events-none absolute -top-1.5 -left-1.5 z-10 rounded-[30px] border-2 border-primary",
+        frame
+          ? "bg-primary/10"
+          : "motion-safe:transition-[width,height] motion-safe:duration-200 motion-safe:ease-out",
+      )}
+      style={
+        frame
+          ? { width: frame.w + 12, height: frame.h + 12 }
+          : { width: "calc(100% + 12px)", height: "calc(100% + 12px)" }
+      }
+    >
+      <span
+        aria-hidden
+        onPointerDown={drag("x")}
+        className={cn(GRIP, "pointer-events-auto top-1/2 -right-[23px] -translate-y-1/2")}
+      >
+        <span className={cn(BAR, "h-6 w-1.5")} />
+      </span>
+      <span
+        aria-hidden
+        onPointerDown={drag("y")}
+        className={cn(GRIP, "pointer-events-auto -bottom-[23px] left-1/2 -translate-x-1/2")}
+      >
+        <span className={cn(BAR, "h-1.5 w-6")} />
+      </span>
+      <button
+        type="button"
+        aria-label={`Make ${title} another size`}
+        onPointerDown={drag("xy")}
+        onClick={step}
+        className={cn(
+          GRIP,
+          "pointer-events-auto -right-[23px] -bottom-[23px] focus-visible:[&>span]:scale-125",
+        )}
+      >
+        <span className={cn(BAR, "size-3.5")} />
+      </button>
+    </span>
+  )
+}
+
 /**
  * A canvas that shows its widget in place of its card, at the widget's size. Tapping it opens the
  * canvas, as the card does; a waiting plan rings it, a build shows its spinner, and every bot's
  * list puts the bot's face on it. A pin shows only in the order, since the widget's own head holds
- * the corner a pin would take. While the grid is arranged, a handle at its corner drags it bigger
- * or smaller among the sizes its widget allows.
+ * the corner a pin would take. While the grid is arranged, its border's grips drag it bigger or
+ * smaller among the sizes its widget allows.
  */
 export function FaceTile({
   canvas,
@@ -242,7 +379,7 @@ export function FaceTile({
 }: {
   canvas: CanvasView
   size: WidgetSize
-  /** The sizes its widget allows, for the handle. */
+  /** The sizes its widget allows, for the frame. */
   sizes?: WidgetSize[]
   /** Whose canvas, where the list holds more than one bot's. */
   coin?: Coin
@@ -253,49 +390,6 @@ export function FaceTile({
   const working = canvas.build && canvas.build.phase !== "waiting"
   const { editing, tile } = useArranging(`${canvas.bot}/${canvas.id}`)
   const box = useRef<HTMLDivElement>(null)
-  /** A drag on the handle just ended, so the click it lifts as doesn't step the size too. */
-  const dragged = useRef(false)
-  const resizable = editing && onResize && (sizes?.length ?? 0) > 1
-  const drag = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const el = box.current
-    if (!el || !onResize || !sizes) return
-    e.stopPropagation()
-    e.preventDefault()
-    const handle = e.currentTarget
-    capture(handle, e.pointerId)
-    const r = el.getBoundingClientRect()
-    const cell = r.width / (size === "2x2" ? 1 : 2)
-    const x0 = e.clientX
-    const y0 = e.clientY
-    let shown = size
-    dragged.current = false
-    const move = (ev: PointerEvent) => {
-      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) dragged.current = true
-      const c = Math.min(2, Math.max(1, Math.round((r.width + ev.clientX - x0) / cell)))
-      const w = Math.min(2, Math.max(1, Math.round((r.height + ev.clientY - y0) / cell)))
-      const next = sizeFor(c, w, sizes)
-      if (next !== shown) {
-        shown = next
-        onResize(next)
-      }
-    }
-    const end = () => {
-      handle.removeEventListener("pointermove", move)
-      handle.removeEventListener("pointerup", end)
-      handle.removeEventListener("pointercancel", end)
-    }
-    handle.addEventListener("pointermove", move)
-    handle.addEventListener("pointerup", end)
-    handle.addEventListener("pointercancel", end)
-  }
-  const step = () => {
-    if (dragged.current) {
-      dragged.current = false
-      return
-    }
-    if (!onResize || !sizes?.length) return
-    onResize(sizes[(sizes.indexOf(size) + 1) % sizes.length] ?? size)
-  }
   return (
     <div
       ref={box}
@@ -328,17 +422,8 @@ export function FaceTile({
           className="pointer-events-none absolute right-2.5 bottom-2.5"
         />
       )}
-      {resizable && (
-        <button
-          type="button"
-          data-resize
-          aria-label={`Make ${canvas.title} another size`}
-          onPointerDown={drag}
-          onClick={step}
-          className="absolute -right-1.5 -bottom-1.5 inline-flex size-9 touch-none items-center justify-center rounded-full bg-foreground text-background shadow after:absolute after:-inset-1.5"
-        >
-          <MoveDiagonal2Icon aria-hidden className="size-4" />
-        </button>
+      {editing && onResize && sizes && sizes.length > 1 && (
+        <ResizeFrame title={canvas.title} size={size} sizes={sizes} box={box} onResize={onResize} />
       )}
     </div>
   )
@@ -556,15 +641,22 @@ export function PageBars({
   return <Spark values={bars} hue={hue} className={className} />
 }
 
+/** The sizes a card comes in. */
+const CARD_SIZES: WidgetSize[] = ["2x2", "4x2"]
+
 /**
  * A canvas in the list: its picture or bars, its title, what it's doing or when it last changed,
  * and its marks: a widget, a pin, a lock for one from the Gallery, and its bot's face for everyone's.
+ * It takes 4×2 cells, or 2×2 made small, where its picture keeps the room and the line under the
+ * title is left to the bigger card. While the grid is arranged, its border's grips size it.
  */
 export function CanvasCard({
   canvas,
   art,
   face,
   coin,
+  small = false,
+  onResize,
   onOpen,
 }: {
   canvas: CanvasView
@@ -573,64 +665,96 @@ export function CanvasCard({
   face?: boolean
   /** A real bot's face, in place of the seed's. */
   coin?: Coin
+  /** Drawn at 2×2. */
+  small?: boolean
+  /** Left out where the card can't change size. */
+  onResize?: (size: WidgetSize) => void
   onOpen: () => void
 }) {
   const line = cardLine(canvas)
+  const size: WidgetSize = small ? "2x2" : "4x2"
   const { editing, tile } = useArranging(`${canvas.bot}/${canvas.id}`)
+  const box = useRef<HTMLDivElement>(null)
   return (
-    <button
-      type="button"
-      data-tile={tile["data-tile"]}
-      onClick={editing ? undefined : onOpen}
-      style={span("4x2")}
-      className={cn(
-        "flex min-w-0 flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
-        tile.className,
-        canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
-        canvas.archived && "opacity-60",
-      )}
+    <div
+      ref={box}
+      {...tile}
+      data-card={size}
+      className={cn("relative min-w-0", tile.className)}
+      style={span(size)}
     >
-      <span
+      <button
+        type="button"
+        aria-label={editing ? `${canvas.title}, ${sizeWords(size)}` : undefined}
+        onClick={editing ? undefined : onOpen}
         className={cn(
-          "relative flex min-h-0 flex-1 items-end overflow-hidden bg-(--cv-plate) px-4 pb-3",
-          CANVAS_HUE_CLASS,
+          "flex size-full min-w-0 flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
+          canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
+          canvas.archived && "opacity-60",
         )}
-        style={canvasHueStyle(canvas.hue)}
       >
-        {art}
-        <span className="absolute top-3 left-3 flex gap-1.5">
-          {canvas.widget && (
-            <span className="inline-flex h-6 items-center rounded-full bg-background/85 px-2 text-[11px] font-semibold whitespace-nowrap">
-              Widget
-            </span>
+        <span
+          className={cn(
+            "relative flex min-h-0 flex-1 items-end overflow-hidden bg-(--cv-plate) pb-3",
+            small ? "px-3" : "px-4",
+            CANVAS_HUE_CLASS,
           )}
-          {canvas.foreign && (
-            <span className="inline-flex size-6 items-center justify-center rounded-full bg-background/85">
-              <LockIcon aria-label="From the Gallery" className="size-3.5" />
-            </span>
-          )}
-        </span>
-        {canvas.pinned && (
-          <PinIcon aria-label="Pinned" className="absolute top-3.5 right-3.5 size-4" />
-        )}
-      </span>
-      <span className="flex items-center gap-2.5 p-3.5">
-        <CanvasMark mark={canvas.mark} hue={canvas.hue} size={32} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold">{canvas.title}</span>
+          style={canvasHueStyle(canvas.hue)}
+        >
+          {art}
           <span
-            className={cn(
-              "flex items-center gap-1.5 text-[13px]",
-              line.tone === "info" ? "font-medium text-info-ink" : "text-muted-foreground",
-            )}
+            className={cn("absolute flex gap-1.5", small ? "top-2.5 left-2.5" : "top-3 left-3")}
           >
-            {line.tone === "work" && <WorkSpinner className="size-3.5" />}
-            <span className="truncate">{line.t}</span>
+            {canvas.widget && !small && (
+              <span className="inline-flex h-6 items-center rounded-full bg-background/85 px-2 text-[11px] font-semibold whitespace-nowrap">
+                Widget
+              </span>
+            )}
+            {canvas.foreign && (
+              <span className="inline-flex size-6 items-center justify-center rounded-full bg-background/85">
+                <LockIcon aria-label="From the Gallery" className="size-3.5" />
+              </span>
+            )}
           </span>
+          {canvas.pinned && (
+            <PinIcon
+              aria-label="Pinned"
+              className={cn("absolute size-4", small ? "top-3 right-3" : "top-3.5 right-3.5")}
+            />
+          )}
         </span>
-        {face && <CoinFace coin={coin ?? botById(canvas.bot)} size={26} />}
-      </span>
-    </button>
+        <span className={cn("flex items-center", small ? "gap-2 p-2.5" : "gap-2.5 p-3.5")}>
+          <CanvasMark mark={canvas.mark} hue={canvas.hue} size={small ? 24 : 32} />
+          <span className="min-w-0 flex-1">
+            <span className={cn("block truncate font-semibold", small ? "text-sm" : "text-[15px]")}>
+              {canvas.title}
+            </span>
+            {!small && (
+              <span
+                className={cn(
+                  "flex items-center gap-1.5 text-[13px]",
+                  line.tone === "info" ? "font-medium text-info-ink" : "text-muted-foreground",
+                )}
+              >
+                {line.tone === "work" && <WorkSpinner className="size-3.5" />}
+                <span className="truncate">{line.t}</span>
+              </span>
+            )}
+          </span>
+          {small && line.tone === "work" && <WorkSpinner className="size-3.5 shrink-0" />}
+          {face && <CoinFace coin={coin ?? botById(canvas.bot)} size={small ? 20 : 26} />}
+        </span>
+      </button>
+      {editing && onResize && (
+        <ResizeFrame
+          title={canvas.title}
+          size={size}
+          sizes={CARD_SIZES}
+          box={box}
+          onResize={onResize}
+        />
+      )}
+    </div>
   )
 }
 

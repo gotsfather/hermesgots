@@ -14,7 +14,14 @@ import {
   WIDGET_DEFAULT_SIZE,
 } from "@/lib/canvas-widget"
 import type { CanvasMode } from "@/lib/canvas-document"
-import { orderKey, setCanvasOrder, toFront, useCanvasOrder } from "@/lib/canvas-order"
+import {
+  orderKey,
+  setCanvasOrder,
+  setCardSmall,
+  toFront,
+  useCanvasOrder,
+  useSmallCards,
+} from "@/lib/canvas-order"
 import { canvasLines, notePlaceCanvases, type PlaceCanvases } from "@/lib/place-canvases"
 import {
   DEFAULT_PLACE_ORDER,
@@ -217,6 +224,7 @@ export function CanvasScreen({
   const [pointing, setPointing] = useState(start === "point")
   const [pointAt, setPointAt] = useState("")
   const order = useCanvasOrder()
+  const smallCards = useSmallCards()
   /** This screen's own Places, which a canvas joins from its menu; the sample keeps them in memory. */
   const [places, setPlaces] = useState<{ order: PlaceId[]; pinCount: number }>(() =>
     withCanvasPlace(
@@ -421,6 +429,8 @@ export function CanvasScreen({
         key={c.id}
         canvas={c}
         face={everyone}
+        small={smallCards.includes(orderKey(c))}
+        onResize={(at) => setCardSmall(orderKey(c), at === "2x2")}
         art={
           <PageBars
             bars={c.drawn.bars.length ? c.drawn.bars : [2, 3, 2, 4, 3]}
