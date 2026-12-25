@@ -261,12 +261,10 @@
   padding-right: 5rem;
 }
 
-/* A phone wraps a long command, so nothing hides past the edge or under Copy. */
-@media (max-width: 640px) {
-  .wiki-page pre[data-language="bash"] {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
+/* A long command wraps, so nothing hides past the edge or under Copy. */
+.wiki-page pre[data-language="bash"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .wiki-copy {
