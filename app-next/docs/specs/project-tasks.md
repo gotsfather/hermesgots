@@ -21,13 +21,13 @@ particular to this screen.
 
 ## A task’s page
 
-It opens on what was made, because that is what you say yes to.
+It opens on what the task is for, in a sentence. Then the proof, because that is what you say yes to.
 
 - **Something to see:** pictures and recordings, before and after first.
-- **Nothing to see:** two figures from its tests, how it was and how it is.
 - **It needs you:** the question itself.
+- **Neither:** nothing stands there. No box holds a place for what isn’t there yet, and a figure stays in the row of the test it came from.
 
-Then what the bot tested before it called itself ready. Every row that passed or failed opens the recording or the log that shows it, so a bot’s word alone never counts as a test. What it couldn’t test is listed too, last. The pull request and the lane’s checks fold to a line each. The talk opens from the chat button, as on the project.
+Then what the bot tested before it called itself ready. Until it has tested anything, the same list says what has to be true for the task to be done. Every row that passed or failed opens the recording or the log that shows it, so a bot’s word alone never counts as a test. What it couldn’t test is listed too, last. Its facts stand in one card, a line each: its lane, where it came from, its pull request and its lane’s checks. The card is beside the rest on a desktop and under it on anything narrower. The talk opens from the chat button, as on the project.
 
 The app never merges. Open on GitHub takes you to the pull request, and the task moves to Done once GitHub says it’s merged. Send back stays in the app: it tells the bot what to change.
 
@@ -96,29 +96,41 @@ unlike its line here fails the tests.
   A pane beside the board, which scrolls sideways when it runs out of room.
 - **The chat, opened** · `chat` · Needs plugin work · desktop
   The same pane on a desktop. Its cross closes it, and Chat in the header opens it again.
+- **Nobody’s on it yet** · `unowned` · Needs plugin work · phone
+  What it is for, and what has to be true for it to be done. Start now puts a bot on it.
+- **Nobody’s on it yet** · `unowned` · Needs plugin work · desktop
+  The same moment on a desktop, with its facts beside it.
+- **Next up** · `todo` · Needs plugin work · phone
+  The same page once a bot has it. It starts by itself, or now if you say so.
+- **Next up** · `todo` · Needs plugin work · desktop
+  The same moment on a desktop.
 - **A task at work** · `task` · Needs plugin work · phone
-  What it was asked for, then what it is doing where the pictures will stand, what it tested so far, and its pull request.
+  What it was asked for, what the bot tested so far with the one it’s on, and its facts.
 - **A task at work** · `task` · Needs plugin work · desktop
-  The same moment on a desktop, with the tests beside the pull request.
+  The same moment on a desktop, with its facts beside the tests.
 - **What it still has to pass** · `checks` · Needs plugin work · phone
-  Its lane’s checks open where they stand, under the pull request.
+  Its lane’s checks open where they stand, in the card of facts.
 - **It asks you something** · `question` · Needs plugin work · phone
   The question takes the place of the pictures, with an answer a tap away.
 - **A test failed** · `failed` · Needs plugin work · phone
-  What the failed test allowed and what it got, as two figures. The bot is already on it.
+  The failed test comes first, with what it took and what it allows. The bot is already on it.
 - **Ready to merge** · `ready` · Needs plugin work · phone
   Before and after, then a recording and the older case a swipe away. Under them each thing the bot tested, and what it didn’t. Open on GitHub is the way on: you merge it there.
 - **Ready to merge** · `ready` · Needs plugin work · tablet
   All four pictures at once.
 - **Ready to merge** · `ready` · Needs plugin work · desktop
-  The tests beside the pull request.
+  The pictures over the tests, with its facts beside them.
 - **A task’s chat, opened** · `talk` · Needs plugin work · phone
   The same sheet the project’s chat uses, about this task only.
 - **A task’s chat, opened** · `talk` · Needs plugin work · desktop
   The same pane on a desktop.
-- **Nothing to look at** · `figures` · Needs plugin work · phone
-  A change nobody can see opens on two figures from its tests.
-- **Nothing to look at** · `figures` · Needs plugin work · desktop
+- **A finished task** · `done` · Needs plugin work · phone
+  What was wrong and what is different, in a sentence. The figures are in the tests.
+- **A finished task** · `done` · Needs plugin work · desktop
+  The same moment on a desktop.
+- **A finished task, with pictures** · `done-seen` · Needs plugin work · phone
+  What was made comes first here too.
+- **A finished task, with pictures** · `done-seen` · Needs plugin work · desktop
   The same moment on a desktop.
 
 ### 3 A tap away

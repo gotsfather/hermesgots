@@ -39,6 +39,8 @@ export interface Task {
   spin?: boolean
   /** It can't go on without you. */
   needs?: boolean
+  /** The task it can't start before. */
+  after?: string
   /** The request it was broken out of. */
   request?: string
   pr?: TaskPr
@@ -57,7 +59,7 @@ export const TASKS: Task[] = [
     source: "chat",
     title: "Show what changed since you left",
     lane: "backlog",
-    line: "No owner",
+    line: "Nobody’s on it yet",
   },
   {
     id: "uploads",
@@ -65,7 +67,7 @@ export const TASKS: Task[] = [
     source: "github",
     title: "Queue uploads too",
     lane: "backlog",
-    line: "No owner",
+    line: "Nobody’s on it yet",
     request: REQUEST,
   },
   {
@@ -74,7 +76,7 @@ export const TASKS: Task[] = [
     source: "meeting",
     title: "Rename a thread from its header",
     lane: "backlog",
-    line: "No owner",
+    line: "Nobody’s on it yet",
   },
   {
     id: "order",
@@ -94,6 +96,7 @@ export const TASKS: Task[] = [
     lane: "todo",
     who: "courier",
     line: "After T-58",
+    after: "T-58",
     request: REQUEST,
   },
   {

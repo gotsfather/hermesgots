@@ -37,6 +37,26 @@ export const Chat: Story = {
   ),
 }
 
+export const Unowned: Story = {
+  name: "Nobody’s on it yet",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="unowned" />
+    </Screen>
+  ),
+}
+
+export const Todo: Story = {
+  name: "Next up",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="todo" />
+    </Screen>
+  ),
+}
+
 export const Task: Story = {
   name: "A task at work",
   tags: ["needs-plugin-work"],
@@ -97,12 +117,22 @@ export const Talk: Story = {
   ),
 }
 
-export const Figures: Story = {
-  name: "Nothing to look at",
+export const Done: Story = {
+  name: "A finished task",
   tags: ["needs-plugin-work"],
   render: () => (
     <Screen>
-      <ProjectTasksScreen start="figures" />
+      <ProjectTasksScreen start="done" />
+    </Screen>
+  ),
+}
+
+export const DoneSeen: Story = {
+  name: "A finished task, with pictures",
+  tags: ["needs-plugin-work"],
+  render: () => (
+    <Screen>
+      <ProjectTasksScreen start="done-seen" />
     </Screen>
   ),
 }

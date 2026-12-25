@@ -94,11 +94,14 @@ const BEGIN = {
   backlog: { shown: ["backlog"] },
   made: { made: true },
   chat: { chat: true },
+  todo: { task: "order" },
+  unowned: { task: "since" },
   task: { task: "keep" },
   checks: { task: "keep", checks: true },
   ready: { task: "read" },
   talk: { task: "read", chat: true },
-  figures: { task: "synctest" },
+  done: { task: "synctest" },
+  "done-seen": { task: "export" },
   question: { task: "sync" },
   failed: { task: "drawer" },
   options: { sheet: "options" },
@@ -130,6 +133,7 @@ const JUST_MADE = [
   ...NEW.flatMap((id) => TASKS.filter((t) => t.id === id)).map((t): Task => ({
     ...t,
     lane: "todo",
+    line: t.after ? t.line : "Next up",
     needs: false,
     spin: false,
     pr: undefined,
@@ -184,6 +188,23 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
     ])
     setMade(made + 1)
   }
+  /** A bot takes it now: whoever it was for, or the project's own bot. */
+  const begun = (id: string) =>
+    setTasks(
+      tasks.map((t): Task =>
+        t.id === id
+          ? {
+              ...t,
+              lane: "progress",
+              who: t.who ?? "hermes",
+              line: "Reading the code",
+              tone: "green",
+              spin: true,
+              gate: [0, 4],
+            }
+          : t,
+      ),
+    )
   const row = (t: Task) => (
     <TaskLineRow key={t.id} task={t} fresh={fresh(t)} onOpen={() => setOpen(t.id)} />
   )
@@ -450,6 +471,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
         task={task}
         checks={begin.checks}
         onClose={() => setOpen("")}
+        onStart={() => begun(task.id)}
         onSay={setToast}
         action={
           !phone &&
