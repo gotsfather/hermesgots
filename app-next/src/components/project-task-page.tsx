@@ -377,7 +377,7 @@ const PHONE_SHOT = "w-[42%] max-w-[172px] @xl:w-auto @xl:flex-1"
 const SHOT_SHAPE: Partial<Record<ShotKind, [box: string, picture: string]>> = {
   "roster-before": ["w-[78%] @xl:w-auto @xl:flex-1", "aspect-[4/3] rounded-[20px]"],
   "roster-after": ["w-[78%] @xl:w-auto @xl:flex-1", "aspect-[4/3] rounded-[20px]"],
-  page: ["min-w-0 flex-1 max-w-[412px]", "aspect-[4/5] rounded-[14px] @xl:aspect-[16/9]"],
+  page: ["min-w-0 flex-1 max-w-[412px]", "aspect-[6/5] rounded-[14px] @xl:aspect-[16/9]"],
   "page-phone": [PHONE_SHOT, "aspect-[3/4] rounded-[20px]"],
   icon: ["w-28", "aspect-square rounded-[28px]"],
 }
@@ -480,7 +480,7 @@ function PageShot() {
 function Shot({ kind, onOpen }: { kind: ShotKind; onOpen: () => void }) {
   const [box, picture] = SHOT_SHAPE[kind] ?? [PHONE_SHOT, "aspect-[9/17] rounded-[24px]"]
   return (
-    <figure className={cn("flex shrink-0 snap-start flex-col gap-2", box)}>
+    <figure className={cn("flex shrink-0 snap-start flex-col gap-2 @xl:min-w-0 @xl:shrink", box)}>
       <button
         type="button"
         aria-label={
