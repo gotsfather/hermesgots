@@ -30,7 +30,7 @@ through the same outbox as browse.
 **A chat draws the phone live under the work that uses it**, as ADR 0338 draws a tab of your Chrome:
 the same frame and size, with Take over and Full screen, folding into the work row four seconds after
 the work is over. A phone's screen is far taller than that frame, so the frame shows the strip around
-where the bot last touched, with a ring on the point. The plugin works the point out from the call
+where the bot last touched, with a glowing cursor in the bot’s colour on the point. The plugin works the point out from the call
 itself (its coordinates, or the node it names in the last screen DroidPod sent, whose lines end in
 `[l,t,r,b]`), so it costs the phone nothing, and `phone/frame` carries it as `focus`. A bot has one
 phone, so the chat needs no note of which one it used.

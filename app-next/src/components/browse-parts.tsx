@@ -180,12 +180,22 @@ export function LiveTab({
       >
         <img src={frame.image} alt="" draggable={false} className="block size-full" />
         {focus && (
-          <span
+          // The bot's cursor: an arrow in its own colour with a neon glow, its tip on the touch.
+          <svg
             aria-hidden
             data-phone-touch=""
-            className="absolute size-8 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-(--hub) bg-(--hub)/25 motion-safe:transition-[left,top] motion-safe:duration-500"
+            viewBox="0 0 24 24"
+            className="absolute size-8 -translate-x-[4px] -translate-y-[3px] text-(--hub) [filter:drop-shadow(0_0_2px_var(--hub))_drop-shadow(0_0_8px_var(--hub))] motion-safe:transition-[left,top] motion-safe:duration-500 motion-safe:ease-(--ease-emphasized-decelerate)"
             style={{ left: `${focus.x * 100}%`, top: `${focus.y * 100}%` }}
-          />
+          >
+            <path
+              d="M4 2.5 20 11.2l-7 1.8-3.3 6.6L4 2.5Z"
+              fill="currentColor"
+              stroke="white"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+          </svg>
         )}
       </div>
     </div>
