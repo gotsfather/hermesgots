@@ -78,7 +78,7 @@ export const Failed: Story = {
 }
 
 export const Ready: Story = {
-  name: "Waiting for your yes",
+  name: "Ready to merge",
   tags: ["needs-plugin-work"],
   render: () => (
     <Screen>

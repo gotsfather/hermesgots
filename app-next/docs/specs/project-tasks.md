@@ -21,13 +21,15 @@ particular to this screen.
 
 ## A task’s page
 
-It opens on what was made, because that is what you approve.
+It opens on what was made, because that is what you say yes to.
 
 - **Something to see:** pictures and recordings, before and after first.
 - **Nothing to see:** two figures from its tests, how it was and how it is.
 - **It needs you:** the question itself.
 
-Then what the bot tested before it asked for a yes. Every row that passed or failed opens the recording or the log that shows it, so a bot’s word alone never counts as a test. What it couldn’t test is listed too, last. The pull request and the lane’s checks fold to a line each. The talk opens from the chat button, as on the project.
+Then what the bot tested before it called itself ready. Every row that passed or failed opens the recording or the log that shows it, so a bot’s word alone never counts as a test. What it couldn’t test is listed too, last. The pull request and the lane’s checks fold to a line each. The talk opens from the chat button, as on the project.
+
+The app never merges. Open on GitHub takes you to the pull request, and the task moves to Done once GitHub says it’s merged. Send back stays in the app: it tells the bot what to change.
 
 The plugin keeps no pictures, recordings or test results for a task today. A bot would have to save them as it works, and the plugin hand them to the app.
 
@@ -79,11 +81,11 @@ unlike its line here fails the tests.
   The question takes the place of the pictures, with an answer a tap away.
 - **A test failed** · `failed` · Needs plugin work · phone
   What the failed test allowed and what it got, as two figures. The bot is already on it.
-- **Waiting for your yes** · `ready` · Needs plugin work · phone
-  Before and after, then a recording and the older case a swipe away. Under them each thing the bot tested, and what it didn’t. Approve merges it.
-- **Waiting for your yes** · `ready` · Needs plugin work · tablet
+- **Ready to merge** · `ready` · Needs plugin work · phone
+  Before and after, then a recording and the older case a swipe away. Under them each thing the bot tested, and what it didn’t. Open on GitHub is the way on: you merge it there.
+- **Ready to merge** · `ready` · Needs plugin work · tablet
   All four pictures at once.
-- **Waiting for your yes** · `ready` · Needs plugin work · desktop
+- **Ready to merge** · `ready` · Needs plugin work · desktop
   The tests beside the pull request.
 - **A task’s chat, opened** · `talk` · Needs plugin work · phone
   The same sheet the project’s chat uses, about this task only.

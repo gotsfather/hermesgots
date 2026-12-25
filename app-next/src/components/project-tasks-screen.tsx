@@ -302,7 +302,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       onClick={() => setChat(true)}
       className={cn(
         "pointer-events-auto inline-flex shrink-0 items-center justify-center rounded-full shadow-lg",
-        // Beside Approve it steps back, so one button on the page is green.
+        // Beside Open on GitHub it steps back, so one button on the page is green.
         yours ? "size-12 bg-muted hover:bg-accent" : "size-14 bg-(--hub) text-primary-foreground",
       )}
     >
@@ -440,7 +440,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
               <SheetRow
                 icon={GitMergeIcon}
                 title="Merging"
-                sub="You approve each one"
+                sub="You do it on GitHub"
                 onClick={() => setToast("Opens the merge rules")}
               />
               <SheetRow

@@ -1,12 +1,13 @@
 /**
  * A task on its own page. It opens on what was made: pictures and recordings where there is something
  * to look at, two figures or a question where there isn't. Under that stands what the bot tested
- * before it asked for a yes, each with the proof it left. The talk opens from the chat button.
+ * before it called itself ready, each with the proof it left. The talk opens from the chat button.
  */
 import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  ExternalLinkIcon,
   PlayIcon,
   TerminalIcon,
   WifiOffIcon,
@@ -146,7 +147,7 @@ const TOLD: Record<string, Told> = {
     talk: (
       <>
         <EventLine t="Scout read it and found nothing" tone="green" at="09:12" />
-        <EventLine t="You approved it" tone="merged" at="09:14" />
+        <EventLine t="You merged it" tone="merged" at="09:14" />
       </>
     ),
   },
@@ -408,7 +409,7 @@ function Dot({ state }: { state: Tried["state"] }) {
 const LINE =
   "flex min-h-14 w-full items-center gap-3 rounded-[18px] px-3 text-left text-base hover:bg-accent"
 
-/** What the bot tried before it asked for a yes. A row opens the recording or the log it left. */
+/** What the bot tried before it called itself ready. A row opens the recording or the log it left. */
 function Tests({ task: t, onSay }: { task: Task; onSay: (words: string) => void }) {
   const { tried } = toldOf(t)
   if (!tried.length) return null
@@ -516,7 +517,7 @@ function Behind({
               <Dot state={failed ? "fail" : t.lane === "review" && t.needs ? "pass" : "skip"} />
               <span className="flex-1">
                 {t.lane === "review" && t.needs
-                  ? "All it needs is your yes"
+                  ? "Ready to merge"
                   : `${met} of ${checks.length} checks met`}
               </span>
               <ChevronDownIcon
@@ -550,7 +551,7 @@ function LaneLines({
         <li key={c.id} className="flex items-start gap-3 text-[15px] leading-5">
           <Dot state={told.met[c.id] ? "pass" : failed && c.id === "ci" ? "fail" : "skip"} />
           <span className={cn("min-w-0", told.met[c.id] && "text-muted-foreground")}>
-            {c.id === "yes" ? "Your yes" : c.t}
+            {c.id === "yes" ? "You merge it on GitHub" : c.t}
             {told.note?.[c.id] && (
               <span className="block text-[13px] text-muted-foreground">{told.note[c.id]}</span>
             )}
@@ -561,7 +562,7 @@ function LaneLines({
   )
 }
 
-/* ---------- The talk, and your yes ---------- */
+/* ---------- The talk, and your part ---------- */
 
 /** The talk about one task, in the pane or sheet the project's chat uses. */
 export function TaskChat({
@@ -591,7 +592,10 @@ export function TaskChat({
   )
 }
 
-/** Your yes in one line, with the chat's button beside it on a phone. */
+/**
+ * Your part in one line, with the chat's button beside it on a phone. The app never merges: you do that
+ * on GitHub, and the task follows once GitHub says so.
+ */
 export function YesBar({
   yours,
   chat,
@@ -618,13 +622,14 @@ export function YesBar({
             </PillButton>
             <button
               type="button"
-              onClick={() => onSay("Merged")}
+              onClick={() => onSay("Opens it on GitHub")}
               className={cn(
-                "h-12 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground shadow-lg",
+                "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground shadow-lg",
                 phone ? "min-w-0 flex-1 px-2" : "px-10",
               )}
             >
-              Approve and merge
+              <ExternalLinkIcon aria-hidden className="size-4.5" />
+              Open on GitHub
             </button>
           </>
         )}

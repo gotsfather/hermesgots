@@ -184,7 +184,7 @@ export const TASKS: Task[] = [
     title: "Read threads without a connection",
     lane: "review",
     who: "hermes",
-    line: "Waits for your yes",
+    line: "Ready to merge",
     tone: "info",
     needs: true,
     request: REQUEST,
