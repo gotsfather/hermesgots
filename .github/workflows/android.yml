@@ -82,6 +82,8 @@ jobs:
         project: ${{ fromJSON(needs.changes.outputs.projects) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      latest: ${{ steps.latest.outputs.artifact-id }}
     env:
       # Debug builds are signed with the release key when there is one, so each tester build
       # updates over the last. Fork PRs get no secrets and use the runner's own debug key.
@@ -191,6 +193,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # main's build is also the Android half of the rolling `latest` pre-release, which the `latest`
+      # job below publishes. Only one signed with the release key goes there: a phone that installed
+      # it then updates over the next one, and over a dated release's APK, in place.
+      - name: Keep the APK for the latest build
+        id: latest
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.project == 'app-next' &&
+          env.KEYSTORE_BASE64 != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-latest
+          path: ${{ matrix.project }}/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
+
       # Only what lands on main reaches testers, and only with a stable key, or each build
       # would refuse to install over the last.
       - name: Distribute to testers with Firebase App Distribution
@@ -217,6 +234,47 @@ jobs:
             --apk "${apks[0]}" \
             --groups "$FIREBASE_TESTER_GROUPS" \
             --notes "$notes"
+
+  # The Latest build for Android: every merge to main replaces the APK on the rolling `latest`
+  # pre-release that `macos.yml` puts the Mac's latest build on (ADR 0311), so one page holds every
+  # platform's newest build and a dated release holds every platform's released one. Only the APK is
+  # touched here; the Mac's files and its feed are that workflow's.
+  latest:
+    name: Publish the latest build
+    needs: apk
+    if: >-
+      !cancelled() && needs.apk.result == 'success' && needs.apk.outputs.latest != '' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: android-latest-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: android-latest
+          path: ${{ runner.temp }}/built
+      - name: Publish to latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILT: ${{ runner.temp }}/built
+        run: |
+          shopt -s nullglob
+          apks=("$BUILT"/*.apk)
+          if [ ${#apks[@]} -ne 1 ]; then
+            echo "::error::expected one APK from the build, found ${#apks[@]}"
+            exit 1
+          fi
+          out="$RUNNER_TEMP/Gots_latest_android.apk"
+          cp "${apks[0]}" "$out"
+          gh release view latest > /dev/null 2>&1 || gh release create latest \
+            --prerelease --latest=false --target "$GITHUB_SHA" --title "Latest build" \
+            --notes "What main builds, for the Latest update channel (ADR 0311). Not a release."
+          gh release upload latest "$out" --clobber
 
   # Whether the phone draws a widget with the app closed is a fact about a WebView and a display, which
   # no JVM test holds (ADR 0317). It runs beside the installable build someone asked for, never as a

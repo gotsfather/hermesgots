@@ -172,7 +172,8 @@ jobs:
       - name: Name the APK
         id: apk
         run: |
-          out="$RUNNER_TEMP/gots-${{ steps.version.outputs.name }}.apk"
+          # Named as the Mac's dmg is (`Gots_<version>_universal.dmg`), so a release page reads as one set.
+          out="$RUNNER_TEMP/Gots_${{ steps.version.outputs.name }}_android.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$out"
           echo "path=$out" >> "$GITHUB_OUTPUT"
 

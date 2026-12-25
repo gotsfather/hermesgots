@@ -196,7 +196,7 @@ jobs:
     steps: *build
 
   # The Latest channel: every merge to main replaces the Mac files on the rolling `latest`
-  # pre-release — a release other platforms' latest builds can join — and the Mac feed, `mac.json`,
+  # pre-release — beside the APK `android.yml` puts there — and the Mac feed, `mac.json`,
   # goes up last, so a Mac never reads a feed whose bundle isn't there yet. A pre-release is
   # never the repository's "latest" release, so the Stable channel's feed doesn't move. The tag
   # stays where the pre-release was first made; the feed's version names the build.
