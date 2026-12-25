@@ -6,8 +6,10 @@ import { ContinuousTalkProvider, useTalkContext } from "@/components/continuous-
 import { SettingsList } from "@/screens/settings-place"
 import { TalkController } from "@/lib/continuous-talk-controller"
 import { db } from "@/lib/db"
+import { orderRecord } from "@/lib/canvas-order"
 import { writeSyncServer } from "@/lib/link-host"
 import { syncAppSettings } from "@/lib/place-order-sync"
+import { startSync } from "@/lib/sync"
 import {
   finishTalkOnboarding,
   TALK_ONBOARDING_KEY,
@@ -156,8 +158,8 @@ test("deliberate skip completes across bots; Settings replay does not erase the 
         await until(() => !active(), "skip closes it")
         const entry = await talkOnboardingEntry()
         assert.ok(entry)
-        const replay = [...document.querySelectorAll("button")].find((b) =>
-          b.textContent?.includes("Calls") && b.textContent?.includes("Try a practice call"),
+        const replay = [...document.querySelectorAll("button")].find(
+          (b) => b.textContent?.includes("Calls") && b.textContent?.includes("Try a practice call"),
         )
         await click(replay ?? null)
         await until(active, "Settings opens the same tour")
@@ -328,5 +330,61 @@ test("a stale first-tap response cannot start a call after switching sync groups
     await db.settings.delete(TALK_ONBOARDING_KEY)
     globalThis.fetch = request
     TalkController.prototype.start = start
+  }
+})
+
+test("the foreground small-document poll adopts Calls completion and Canvas layout together", async () => {
+  const request = globalThis.fetch
+  const timer = window.setInterval
+  let poll: (() => void) | undefined
+  const reads = new Set<string>()
+  const group = "both-documents"
+  try {
+    writeSyncServer(null)
+    await db.settings.delete(TALK_ONBOARDING_KEY)
+    orderRecord.reset()
+    window.setInterval = ((callback: TimerHandler, delay?: number) => {
+      if (delay === 30_000 && typeof callback === "function") poll = callback as () => void
+      return 1
+    }) as typeof window.setInterval
+    startSync()
+    assert.ok(poll, "the periodic settings and appearance pass was installed")
+    writeSyncServer({ url: "https://sync.invalid", key: "fixture", group })
+    globalThis.fetch = async (input, init) => {
+      const match = /\/sync\/docs\/(settings|appearance)$/.exec(String(input))
+      assert.ok(match, "the small pass reads only settings and appearance")
+      assert.equal(init?.method, "GET")
+      reads.add(match[1])
+      return new Response(
+        JSON.stringify({
+          etag: "v1",
+          data:
+            match[1] === "settings"
+              ? { [TALK_ONBOARDING_KEY]: { at: 9, value: 1 } }
+              : {
+                  theme: { at: 9, value: "amoled" },
+                  canvasOrder: { at: 9, value: ["bot/canvas"] },
+                },
+        }),
+        { headers: { "Content-Type": "application/json" } },
+      )
+    }
+    poll()
+    await until(
+      () => reads.size === 2 && orderRecord.read()[0] === "bot/canvas",
+      "the small pass adopted the remote canvas layout",
+    )
+    for (let attempt = 0; attempt < 20 && !(await talkOnboardingEntry(group)); attempt++)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.deepEqual(await talkOnboardingEntry(group), { at: 9, value: 1 })
+    assert.deepEqual([...reads].sort(), ["appearance", "settings"])
+  } finally {
+    writeSyncServer(null)
+    await db.settings.delete(TALK_ONBOARDING_KEY)
+    localStorage.removeItem("gots-next:canvas-order")
+    localStorage.removeItem("gots-next:canvas-order-at")
+    orderRecord.reset()
+    window.setInterval = timer
+    globalThis.fetch = request
   }
 })

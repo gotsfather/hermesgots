@@ -350,6 +350,7 @@ export function PageSheet({
   action,
   foot,
   flush,
+  narrow,
   children,
 }: {
   title: string
@@ -363,10 +364,17 @@ export function PageSheet({
   foot?: ReactNode
   /** Let the content carry its own side padding, as the work list does. */
   flush?: boolean
+  /** A card as wide as a 390 px phone's sheet, for content that is never wider than it is there. */
+  narrow?: boolean
   children: ReactNode
 }) {
+  const card = useDevice() !== "phone"
   return (
-    <SheetFrame label={title} onClose={onClose} className="max-h-[88%] overflow-hidden">
+    <SheetFrame
+      label={title}
+      onClose={onClose}
+      className={cn("max-h-[88%] overflow-hidden", narrow && card && "w-[390px]")}
+    >
       <header className="flex items-start gap-3 px-5 pt-5 pb-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-semibold">{title}</h2>
