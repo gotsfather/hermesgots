@@ -226,7 +226,7 @@ function Shot({ kind, onOpen }: { kind: ShotKind; onOpen: () => void }) {
     older: "Older than 30 days",
   }[kind]
   return (
-    <figure className="flex w-[44%] max-w-[190px] shrink-0 snap-center flex-col items-center gap-3 @xl:w-auto @xl:shrink">
+    <figure className="flex w-[44%] max-w-[190px] shrink-0 snap-center flex-col items-center gap-3 @xl:w-full @xl:max-w-[172px]">
       <button
         type="button"
         aria-label={
