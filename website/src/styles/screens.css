@@ -41,7 +41,6 @@
 .g-tabs {
   display: flex;
   gap: 0.75rem;
-  margin-left: -0.5rem;
   overflow-x: auto;
   border-bottom: 1px solid var(--line-2);
   scrollbar-width: none;
@@ -656,7 +655,7 @@
 
 .bub .bub-coin {
   left: auto;
-  width: calc(40 * var(--u));
+  width: calc(52 * var(--u));
   padding: calc(6 * var(--u));
 }
 
