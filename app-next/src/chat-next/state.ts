@@ -1324,7 +1324,8 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         !watched.failed &&
         !copy?.done &&
         (landing !== undefined ? last?.row === landing : last?.row === state.lastRow)
-      // Rows that hold the message anywhere above the ones held before are the host's word of it.
+      // A session runs one turn at a time, so a turn written since the rows held before is this one's
+      // own or a later one: either way the host has moved on. A routine's note lands beside a run.
       const awaited =
         event.unsure === true &&
         !held &&
@@ -1334,10 +1335,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
         landing === undefined &&
         !folded.some(
           (one) =>
-            // A turn joined before its row was written has no words of its own to be known by.
-            (!watched.user || one.user === watched.user) &&
-            one.row !== undefined &&
-            (before === undefined || one.row > before),
+            !one.routine && one.row !== undefined && (before === undefined || one.row > before),
         )
       const kept = awaited
         ? state.live

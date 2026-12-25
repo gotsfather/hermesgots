@@ -49,13 +49,14 @@ const OLD = [
     timestamp: 2,
   },
 ]
+const AT_REST = { sessions: {}, run_ids: {} }
 /** A run begun after the last reply was over: Hermes has written no row for it yet. */
 const RUNNING = { sessions: { "s-main": "running" }, run_ids: { "s-main": "r1" } }
 
 /** A host with one run, `r1`, whose stream the test writes, drops and ends. */
 function host() {
   const said = {
-    live: {} as Record<string, unknown>,
+    live: AT_REST as Record<string, unknown>,
     /** The live-runs read fails, as every read does while a phone's network is still coming back. */
     dark: false,
     rows: OLD as unknown[],
@@ -211,7 +212,7 @@ test("the open activity stays through the bot's words, its next steps and the re
       { id: 5, role: "tool", tool_call_id: "c3", content: "ok", timestamp: 5 },
       { id: 6, role: "assistant", content: "All green.", finish_reason: "stop", timestamp: 6 },
     ]
-    fake.said.live = {}
+    fake.said.live = AT_REST
     await fake.event({ event: "run.completed", output: "All green." })
     await fake.end()
     await until(() => /All green/.test(find('[role="log"]')?.textContent ?? ""), "the reply lands")
@@ -239,7 +240,7 @@ test("the open activity goes with the chat it was opened in", async () => {
 test("the pill says the bot works while it writes, and while only a helper is at work", async () => {
   await openMain(async (fake) => {
     assert.equal(pill()?.textContent, "Hermes", "at rest it names the bot")
-    await fake.poll({ subagents: { "s-main": 1 } })
+    await fake.poll({ ...AT_REST, subagents: { "s-main": 1 } })
     assert.equal(pill()?.getAttribute("data-live-pill"), "working", "a helper at work counts")
     assert.equal(pill()?.textContent, "Working…")
 
@@ -268,6 +269,8 @@ test("a run whose stream dropped with the network is followed again once the hos
     // The host's answer is the one it gave before, since the run never stopped.
     await fake.poll()
     await until(() => fake.said.streams === 2, "the same answer is enough to join the run again")
+    // The host sends the run again from its start, then goes on.
+    await fake.event({ event: "message.delta", delta: "Let me look." })
     await fake.event(command("c9", "pnpm test"))
     await until(() => /command/.test(pill()?.textContent ?? ""), "and its work shows by the name")
   })
@@ -388,7 +391,7 @@ test("a message sent before leaving a chat is still there, at work, on coming ba
     await new Promise((done) => setTimeout(done, 50))
 
     // The run ended while the chat was closed and the host never wrote the message.
-    fake.said.live = {}
+    fake.said.live = AT_REST
     const late = open()
     await late.open()
     await wait(() => late.get().turns.length === 1, "a turn nothing runs is the host's to say")
