@@ -5,12 +5,14 @@ on:
     paths:
       - "cli/**"
       - "app-next/src/lib/**"
+      - "app-next/src/chat-next/**"
       - ".github/workflows/cli.yml"
   push:
     branches: [main]
     paths:
       - "cli/**"
       - "app-next/src/lib/**"
+      - "app-next/src/chat-next/**"
       - ".github/workflows/cli.yml"
 
 concurrency:

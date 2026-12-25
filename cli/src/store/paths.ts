@@ -20,6 +20,10 @@ export function lockPath(home: string): string {
   return path.join(home, "service.lock")
 }
 
+export function chatsWorkDir(home: string, sessionId: string): string {
+  return safeChildPath(path.join(home, "chats"), sessionId)
+}
+
 export function profileDir(home: string, profileName: string): string {
   return safeChildPath(path.join(home, "profiles"), profileName)
 }
@@ -30,6 +34,42 @@ export function chatsPath(home: string, profileName: string): string {
 
 export function readsPath(home: string, profileName: string): string {
   return path.join(profileDir(home, profileName), "reads.json")
+}
+
+export function idempotencyPath(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "idempotency.json")
+}
+
+export function sessionsRoot(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "sessions")
+}
+
+export function sessionDir(home: string, profileName: string, sessionId: string): string {
+  return safeChildPath(sessionsRoot(home, profileName), sessionId)
+}
+
+export function sessionMetaPath(home: string, profileName: string, sessionId: string): string {
+  return path.join(sessionDir(home, profileName, sessionId), "meta.json")
+}
+
+export function sessionRowsPath(home: string, profileName: string, sessionId: string): string {
+  return path.join(sessionDir(home, profileName, sessionId), "rows.jsonl")
+}
+
+export function runsRoot(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "runs")
+}
+
+export function runDir(home: string, profileName: string, runId: string): string {
+  return safeChildPath(runsRoot(home, profileName), runId)
+}
+
+export function runMetaPath(home: string, profileName: string, runId: string): string {
+  return path.join(runDir(home, profileName, runId), "meta.json")
+}
+
+export function runEventsPath(home: string, profileName: string, runId: string): string {
+  return path.join(runDir(home, profileName, runId), "events.jsonl")
 }
 
 export function syncDir(home: string): string {

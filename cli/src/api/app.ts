@@ -1,12 +1,22 @@
+import { randomBytes } from "node:crypto"
 import { Hono, type Context } from "hono"
 import { profileBaseUrl } from "../link/link.ts"
+import { InvalidIdError, validateSessionId } from "../model/ids.ts"
 import {
   InvalidChatsError,
   InvalidReadsError,
   filterReadsSince,
   isPlainObject,
 } from "../model/merge.ts"
+import {
+  DEFAULT_KEEPALIVE_MS,
+  InvalidRunInputError,
+  UnsupportedAttachmentError,
+  isTerminalEventName,
+  parseRunInput,
+} from "../model/runs.ts"
 import { CLI_VERSION, MAX_SYNC_DOC_BYTES, PLUGIN_PREFIX } from "../model/types.ts"
+import { RunError, type RunSupervisor } from "../runs/supervisor.ts"
 import { checkSyncDocName, HostStore, SyncError } from "../store/host-store.ts"
 import {
   applyCorsHeaders,
@@ -22,6 +32,8 @@ const SECONDARY_FEATURES = ["chats", "read_sync", "draft_text"]
 
 export interface CreateAppOptions {
   store: HostStore
+  supervisor?: RunSupervisor
+  keepaliveMs?: number
 }
 
 async function readBoundedJson(c: Context, maxBytes: number): Promise<Record<string, unknown>> {
@@ -322,6 +334,328 @@ export function createApp(options: CreateAppOptions): Hono {
   app.post(`${PLUGIN_PREFIX}/reads`, (c) => handleMergeReads(c, "default"))
   app.get(`${PLUGIN_PREFIX}/p/:profile/reads`, (c) => handleGetReads(c, c.req.param("profile")))
   app.post(`${PLUGIN_PREFIX}/p/:profile/reads`, (c) => handleMergeReads(c, c.req.param("profile")))
+
+  const supervisor = options.supervisor
+  const keepaliveMs = options.keepaliveMs ?? DEFAULT_KEEPALIVE_MS
+
+  const handleRunError = (c: Context, err: unknown): Response => {
+    if (err instanceof RunError) {
+      return errorJson(c, err.message, err.status, { code: err.code })
+    }
+    if (err instanceof UnsupportedAttachmentError) {
+      return errorJson(c, err.message, 400, { code: "unsupported_attachments" })
+    }
+    if (err instanceof InvalidRunInputError || err instanceof InvalidIdError) {
+      return errorJson(c, err.message, 400, { code: "invalid_request" })
+    }
+    if (err instanceof SyncError) {
+      return errorJson(c, err.message, err.status, { code: err.code })
+    }
+    throw err
+  }
+
+  const requireSupervisor = (c: Context): RunSupervisor | Response => {
+    if (!supervisor) {
+      return errorJson(c, "Runs are not enabled on this server.", 503, {
+        code: "runs_unavailable",
+      })
+    }
+    return supervisor
+  }
+
+  // Capabilities
+  const handleCapabilities = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    return c.json({
+      object: "hermes.capabilities",
+      features: {
+        run_submission: Boolean(supervisor),
+        run_events_sse: Boolean(supervisor),
+        run_stop: Boolean(supervisor),
+        run_steer: false,
+        model_options: false,
+        chat_completions: false,
+        chat_completions_streaming: false,
+      },
+    })
+  }
+  app.get("/v1/capabilities", (c) => handleCapabilities(c, "default"))
+  app.get("/p/:profile/v1/capabilities", (c) => handleCapabilities(c, c.req.param("profile")))
+
+  // Runs
+  const handleStartRun = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      const prompt = parseRunInput(body)
+      const sessionId =
+        body.session_id !== undefined && body.session_id !== null && body.session_id !== ""
+          ? validateSessionId(body.session_id)
+          : `gots-${randomBytes(8).toString("hex")}`
+      const idempotencyKey = c.req.header("idempotency-key")?.trim() || undefined
+      const model =
+        typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined
+      const result = await sup.startRun({
+        profile: profileName,
+        sessionId,
+        prompt,
+        idempotencyKey,
+        model,
+      })
+      return c.json(result)
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.post("/v1/runs", (c) => handleStartRun(c, "default"))
+  app.post("/p/:profile/v1/runs", (c) => handleStartRun(c, c.req.param("profile")))
+
+  const handleGetRun = async (c: Context, profileName: string, runId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(runId)
+      return c.json(await sup.getRunState(profileName, runId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.get("/v1/runs/:id", (c) => handleGetRun(c, "default", c.req.param("id")))
+  app.get("/p/:profile/v1/runs/:id", (c) =>
+    handleGetRun(c, c.req.param("profile"), c.req.param("id")),
+  )
+
+  const handleRunEvents = async (c: Context, profileName: string, runId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    const lastSeqRaw = c.req.query("last_seq")
+    let lastSeq = -1
+    if (lastSeqRaw !== undefined && lastSeqRaw !== "") {
+      if (!/^-?\d+$/.test(lastSeqRaw)) {
+        return errorJson(c, "last_seq must be an integer", 400, { code: "invalid_request" })
+      }
+      lastSeq = Number(lastSeqRaw)
+    }
+    let opened: Awaited<ReturnType<RunSupervisor["openEventStream"]>>
+    try {
+      validateSessionId(runId)
+      opened = await sup.openEventStream(profileName, runId, lastSeq)
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+
+    const encoder = new TextEncoder()
+    let closed = false
+    let keepaliveTimer: ReturnType<typeof setInterval> | undefined
+
+    const streamBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const send = (chunk: string) => {
+          if (closed) return
+          try {
+            controller.enqueue(encoder.encode(chunk))
+          } catch {
+            cleanup()
+          }
+        }
+        const cleanup = () => {
+          if (closed) return
+          closed = true
+          if (keepaliveTimer) clearInterval(keepaliveTimer)
+          opened.close()
+          try {
+            controller.close()
+          } catch {
+            // Already closed or cancelled.
+          }
+        }
+        c.req.raw.signal.addEventListener("abort", cleanup, { once: true })
+
+        for (const ev of opened.replay) {
+          send(`id: ${ev.seq}\nevent: ${ev.event}\ndata: ${JSON.stringify(ev)}\n\n`)
+        }
+        if (opened.alreadyDone) {
+          cleanup()
+          return
+        }
+        keepaliveTimer = setInterval(() => {
+          send(": keepalive\n\n")
+        }, keepaliveMs)
+        keepaliveTimer.unref?.()
+
+        void (async () => {
+          try {
+            while (!closed) {
+              const ev = await opened.next()
+              if (!ev) break
+              send(`id: ${ev.seq}\nevent: ${ev.event}\ndata: ${JSON.stringify(ev)}\n\n`)
+              if (isTerminalEventName(ev.event)) break
+            }
+          } finally {
+            cleanup()
+          }
+        })()
+      },
+      cancel() {
+        closed = true
+        if (keepaliveTimer) clearInterval(keepaliveTimer)
+        opened.close()
+      },
+    })
+
+    const headers = new Headers({
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+      Connection: "keep-alive",
+    })
+    return new Response(streamBody, { status: 200, headers })
+  }
+  app.get("/v1/runs/:id/events", (c) => handleRunEvents(c, "default", c.req.param("id")))
+  app.get("/p/:profile/v1/runs/:id/events", (c) =>
+    handleRunEvents(c, c.req.param("profile"), c.req.param("id")),
+  )
+
+  const handleStopRun = async (c: Context, profileName: string, runId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(runId)
+      return c.json(await sup.stopRun(profileName, runId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.post("/v1/runs/:id/stop", (c) => handleStopRun(c, "default", c.req.param("id")))
+  app.post("/p/:profile/v1/runs/:id/stop", (c) =>
+    handleStopRun(c, c.req.param("profile"), c.req.param("id")),
+  )
+
+  const handleApproval = async (c: Context, profileName: string, runId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(runId)
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      await sup.answerApproval(profileName, runId, body)
+      return c.json({ ok: true })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.post("/v1/runs/:id/approval", (c) => handleApproval(c, "default", c.req.param("id")))
+  app.post("/p/:profile/v1/runs/:id/approval", (c) =>
+    handleApproval(c, c.req.param("profile"), c.req.param("id")),
+  )
+
+  const handleClarify = async (c: Context, profileName: string, runId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(runId)
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      await sup.answerClarify(profileName, runId, body)
+      return c.json({ ok: true })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.post("/v1/runs/:id/clarify", (c) => handleClarify(c, "default", c.req.param("id")))
+  app.post("/p/:profile/v1/runs/:id/clarify", (c) =>
+    handleClarify(c, c.req.param("profile"), c.req.param("id")),
+  )
+
+  // Sessions and transcripts
+  const handleGetSession = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(sessionId)
+      const meta = await sup.getSession(profileName, sessionId)
+      return c.json({
+        object: "hermes.session",
+        session: {
+          id: meta.sessionId,
+          source: "api_server",
+          title: meta.title ?? "",
+        },
+      })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.get("/api/sessions/:id", (c) => handleGetSession(c, "default", c.req.param("id")))
+  app.get("/p/:profile/api/sessions/:id", (c) =>
+    handleGetSession(c, c.req.param("profile"), c.req.param("id")),
+  )
+
+  const handleGetSessionMessages = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    const order = c.req.query("order")
+    const limitRaw = c.req.query("limit")
+    const offsetRaw = c.req.query("offset")
+    const limit = limitRaw !== undefined ? Number(limitRaw) : 100
+    const offset = offsetRaw !== undefined ? Number(offsetRaw) : 0
+    if (!Number.isFinite(limit) || !Number.isFinite(offset)) {
+      return errorJson(c, "limit and offset must be numbers", 400, { code: "invalid_request" })
+    }
+    try {
+      validateSessionId(sessionId)
+      const data = await sup.getSessionMessages(profileName, sessionId, order, limit, offset)
+      return c.json({ object: "list", session_id: sessionId, data })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.get("/api/sessions/:id/messages", (c) =>
+    handleGetSessionMessages(c, "default", c.req.param("id")),
+  )
+  app.get("/p/:profile/api/sessions/:id/messages", (c) =>
+    handleGetSessionMessages(c, c.req.param("profile"), c.req.param("id")),
+  )
+
+  // Live runs (plugin route)
+  const handleLiveRuns = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    return c.json(sup.getLiveRuns(profileName))
+  }
+  app.get(`${PLUGIN_PREFIX}/runs/live`, (c) => handleLiveRuns(c, "default"))
+  app.get(`${PLUGIN_PREFIX}/p/:profile/runs/live`, (c) => handleLiveRuns(c, c.req.param("profile")))
+
+  // Attachments refusal (plugin upload route)
+  const handleRefuseAttachment = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    return errorJson(c, "Attachments are not supported by this host yet.", 400, {
+      code: "unsupported_attachments",
+    })
+  }
+  app.post(`${PLUGIN_PREFIX}/sessions/:id/attachments`, (c) => handleRefuseAttachment(c, "default"))
+  app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/attachments`, (c) =>
+    handleRefuseAttachment(c, c.req.param("profile")),
+  )
 
   return app
 }
