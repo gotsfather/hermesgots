@@ -7215,6 +7215,8 @@ def register(ctx) -> None:
             logger.debug("gots: this Hermes has no on_session_prompt hook", exc_info=True)
         # A prompt of a turn the Bot Chat's owner runs is published onto the run the app follows, so
         # a Main shows what it waits on; see bot_chat.py. Its own hook only makes that a tick faster.
+        # A turn's start is swept too, so the turn has its answering viewer before it can ask.
+        register_hook("pre_llm_call", bot_chat.on_turn)
         try:
             register_hook("on_session_prompt", bot_chat.on_prompt)
             register_hook("on_session_prompt_settled", bot_chat.on_prompt)

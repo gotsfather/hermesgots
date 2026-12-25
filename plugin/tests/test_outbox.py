@@ -203,6 +203,29 @@ class OutboxTest(unittest.TestCase):
         self.assertEqual(steered["run_id"], "r1")
         self.assertEqual(outbox.read(self.path, "s1")["items"], [])
 
+    def test_mains_turn_is_steered_in_its_session(self) -> None:
+        """Main's run is a receipt for the session's turn, and Hermes's steer route refuses it."""
+        item = outbox.add(self.path, "s1", None, "and the logs", [], body("and the logs"))
+        self.adapter.run("r1", "running", 1, delivery_id="dlv-1")
+        with mock.patch.object(
+            outbox.bot_chat, "steer", mock.AsyncMock(return_value=None)
+        ) as taken:
+            steered, refusal = self.steer(item["id"])
+        self.assertIsNone(refusal)
+        self.assertEqual(steered["run_id"], "r1")
+        self.assertEqual(taken.await_args.args[2], "and the logs")
+        self.assertEqual(self.posted, [], "the run's own route is never asked")
+        self.assertEqual(outbox.read(self.path, "s1")["items"], [])
+
+    def test_a_steer_mains_turn_refuses_waits_its_turn(self) -> None:
+        item = outbox.add(self.path, "s1", None, "and the logs", [], body("and the logs"))
+        self.adapter.run("r1", "running", 1, delivery_id="dlv-1")
+        with mock.patch.object(outbox.bot_chat, "steer", mock.AsyncMock(return_value="Not now.")):
+            steered, refusal = self.steer(item["id"])
+        self.assertIsNone(steered)
+        self.assertEqual(refusal, ("Not now.", 409))
+        self.assertEqual([one["id"] for one in outbox.read(self.path, "s1")["items"]], [item["id"]])
+
     def test_a_message_carrying_a_photo_waits_instead(self) -> None:
         """A photo's content rides in the message itself, and a steer is text alone."""
         item = outbox.add(
