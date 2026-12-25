@@ -53,6 +53,7 @@ import type { SoundName } from "tonette"
 export type ThreadsStart =
   | "today"
   | "all"
+  | "scrolled"
   | "archived"
   | "select"
   | "menu"
@@ -521,6 +522,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       bare
       noRow
       dock={list.dock}
+      dockAway={start === "scrolled"}
       over={list.over}
     >
       {list.body}

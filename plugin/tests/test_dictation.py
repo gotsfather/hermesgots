@@ -99,12 +99,12 @@ def media_host(media=None, **options):
     media = media if isinstance(media, FakeMedia) else FakeMedia(**options)
     ctx = FakeCtx(media)
     media.ctx = ctx
-    saved = hermes_media._ctx
+    saved = hermes_media._ctx, hermes_media._owner
     hermes_media.register(ctx)
     try:
         yield media
     finally:
-        hermes_media._ctx = saved
+        hermes_media._ctx, hermes_media._owner = saved
 
 
 def hermes(**overrides):
@@ -1071,6 +1071,36 @@ class MediaInfoTest(unittest.TestCase):
                 dictation.heard_by_config(),
                 {"name": "local_command", "backend": "local_command", "cloud": False},
             )
+
+
+class AnotherProfileTest(unittest.TestCase):
+    """A host serving several profiles runs every profile's routes from the launch profile's plugin,
+    whose ``ctx.media`` refuses the others. Their reads come from their own config instead."""
+
+    def test_a_served_profile_reads_its_own_speech_config(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            launch, served = Path(root, "default"), Path(root, "profiles", "work")
+            launch.mkdir()
+            served.mkdir(parents=True)
+            home = [launch]
+            constants = types.ModuleType("hermes_constants")
+            constants.get_hermes_home = lambda: home[0]
+            media = FakeMedia(provider="local")
+            media.settings_error = PermissionError("Media belongs to another profile")
+            configs = {launch: {"provider": "local"}, served: {"provider": "groq"}}
+            tt, modules = hermes(
+                _get_provider=lambda cfg: cfg.get("provider", "local"),
+                _load_stt_config=lambda: configs[home[0]],
+            )
+            with mock.patch.dict("sys.modules", {"hermes_constants": constants}), modules:
+                with media_host(media):
+                    home[0] = served
+                    state = dictation.info()
+                    self.assertEqual(dictation.heard_by_config()["name"], "groq")
+                    home[0] = launch
+                    self.assertIs(hermes_media.client(), media)
+        self.assertTrue(state["ready"])
+        self.assertEqual(state["provider"], {"name": "groq", "backend": None, "cloud": True})
 
 
 class MediaTakeTest(TakeCase):

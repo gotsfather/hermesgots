@@ -1184,6 +1184,75 @@ test("the Threads page lists side chats only: no Code or Rooms pills, sessions o
   }
 })
 
+/** Gives a page a scroll it can't measure without layout, and scrolls it to `top`. */
+async function scrollPage(page: HTMLElement, top: number) {
+  Object.defineProperty(page, "scrollHeight", { configurable: true, value: 2000 })
+  Object.defineProperty(page, "clientHeight", { configurable: true, value: 800 })
+  await act(async () => {
+    page.scrollTop = top
+    page.dispatchEvent(new Event("scroll"))
+  })
+}
+
+test("a list's box goes on a scroll down and comes back on a little scroll up; Main's never goes", async () => {
+  await db.profiles.put(profile("p1", "Hermes", 1))
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const page = find("main.m-page") as HTMLElement
+        assert.ok(find("[data-start-box]"), "the Threads box is a start box")
+        for (const top of [10, 60, 200]) await scrollPage(page, top)
+        assert.ok(find("[data-foot-hidden]"), "scrolling down hides the box")
+        await scrollPage(page, 185)
+        absent("[data-foot-hidden]", "a little scroll up brings it back")
+        for (const top of [200, 400]) await scrollPage(page, top)
+        assert.ok(find("[data-foot-hidden]"))
+        await scrollPage(page, 0)
+        absent("[data-foot-hidden]", "the top shows it")
+        // A layout that fills the page scrolls a box of its own inside it.
+        const inner = page.appendChild(document.createElement("div"))
+        await scrollPage(inner, 500)
+        absent("[data-foot-hidden]", "a box first seen mid-list only says where it stands")
+        await scrollPage(inner, 530)
+        assert.ok(find("[data-foot-hidden]"), "scrolling the inner list down hides the box")
+        await scrollPage(inner, 515)
+        absent("[data-foot-hidden]", "a little scroll up in it brings the box back")
+        // Coming into the box shows it, and leaving it starts the count again.
+        await scrollPage(inner, 560)
+        assert.ok(find("[data-foot-hidden]"))
+        await act(async () => {
+          find("[data-start-box] textarea")?.dispatchEvent(new Event("focusin", { bubbles: true }))
+        })
+        absent("[data-foot-hidden]", "focus brings the box back")
+        await scrollPage(inner, 565)
+        absent("[data-foot-hidden]", "and the next scroll down counts from there")
+        inner.remove()
+      },
+    )
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const page = find("main.m-page") as HTMLElement
+        for (const top of [10, 60, 200]) await scrollPage(page, top)
+        absent("[data-foot-hidden]", "a chat's composer stays")
+      },
+    )
+  } finally {
+    await db.profiles.clear()
+  }
+})
+
 test("the Threads page leaves the sidebar's day whole, before and after a thread opens", async () => {
   await saveSettings({ todayUnfolded: true })
   const realFetch = globalThis.fetch

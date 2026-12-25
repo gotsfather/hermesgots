@@ -9,6 +9,7 @@ import {
   ContinuousTalkSurface,
   type TalkJob,
   type TalkLine,
+  type TalkRoute,
   type TalkSignal,
 } from "./continuous-talk"
 import { Button } from "./ui/button"
@@ -23,6 +24,7 @@ export type TalkStart =
   | "reconnecting"
   | "muted"
   | "ended"
+  | "earpiece"
 const bot = BOTS[0]
 const lines: TalkLine[] = [
   { who: "You", text: "Start a code session for the Storybook redesign." },
@@ -58,10 +60,13 @@ const jobs: TalkJob[] = [
 export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkStart }) {
   const full = !useWide()
   const [signal, setSignal] = useState<TalkSignal>(
-    start === "speaking" || start === "muted" || start === "reconnecting" || start === "ended"
-      ? start
-      : "listening",
+    start === "ended"
+      ? "error"
+      : start === "speaking" || start === "muted" || start === "reconnecting"
+        ? start
+        : "listening",
   )
+  const [route, setRoute] = useState<TalkRoute>(start === "earpiece" ? "earpiece" : "speaker")
   const [compact, setCompact] = useState(start === "compact")
   const [hidden, setHidden] = useState(false)
   const [destination, setDestination] = useState("home")
@@ -115,19 +120,20 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
           elapsed="04:32"
           compact={compact}
           onCompact={setCompact}
+          route={full ? route : undefined}
+          onRoute={setRoute}
           onMute={() => setSignal((s) => (s === "muted" ? "listening" : "muted"))}
-          onEnd={() => {
-            setSignal("ended")
-            setCompact(false)
-          }}
+          onEnd={() => setHidden(true)}
+          onInterrupt={() => setSignal("listening")}
           onRetry={reset}
           onClose={() => setHidden(true)}
           onWork={(job) => setDestination(job.id)}
           jobs={selected}
-          lines={lines}
+          lines={signal === "speaking" ? lines : lines.slice(0, 5)}
           caption={signal === "speaking" ? lines[5].text : lines[4].text}
+          captionWho={signal === "speaking" ? "Bot" : "You"}
+          detail={signal === "error" ? "The voice connection dropped." : undefined}
           initialView={start === "transcript" || start === "activity" ? start : "call"}
-          initialCaptions={start === "speaking"}
         />
       )}
     </div>

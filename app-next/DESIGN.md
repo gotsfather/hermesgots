@@ -996,7 +996,10 @@ edits | Auto) and the line saying what the picked mode does under its Photos, Ca
 tiles, with room above and below it. On
 every screen it floats over the end of the page, a chat or a list, with no strip of its own: the
 page scrolls behind it and shows through round it, fading only at the screen's lowest edge, or
-behind the row of places on a phone (`floating-foot.tsx`). An open thread's header,
+behind the row of places on a phone (`floating-foot.tsx`). Over a list on a phone or tablet, a
+place's start box slides down out of sight after a 24px scroll down and comes back on a 12px scroll
+up, at the list's top and end, and whenever the reader is in it; a selection bar, a docked card and
+a chat's composer always stand, and so does the row of places (`hiding-dock.tsx`, ADR 0331). An open thread's header,
 a chat thread's and a coding session's alike, is three floating pieces on every screen: back, the
 bot's coin with the title, and the thread's menu. Everything a reply does between its
 words, thinking and calls alike, is one work block. Folded, it is one unboxed line: the last

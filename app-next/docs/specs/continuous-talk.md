@@ -12,13 +12,16 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
 ## Moments
 
 - **Listening** · `listening` · New in the app · phone
-  Fullscreen call, selected bot, connection state, quiet signal, one background-work summary and
-  four reachable controls. On tablet widths and desktop the medium experience floats over the current Place.
-- **Speaking with captions** · `speaking` · New in the app · desktop
-  More active waveform and optional current spoken sentence, not a permanent chat log.
+  Fullscreen call: the bot's coin large in the middle wearing the state, a wave under it, one
+  status word, the latest line, one background-work summary and three controls, plus
+  Speaker where the phone lists both an earpiece and a loudspeaker. The header holds only the bot's name, the call's time and minimize. On tablet widths and desktop the medium
+  experience floats over the current Place.
+- **Speaking** · `speaking` · New in the app · desktop
+  The coin talks and the wave moves in the bot's colour; the line under it is what the bot is
+  saying. Where the call plays the voice itself, tapping the coin stops the bot.
 - **Compact call** · `compact` · New in the app · phone
   Compact floating pill above the dock, with bot, state, timer, expansion, mute and end. Wide
-  displays place it at the lower right. The underlying place remains usable.
+  displays place it at the right, above the composer. The underlying place remains usable.
 - **Transcript** · `transcript` · New in the app · phone
   The recent dialogue on demand. Closing it returns to the listening or speaking surface.
 - **Background work** · `activity` · New in the app · desktop
@@ -29,10 +32,15 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
   Code approval board after minimizing. Never treat a generic spoken yes as permission.
 - **Microphone muted** · `muted` · New in the app · phone
   Unambiguous muted signal and action to unmute; the call and unrelated work continue.
+- **Phone call mode** · `earpiece` · New in the app · phone
+  Speaker is off and the call plays at the ear. On the Android app the screen goes dark while the
+  phone is held there.
 - **Reconnecting** · `reconnecting` · New in the app · tablet
   Show a truthful connection state rather than a live listening cue; end remains available.
-- **Call ended** · `ended` · New in the app · desktop
-  End call leaves work running. Call again or return to the app.
+- **Call interrupted** · `ended` · New in the app · desktop
+  A call the app or host ended (a dropped connection, a denied mic, the time limit) says why, with
+  Call again or Back to app. Pressing End never shows this: the call closes, a toast says it ended,
+  and you are where you were. Work keeps running either way.
 
 ## Rules
 
@@ -44,8 +52,12 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
   still uses its existing breakpoints; a compact pill clears the dock on upright tablets.
   The medium panel is nonmodal. Expand restores the width-appropriate presentation without
   restarting the conversation. No intermediate floating phone card or fullscreen tablet mode.
-- Four controls: mute/unmute, captions, transcript, end. Captions are off initially except the
-  speaking example. The conversation remains primary; work details and transcript are on demand.
+- A phone that lists both a loudspeaker and an earpiece adds Speaker, on or off as in a phone call.
+  It starts out loud and then keeps the last choice. With a headset on, or anywhere else, there is
+  no choice and no button.
+- Three controls everywhere: mute/unmute, transcript, end. Speaker is a fourth where the rule above
+  shows it. The latest line is always under the status, muted when it is yours; the whole transcript is on demand. No provider names and no copy that explains
+  what the call is doing: the status word and the coin say it.
   Do not interrupt speech for routine work updates. Keep the one attention row visible when needed.
 - End call ends only the call, never a Code session, chat, or research mission. The selected profile
   is pinned for the lifetime of the call; start and work status come from the host, Code uses its
@@ -56,4 +68,4 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
   (ephemeral WebSocket credentials). Hosts without that upstream helper use continuous local turn
   detection with the selected Hermes speech-to-text and speech output. Mute releases input, end releases
   media, and a denied mic or failed voice connection stops the call without stopping the work. A transient GPT-Live disconnect shows Reconnecting and allows ten seconds for recovery; foreground voice turns continue recovering while the app is hidden. Fast-arriving socket audio stays queued in order until playback or interruption. Real vendor
-  credentials and physical-device audio focus are not part of fixture validation. Calls end after two hours or an explicit disconnect; the host and client enforce the same limit. Mute stops the mic track and unmute obtains a new one. Background work polling runs only while visible and work is active or needs a refresh.
+  credentials and physical-device audio focus are not part of fixture validation. Calls end after two hours or an explicit disconnect; the host and client enforce the same limit. Mute stops the mic track and unmute obtains a new one, except with a live provider at the ear, where the silenced mic stays held so the phone does not move the bot to the loudspeaker. Background work polling runs only while visible and work is active or needs a refresh.

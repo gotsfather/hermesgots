@@ -3,9 +3,18 @@
  * Cleanup switch (ADR 0279) and, on a phone with Smart Cleanup on, the Smart model row that picks
  * which model stands behind Smart (ADR 0318), its Composer group holds the Model selector switch
  * (ADR 0299), its External agents group holds the OpenAI & Anthropic agents switch (ADR 0298), and
- * its Browser group holds the Kimi WebBridge switch (ADR 0306).
+ * its Browser group holds the Kimi WebBridge switch (ADR 0306), and its Models group opens the
+ * provider Speed test (ADR 0330).
  */
-import { BotIcon, BrainIcon, CableIcon, CheckIcon, CpuIcon, SparklesIcon } from "lucide-react"
+import {
+  BotIcon,
+  BrainIcon,
+  CableIcon,
+  CheckIcon,
+  CpuIcon,
+  SparklesIcon,
+  TimerIcon,
+} from "lucide-react"
 import { useState } from "react"
 
 import { SettingsRow, SettingsSection } from "@/components/profile-parts"
@@ -28,6 +37,7 @@ export function DeveloperSettings({
   onComposerModelPicker,
   onOpenaiAnthropicAgents,
   onKimiWebBridge,
+  onSpeedTest,
 }: {
   settings?: DeviceSettings
   onSmartCleanup: (on: boolean) => void
@@ -37,6 +47,8 @@ export function DeveloperSettings({
   onComposerModelPicker: (on: boolean) => void
   onOpenaiAnthropicAgents: (on: boolean) => void
   onKimiWebBridge: (on: boolean) => void
+  /** Opens the Speed test page; no row where the page can't be opened. */
+  onSpeedTest?: () => void
 }) {
   const [picking, setPicking] = useState(false)
   const engine = smartEngine(settings?.smartEngine)
@@ -82,6 +94,16 @@ export function DeveloperSettings({
           onCheckedChange={onKimiWebBridge}
         />
       </SettingsSection>
+      {onSpeedTest && (
+        <SettingsSection title="Models">
+          <SettingsRow
+            icon={TimerIcon}
+            title="Speed test"
+            sub="One model on several providers"
+            onClick={onSpeedTest}
+          />
+        </SettingsSection>
+      )}
       {picking && onSmartEngine && (
         <SmartEngineSheet
           chosen={engine.id}
