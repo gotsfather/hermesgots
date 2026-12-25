@@ -306,13 +306,15 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
           {look === "board" ? "List" : "Board"}
         </HeadAction>
       )}
-      <MoreButton
-        label="View and project settings"
-        onOpen={(button) => {
-          menuButton.current = button
-          setSheet("options")
+      {/* The menu hangs from its button, also in the moment that opens with it. */}
+      <span
+        className="contents"
+        ref={(el) => {
+          menuButton.current = el?.querySelector("button") ?? null
         }}
-      />
+      >
+        <MoreButton label="View and project settings" onOpen={() => setSheet("options")} />
+      </span>
     </header>
   )
   // Lines read best in a column; the board takes the width.
@@ -543,7 +545,7 @@ function Talk({ onOpen }: { onOpen: (id: string) => void }) {
         {JUST_MADE.filter((t) => NEW.includes(t.id)).map((t) => (
           <TaskLineRow
             key={t.id}
-            task={t.id === "keep" ? { ...t, lane: "progress" } : t}
+            task={t.id === "keep" ? { ...t, lane: "progress", spin: true, gate: [1, 4] } : t}
             onOpen={() => onOpen(t.id)}
           />
         ))}
@@ -595,7 +597,7 @@ function TaskPage({
         />
       </div>
       <div className="mx-auto flex w-full max-w-[752px] flex-col gap-4 px-4 pt-3 pb-6">
-        <h1 className="px-1 text-[26px] leading-[1.15] font-semibold tracking-tight text-balance">
+        <h1 className="text-[26px] leading-[1.15] font-semibold tracking-tight text-balance">
           {t.title}
         </h1>
         <div className="flex flex-wrap items-center gap-2">

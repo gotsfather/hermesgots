@@ -343,13 +343,13 @@ export function WeekFigure({
       <span
         role="img"
         aria-label={`Over ${weeks.length} weeks, from ${weeks[0]} to ${weeks[weeks.length - 1]}`}
-        className="mt-2 flex h-12 items-end gap-[3px]"
+        className="mt-2 flex h-12 items-end justify-between gap-[3px]"
       >
         {weeks.map((v, i) => (
           <span
             key={i}
             className={cn(
-              "min-h-2 flex-1 rounded-full",
+              "min-h-2 max-w-3 flex-1 rounded-full",
               i === weeks.length - 1 ? GREEN_FILL : "bg-primary/30 dark:bg-success/30",
             )}
             style={{ height: `${(v / top) * 100}%` }}
