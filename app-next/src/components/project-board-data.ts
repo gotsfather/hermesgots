@@ -1,6 +1,6 @@
 /** Sample work for a project's board: its lanes, its tasks, what each lane checks, and its health. */
 import { botById } from "./bots"
-import { GREEN_FILL } from "./work-marks"
+import { GREEN_FILL, type Tone } from "./work-marks"
 
 export type LaneId = "backlog" | "todo" | "progress" | "review" | "done"
 export type WhoId = "you" | "hermes" | "scout" | "courier"
@@ -527,6 +527,15 @@ export const LANE_LOOK: Record<LaneId, { dot: string; tint: string; ink: string 
   progress: { dot: GREEN_FILL, tint: "bg-success/10", ink: "text-success-ink" },
   review: { dot: "bg-(--chart-2)", tint: "bg-(--chart-2)/10", ink: "text-foreground" },
   done: { dot: "bg-merged", tint: "bg-merged/8", ink: "text-merged" },
+}
+
+/** Each lane's dot and ink, as the app's other lists open: green is at work, violet is merged. */
+export const LANE_MARK: Record<LaneId, { dot: string; tone?: Tone }> = {
+  review: { dot: "bg-foreground/80" },
+  progress: { dot: GREEN_FILL, tone: "green" },
+  todo: { dot: "bg-muted-foreground/60" },
+  backlog: { dot: "bg-muted-foreground/40" },
+  done: { dot: "bg-merged", tone: "merged" },
 }
 
 export const whoName = (id?: WhoId) => (!id ? "Nobody" : id === "you" ? "You" : botById(id).name)

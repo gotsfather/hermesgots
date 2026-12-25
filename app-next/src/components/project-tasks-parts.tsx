@@ -1,6 +1,7 @@
 /**
- * The few marks a project's tasks are drawn with. A task is one line: a mark that says its state,
- * its title, and who has it. Colour is kept for the state mark and for what waits on you.
+ * What a project's tasks are drawn with, in the app's own pieces. A task is one line that starts with
+ * the face of the bot on it; the ring round the face fills as the task meets its lane's checks, as a
+ * coding session's does with its steps, and turns blue when it waits on you.
  */
 import {
   CheckIcon,
@@ -13,69 +14,59 @@ import {
 import type { ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { botById } from "./bots"
+import { CoinFace } from "./coin-face"
+import { SectionHead } from "./page-frame"
 import { WhoFace } from "./project-board-parts"
-import type { LaneCheck, LaneId, Task, TaskPr } from "./project-board-data"
+import {
+  LANE_MARK,
+  whoName,
+  type LaneCheck,
+  type LaneId,
+  type Task,
+  type TaskPr,
+} from "./project-board-data"
 import { useDevice } from "./responsive"
+import { GREEN_FILL, StepRing } from "./work-marks"
 
-/** A state as a circle that fills: dashed, empty, part full by the checks it has met, then ticked. */
-export function StateMark({
-  lane,
-  gate,
-  size = 18,
-}: {
-  lane: LaneId
-  gate?: [number, number]
-  size?: number
-}) {
-  if (lane === "done")
-    return (
-      <span
-        aria-hidden
-        className="inline-flex shrink-0 items-center justify-center rounded-full bg-muted-foreground/60 text-background"
-        style={{ width: size, height: size }}
-      >
-        <CheckIcon strokeWidth={3.5} style={{ width: size * 0.62, height: size * 0.62 }} />
-      </span>
-    )
-  const full = lane === "review" ? 0.75 : lane === "progress" ? (gate ? gate[0] / gate[1] : 0.5) : 0
-  const round = 2 * Math.PI * 2.5
+/** Who has a task and how far it is: the bot's face in a ring its met checks fill. */
+export function TaskCoin({ task: t }: { task: Task }) {
+  const r = 16.5
+  const round = 2 * Math.PI * r
+  const part = t.needs ? 1 : t.gate ? t.gate[0] / t.gate[1] : 0
   return (
-    <svg
-      aria-hidden
-      viewBox="0 0 18 18"
-      width={size}
-      height={size}
-      className={cn(
-        "shrink-0",
-        lane === "review"
-          ? "text-success"
-          : lane === "progress"
-            ? "text-warning"
-            : "text-muted-foreground/70",
-      )}
-    >
-      <circle
-        cx={9}
-        cy={9}
-        r={7.5}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.75}
-        strokeDasharray={lane === "backlog" ? "2.4 2.31" : undefined}
-      />
-      {full > 0 && (
-        <circle
-          cx={9}
-          cy={9}
-          r={2.5}
+    <span className="relative inline-flex size-9 shrink-0 items-center justify-center">
+      {(t.needs || t.gate) && (
+        <svg
+          aria-hidden
+          viewBox="0 0 36 36"
           fill="none"
-          stroke="currentColor"
-          strokeWidth={5}
-          strokeDasharray={`${full * round} ${round}`}
-          transform="rotate(-90 9 9)"
-        />
+          strokeWidth={1.75}
+          className="absolute inset-0 size-full -rotate-90"
+        >
+          <circle cx={18} cy={18} r={r} className="stroke-muted" />
+          <circle
+            cx={18}
+            cy={18}
+            r={r}
+            strokeLinecap="round"
+            strokeDasharray={`${part * round} ${round}`}
+            className={t.needs ? "stroke-info" : "stroke-primary dark:stroke-success"}
+          />
+        </svg>
       )}
-    </svg>
+      {t.who && t.who !== "you" ? (
+        <CoinFace
+          coin={botById(t.who)}
+          state={t.spin ? "busy" : "idle"}
+          size={28}
+          cue={false}
+          label={whoName(t.who)}
+        />
+      ) : (
+        <WhoFace id={t.who} size={26} />
+      )}
+    </span>
   )
 }
 
@@ -104,7 +95,7 @@ export function PrIcon({ pr, number }: { pr: TaskPr; number?: boolean }) {
   )
 }
 
-/** One task, one line. Only what waits on you gets a second one. */
+/** One task, one line. Only what waits on you gets a second one on a phone. */
 export function TaskLineRow({
   task: t,
   fresh,
@@ -121,96 +112,119 @@ export function TaskLineRow({
       type="button"
       onClick={onOpen}
       className={cn(
-        "flex w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-muted/60",
-        wide ? "min-h-11" : cn("min-h-12", t.needs && "py-2"),
+        "flex min-h-14 w-full items-center gap-3 rounded-[18px] px-2.5 text-left hover:bg-accent",
+        t.lane === "done" && "opacity-70",
       )}
     >
-      <StateMark lane={t.lane} gate={t.gate} />
+      <TaskCoin task={t} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px]">{t.title}</span>
-        {!wide && t.needs && <span className="block text-[13px] text-info-ink">{t.line}</span>}
+        <span className="block truncate text-base leading-snug">{t.title}</span>
+        {!wide && t.needs && (
+          <span className="block text-[13px] leading-snug text-info-ink">{t.line}</span>
+        )}
       </span>
       {wide && (t.needs || t.spin) && (
         <span
-          className={cn(
-            "shrink-0 text-[13px]",
-            t.needs ? "text-info-ink" : "text-muted-foreground",
-          )}
+          className={cn("shrink-0 text-sm", t.needs ? "text-info-ink" : "text-muted-foreground")}
         >
           {t.line}
         </span>
       )}
       {fresh && <span className="shrink-0 text-[13px] text-muted-foreground">New</span>}
-      {t.pr && (
-        <span className={cn("flex", wide && "w-16")}>
-          <PrIcon pr={t.pr} number={wide} />
+      {(t.pr || wide) && (
+        <span className={cn("flex shrink-0 pr-1", wide && "w-16")}>
+          {t.pr && <PrIcon pr={t.pr} number={wide} />}
         </span>
       )}
-      {wide && !t.pr && <span className="w-16" />}
-      <WhoFace id={t.who} size={20} />
     </button>
   )
 }
 
-/** The name over some rows, or the whole of a group that is folded away. */
-export function GroupLabel({
-  lane,
+/** Some tasks under their lane's name, in one card. */
+export function TaskGroup({
   name,
+  lane,
   count,
-  folded,
-  onFold,
+  children,
 }: {
-  /** Draws the state's own mark, where the name stands without rows under it. */
-  lane?: LaneId
   name: string
+  lane: LaneId
   count: number
-  folded?: boolean
-  onFold?: () => void
+  children: ReactNode
 }) {
-  const words = (
-    <>
-      {folded && lane && <StateMark lane={lane} />}
-      <span>{name}</span>
-      <span className="tabular-nums opacity-70">{count}</span>
-      {folded !== undefined && (
-        <ChevronRightIcon
-          aria-hidden
-          className={cn("ml-auto size-4 transition-transform", !folded && "rotate-90")}
-        />
-      )}
-    </>
-  )
-  const look = "flex w-full items-center gap-2 px-3 text-[13px] text-muted-foreground"
-  return onFold ? (
-    <h2>
-      <button
-        type="button"
-        aria-expanded={!folded}
-        onClick={onFold}
-        className={cn(look, "min-h-11 rounded-xl hover:bg-muted/60", folded && "gap-3 text-[15px]")}
-      >
-        {words}
-      </button>
-    </h2>
-  ) : (
-    <h2 className={cn(look, "h-9")}>{words}</h2>
+  const { dot, tone } = LANE_MARK[lane]
+  return (
+    <section aria-label={name} className="flex flex-col gap-2.5">
+      <SectionHead name={name} count={count} dot={dot} tone={tone} className="px-4" />
+      <RowCard>{children}</RowCard>
+    </section>
   )
 }
 
-/** A task on the board: its title and its owner, and a second line only if it needs one. */
+/** The card rows stand in. */
+export function RowCard({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col rounded-3xl bg-card p-1.5 ring-1 ring-border">{children}</div>
+  )
+}
+
+/** A group put away: its name and count, and its tasks under it once you open it. */
+export function FoldRow({
+  name,
+  lane,
+  count,
+  open,
+  onOpen,
+  children,
+}: {
+  name: string
+  lane: LaneId
+  count: number
+  open: boolean
+  onOpen: () => void
+  children: ReactNode
+}) {
+  return (
+    <section aria-label={name}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onOpen}
+        className="flex min-h-12 w-full items-center gap-2 rounded-[18px] px-2.5 text-left hover:bg-accent"
+      >
+        <SectionHead name={name} count={count} dot={LANE_MARK[lane].dot} />
+        <ChevronRightIcon
+          aria-hidden
+          className={cn(
+            "mr-1 ml-auto size-4 text-muted-foreground transition-transform motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
+        />
+      </button>
+      {open && children}
+    </section>
+  )
+}
+
+/** A task on the board: its title and who has it, and a second line only if it needs one. */
 export function QuietCard({ task: t, onOpen }: { task: Task; onOpen?: () => void }) {
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="flex w-full flex-col gap-2.5 rounded-xl bg-muted/50 p-3.5 text-left hover:bg-muted"
+      className={cn(
+        "flex w-full flex-col gap-2 rounded-[18px] bg-card p-3 text-left hover:bg-accent",
+        t.needs ? "ring-[1.5px] ring-info/40" : "ring-1 ring-border",
+      )}
     >
-      <span className="flex w-full items-start gap-3">
-        <span className="min-w-0 flex-1 text-[15px] leading-snug text-pretty">{t.title}</span>
-        <WhoFace id={t.who} size={20} />
+      <span className="flex w-full items-start gap-2.5">
+        <span className="min-w-0 flex-1 py-1.5 text-base leading-snug font-medium text-pretty">
+          {t.title}
+        </span>
+        <TaskCoin task={t} />
       </span>
       {(t.needs || t.pr) && (
-        <span className="flex w-full items-center gap-3 text-[13px]">
+        <span className="flex min-h-5 w-full items-center gap-3 text-[13px]">
           {t.pr && <PrIcon pr={t.pr} number />}
           {t.needs && <span className={cn("text-info-ink", t.pr && "ml-auto")}>{t.line}</span>}
         </span>
@@ -219,85 +233,71 @@ export function QuietCard({ task: t, onOpen }: { task: Task; onOpen?: () => void
   )
 }
 
-/** Words for tabs: the one you're on is dark, the rest are not. */
-export function WordTabs<T extends string>({
-  label,
-  value,
-  items,
-  onChange,
-}: {
-  label: string
-  value: T
-  items: { id: T; name: string }[]
-  onChange: (id: T) => void
-}) {
-  return (
-    <div role="tablist" aria-label={label} className="flex gap-5">
-      {items.map((i) => (
-        <button
-          key={i.id}
-          type="button"
-          role="tab"
-          aria-selected={i.id === value}
-          onClick={() => onChange(i.id)}
-          className={cn(
-            "h-11 text-[15px] whitespace-nowrap",
-            i.id === value
-              ? "font-semibold"
-              : "font-medium text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {i.name}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** What a task has to pass, folded to its count until you ask. */
-export function QuietChecks({
+/** What a task has to pass before it moves on by itself, folded to its ring until you ask. */
+export function ChecksCard({
   checks,
   state,
   notes = {},
+  next,
   open,
   onOpen,
 }: {
   checks: LaneCheck[]
   state: Record<string, boolean | undefined>
   notes?: Record<string, string>
+  /** What happens once they are all met. */
+  next: string
   open: boolean
   onOpen: () => void
 }) {
   const met = checks.filter((c) => state[c.id]).length
   return (
-    <section aria-label="Checks" className="flex flex-col">
+    <section aria-label="Checks" className="rounded-3xl bg-card p-1.5 ring-1 ring-border">
       <button
         type="button"
         aria-expanded={open}
         onClick={onOpen}
-        className="flex min-h-11 items-center gap-2 text-left text-[15px]"
+        className="flex min-h-14 w-full items-center gap-3 rounded-[18px] px-2.5 py-1.5 text-left hover:bg-accent"
       >
-        {met} of {checks.length} checks met
+        <StepRing done={met} total={checks.length} size={44} />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Checks</span>
+          <span className="block text-sm leading-snug text-muted-foreground">{next}</span>
+        </span>
         <ChevronRightIcon
           aria-hidden
-          className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-90")}
+          className={cn(
+            "mr-1 size-4 text-muted-foreground transition-transform motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
         />
       </button>
       {open && (
-        <ul className="flex flex-col gap-3 pt-1 pb-2">
+        <ul className="flex flex-col gap-1 px-2.5 pt-1.5 pb-2.5">
           {checks.map((c) => (
-            <li key={c.id} className="flex items-start gap-3 text-[15px]">
-              <span className="inline-flex h-[1.5em] w-4 shrink-0 items-center">
+            <li key={c.id} className="flex min-h-10 items-center gap-3 text-[15px]">
+              <span className="inline-flex w-11 shrink-0 justify-center">
                 {state[c.id] ? (
-                  <CheckIcon aria-label="Met" className="size-4 text-success-ink" />
-                ) : state[c.id] === false ? (
-                  <XIcon aria-label="Not met" className="size-4 text-destructive-ink" />
-                ) : (
                   <span
-                    aria-label="Not yet"
                     role="img"
-                    className="mx-auto size-1.5 rounded-full bg-muted-foreground/60"
-                  />
+                    aria-label="Met"
+                    className={cn(
+                      GREEN_FILL,
+                      "inline-flex size-6 items-center justify-center rounded-full text-background",
+                    )}
+                  >
+                    <CheckIcon aria-hidden className="size-3.5" strokeWidth={3} />
+                  </span>
+                ) : state[c.id] === false ? (
+                  <span
+                    role="img"
+                    aria-label="Not met"
+                    className="inline-flex size-6 items-center justify-center rounded-full bg-destructive text-background"
+                  >
+                    <XIcon aria-hidden className="size-3.5" strokeWidth={3} />
+                  </span>
+                ) : (
+                  <span role="img" aria-label="Not yet" className="size-6 rounded-full bg-muted" />
                 )}
               </span>
               <span className={cn("min-w-0 flex-1", state[c.id] && "text-muted-foreground")}>
@@ -314,59 +314,48 @@ export function QuietChecks({
   )
 }
 
-/** A number and where it came from, over one thin line. */
-export function TrendFigure({
+/** A number and where it came from, over its weeks as the app draws runs: one bar each. */
+export function WeekFigure({
   name,
   value,
   was,
-  values,
-  labels,
+  weeks,
 }: {
   name: string
   value: string
   was: string
-  values: number[]
-  labels: string[]
+  /** The latest last. */
+  weeks: number[]
 }) {
-  const top = Math.max(...values) * 1.15
-  const points = values.map((v, i) => [(i / (values.length - 1)) * 100, 100 - (v / top) * 100])
-  const line = points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ")
-  const [endX, endY] = points[points.length - 1]
+  const top = Math.max(...weeks)
   return (
-    <section aria-label={name} className="flex min-w-0 flex-col gap-1">
-      <h3 className="text-[13px] text-muted-foreground">{name}</h3>
+    <section
+      aria-label={name}
+      className="flex min-w-0 flex-col gap-1 rounded-3xl bg-card p-4 ring-1 ring-border"
+    >
+      <h3 className="truncate text-[13px] text-muted-foreground">{name}</h3>
       <p className="flex items-baseline gap-2">
-        <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
-        <span className="text-[13px] text-muted-foreground">{was}</span>
+        <span className="text-[26px] leading-tight font-semibold tracking-tight tabular-nums">
+          {value}
+        </span>
+        <span className="text-[13px] whitespace-nowrap text-muted-foreground">{was}</span>
       </p>
-      <div className="relative mt-2 mr-1 h-16">
-        <svg
-          role="img"
-          aria-label={labels.map((l, i) => `${l} ${values[i]}`).join(", ")}
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          className="absolute inset-0 size-full overflow-visible"
-        >
-          <path d={`${line} L100 100 L0 100 Z`} className="fill-foreground/5" />
-          <path
-            d={line}
-            fill="none"
-            className="stroke-foreground/70"
-            strokeWidth={1.75}
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
+      <span
+        role="img"
+        aria-label={`Over ${weeks.length} weeks, from ${weeks[0]} to ${weeks[weeks.length - 1]}`}
+        className="mt-2 flex h-12 items-end gap-[3px]"
+      >
+        {weeks.map((v, i) => (
+          <span
+            key={i}
+            className={cn(
+              "min-h-2 flex-1 rounded-full",
+              i === weeks.length - 1 ? GREEN_FILL : "bg-primary/30 dark:bg-success/30",
+            )}
+            style={{ height: `${(v / top) * 100}%` }}
           />
-        </svg>
-        <span
-          aria-hidden
-          className="absolute size-2 -translate-1/2 rounded-full bg-foreground ring-2 ring-background"
-          style={{ left: `${endX}%`, top: `${endY}%` }}
-        />
-      </div>
-      <p aria-hidden className="flex justify-between text-[11px] text-muted-foreground">
-        <span>{labels[0]}</span>
-        <span>{labels[labels.length - 1]}</span>
-      </p>
+        ))}
+      </span>
     </section>
   )
 }
