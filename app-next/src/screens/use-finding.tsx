@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react"
 
 import type { Finding } from "@/components/chat-log"
-import { FoundBar } from "@/components/search-parts"
+import { FoundBar } from "@/components/found-bar"
 import { wordsOf } from "@/lib/search"
 
 const NONE = { of: 0, looking: true }

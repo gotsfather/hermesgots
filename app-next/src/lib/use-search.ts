@@ -157,7 +157,9 @@ function useHeard(words: string, bots: readonly Bot[], profiles: ReadonlyMap<str
     answers[id] =
       presence === "offline"
         ? "away"
-        : one && (one.words === words || one.answer === "old")
+        : // A host that was too old or couldn't be reached stays so until it says otherwise, so its
+          // face and its kept rows don't come and go with every letter.
+          one && (one.words === words || one.answer === "old" || one.answer === "away")
           ? one.answer
           : asks
             ? "asking"

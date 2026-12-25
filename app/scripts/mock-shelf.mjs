@@ -201,6 +201,10 @@ function newItem(fields) {
   }
 }
 
+/** The items whose words can be looked through, for the search over everything. */
+export const readItems = () =>
+  [...items.values()].filter((i) => i.state === "ready" || i.state === "link")
+
 function search(query, kind) {
   const terms = String(query ?? "")
     .toLowerCase()

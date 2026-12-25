@@ -249,6 +249,9 @@ test("with no host in reach, a chat this device keeps is looked through here", a
       () => options().some((o) => o.includes("Which one is quieter?")),
       "its words are found",
     )
+    await type("quiet")
+    assert.ok(find('[aria-label^="Hermes, offline"]'), "typing on doesn't bring its host back")
+    assert.ok(options().some((o) => o.includes("Which one is quieter?")))
   })
 })
 
