@@ -58,7 +58,7 @@ with no row fails the gates.
 | `src/components/use-routine-runs.ts` | cached | A routine's newest runs are part of what its line says, so they are kept with the line (step 5). |
 | `src/lib/account-hosts.ts` | online-only | Giving a linked bot its host credential, inheriting a linked host's sign-in and counting signed-in devices are exchanges with the host and the site; offline the handoff is skipped and sign-out stops at the site's sign-out. |
 | `src/lib/bubble.ts` | local | The phone keeps the last block the page wrote it, so a Bubble take starts without the page; the takes it hears are logged to the host when one answers. |
-| `src/lib/canvas-copy.ts` | cached | A canvas's collections are swept into a copy the page reads from; the copy moves onto the device so a visited canvas opens without its host (ADR 0293, step 7). |
+| `src/lib/canvas-copy.ts` | cached | A canvas's collections are swept into a copy the page reads from, but for one too big or too heavy to sweep: that one is read from the host as the page asks, so it fails with the host away (ADR 0334). The copy moves onto the device so a visited canvas opens without its host (ADR 0293, step 7). |
 | `src/lib/canvas-host.ts` | cached | The list, a version and a build keep their last answer; a change is a write and is refused with the host away (step 7). |
 | `src/lib/widget-source.ts` | cached | Widget source and relevant documents are kept per credential; a widget is drawn from the saved snapshot when the host is away and marks unavailable or partial data honestly. |
 | `src/lib/chat-sync.ts` | local | The chat list is this device's rows, merged with each host's list when one answers; the merged copy stands when none does. |

@@ -1648,6 +1648,28 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             },
         )
 
+    async def market_screen(request: "web.Request") -> "web.Response":
+        """A Gallery canvas's screenshot, as WebP bytes the store's index pinned by their hash."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        query = request.query
+        try:
+            body = await asyncio.to_thread(
+                market.screen, _request_profile(), query.get("id"), query.get("n"), query.get("theme")
+            )
+        except market.MarketError as refused:
+            return _error(web, str(refused), refused.status)
+        return web.Response(
+            body=body,
+            content_type="image/webp",
+            headers={
+                "Cache-Control": "private, max-age=604800",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+            },
+        )
+
     async def set_fallbacks(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -4446,6 +4468,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/market/search", market_search)
     app.router.add_get(f"{PREFIX}/market/item", market_item)
     app.router.add_get(f"{PREFIX}/market/picture", market_picture)
+    app.router.add_get(f"{PREFIX}/market/screen", market_screen)
     app.router.add_get(f"{PREFIX}/market/added", market_added)
     app.router.add_get(f"{PREFIX}/market/jobs", market_jobs)
     app.router.add_post(f"{PREFIX}/market/add", market_add)
@@ -5652,7 +5675,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         ``after`` is the last id the caller holds — the keyset every page here is cut on — and
         ``limit`` the page's size: ``PAGE_ROWS`` documents when the caller names none, clamped to
         ``PAGE_MAX`` past it, and refused where it is not a whole number of documents (``_limit``,
-        canvases.py). A page past the collection's end is an empty one with ``next`` null.
+        canvases.py). A page past the collection's end is an empty one with ``next`` null. ``id``
+        asks for that one document instead, in the same shape.
         """
         return await canvas_answer(
             request,
@@ -5660,6 +5684,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             request.match_info["collection"],
             request.query.get("after") or None,
             request.query.get("limit") or None,
+            request.query.get("id") or None,
             kind="gots.canvas.documents",
             key=None,
         )

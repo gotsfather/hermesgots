@@ -6,7 +6,11 @@ const config: StorybookConfig = {
     name: "@storybook/react-vite",
     options: { builder: { viteConfigPath: ".storybook/vite.config.ts" } },
   },
-  staticDirs: ["../public", { from: "./visit-example", to: "/visit-example" }],
+  staticDirs: [
+    "../public",
+    { from: "./visit-example", to: "/visit-example" },
+    { from: "./gallery-screens", to: "/gallery-screens" },
+  ],
   core: { disableTelemetry: true },
 }
 

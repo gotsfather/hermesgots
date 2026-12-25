@@ -92,6 +92,10 @@ class CatalogueTest(unittest.TestCase):
         )
         answer = self.host.catalogue()
         self.assertEqual(answer["object"], "gots.canvas.data")
+        # What each weighs is the canvas's own measure, split by collection.
+        weights = [row.pop("bytes") for row in answer["collections"]]
+        self.assertEqual(sum(weights), answer["bytes"])
+        self.assertGreater(weights[0], weights[1])
         # A collection a row, in the store's own order.
         self.assertEqual(
             answer["collections"],
@@ -202,6 +206,39 @@ class PageTest(unittest.TestCase):
         self.assertEqual(len(self.host.page("bookmarks", limit="2")["documents"]), 2)
         # No limit is the page a sweep asks for.
         self.assertEqual(len(self.host.page("bookmarks")["documents"]), canvas_docs.PAGE_ROWS)
+
+    def test_a_page_of_heavy_documents_is_cut_by_weight_and_says_where_to_go_on(self) -> None:
+        ids = [f"p{n}" for n in range(5)]
+        plant(
+            self.host.path,
+            self.host.canvas["id"],
+            [("photos", doc_id, {"src": "x" * 1_000}, 1_000) for doc_id in ids],
+        )
+        # Two fit under the bound; under one document's weight, a page still carries one.
+        for bound, sizes in ((2_500, [2, 2, 1]), (10, [1] * 5)):
+            with (
+                self.subTest(bound=bound),
+                mock.patch.object(canvas_docs, "PAGE_BYTES", bound),
+            ):
+                read, after = [], ""
+                while after is not None:
+                    page = self.host.page("photos", limit="500", after=after)
+                    self.assertEqual(page["count"], 5)
+                    read.append([document["id"] for document in page["documents"]])
+                    after = page["next"]
+                self.assertEqual([len(ids) for ids in read], sizes)
+                self.assertEqual(sum(read, []), ids)
+
+    def test_one_document_is_read_by_its_id(self) -> None:
+        plant(
+            self.host.path,
+            self.host.canvas["id"],
+            [("photos", "a b/c", {"n": 1}, 1_000), ("photos", "d", {"n": 2}, 1_000)],
+        )
+        page = self.host.page("photos", id="a b/c")
+        self.assertEqual([document["doc"] for document in page["documents"]], [{"n": 1}])
+        self.assertEqual((page["next"], page["count"]), (None, 2))
+        self.assertEqual(self.host.page("photos", id="gone")["documents"], [])
 
     def test_a_limit_that_is_no_count_is_refused_rather_than_guessed(self) -> None:
         for asked in ("lots", "0", "-3", "2.5"):

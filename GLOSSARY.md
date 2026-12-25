@@ -1084,7 +1084,7 @@ departure takes its connection's kept list with it.
 _Avoid_: cache, project cache, snapshot, stale rows
 
 **Sweep**:
-A device reading a canvas's documents a page at a time to fill its own copy. It is a *completed* sweep only once the last page of the last collection has landed, and only a completed sweep may treat a document it did not see as gone, so only a completed sweep prunes.
+A device reading a canvas's documents a page at a time to fill its own copy. A collection too heavy to read ahead, as photos are, is left out and read from the host as the page asks (ADR 0334). It is a *completed* sweep only once the last page of the last collection has landed, and only a completed sweep may treat a document it did not see as gone, so only a completed sweep prunes.
 _Avoid_: sync, pull, refresh, download
 
 **Partial**:
