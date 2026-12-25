@@ -193,7 +193,7 @@ export function OffView({ onStart }: { onStart: () => void }) {
             )}
             <span
               className={cn(
-                "relative inline-flex size-14 items-center justify-center rounded-full ring-8 ring-background",
+                "relative z-10 inline-flex size-14 items-center justify-center rounded-full ring-8 ring-background",
                 i === 1
                   ? cn("bg-primary text-background dark:bg-success")
                   : "bg-muted text-foreground",
@@ -231,7 +231,7 @@ export function SettingsView({
   const [all, setAll] = useState(3)
   const [usage, setUsage] = useState(80)
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-7">
+    <div className="flex w-full max-w-[720px] flex-col gap-7">
       <Block title="Projects">
         <Rows>
           {PROJECTS.map((p) => {
@@ -256,7 +256,7 @@ export function SettingsView({
                   />
                 </label>
                 {live && (
-                  <div className="flex items-center justify-between gap-3 py-1 pr-2 pb-2.5 pl-[68px]">
+                  <div className="flex items-center justify-between gap-3 py-1 pr-4 pb-2.5 pl-[68px]">
                     <span className="text-sm text-muted-foreground">At once</span>
                     <Stepper
                       label={`${p.name} at once`}
@@ -349,7 +349,7 @@ export function EventsView({
   onSay: Say
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-7">
+    <div className="flex w-full max-w-[720px] flex-col gap-7">
       <Verdict
         tone={down ? "danger" : "green"}
         headline={down ? "GitHub can’t reach your host" : "Live"}
@@ -500,7 +500,7 @@ export function RulesView({ onPractice, onSay }: { onPractice: () => void; onSay
   const [lines, setLines] = useState(200)
   const [kept, setKept] = useState<string[]>([...PROTECTED])
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-7">
+    <div className="flex w-full max-w-[720px] flex-col gap-7">
       <Block title="Who merges">
         <Choices
           label="Who merges"
@@ -593,7 +593,7 @@ const CALL = { merge: "Merge", change: "Change it", hold: "Hold" } as const
 export function PracticeView() {
   const right = AGREED.filter(Boolean).length
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-7">
+    <div className="flex w-full max-w-[720px] flex-col gap-7">
       <Card className="flex flex-col gap-4 p-5">
         <div className="flex items-baseline gap-2.5">
           <span className="text-[44px] leading-none font-semibold tracking-tight tabular-nums">
@@ -646,7 +646,7 @@ export function SourcesView({
 }) {
   const [trust, setTrust] = useState(true)
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-7">
+    <div className="flex w-full max-w-[720px] flex-col gap-7">
       {broken && (
         <Verdict
           tone="danger"
@@ -782,7 +782,7 @@ export function InboxView({ onRead, onSay }: { onRead: () => void; onSay: Say })
       </EmptyState>
     )
   return (
-    <ul className="mx-auto flex w-full max-w-[820px] flex-col gap-3">
+    <ul className="flex w-full max-w-[820px] flex-col gap-3">
       {left.map((s) => {
         const p = PICK[s.pick]
         const act = () => (s.pick === "read" ? onRead() : drop(s, `${s.ref} ${p.did}`))
@@ -959,7 +959,7 @@ export function ScoreView({
 /** The items behind one reason, and the change that would settle it. */
 export function LackView({ onFix, onSay }: { onFix?: () => void; onSay: Say }) {
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-7">
+    <div className="flex w-full max-w-[720px] flex-col gap-7">
       <Verdict
         tone="info"
         headline="4 items needed a server it couldn’t start"
@@ -1017,35 +1017,40 @@ export function ImproveView({
       </EmptyState>
     )
   return (
-    <div className="mx-auto flex w-full max-w-[820px] flex-col gap-7">
-      <section className="flex flex-col gap-4 rounded-3xl bg-merged/10 p-5">
+    <Split
+      aside={
+        <>
+          <Block title="After that">
+            <Rows>
+              {rest.map((p) => (
+                <OpenRow key={p.id} title={p.title} sub={p.why} onClick={onOpen} />
+              ))}
+            </Rows>
+          </Block>
+          <Rows>
+            <OpenRow
+              lead={<Plate icon={Undo2Icon} />}
+              title="What it tried"
+              sub="1 kept, 1 undone"
+              onClick={onTried}
+            />
+          </Rows>
+        </>
+      }
+    >
+      <section className="flex flex-col gap-5 rounded-3xl bg-merged/10 p-5 md:p-7">
         <span className="inline-flex size-11 items-center justify-center rounded-full bg-merged text-background">
           <SparklesIcon aria-hidden className="size-5" />
         </span>
         <div>
-          <h2 className="text-[22px] leading-tight font-semibold tracking-tight text-balance">
+          <h2 className="text-[26px] leading-tight font-semibold tracking-tight text-balance">
             {top.title}
           </h2>
-          <p className="mt-1 text-[15px] text-foreground/80">{top.why}</p>
+          <p className="mt-1.5 text-[15px] text-foreground/80">{top.why}</p>
         </div>
         <Acts size={44} acts={[{ t: "See the change", dark: true, go: onOpen }]} />
       </section>
-      <Block title="After that">
-        <Rows>
-          {rest.map((p) => (
-            <OpenRow key={p.id} title={p.title} sub={p.why} onClick={onOpen} />
-          ))}
-        </Rows>
-      </Block>
-      <Rows>
-        <OpenRow
-          lead={<Plate icon={Undo2Icon} />}
-          title="What it tried"
-          sub="1 kept, 1 undone"
-          onClick={onTried}
-        />
-      </Rows>
-    </div>
+    </Split>
   )
 }
 
@@ -1105,7 +1110,7 @@ const VERDICT = {
 
 export function TriedView() {
   return (
-    <ul className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
+    <ul className="flex w-full max-w-[720px] flex-col gap-3">
       {TRIED.map((t) => {
         const v = VERDICT[t.verdict]
         const top = Math.max(t.before, t.after)

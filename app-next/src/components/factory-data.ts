@@ -569,7 +569,7 @@ export const WEEKS = [
 ]
 
 export const SCORE = [
-  { k: "Finished", v: "85%", sub: "23 of 27 this month", better: "+9" },
+  { k: "Finished", v: "85%", sub: "23 of 27 this month", better: "+9 points" },
   { k: "Cost per merge", v: "$1.84", sub: "was $2.31", better: "−20%" },
   { k: "Your touches", v: "1.3", sub: "per item, was 2.1", better: "−38%" },
   { k: "Undone later", v: "1", sub: "of 23 merged" },

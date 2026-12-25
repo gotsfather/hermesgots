@@ -213,7 +213,7 @@ export function FactoryLine({
                 />
               )}
               <StopNode count={s.items.length} tone={stopTone(s, held)} />
-              <h2 className="relative z-10 truncate bg-background pr-2.5 text-[15px] font-semibold">
+              <h2 className="relative z-10 -ml-2.5 truncate bg-background px-2.5 text-[15px] font-semibold">
                 {STOP_NAME[s.id]}
               </h2>
             </div>
@@ -345,7 +345,7 @@ export function ItemLine({
             <span
               aria-hidden
               className={cn(
-                "relative inline-flex size-6 items-center justify-center rounded-full ring-4 ring-background",
+                "relative z-10 inline-flex size-6 items-center justify-center rounded-full ring-4 ring-background",
                 past ? FILL.green : here ? FILL[tone] : "bg-border",
               )}
             >
@@ -394,7 +394,7 @@ export function Verdict({
 }
 
 const DOT: Record<FactoryTone, string> = {
-  muted: "bg-muted-foreground/40",
+  muted: "bg-muted-foreground",
   info: "bg-info",
   green: "bg-success",
   danger: "bg-destructive",
@@ -664,7 +664,7 @@ export function CountBars({
             </span>
             <span
               aria-hidden
-              className="bg-chart-2 h-2 rounded-full"
+              className="h-2 rounded-full bg-(--chart-2)"
               style={{ width: `${(r.n / top) * 100}%` }}
             />
           </button>

@@ -54,7 +54,7 @@ import {
   SourcesView,
   TriedView,
 } from "./factory-pages"
-import { FactoryLine, NeedsCard, OpenRow, Ref, Rows } from "./factory-parts"
+import { FactoryLine, NeedsCard, Ref } from "./factory-parts"
 import { Toast } from "./hub"
 import type { PlaceLine } from "./menu-data"
 import { BackButton, HeadAction, PageFrame, PageTitle } from "./page-frame"
@@ -236,7 +236,10 @@ export function FactoryScreen({ start = "line" }: { start?: FactoryStart }) {
     )
   const stops = phase === 1 ? FIRST_STOPS : ALL_STOPS
 
-  const building = work.filter((w) => w.stop === "building" || w.stop === "checks").length
+  // One that asked you something is yours, so it isn't counted as building too.
+  const building = work.filter(
+    (w) => (w.stop === "building" || w.stop === "checks") && w.tone !== "info",
+  ).length
   const asks = work.filter((w) => w.tone === "info")
   const lead: { t: string; tone?: Tone }[] = loading
     ? [{ t: "Reading your work" }]
@@ -318,9 +321,22 @@ export function FactoryScreen({ start = "line" }: { start?: FactoryStart }) {
             {
               t: phase > 3 ? "Merge" : "Review",
               dark: true,
-              go: () => (phase > 3 ? open(UNDO) : say(`Opens #${UNDO.pr} on GitHub`)),
+              go: () => {
+                if (phase < 4) return say(`Opens #${UNDO.pr} on GitHub`)
+                setSettled([...settled, UNDO.id])
+                say(`Merged #${UNDO.pr}`)
+              },
             },
           ]}
+        />
+      )}
+      {phase > 4 && view === "line" && (
+        <NeedsCard
+          icon={InboxIcon}
+          title={`${INBOX.length} new in the inbox`}
+          line="From GitHub, Jira and Linear"
+          onOpen={() => go("inbox")}
+          acts={[{ t: "Sort them", dark: true, go: () => go("inbox") }]}
         />
       )}
     </NeedsGrid>
@@ -347,20 +363,6 @@ export function FactoryScreen({ start = "line" }: { start?: FactoryStart }) {
   ) : (
     <div className="flex flex-col gap-8">
       {start !== "quiet" && needs}
-      {phase > 4 && (
-        <Rows>
-          <OpenRow
-            lead={
-              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-info/10 text-info">
-                <InboxIcon aria-hidden className="size-5" />
-              </span>
-            }
-            title={`${INBOX.length} new in the inbox`}
-            sub="From GitHub, Jira and Linear"
-            onClick={() => go("inbox")}
-          />
-        </Rows>
-      )}
       {line}
     </div>
   )
@@ -482,7 +484,7 @@ export function FactoryScreen({ start = "line" }: { start?: FactoryStart }) {
       : paused
         ? { line: "Paused" }
         : asks.length
-          ? { line: `${asks.length} need you`, tone: "info" }
+          ? { line: `${asks.length} ${asks.length === 1 ? "needs" : "need"} you`, tone: "info" }
           : { line: building ? `${building} building` : "", tone: "green" }
 
   return (
@@ -505,7 +507,17 @@ export function FactoryScreen({ start = "line" }: { start?: FactoryStart }) {
         )}
       >
         <header className="flex min-h-12 items-start gap-2">
-          {back && <BackButton to={back[1]} onClick={() => go(back[0])} />}
+          {back ? (
+            <span className="-ml-2.5">
+              <BackButton to={back[1]} onClick={() => go(back[0])} />
+            </span>
+          ) : (
+            phone && (
+              <span className="-ml-2.5">
+                <BackButton to="Main chat" onClick={() => say("Goes back to the chat")} />
+              </span>
+            )
+          )}
           <div className={cn("min-w-0 flex-1", view === "item" ? "pt-1.5" : "self-center")}>
             {title}
           </div>
