@@ -1,5 +1,5 @@
 import { Collapse, Spinner, States, Stream, type Act } from '../../stageshow/kit'
-import { Scene, wordsIn, write } from './shared'
+import { Scene, wordsIn, write, type Play } from './shared'
 
 // The next routine comes due, runs on its own and says what it found, and the
 // run joins the ones before it.
@@ -11,13 +11,14 @@ const SAID = 'Cheapest direct flight is €128 on March 3, down €14 since last
 const initial: S = { state: 'next', words: 0 }
 const poster: S = { state: 'done', words: wordsIn(SAID) }
 
-async function script(a: Act<S>) {
+async function script(a: Act<S>, play: Play) {
   await a.wait(1100)
   a.mark('run')
   a.put({ state: 'running' })
   await a.wait(2200)
   a.mark('said')
   a.put({ state: 'done' })
+  play('notify')
   await a.wait(300)
   await write(a, 'words', SAID, 55)
   await a.wait(800)

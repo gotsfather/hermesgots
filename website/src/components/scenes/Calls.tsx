@@ -1,6 +1,6 @@
 import { Check as Tick, CodeXml, MessageCircle, Minimize2, Search } from 'lucide-react'
 import { Bar, Collapse, States, Stream, type Act } from '../../stageshow/kit'
-import { Coin, Scene, wordsIn, write } from './shared'
+import { Coin, Scene, wordsIn, write, type Play } from './shared'
 
 // A call over the bot's threads. Two jobs are asked for in one breath, each
 // becomes a thread behind the call, and one is finished while the talk has
@@ -39,7 +39,7 @@ async function say(a: Act<S>, line: number, gap: number) {
   await write(a, `w${line}` as 'w0', LINES[line].text, gap)
 }
 
-async function script(a: Act<S>) {
+async function script(a: Act<S>, play: Play) {
   let live = true
   const clock = async () => {
     while (live) {
@@ -59,8 +59,10 @@ async function script(a: Act<S>) {
   await a.wait(900)
   a.mark('jobs')
   a.put({ jobs: 1 })
+  play('add')
   await a.wait(420)
   a.put({ jobs: 2 })
+  play('add')
   await a.wait(350)
   await say(a, 1, 120)
   await a.wait(1000)
@@ -70,6 +72,7 @@ async function script(a: Act<S>) {
   await a.wait(500)
   a.mark('fixed')
   a.put({ fixed: true })
+  play('success')
   await a.wait(500)
   await say(a, 3, 140)
   await a.wait(900)

@@ -1,6 +1,6 @@
 import { GitPullRequestDraft, Map as Plan, ShieldAlert } from 'lucide-react'
 import { Button, Check, States, type Act } from '../../stageshow/kit'
-import { Scene } from './shared'
+import { Scene, type Play } from './shared'
 
 // A session asks to run one command. Allowed from the list, it runs the tests
 // and comes back as a draft pull request, on the same card.
@@ -10,19 +10,22 @@ type S = { step: 'ask' | 'run' | 'pr'; tests: boolean }
 const initial: S = { step: 'ask', tests: false }
 const poster: S = { step: 'pr', tests: true }
 
-async function script(a: Act<S>) {
+async function script(a: Act<S>, play: Play) {
   await a.wait(900)
   await a.move({ at: 'allow', x: 0.86, y: 0.7 })
   await a.wait(150)
   await a.click({ at: 'allow', x: 0.86, y: 0.7 })
   a.mark('allow')
   a.put({ step: 'run' })
+  play('accept')
   void a.move({ at: 'card', x: 0.86, y: 0.5 }, { duration: 700 })
   await a.wait(1900)
   a.put({ tests: true })
+  play('check')
   await a.wait(700)
   a.mark('pr')
   a.put({ step: 'pr' })
+  play('success')
   await a.wait(900)
 }
 

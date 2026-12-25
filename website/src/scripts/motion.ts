@@ -1,9 +1,11 @@
 /**
  * The site's script: one-shot reveals, the headline that becomes the name a moment after the page draws, the
- * nav's glass once the page scrolls and the waiting list's form. Everything is progressive: without
+ * nav's glass once the page scrolls, its sound button and the waiting list's form. Everything is progressive: without
  * the script (or with reduced motion) the page is a plain stack, so nothing is hidden until this says
  * it can animate.
  */
+
+import { isSoundOn, onSoundChange, setSoundOn } from "../lib/sound"
 
 const root = document.documentElement
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -31,6 +33,14 @@ if (nav) {
   const update = () => nav.classList.toggle("is-scrolled", window.scrollY > 8)
   update()
   window.addEventListener("scroll", update, { passive: true })
+}
+
+// The scenes' sounds. Under reduced motion no scene plays, so there is nothing to turn on.
+const speaker = document.querySelector<HTMLButtonElement>("[data-sound-toggle]")
+if (speaker && !reduced && "AudioContext" in window) {
+  speaker.hidden = false
+  speaker.addEventListener("click", () => setSoundOn(!isSoundOn()))
+  onSoundChange(() => speaker.setAttribute("aria-pressed", String(isSoundOn())))
 }
 
 // The headline becomes the name on its own a moment after the page draws, so a reader who never

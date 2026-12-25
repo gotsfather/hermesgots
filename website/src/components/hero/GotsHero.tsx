@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, type CSSProperties } from 'react'
 import {
   ArrowLeft,
   ArrowUp,
@@ -15,7 +15,8 @@ import {
   X,
 } from 'lucide-react'
 import { Bar, Collapse, Count, Keyboard, Phone, Spinner, Stage, States, Stream, Window, type Act } from '../../stageshow/kit'
-import { Coin, write } from '../scenes/shared'
+import { heroCue } from '../../lib/sound'
+import { Coin, write, type Play } from '../scenes/shared'
 import './hero.css'
 
 // Gots's hero: ask on the phone, find it done on the laptop. The Bubble hears
@@ -74,14 +75,16 @@ async function tap(a: Act<S>, name: string) {
   await a.wait(240)
 }
 
-async function script(a: Act<S>) {
+async function story(a: Act<S>, play: Play) {
   await a.wait(900)
   a.mark('talk')
   await tap(a, 'bubble')
   a.put({ bubble: 'rec' })
+  play('record')
   await a.wait(1700)
   await tap(a, 'bubble-done')
   a.put({ bubble: 'wait' })
+  play('stop')
   await a.wait(600)
   a.put({ bubble: 'idle' })
   await write(a, 'words', ASK, 40)
@@ -89,26 +92,31 @@ async function script(a: Act<S>) {
   await tap(a, 'send')
   a.mark('sent')
   a.put({ sent: true, words: 0, phase: 'building' })
+  play('send')
   await a.wait(1500)
   // Pocketed: the work is the host's, so locking the phone stops nothing
   a.mark('lock')
   a.put({ locked: true })
   await a.wait(900)
   a.put({ phase: 'asking', note: 'shown' })
+  play('notify')
   await a.wait(1900)
   await tap(a, 'pick')
   a.mark('answer')
   a.put({ note: 'answered', phase: 'building' })
+  play('select')
   await a.wait(1100)
   a.mark('home')
   a.put({ home: true, note: 'none', time: '7:10' })
   await a.wait(1100)
   a.put({ phase: 'ready' })
+  play('complete')
   await a.wait(700)
   await a.move('tile')
   await a.click('tile')
   a.mark('open')
   a.put({ open: true })
+  play('open')
   void a.move(a.layout === 'compact' ? REST.compact : REST.wide, { duration: 900 })
   await a.wait(500)
   for (let i = 1; i <= 4; i++) {
@@ -416,40 +424,54 @@ function Page({ s, narrow }: { s: S; narrow: boolean }) {
 }
 
 export default function GotsHero() {
+  const box = useRef<HTMLDivElement>(null)
+  const seen = useRef(false)
+  const script = useRef((a: Act<S>) => story(a, (name) => seen.current && heroCue(name))).current
+  useEffect(() => {
+    if (!box.current) return
+    // A laptop's first screen holds well under half of it, and that is where sound is turned on
+    const watch = new IntersectionObserver((entries) => (seen.current = entries[entries.length - 1].intersectionRatio >= 0.2), {
+      threshold: [0, 0.2],
+    })
+    watch.observe(box.current)
+    return () => watch.disconnect()
+  }, [])
   return (
-    <Stage
-      width={1040}
-      height={560}
-      compact={{ below: 640, width: 358, height: 640 }}
-      initial={initial}
-      poster={poster}
-      script={script}
-      play="loop"
-      cursor={{ at: REST, idle: 1500 }}
-      className="gs gh"
-    >
-      {(s, _rect, layout) => {
-        const narrow = layout === 'compact'
-        return (
-          <div className="gh-scene" data-home={s.home || undefined} data-open={s.open || undefined} data-away={s.away || undefined}>
-            <Window className="gh-win" sidebarWidth={256} sidebar={narrow ? undefined : <Sidebar s={s} />}>
-              <div className="gh-main">
-                <Canvases s={s} />
-                <Page s={s} narrow={narrow} />
-              </div>
-            </Window>
-            <div className="gh-hand" data-locked={s.locked || undefined}>
-              <Phone width={narrow ? 310 : 350} frame="android" time={s.time} wallpaper="var(--gs-surface)">
-                <div className="gh-screen">
-                  <Gots s={s} />
-                  <Lock s={s} />
+    <div ref={box}>
+      <Stage
+        width={1040}
+        height={560}
+        compact={{ below: 640, width: 358, height: 640 }}
+        initial={initial}
+        poster={poster}
+        script={script}
+        play="loop"
+        cursor={{ at: REST, idle: 1500 }}
+        className="gs gh"
+      >
+        {(s, _rect, layout) => {
+          const narrow = layout === 'compact'
+          return (
+            <div className="gh-scene" data-home={s.home || undefined} data-open={s.open || undefined} data-away={s.away || undefined}>
+              <Window className="gh-win" sidebarWidth={256} sidebar={narrow ? undefined : <Sidebar s={s} />}>
+                <div className="gh-main">
+                  <Canvases s={s} />
+                  <Page s={s} narrow={narrow} />
                 </div>
-              </Phone>
+              </Window>
+              <div className="gh-hand" data-locked={s.locked || undefined}>
+                <Phone width={narrow ? 310 : 350} frame="android" time={s.time} wallpaper="var(--gs-surface)">
+                  <div className="gh-screen">
+                    <Gots s={s} />
+                    <Lock s={s} />
+                  </div>
+                </Phone>
+              </div>
+              <span key={s.tap.n} className="gh-tap" style={{ left: s.tap.x, top: s.tap.y }} data-go={s.tap.n > 0 || undefined} />
             </div>
-            <span key={s.tap.n} className="gh-tap" style={{ left: s.tap.x, top: s.tap.y }} data-go={s.tap.n > 0 || undefined} />
-          </div>
-        )
-      }}
-    </Stage>
+          )
+        }}
+      </Stage>
+    </div>
   )
 }

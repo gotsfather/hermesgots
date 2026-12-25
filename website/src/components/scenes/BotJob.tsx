@@ -1,8 +1,8 @@
 import { Brain, CalendarClock, Layers, Menu, Search } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Button, Check, Collapse, Connector, Phone, Roll, Spinner, States, Stream, type Act, type Script } from '../../stageshow/kit'
+import { Button, Check, Collapse, Connector, Phone, Roll, Spinner, States, Stream, type Act } from '../../stageshow/kit'
 import type { FaceName } from '../../lib/coin'
-import { Coin, Scene, wordsIn, write } from './shared'
+import { Coin, Scene, wordsIn, write, type Play } from './shared'
 
 // The bots' tabs: one phone, five jobs. Each opens on the ask and plays the
 // bot's part, ending on what it got done. `step` is how far the story is and
@@ -18,7 +18,7 @@ type Job = {
   /** Where the story opens, so a tab never starts on an empty chat. */
   first?: number
   last: number
-  script: Script<S>
+  script: (a: Act<S>, play: Play) => Promise<void>
   body: (s: S, line: ReactNode) => ReactNode
   touch?: boolean
 }
@@ -53,11 +53,13 @@ const JOBS: Record<string, Job> = {
     line: INBOX,
     first: 1,
     last: 3,
-    async script(a) {
+    async script(a, play) {
       await a.wait(1300)
       a.put({ step: 2 })
+      play('receive')
       await a.wait(1500)
       a.put({ step: 3 })
+      play('notify')
       await a.wait(500)
       await write(a, 'words', INBOX, 70)
       await a.wait(700)
@@ -90,20 +92,25 @@ const JOBS: Record<string, Job> = {
     line: ENGINEER,
     last: 5,
     touch: true,
-    async script(a) {
+    async script(a, play) {
       await a.wait(700)
       a.put({ step: 1 })
+      play('warning')
       await a.wait(1500)
       await a.move('allow')
       await a.click('allow')
       a.mark('allow')
       a.put({ step: 2 })
+      play('accept')
       await a.wait(1600)
       a.put({ step: 3 })
+      play('success')
       await a.wait(1500)
       a.put({ step: 4 })
+      play('send')
       await a.wait(900)
       a.put({ step: 5 })
+      play('receive')
       await a.wait(300)
       await write(a, 'words', ENGINEER, 70)
       await a.wait(700)
@@ -156,15 +163,18 @@ const JOBS: Record<string, Job> = {
     ask: 'Can you get three quotes for a heat pump?',
     line: HOME,
     last: 4,
-    async script(a) {
+    async script(a, play) {
       await a.wait(900)
       a.put({ step: 1 })
       await a.wait(1000)
       a.put({ step: 2 })
+      play('check')
       await a.wait(850)
       a.put({ step: 3 })
+      play('check')
       await a.wait(850)
       a.put({ step: 4 })
+      play('complete')
       await a.wait(400)
       await write(a, 'words', HOME, 65)
       await a.wait(700)
@@ -206,15 +216,18 @@ const JOBS: Record<string, Job> = {
     line: OPS,
     first: 1,
     last: 5,
-    async script(a) {
+    async script(a, play) {
       await a.wait(1100)
       a.put({ step: 2 })
       await a.wait(1500)
       a.put({ step: 3 })
+      play('receive')
       await a.wait(1500)
       a.put({ step: 4 })
+      play('send')
       await a.wait(900)
       a.put({ step: 5 })
+      play('receive')
       await a.wait(300)
       await write(a, 'words', OPS, 60)
       await a.wait(700)
@@ -245,11 +258,13 @@ const JOBS: Record<string, Job> = {
     ask: 'How does a message reach my host?',
     line: EXPLAINER,
     last: 3,
-    async script(a) {
+    async script(a, play) {
       await a.wait(900)
       a.put({ step: 1 })
+      play('send')
       await a.wait(1300)
       a.put({ step: 2 })
+      play('receive')
       await a.wait(1300)
       a.put({ step: 3 })
       await a.wait(400)
@@ -294,7 +309,7 @@ export default function BotJob({ job }: { job: string }) {
       compact={{ below: 390, width: 358, height: 480 }}
       initial={{ step: j.first ?? 0, words: 0 }}
       poster={{ step: j.last, words: wordsIn(j.line) }}
-      script={j.script as (a: Act<S>) => Promise<void>}
+      script={j.script}
       cursor={j.touch ? { at: { x: 210, y: 300 }, style: 'touch' } : undefined}
     >
       {(s, _rect, layout) => (

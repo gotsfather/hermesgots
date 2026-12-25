@@ -1,6 +1,6 @@
 import { Check as Tick, X } from 'lucide-react'
 import { Collapse, Spinner, Stream, type Act } from '../../stageshow/kit'
-import { Scene, wordsIn, write } from './shared'
+import { Scene, wordsIn, write, type Play } from './shared'
 
 // A take, as it was said and as the bot wrote it down. The Bubble records, the
 // words are heard, and what lands is the sentence that was meant.
@@ -13,7 +13,7 @@ const TIDY = 'Remind me to call the dentist on Thursday morning.'
 const initial: S = { face: 'rec', heard: 5, tidy: false, words: 0 }
 const poster: S = { face: 'idle', heard: wordsIn(HEARD), tidy: true, words: wordsIn(TIDY) }
 
-async function script(a: Act<S>) {
+async function script(a: Act<S>, play: Play) {
   await a.wait(500)
   for (let i = initial.heard + 1; i <= wordsIn(HEARD); i++) {
     a.put({ heard: i })
@@ -22,8 +22,10 @@ async function script(a: Act<S>) {
   await a.wait(500)
   a.mark('done')
   a.put({ face: 'wait' })
+  play('stop')
   await a.wait(1000)
   a.put({ face: 'idle', tidy: true })
+  play('complete')
   await a.wait(250)
   await write(a, 'words', TIDY, 55)
   await a.wait(800)

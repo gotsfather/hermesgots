@@ -362,6 +362,39 @@ kbd:not(:where(.ss-stage *)) {
   padding: 0;
 }
 
+/* The scenes' sound. Hidden until the script says there is something to hear. */
+.nav-sound {
+  display: inline-flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.nav-sound[hidden],
+.nav-sound[aria-pressed="false"] .is-on,
+.nav-sound[aria-pressed="true"] .is-off {
+  display: none;
+}
+
+.nav-sound[aria-pressed="true"],
+.nav-sound:hover {
+  color: var(--ink);
+}
+
+.nav-sound:hover {
+  background: var(--line);
+}
+
 /* The marks sit closer to each other than one link does to the next, with a little more air kept
    before the button, so the pair reads as one group rather than two more links. */
 .nav-social + .nav-social {

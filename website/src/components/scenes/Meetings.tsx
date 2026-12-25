@@ -1,6 +1,6 @@
 import { Check as Tick, Diamond, Flag } from 'lucide-react'
 import { Bar, Check, type Act } from '../../stageshow/kit'
-import { Coin, Scene } from './shared'
+import { Coin, Scene, type Play } from './shared'
 
 // The write-up of a recorded meeting: the marks on its timeline are the
 // decisions and to-dos listed under it. The pointer picks a decision's mark to
@@ -27,7 +27,7 @@ const MARKS = [
   ['decision', 90],
 ] as const
 
-async function script(a: Act<S>) {
+async function script(a: Act<S>, play: Play) {
   await a.wait(600)
   for (let i = 1; i <= MARKS.length; i++) {
     a.put({ marks: i })
@@ -38,15 +38,18 @@ async function script(a: Act<S>) {
   await a.move('mark-0')
   await a.click('mark-0')
   a.put({ at: 'decision' })
+  play('select')
   await a.wait(1500)
   await a.move('mark-1')
   await a.click('mark-1')
   a.put({ at: 'todo' })
+  play('select')
   await a.wait(900)
   a.mark('tick')
   await a.move('tick')
   await a.click('tick')
   a.put({ done: true })
+  play('check')
   await a.wait(500)
   await a.move({ at: 'todo', x: 0.8, y: 0.8 })
   await a.wait(600)

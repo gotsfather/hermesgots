@@ -1,6 +1,6 @@
 import { Flag } from 'lucide-react'
 import { Check, Collapse, Count, type Act } from '../../stageshow/kit'
-import { Coin, Scene } from './shared'
+import { Coin, Scene, type Play } from './shared'
 
 // A mission reading: each claim arrives, is checked on its page and keeps its
 // source. The last has none, so it is flagged instead of ticked.
@@ -17,15 +17,17 @@ const CLAIMS = [
 const initial: S = { shown: 2, verdicts: ['ok', 'checking', 'checking'], claims: 22 }
 const poster: S = { shown: 3, verdicts: ['ok', 'ok', 'flag'], claims: 23 }
 
-async function script(a: Act<S>) {
+async function script(a: Act<S>, play: Play) {
   await a.wait(1500)
   a.mark('claim')
   a.put({ verdicts: ['ok', 'ok', 'checking'] })
   await a.wait(700)
   a.put({ shown: 3, claims: 23 })
+  play('add')
   await a.wait(1700)
   a.mark('flag')
   a.put({ verdicts: ['ok', 'ok', 'flag'] })
+  play('warning')
   await a.wait(900)
 }
 

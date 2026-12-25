@@ -1,6 +1,6 @@
 import { Collapse, Stream, type Act } from '../../stageshow/kit'
 import type { FaceName } from '../../lib/coin'
-import { Coin, Scene, wordsIn, write } from './shared'
+import { Coin, Scene, wordsIn, write, type Play } from './shared'
 
 // One message, three bots, each answering as itself: its face, its colour, its
 // own part of the job.
@@ -15,12 +15,13 @@ type S = { shown: number; w0: number; w1: number; w2: number }
 const initial: S = { shown: 1, w0: wordsIn(BOTS[0].line), w1: 0, w2: 0 }
 const poster: S = { shown: 3, w0: wordsIn(BOTS[0].line), w1: wordsIn(BOTS[1].line), w2: wordsIn(BOTS[2].line) }
 
-async function script(a: Act<S>) {
+async function script(a: Act<S>, play: Play) {
   await a.wait(900)
   for (const [i, bot] of BOTS.entries()) {
     if (!i) continue
     a.put({ shown: i + 1 })
     await a.wait(800)
+    play('receive')
     await write(a, `w${i}` as 'w0', bot.line, 65)
     await a.wait(350)
   }

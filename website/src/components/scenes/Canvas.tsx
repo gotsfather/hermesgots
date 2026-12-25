@@ -1,6 +1,6 @@
 import { Zap } from 'lucide-react'
 import { Collapse, Roll, States, Window, type Act } from '../../stageshow/kit'
-import { Scene } from './shared'
+import { Scene, type Play } from './shared'
 
 // A change asked for in the owner's words tops the canvas's History, is built
 // and checked, and the page takes it in place. No cursor: the build is the
@@ -29,15 +29,17 @@ const OLDER = [
   ['v1', 'A page from the meter', 'Mon'],
 ] as const
 
-async function script(a: Act<S>) {
+async function script(a: Act<S>, play: Play) {
   await a.wait(700)
   a.mark('ask')
   a.put({ row: true })
+  play('send')
   await a.wait(1900)
   a.put({ phase: 'checking' })
   await a.wait(1500)
   a.mark('live')
   a.put({ phase: 'live' })
+  play('complete')
   await a.wait(260)
   for (let i = 1; i <= DAYS.length; i++) {
     a.put({ costs: i })

@@ -1,7 +1,7 @@
 import { ArrowUp, Check as Tick, ChevronDown, Mic, Plus, Search } from 'lucide-react'
 import { Bar, Popover, Roll, Stream, type Act } from '../../stageshow/kit'
 import { PROVIDERS } from '../../lib/providers'
-import { Coin, Scene, wordsIn } from './shared'
+import { Coin, Scene, wordsIn, type Play } from './shared'
 
 // Switching one chat to another model from the composer: the pill opens the
 // picker, a model is picked, and the pill says so. It ends with the picker still
@@ -22,18 +22,20 @@ const MODELS = [
 
 const REPLY = 'The cheapest direct flight is on March 3. Shall I keep watching it?'
 
-async function script(a: Act<S>) {
+async function script(a: Act<S>, play: Play) {
   await a.wait(900)
   await a.move({ at: 'pill', x: 0.9, y: 0.65 })
   await a.click({ at: 'pill', x: 0.9, y: 0.65 })
   a.mark('open')
   a.put({ open: true })
+  play('open')
   await a.wait(900)
   await a.move({ at: 'model-2', x: 0.72, y: 0.6 })
   await a.wait(200)
   await a.click({ at: 'model-2', x: 0.72, y: 0.6 })
   a.mark('pick')
   a.put({ pick: 2 })
+  play('select')
   await a.wait(1200)
 }
 
