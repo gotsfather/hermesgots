@@ -15,6 +15,8 @@ import { speechProviderLabel } from "@/lib/stt-providers"
 
 /** The feature a host advertises when it names the model a take is heard on. */
 export const SPEECH_MODEL = "speech_model"
+/** The host advertises its speech-to-text provider settings and model catalogue. */
+export const STT_SETTINGS = "stt_settings"
 
 /** One model the host could hear a take on, as its own catalogue lists it. */
 export interface SpeechModelRow {

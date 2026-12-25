@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Routes, Route, useLocation, useNavigate } from "react-router"
+import { LineupScreen } from "@/screens/lineup-hub"
+import { forgetPluginInfo } from "@/lib/plugin-info"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { db, speechSetupKey, deleteProfile } from "@/lib/db"
 import { setLayout } from "@/lib/layout-choice"
@@ -27,9 +29,9 @@ const stt = (on: boolean) => ({
   },
 })
 
-function fakeHost() {
-  let enabled = false
-  let provider = "none"
+function fakeHost(configured = false) {
+  let enabled = configured
+  let provider = configured ? "local" : "none"
   let groq = false
   let localModel = "base"
   const values: Record<string, string> = {}
@@ -73,6 +75,8 @@ function fakeHost() {
   })
   globalThis.fetch = (async (input, init) => {
     const url = String(input)
+    if (url.startsWith("https://older-guide.invalid/") && url.endsWith("/info"))
+      return json({ features: [] })
     if (!url.startsWith("https://speech-setup.invalid/")) return new Promise(() => undefined)
     if (init?.method === "POST" && /\/(speech|stt(?:\/key|\/base-url)?|config\/stt)$/.test(url)) {
       const body = JSON.parse(String(init.body))
@@ -139,7 +143,12 @@ function HistoryControls() {
     </>
   )
 }
-async function profile(run: (mock: ReturnType<typeof fakeHost>) => Promise<void>) {
+async function profile(
+  run: (mock: ReturnType<typeof fakeHost>) => Promise<void>,
+  options: { settings?: boolean; configured?: boolean; seen?: boolean; lineup?: boolean } = {},
+) {
+  forgetPluginInfo()
+  setLayout(options.lineup ? "lineup" : "spotlight")
   await db.profiles.put({
     id: botId,
     botId,
@@ -149,23 +158,59 @@ async function profile(run: (mock: ReturnType<typeof fakeHost>) => Promise<void>
     createdAt: 1,
     updatedAt: 1,
   })
-  const mock = fakeHost()
+  if (options.seen) await db.settings.put({ key: speechSetupKey(botId), value: true })
+  if (options.lineup) {
+    for (const [id, name, disabled] of [
+      ["older-guide", "Older bot", false],
+      ["hidden-guide", "Hidden bot", true],
+    ] as const) {
+      await db.profiles.put({
+        id,
+        botId: id,
+        name,
+        disabled,
+        baseUrl: "https://older-guide.invalid/v1",
+        apiKey: "",
+        model: "",
+        createdAt: 2,
+        updatedAt: 2,
+      })
+    }
+  }
+  const mock = fakeHost(options.configured)
   try {
     await mount(
-      <MemoryRouter initialEntries={[`/bot/${botId}/profile`]}>
+      <MemoryRouter
+        initialEntries={[
+          options.lineup
+            ? "/all/settings"
+            : `/bot/${botId}/${options.settings ? "settings" : "profile"}`,
+        ]}
+      >
         <HistoryControls />
         <Routes>
+          <Route path="/all/*" element={<LineupScreen />} />
           <Route path="/bot/:botId/*" element={<BotHubScreen />} />
         </Routes>
       </MemoryRouter>,
       async () => {
-        await until(() => !!toggle(), "actual Host STT switch")
+        if (options.settings)
+          await until(
+            () => !!matching("Host STT") && !matching("Host STT")?.disabled,
+            "Settings guide",
+          )
+        else await until(() => !!toggle(), "actual Host STT switch")
         await run(mock)
       },
     )
   } finally {
     mock.restore()
     await deleteProfile(botId)
+    if (options.lineup) {
+      await deleteProfile("older-guide")
+      await deleteProfile("hidden-guide")
+    }
+    setLayout("spotlight")
   }
   assert.equal(await db.settings.get(speechSetupKey(botId)), undefined)
 }
@@ -352,3 +397,54 @@ test("Leaving the profile while readiness is checking aborts the request and ign
     assert.equal(find("[data-route]")?.textContent, `/bot/${botId}/threads`)
     assert.equal(anchored("host-stt-practice-mic"), null)
   }))
+
+test("Settings replays a declined guide without toggling or clearing a marker; Back does not resurrect it", async () =>
+  profile(
+    async (mock) => {
+      await click(matching("Host STT"))
+      await until(() => !!button("Guide me"), "real profile coach from Settings")
+      assert.equal(find('[role="dialog"][aria-label="Choose a bot"]'), null)
+      assert.equal(toggle()?.getAttribute("aria-checked"), "false")
+      await click(button("Not now"))
+      assert.equal((await db.settings.get(speechSetupKey(botId)))?.value, true)
+      assert.deepEqual(mock.writes, [])
+      await click(find("[data-history-back]"))
+      await until(() => !!matching("Host STT"), "back to Settings")
+      await click(matching("Host STT"))
+      await until(() => !!button("Guide me"), "second voluntary replay")
+      await click(button("Guide me"))
+      await until(() => !!button("Cloud provider"), "real provider route")
+      assert.deepEqual(mock.writes, [])
+    },
+    { settings: true, seen: true },
+  ))
+
+test("Settings in Lineup chooses a bot, rejects an older host, and practices with configured STT without writes", async () =>
+  profile(
+    async (mock) => {
+      await click(matching("Host STT"))
+      const picker = () => find('[role="dialog"][aria-label="Choose a bot"]')
+      await until(() => !!picker(), "Lineup bot selector")
+      assert.equal(matching("Hidden bot", picker()!), null)
+      await click(matching("Older bot", picker()!))
+      await until(
+        () => !!find('[role="status"]')?.textContent?.includes("doesn’t offer"),
+        "unsupported explanation",
+      )
+      assert.equal(find("[data-route]")?.textContent, "/all/settings")
+      await click(matching("Host STT"))
+      await until(() => !!picker(), "choose another bot")
+      await click(matching("Hermes", picker()!))
+      await until(() => !!button("Use current setup"), "configured replay")
+      assert.equal(find("[data-route]")?.textContent, `/bot/${botId}/profile`)
+      await click(button("Use current setup"))
+      await until(() => !!button("Try in new thread"), "practice offer")
+      await click(button("Try in new thread"))
+      await until(
+        () => find("[data-route]")?.textContent === `/bot/${botId}/threads/new`,
+        "real unsent practice thread",
+      )
+      assert.deepEqual(mock.writes, [])
+    },
+    { settings: true, configured: true, seen: true, lineup: true },
+  ))

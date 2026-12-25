@@ -184,6 +184,9 @@
 // lives in mock-shelf.mjs, which starts with two ready samples; MOCK_SHELF=0 serves a plugin from
 // before it.
 //
+// Search (GET /api/plugins/gots/search) lives in mock-search.mjs; MOCK_SEARCH=0 serves a plugin from
+// before it, so the app finds by name alone and says why.
+//
 //   pnpm mock            # then point Settings at http://localhost:8642/v1
 
 import http from "node:http"
@@ -193,7 +196,8 @@ import { tmpdir } from "node:os"
 import { basename, extname, join } from "node:path"
 
 import { handleMeetings } from "./mock-meetings.mjs"
-import { handleShelf, shelfFeatures } from "./mock-shelf.mjs"
+import { handleSearch } from "./mock-search.mjs"
+import { handleShelf, readItems, shelfFeatures } from "./mock-shelf.mjs"
 import { handleTake } from "./mock-takes.mjs"
 
 import {
@@ -846,6 +850,8 @@ const mockBatches = new Map()
 const MEETINGS = process.env.MOCK_MEETINGS !== "0"
 // The shelf (mock-shelf.mjs); MOCK_SHELF=0 serves a plugin from before it.
 const SHELF = process.env.MOCK_SHELF !== "0"
+// Search inside things (mock-search.mjs); MOCK_SEARCH=0 serves a plugin from before it.
+const SEARCH = process.env.MOCK_SEARCH !== "0"
 // The day note's takes (mock-takes.mjs): MOCK_TAKE=0 serves a plugin whose host can't hold one,
 // so its route 404s, `takes` is missing from the features and the screen draws its one refusal.
 const TAKE = process.env.MOCK_TAKE !== "0"
@@ -5405,6 +5411,7 @@ http
           ...(CANVAS ? ["canvas", "canvas_vault", "canvas_mark", "canvas_builds", "canvas_versions", "canvas_transfer", "canvas_gallery", "canvas_gallery_updates"] : []),
           ...(MEETINGS ? ["meetings", "meetings_ask"] : []),
           ...(SHELF ? shelfFeatures() : []),
+          ...(SEARCH ? ["search"] : []),
           ...(TAKE ? ["takes"] : []),
           "clarify_answers",
           ...(MCPS
@@ -5506,6 +5513,18 @@ http
       SHELF &&
       !profile &&
       (await handleShelf(req, res, url.pathname, { json, readBody, readRaw, noteEvent }))
+    )
+      return
+    if (
+      PLUGIN &&
+      SEARCH &&
+      !profile &&
+      handleSearch(req, res, url, {
+        json,
+        transcripts,
+        titles: chatTitles,
+        shelf: SHELF ? readItems() : [],
+      })
     )
       return
     if (PLUGIN && TAKE && !profile && handleTake(req, res, url.pathname, { json })) return

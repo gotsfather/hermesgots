@@ -29,7 +29,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import builds, chats, events, link, ticker
+from . import bot_chat, builds, chats, events, link, ticker
 from .store import connect, db_path, home_of
 
 logger = logging.getLogger(__name__)
@@ -565,7 +565,8 @@ async def steer(
     running = [run for run in runs if run.get("status") == "running" and run.get("run_id")]
     if not running:
         return None, ("The reply isn't running, so it can't be steered.", 409)
-    run_id = max(running, key=lambda run: float(run.get("created_at") or 0))["run_id"]
+    run = max(running, key=lambda run: float(run.get("created_at") or 0))
+    run_id = run["run_id"]
     row = await asyncio.to_thread(take, path, session_id, item_id)
     if row is None:
         return None, ("That message isn't waiting any more.", 404)
@@ -574,9 +575,16 @@ async def steer(
         await asyncio.to_thread(put_back, path, row)
         return None, ("Only text can steer a reply.", 409)
     try:
-        await post(
-            adapter, profile, f"/v1/runs/{run_id}/steer", {"input": said}, authorization=authorization
-        )
+        if run.get("delivery_id"):
+            # Main's turn is the session's rather than the run's, so the run's route refuses it.
+            refused = await bot_chat.steer(adapter, run, said)
+            if refused is not None:
+                raise StartError(refused, True)
+        else:
+            await post(
+                adapter, profile, f"/v1/runs/{run_id}/steer", {"input": said},
+                authorization=authorization,
+            )
     except StartError as error:
         await asyncio.to_thread(put_back, path, row)
         return None, (str(error), 409 if error.permanent else 502)

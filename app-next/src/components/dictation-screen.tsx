@@ -27,12 +27,14 @@ import {
 } from "@/lib/local-model"
 import { byDay } from "@/lib/dictation-history"
 import { countWords } from "@/lib/dictation-take"
+import type { BubbleFrame } from "@/lib/bubble-frame"
 import type { Face } from "@/lib/face"
 
 type BubbleStart =
   | "off"
   | "setup"
   | "on"
+  | "resize"
   | "pick"
   | "local"
   | "empty"
@@ -183,6 +185,20 @@ const STATE: Record<
     models: MODELS,
   },
   on: {
+    state: {
+      enabled: true,
+      running: true,
+      localTranscription: false,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+      battery: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: READY,
+  },
+  resize: {
     state: {
       enabled: true,
       running: true,
@@ -622,6 +638,7 @@ function BubbleBoard({ start }: { start: BubbleStart }) {
   const smartCleanup = start !== "nosmart"
   const [models, setModels] = useState(seed.models)
   const [bot, setBot] = useState(seed.bot)
+  const [frame, setFrame] = useState<BubbleFrame>({ size: 1.15, transparency: 0.3 })
   // The two History moments start with one take's sheet open, so the screenshot is of the sheet.
   const opened = start === "unchanged" ? "h0" : start === "changed" ? "h1" : undefined
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(
@@ -655,6 +672,9 @@ function BubbleBoard({ start }: { start: BubbleStart }) {
             }}
             onNotNow={() => setAsking(null)}
             onPickBot={() => setPicking(true)}
+            frame={frame}
+            onFrame={setFrame}
+            resizing={start === "resize"}
           />
           <BoardHistory onOpen={setOpenEntry} />
         </div>

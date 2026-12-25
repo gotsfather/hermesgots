@@ -250,6 +250,7 @@ export function SettingsSection({
   title,
   aside,
   note,
+  noteRole,
   children,
   setupAnchor,
 }: {
@@ -257,6 +258,7 @@ export function SettingsSection({
   setupAnchor?: string
   aside?: string
   note?: string
+  noteRole?: "status"
   children: ReactNode
 }) {
   return (
@@ -272,7 +274,11 @@ export function SettingsSection({
       <div className="divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
         {children}
       </div>
-      {note && <p className="px-1 text-xs text-muted-foreground">{note}</p>}
+      {note && (
+        <p role={noteRole} className="px-1 text-xs text-muted-foreground">
+          {note}
+        </p>
+      )}
     </section>
   )
 }

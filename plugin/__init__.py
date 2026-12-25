@@ -105,6 +105,7 @@ from . import (
     rooms,
     routines,
     routine_row,
+    search,
     speech,
     speech_probe,
     speed_test,
@@ -1111,6 +1112,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # (captions.py, ADR 0290).
                     "shelf",
                     "shelf_ask",
+                    # What was said inside a bot's chats, meetings, research and shelf, by the words in
+                    # it (`GET search`, search.py). An app on a plugin from before it finds names only.
+                    search.FEATURE,
                     *(["shelf_pdf"] if shelf.reads_pdf() else []),
                     *(["shelf_transcript"] if transcript_ready else []),
                     # A take spoken into the charm is filed on this host (takes.py), which must
@@ -6552,6 +6556,19 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(error), error.status)
         return web.json_response({"object": "gots.shelf.search", **found})
 
+    async def find_inside(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, home, shelved = store_path(), profile_home(), shelf_here()[0]
+        try:
+            found = await asyncio.to_thread(
+                search.search, path, home, shelved, request.query.get("q"), _request_profile()
+            )
+        except search.SearchError as error:
+            return _error(web, str(error), error.status)
+        return web.json_response({"object": "gots.search", **found})
+
     async def shelf_ask(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -6757,6 +6774,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/remove", remove_meeting)
     app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/done", mark_meeting_item)
     app.router.add_get(f"{PREFIX}/meetings/{{meeting_id}}/audio", meeting_audio)
+    # The words typed, found inside everything this bot holds; see search.py.
+    app.router.add_get(f"{PREFIX}/search", find_inside)
     # The host's shelf; see shelf.py. The fixed paths come before {item_id}.
     app.router.add_get(f"{PREFIX}/shelf", shelf_list)
     app.router.add_post(f"{PREFIX}/shelf", shelf_save)
@@ -7196,6 +7215,8 @@ def register(ctx) -> None:
             logger.debug("gots: this Hermes has no on_session_prompt hook", exc_info=True)
         # A prompt of a turn the Bot Chat's owner runs is published onto the run the app follows, so
         # a Main shows what it waits on; see bot_chat.py. Its own hook only makes that a tick faster.
+        # A turn's start is swept too, so the turn has its answering viewer before it can ask.
+        register_hook("pre_llm_call", bot_chat.on_turn)
         try:
             register_hook("on_session_prompt", bot_chat.on_prompt)
             register_hook("on_session_prompt_settled", bot_chat.on_prompt)

@@ -3,7 +3,12 @@ import { useState } from "react"
 import { ProfileScreen } from "./profile-screen"
 import { ProfileFrame } from "./profile-pages"
 import { ProviderRows, KeySheet } from "./providers-page"
-import { HostSttGuide, type HostGuideStep, type HostGuideRoute } from "./host-stt-guide"
+import {
+  HostSttGuide,
+  HostSttSetupCheck,
+  type HostGuideStep,
+  type HostGuideRoute,
+} from "./host-stt-guide"
 import { GuideTip } from "./setup-guide-tip"
 import { BottomSheet } from "./sheets"
 import { ModelChooser } from "./model-picker"
@@ -35,6 +40,10 @@ const MODEL_MENU = [
 
 type Start =
   | "intro"
+  | "replay-intro"
+  | "configured-offer"
+  | "checking-setup"
+  | "setup-failed"
   | "route"
   | "add-provider"
   | "providers"
@@ -51,7 +60,23 @@ type Start =
   | "refresh"
   | "enable"
   | "practice"
-export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
+export function SpeechSetupPreview({
+  start = "intro",
+  configured = start === "configured-offer",
+}: {
+  start?: Start
+  configured?: boolean
+}) {
+  const replay =
+    start === "replay-intro" ||
+    start === "configured-offer" ||
+    start === "checking-setup" ||
+    start === "setup-failed" ||
+    configured
+  const [setupCheck, setSetupCheck] = useState<"checking" | "failed" | undefined>(
+    start === "checking-setup" ? "checking" : start === "setup-failed" ? "failed" : undefined,
+  )
+
   const pickerMoment =
     start === "picker" ||
     start === "picker-one" ||
@@ -61,7 +86,11 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
     start === "picker-empty" ||
     start === "refresh"
   const [step, setStep] = useState<HostGuideStep | undefined>(
-    start === "intro"
+    start === "intro" ||
+      start === "replay-intro" ||
+      start === "configured-offer" ||
+      start === "checking-setup" ||
+      start === "setup-failed"
       ? "offer"
       : start === "existing-key" || start === "new-key"
         ? "providers"
@@ -82,7 +111,7 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
   const [unavailable, setUnavailable] = useState(start === "refresh")
   const [loading, setLoading] = useState(start === "picker-loading")
   const [empty, setEmpty] = useState(start === "picker-empty")
-  const [enabled, setEnabled] = useState(start === "practice")
+  const [enabled, setEnabled] = useState(start === "practice" || configured)
   const [chosen, setChosen] = useState<ModelChoice>({ provider: "local", model: "base" })
   const [catalogue, setCatalogue] = useState(() => {
     const seeded =
@@ -103,7 +132,10 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
   })
   const [inChat, setInChat] = useState(false)
   const [declined, setDeclined] = useState(false)
-  const close = () => setStep(undefined)
+  const close = () => {
+    setStep(undefined)
+    setSetupCheck(undefined)
+  }
   const rows = sttProviderRows(catalogue)
   const selected = rows.find((row) => row.target === keyOpen)
   const ready = () => {
@@ -147,7 +179,14 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
           }}
         />
       )}
-      {step && !picker && !keyOpen && step !== "providers" && (
+      {setupCheck && (
+        <HostSttSetupCheck
+          failed={setupCheck === "failed"}
+          onClose={close}
+          onRetry={() => setSetupCheck(undefined)}
+        />
+      )}
+      {!setupCheck && step && !picker && !keyOpen && step !== "providers" && (
         <HostSttGuide
           step={step}
           route={route}
@@ -155,6 +194,9 @@ export function SpeechSetupPreview({ start = "intro" }: { start?: Start }) {
           local
           cloud
           readyCloud
+          configured={configured && enabled}
+          entry={replay ? "settings-guides" : "host-stt-enable"}
+          onUseCurrent={() => setStep("practice")}
           onAccept={() => setStep("route")}
           onDecline={() => {
             setDeclined(true)

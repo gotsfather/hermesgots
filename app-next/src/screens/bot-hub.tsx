@@ -59,6 +59,7 @@ import type { ModelChoice, Profile } from "@/lib/db"
 import { openingBot, useHubBots, useRecentBots, visitBot } from "@/lib/hub-bots"
 import { morphBox, morphCoin, morphFace, changePage, swapBot, swapTabs, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
+import { openSearch } from "@/lib/search-open"
 import { PROFILE_TAB_ORDER } from "@/lib/profile-tabs"
 import { tell } from "@/lib/tell"
 import { LiveActivityPill, PillAway } from "@/components/activity-rail"
@@ -101,13 +102,11 @@ import { UnbuiltPage } from "./unbuilt-page"
 const MarketPlace = lazy(() => import("./market-place").then((m) => ({ default: m.MarketPlace })))
 
 /**
- * Every page of a bot's hub: places, search,
- * Settings and the bot's profile.
+ * Every page of a bot's hub: places, Settings and the bot's profile.
  */
-type Page = HubPlaceId | "search" | "settings" | "profile"
+type Page = HubPlaceId | "settings" | "profile"
 const PAGES: Page[] = [
   ...HUB_PLACES.map((p) => p.id),
-  "search",
   "settings",
   "profile",
 ]
@@ -399,6 +398,7 @@ function BotHubFor({
     onAgent: (agent) => openAgentRef.current(agent.session),
     start: starting?.quote,
     startFiles: starting?.files,
+    find: (location.state as { find?: string } | null)?.find,
     sendNow: starting?.send,
     sendMentions: starting?.mentions,
     sessionName: starting?.projectName,
@@ -494,7 +494,7 @@ function BotHubFor({
     onScreen: pageHome || page === "profile" || device !== "phone" || drawer,
     homeRow: threadsHome,
     onBack: () => backPage("top"),
-    onSearch: () => go("search"),
+    onSearch: openSearch,
     backTo,
     onOpen: openRow,
     onNew: (text, extra) =>
@@ -564,7 +564,7 @@ function BotHubFor({
       else openThread(id)
     },
     onBack: () => backPage("top"),
-    onSearch: () => go("search"),
+    onSearch: openSearch,
   })
   const useCodeRun = () => useCodePlace(bot, {
     onScreen: !passing && page === "code",
@@ -587,7 +587,7 @@ function BotHubFor({
     onProjects: () => go("projects"),
     onBack: () => backPage("top"),
     backTo,
-    onSearch: () => go("search"),
+    onSearch: openSearch,
   })
   const routinesPath = botPath(bot.id, "routines")
   const routinesPage = useRoutinesPlace(bot, {
@@ -605,7 +605,7 @@ function BotHubFor({
       openThread("new", { quote: words })
     },
     onBack: () => backPage("top"),
-    onSearch: () => go("search"),
+    onSearch: openSearch,
   })
   const meetingsPath = botPath(bot.id, "meetings")
   const useMeetingsRun = () => useMeetingsPlace(bot, {
@@ -615,7 +615,7 @@ function BotHubFor({
     onOpen: boardOpener(meetingsPath),
     backTo,
     onBack: () => backPage("top"),
-    onSearch: () => go("search"),
+    onSearch: openSearch,
     onStart: (projectId, words) => {
       openThread("new", { quote: words, projectId })
     },
@@ -628,7 +628,7 @@ function BotHubFor({
     onOpen: boardOpener(researchPath),
     backTo,
     onBack: () => backPage("top"),
-    onSearch: () => go("search"),
+    onSearch: openSearch,
     fill: researchFill,
   })
   const canvasPath = botPath(bot.id, "canvas")
@@ -642,7 +642,7 @@ function BotHubFor({
     onOpen: boardOpener(canvasPath),
     backTo,
     onBack: () => backPage("top"),
-    onSearch: () => go("search"),
+    onSearch: openSearch,
     inPlaces: (id) => order.includes(canvasPlaceId(bot.id, id)),
     onPlaces: placeIt,
   })
@@ -653,7 +653,7 @@ function BotHubFor({
     open: page === "shelf" ? thread : undefined,
     backTo,
     onBack: () => backPage("top"),
-    onSearch: () => go("search"),
+    onSearch: openSearch,
     answerId: page === "shelf" ? new URLSearchParams(location.search).get("ask") ?? undefined : undefined,
     onAnswer: (id) => turnPage(() => navigate(`${shelfPath}?ask=${encodeURIComponent(id)}`), "forward"),
     onOpen: boardOpener(shelfPath),
@@ -677,7 +677,7 @@ function BotHubFor({
     homeRow: pageHome && page === "rooms" && !thread,
     backTo,
     onBack: () => backPage("top"),
-    onSearch: () => go("search"),
+    onSearch: openSearch,
     onOpen: (id, replace) => {
       // On a desktop the list stays beside the room, so a room picked from it takes the room's place.
       if (thread && thread !== "new" && device === "desktop")
@@ -694,6 +694,11 @@ function BotHubFor({
   const useProfileRun = () => useProfilePlace(bot, bots, {
     onScreen: !passing && page === "profile",
     tab: profileTab,
+    replayHostStt: !thread && location.state?.replayGuide === "host-stt",
+    onReplayHandled: () => navigate(location.pathname, {
+      replace: true,
+      state: { ...location.state, replayGuide: undefined },
+    }),
     counts: todayCounts(threads.rows, threads.later),
     jobs: threads.jobs,
     // A tab is a place on the same page, so the address follows it without a step back to undo.
@@ -1093,7 +1098,7 @@ function BotHubFor({
       }}
       lineup={lineup}
       onGo={goPlace}
-      onSearch={() => goRoot("search")}
+      onSearch={openSearch}
       waiting={threads.waiting}
       unread={unreadShare}
       activity={livePill}
@@ -1259,6 +1264,11 @@ function BotHubFor({
           section={section}
           backTo={backTo}
           hostUrl={hostKey}
+          activeBotId={bot.id}
+          onHostStt={(id) => turnPage(
+            () => navigate(botPath(id, "profile"), { state: { replayGuide: "host-stt" } }),
+            "forward",
+          )}
           onOpen={openSettings}
           onOpenHost={openHost}
           onBack={leaveSettings}

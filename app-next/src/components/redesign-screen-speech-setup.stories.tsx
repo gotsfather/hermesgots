@@ -19,6 +19,46 @@ export const Intro: Story = {
   ),
 }
 
+export const ReplayIntro: Story = {
+  name: "Replay setup",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="replay-intro" />
+    </Screen>
+  ),
+}
+
+export const ConfiguredOffer: Story = {
+  name: "Try current setup",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="configured-offer" configured />
+    </Screen>
+  ),
+}
+
+export const CheckingSetup: Story = {
+  name: "Checking bot setup",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="checking-setup" />
+    </Screen>
+  ),
+}
+
+export const SetupFailed: Story = {
+  name: "Couldn’t read bot setup",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <SpeechSetupPreview start="setup-failed" />
+    </Screen>
+  ),
+}
+
 export const Route: Story = {
   name: "Host or cloud",
   tags: ["new-in-the-app"],

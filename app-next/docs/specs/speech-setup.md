@@ -9,6 +9,14 @@ An opt-in walkthrough with an opening app dialog and nonmodal coaching tips of a
 
 - **Offer help** · `intro` · New in the app
   First enable opens the existing app confirmation dialog with standard neutral buttons.
+- **Replay setup** · `replay-intro` · New in the app
+  A deliberate Settings replay can be dismissed without changing the first-run marker.
+- **Try current setup** · `configured-offer` · New in the app
+  An already-configured bot offers its current setup or a full review.
+- **Checking bot setup** · `checking-setup` · New in the app
+  The replay waits for the real settings read before offering a next step.
+- **Couldn’t read bot setup** · `setup-failed` · New in the app
+  The existing settings remain untouched; retry the read or close the guide.
 - **Host or cloud** · `route` · New in the app
   Branch between faster-whisper on Hermes or a cloud provider.
 - **Find Add new provider** · `add-provider` · New in the app
@@ -61,6 +69,20 @@ An opt-in walkthrough with an opening app dialog and nonmodal coaching tips of a
   viewport; other modal-sheet tips stay inside their sheet.
 - Host STT and device-wide on-device transcription are separate. No device model or setting is changed here.
   See [Host STT practice](host-stt-practice.md) for the actual composer test.
+
+## Replay from Settings
+
+- **Works today:** open Settings → Guides → Host STT. The standard card is
+  identical in Spotlight and Lineup. Spotlight targets the active bot; in Lineup the user
+  chooses a linked, enabled bot by name and host. An unreachable or outdated host has an
+  explanation; no setup toggle, saved key, or provider is changed by opening the guide.
+- A previously declined or completed walkthrough can be run again without clearing a marker.
+  When dictation is already configured, **Use current setup** goes straight to the practice
+  offer; **Review setup** takes the full route. Practice still verifies host readiness and
+  opens an unsent thread only when requested. Back or dismissal never restarts the guide.
+- The card, bot picker, checking row and standard host notice are in Storybook at **Redesign/Molecules/Settings guides**. Future app- or device-level tours add
+  their own actionable row inside this same card, not another section and not a bot chooser.
+  Native first-run account/host linking is not a replay action.
 
 ## Visual audit
 
