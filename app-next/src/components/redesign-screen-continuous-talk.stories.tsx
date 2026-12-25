@@ -3,7 +3,7 @@ import { ContinuousTalkPreview } from "./continuous-talk-preview"
 import { SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
-  title: "Redesign/Screens/Continuous Talk",
+  title: "Redesign/Screens/Calls",
   parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 export default meta

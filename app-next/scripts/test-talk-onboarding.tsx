@@ -75,7 +75,7 @@ test("first launch practices actual call controls with no host or microphone; on
         await click(button("First bot"))
         await until(active, "dismissal did not complete")
         assert.ok(
-          find('[role="alertdialog"][aria-label="Try Continuous Talk?"]'),
+          find('[role="alertdialog"][aria-label="Try a call?"]'),
           "same neutral start dialog as Host STT",
         )
         await click(button("Guide me"))
@@ -157,7 +157,7 @@ test("deliberate skip completes across bots; Settings replay does not erase the 
         const entry = await talkOnboardingEntry()
         assert.ok(entry)
         const replay = [...document.querySelectorAll("button")].find((b) =>
-          b.textContent?.includes("Try a practice call"),
+          b.textContent?.includes("Calls") && b.textContent?.includes("Try a practice call"),
         )
         await click(replay ?? null)
         await until(active, "Settings opens the same tour")

@@ -1276,7 +1276,7 @@ test("shared research sources preserve claim counts, checked status, callbacks a
   }
 })
 
-test("Continuous Talk keeps the call when browsing and ends only the call", async () => {
+test("a call stays up when browsing and ends only the call", async () => {
   const previous = Object.getOwnPropertyDescriptor(window, "innerWidth")
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
   try {
@@ -1322,7 +1322,7 @@ test("Continuous Talk keeps the call when browsing and ends only the call", asyn
     if (previous) Object.defineProperty(window, "innerWidth", previous)
   }
 })
-test("Continuous Talk shows the latest line and stops the bot from its face", async () => {
+test("a call shows the latest line and stops the bot from its face", async () => {
   await mount(at("phone", <ContinuousTalkPreview start="speaking" />), async () => {
     const panel = document.querySelector("[data-talk-panel]")!
     assert.ok(!panel.querySelector('[aria-label="Toggle captions"]'))
@@ -1337,7 +1337,7 @@ test("Continuous Talk shows the latest line and stops the bot from its face", as
     assert.ok(!document.querySelector('[data-talk-panel] [aria-label="Stop Hermes"]'))
   })
 })
-test("Continuous Talk's Speaker is on out loud and off at the ear", async () => {
+test("a call's Speaker is on out loud and off at the ear", async () => {
   await mount(at("phone", <ContinuousTalkPreview start="earpiece" />), async () => {
     const speaker = () =>
       document.querySelector<HTMLElement>('[data-talk-panel] [aria-label="Speaker"]')!
@@ -1346,7 +1346,7 @@ test("Continuous Talk's Speaker is on out loud and off at the ear", async () => 
     assert.equal(speaker().getAttribute("aria-pressed"), "true")
   })
 })
-test("Continuous Talk has exactly two width-appropriate presentations", async () => {
+test("a call has exactly two width-appropriate presentations", async () => {
   const previous = Object.getOwnPropertyDescriptor(window, "innerWidth")
   try {
     for (const width of [360, 390, 768, 1024, 1280, 1536]) {

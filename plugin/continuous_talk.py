@@ -1,4 +1,4 @@
-"""A profile-scoped Continuous Talk conversation and its independently owned work.
+"""A profile-scoped call (Calls) and its independently owned work.
 
 No call can approve protected actions or grant a Code session Auto mode. A call has its own normal
 chat; its short foreground turns create ordinary chats/Code sessions/research missions. The host
@@ -48,7 +48,7 @@ the user explicitly authorizes a particular installation under normal permission
 the relevant session if it needs an approval. Finishing the call never cancels background work."""
 SCHEMA = tools_common.tool_schema(
     TOOL,
-    "Start or check background work in the user's Continuous Talk call. Only for explicit user requests; "
+    "Start or check background work in the user's live call. Only for explicit user requests; "
     "answers permission and status from the host, never waits for the task to finish.",
     {
         "action": {"type": "string", "enum": ["projects", "start_chat", "start_code", "start_research", "status", "follow_up", "steer"]},
@@ -106,7 +106,7 @@ def app_bot_id(path: Path, asked: Any, request_profile: Any = None) -> str:
     """
     if (not isinstance(asked, str) or not asked or len(asked) > 512
             or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in asked)):
-        raise TalkError("Open Continuous Talk from the bot’s Main chat.")
+        raise TalkError("Open a call from the bot’s Main chat.")
     if not asked.startswith("host:"):
         # Legacy app profile ids are opaque UUIDs or short alphanumeric identifiers.
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,200}", asked):
@@ -163,7 +163,7 @@ def open_call(path: Path, bot_id: str, call_id: str, mode: str = "chained") -> d
         existing = get_setting(path, _key(session))
         if existing:
             return _read(path, session, active=True)
-        chat, session = new_chats.open_thread(path, bot_id, title="Continuous Talk", chat_id=call_id)
+        chat, session = new_chats.open_thread(path, bot_id, title="Call", chat_id=call_id)
         rec = {"chat_id": chat, "session_id": session, "bot_id": bot_id, "started": time.time(), "work": [], "mode": mode}
         put_setting(path, _key(session), rec)
         return rec
@@ -372,13 +372,13 @@ def handle(args: dict, task_id=None, session_id=None, **_kwargs) -> str:
     path = current_path()
     session = _scope(path, session_id, task_id)
     if not session:
-        return json.dumps({"error": "This tool is only available during an active Continuous Talk call."})
+        return json.dumps({"error": "This tool is only available during an active call."})
     try:
         return json.dumps(dispatch(path, session, args), ensure_ascii=False)
     except (ValueError, sessions.WorkspaceError, research.ResearchError) as error:
         return json.dumps({"error": str(error)})
     except Exception:
-        logger.exception("gots: Continuous Talk work failed")
+        logger.exception("gots: call work failed")
         return json.dumps({"error": "Couldn't perform that background action. Check the project or session."})
 
 
@@ -498,7 +498,7 @@ def release(path: Path, session: str) -> None:
             with profile_scope(home_of(path)):
                 release_live_session(rec.get("mode", "gpt-live"), release_id)
         except Exception:
-            logger.warning("gots: couldn't release Continuous Talk voice session", exc_info=True)
+            logger.warning("gots: couldn't release the call's voice session", exc_info=True)
 
 
 def register_routes(app: Any, prefix: str, adapter: Any, unauthorized, store_path, request_profile, shared_error) -> None:
@@ -520,7 +520,7 @@ def register_routes(app: Any, prefix: str, adapter: Any, unauthorized, store_pat
             bot = await asyncio.to_thread(app_bot_id, path, request.query.get("bot"), request_profile())
             ready = await asyncio.to_thread(capability, path)
             if not ready["ready"]:
-                return error(ready["reason"] or "Continuous Talk is unavailable.", 503)
+                return error(ready["reason"] or "Calls are unavailable.", 503)
             rec = await asyncio.to_thread(open_call, path, bot, body.get("call_id"), ready["mode"])
             return web.json_response({"chat_id": rec["chat_id"], "session_id": rec["session_id"], **ready})
         except (ValueError, TypeError) as exc:
@@ -562,7 +562,7 @@ def register_routes(app: Any, prefix: str, adapter: Any, unauthorized, store_pat
         except (ValueError, TypeError, AttributeError) as exc:
             return error(str(exc))
         except Exception:
-            logger.warning("gots: live Continuous Talk could not connect")
+            logger.warning("gots: live call could not connect")
             return error("The configured live voice could not connect.", 502)
 
     async def end(request):

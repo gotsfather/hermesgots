@@ -1,4 +1,4 @@
-/** Learn Continuous Talk with the real controls, without microphone, provider or host requests. */
+/** Learn Calls with the real controls, without microphone, provider or host requests. */
 import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import { defaultFace } from "@/lib/face"
@@ -24,7 +24,7 @@ const MODE_LABELS = {
   "grok-live": "Grok Voice",
   "gemini-live": "Gemini Live",
   "elevenlabs-live": "ElevenLabs Realtime",
-  chained: "Voice chat",
+  chained: "speech-to-text and spoken replies",
 }
 const EXAMPLE: TalkLine[] = [
   { who: "You", text: "What’s on my agenda today?" },
@@ -91,7 +91,7 @@ function TourSummary({
         neutral
         busy={busy}
         danger={false}
-        title={done ? "Practice call ended" : "Try Continuous Talk?"}
+        title={done ? "Practice call ended" : "Try a call?"}
         body={
           done
             ? `Ending a call doesn’t stop its background work. ${canStartCall ? "Start a real call when you’re ready." : "Replay anytime from Settings › Guides."}`

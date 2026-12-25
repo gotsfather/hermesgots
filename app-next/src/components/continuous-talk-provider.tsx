@@ -127,7 +127,7 @@ export function ContinuousTalkProvider({ children }: { children: ReactNode }) {
         setTour(() => TalkOnboarding)
         setTourTarget(next)
       })()
-        .catch(() => tell.error("Couldn’t open Continuous Talk."))
+        .catch(() => tell.error("Couldn’t open the call."))
         .finally(() => {
           opening.current = false
           if (alive.current) setLoading(false)
@@ -185,7 +185,7 @@ export function ContinuousTalkProvider({ children }: { children: ReactNode }) {
     opening.current = true
     setLoading(true)
     void startReal(previous.bot, previous.host, previous.group)
-      .catch(() => tell.error("Couldn’t open Continuous Talk."))
+      .catch(() => tell.error("Couldn’t open the call."))
       .finally(() => {
         opening.current = false
         if (alive.current) setLoading(false)

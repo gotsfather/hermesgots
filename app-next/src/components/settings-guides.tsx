@@ -50,7 +50,7 @@ export function GuidesCard({
       {onTalk && (
         <SettingsRow
           icon={AudioLinesIcon}
-          title="Continuous Talk"
+          title="Calls"
           sub="Try a practice call"
           onClick={onTalk}
           disabled={talkBusy}

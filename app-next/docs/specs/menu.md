@@ -27,7 +27,7 @@ unlike its line here fails the tests.
 - **Edit the places** · `edit` · New in the app · phone
   Open More and tap Edit: the same dock rows stay visible and wiggle in place. Drag across the pinned boundary or tap a place to pin/unpin; arrow keys reorder. The checkmark closes editing and Reset restores four pins and default order.
 - **Settings** · `settings` · Works today · phone
-  The gear opens Settings as a screen of its own: **This device** first with hosts and their bots, Appearance, Dictation and Notifications, then an **Account** group holding Account and Community while signed in, with a Back button to the hub. **Guides** includes Host STT and Continuous Talk.
+  The gear opens Settings as a screen of its own: **This device** first with hosts and their bots, Appearance, Dictation and Notifications, then an **Account** group holding Account and Community while signed in, with a Back button to the hub. **Guides** includes Host STT and Calls.
 - **Settings on a Mac** · `settings-mac` · New in the app · phone
   The Mac app adds **Updates** to This device, saying which builds this Mac installs, with a ghost-pill dropdown at its end that picks **Stable** or **Latest** (ADR 0311, exception E13), and beside it a check button that asks the picked channel at once: it spins while it checks, says _Up to date_ when this Mac runs the channel's build, and otherwise installs it there and then and asks to restart.
 - **Settings signed out** · `signin` · Works today · phone
@@ -148,4 +148,4 @@ Design direction: **matching five-column dock rows on phones, inline More/Less o
 - A share from another app opens Share with: the bots, then a new thread with the shared words and files ready to send. A file the box can't take is said, not dropped.
 - Settings and Share with have no Screens story in this build, on purpose: they are today's pages in the new frame, and the Settings moment above draws the list. Settings gets its own spec and stories with the bot's settings.
 
-The Continuous Talk row in Guides replays a local practice call without choosing a bot in either layout.
+The Calls row in Guides replays a local practice call without choosing a bot in either layout.

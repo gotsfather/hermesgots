@@ -149,7 +149,7 @@ test("a coding session's box names the mode in +'s label and wears a badge only 
   )
 })
 
-test("Continuous Talk uses a live waveform separate from dictation and launches on tap", async () => {
+test("a call uses a live waveform separate from dictation and launches on tap", async () => {
   let calls = 0
   let takes = 0
   await mount(
@@ -157,7 +157,7 @@ test("Continuous Talk uses a live waveform separate from dictation and launches 
       <Composer botName="Hermes" value="" onContinuousTalk={() => calls++} onTalk={() => takes++} />
     </HubScope>,
     async () => {
-      const live = find('[aria-label="Start Continuous Talk"]')
+      const live = find('[aria-label="Start a call"]')
       const mic = find('[aria-label="Talk"]')
       assert.ok(live?.querySelector("svg.lucide-audio-lines"))
       assert.ok(mic?.querySelector("svg.lucide-mic"))

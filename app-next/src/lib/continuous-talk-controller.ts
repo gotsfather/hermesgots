@@ -56,7 +56,7 @@ export interface TalkSnapshot {
   jobs: TalkJob[]
   detail?: string
 }
-const errorText = (error: unknown) => spoken(error, "Continuous Talk could not continue.")
+const errorText = (error: unknown) => spoken(error, "The call could not continue.")
 const terminal = new Set(["completed", "failed", "cancelled", "interrupted"])
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -180,7 +180,7 @@ export class TalkController {
       const capability = await talkCapability(this.host)
       if (this.stopped) return
       if (!capability.ready)
-        throw new Error(capability.reason || "Continuous Talk is unavailable on this host.")
+        throw new Error(capability.reason || "Calls are unavailable on this host.")
       if (!navigator.mediaDevices?.getUserMedia)
         throw new Error("Microphone access is unavailable on this device.")
       let stream: MediaStream
@@ -381,7 +381,7 @@ export class TalkController {
       id: this.session.chat_id,
       kind: "chat",
       session_id: this.session.session_id,
-      title: "Continuous Talk",
+      title: "Call",
       status: "needs_you",
     }
     this.jobs()
