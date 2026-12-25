@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import bot_chat, builds, chats, events, link, ticker
+from .profile_scope import same_home
 from .store import connect, db_path, home_of
 
 logger = logging.getLogger(__name__)
@@ -57,8 +58,9 @@ _watched: Dict[str, Tuple[Optional[str], Path]] = {}
 # The key each profile's requests came with, for posting its runs ("" is the default profile).
 _keys: Dict[str, str] = {}
 _ticker = ticker.Ticker("queue")
-# The reason last logged for each item that couldn't start, so a retry each tick warns once.
-_warned: Dict[str, str] = {}
+# What was last logged for a session whose turn couldn't start, as (item, reason), so a retry each
+# tick warns once. Kept only while that turn is still being retried.
+_warned: Dict[str, Tuple[str, str]] = {}
 
 
 class StartError(Exception):
@@ -440,9 +442,9 @@ def reconcile(homes: List[Path]) -> List[str]:
 def _warn(profile: Optional[str], session_id: str, item_id: str, reason: str) -> None:
     """Says why a queued turn couldn't start, once per item and reason rather than every tick."""
     with _lock:
-        if _warned.get(item_id) == reason:
+        if _warned.get(session_id) == (item_id, reason):
             return
-        _warned[item_id] = reason
+        _warned[session_id] = (item_id, reason)
     logger.warning(
         "gots: couldn't start queued turn %s for session %s on profile %s: %s",
         item_id,
@@ -450,6 +452,11 @@ def _warn(profile: Optional[str], session_id: str, item_id: str, reason: str) ->
         profile or "default",
         reason,
     )
+
+
+def _forget_warning(session_id: str) -> None:
+    with _lock:
+        _warned.pop(session_id, None)
 
 
 def session_runs(adapter: Any, ids: set) -> List[Dict[str, Any]]:
@@ -659,6 +666,7 @@ async def tick(adapter: Any, session_id: str, profile: Optional[str], path: Path
     if row is None:
         with _lock:
             _watched.pop(session_id, None)
+            _warned.pop(session_id, None)
         return
     if row["error"] or state(runs, resumed_at) == "paused":
         return
@@ -697,16 +705,17 @@ async def tick(adapter: Any, session_id: str, profile: Optional[str], path: Path
     except StartError as error:
         _warn(profile, session_id, row["id"], str(error))
         if error.permanent:
+            _forget_warning(session_id)
             await asyncio.to_thread(mark, path, row["id"], None, str(error))
             events.note("session", session_id, path, True)
         return
     run_id = started.get("run_id")
     if not isinstance(run_id, str) or not run_id:
         _warn(profile, session_id, row["id"], "Hermes didn't start the run.")
+        _forget_warning(session_id)
         await asyncio.to_thread(mark, path, row["id"], None, "Hermes didn't start the run.")
         return
-    with _lock:
-        _warned.pop(row["id"], None)
+    _forget_warning(session_id)
     logger.info(
         "gots: started queued turn %s for session %s on profile %s as run %s",
         row["id"],
@@ -789,7 +798,10 @@ async def run(adapter: Any, home: Path) -> None:
     async def sweep() -> List[str]:
         nonlocal swept
         swept = time.monotonic()
-        homes = await asyncio.to_thread(lambda: link.served_homes(adapter) or [home])
+        homes = await asyncio.to_thread(link.served_homes, adapter)
+        # The launch profile's own store is read whatever the listing answers.
+        if not any(same_home(served, home) for served in homes):
+            homes = [*homes, home]
         return await asyncio.to_thread(reconcile, homes)
 
     async def watched() -> None:

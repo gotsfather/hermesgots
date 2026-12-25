@@ -317,10 +317,10 @@ class ServedProfilesTest(unittest.TestCase):
             mock.patch.object(outbox, "session_ids", mock.AsyncMock(side_effect=lambda _a, sid: {sid})),
             mock.patch.object(outbox.link, "served_homes", lambda *_a, **_k: [self.root, self.other]),
             mock.patch.object(outbox, "TICK_SECONDS", 0.02),
-            mock.patch.object(outbox, "RECONCILE_SECONDS", 0.05),
+            mock.patch.object(outbox, "RECONCILE_SECONDS", 0.05, create=True),
             mock.patch.dict(outbox._watched, {}, clear=True),
             mock.patch.dict(outbox._keys, {}, clear=True),
-            mock.patch.dict(outbox._warned, {}, clear=True),
+            mock.patch.object(outbox, "_warned", {}, create=True),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -413,3 +413,14 @@ class ServedProfilesTest(unittest.TestCase):
         said = logs.output[0]
         for part in (item["id"], "s1", "work", "API key"):
             self.assertIn(part, said)
+
+    def test_a_turn_that_is_given_up_on_keeps_no_warning(self) -> None:
+        self.queue(self.other, "s1", "work")
+
+        async def refuse(*args, **kwargs):
+            raise outbox.StartError("bad model", True)
+
+        with mock.patch.object(outbox, "post", refuse):
+            with self.assertLogs(outbox.logger, "WARNING"):
+                self.serve(lambda: False, seconds=0.3)
+        self.assertEqual(outbox._warned, {})
