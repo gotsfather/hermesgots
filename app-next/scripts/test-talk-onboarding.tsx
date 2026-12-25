@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router"
 import { BOTS } from "@/components/bots"
 import { ContinuousTalkProvider, useTalkContext } from "@/components/continuous-talk-provider"
 import { SettingsList } from "@/screens/settings-place"
+import { GuidesCard } from "@/components/settings-guides"
 import { TalkController } from "@/lib/continuous-talk-controller"
 import { db } from "@/lib/db"
 import { orderRecord } from "@/lib/canvas-order"
@@ -42,6 +43,22 @@ function Launches() {
     </>
   )
 }
+
+test("the guide card presents alphabetized, actionable Calls and Speech-to-text rows", async () => {
+  const actions: string[] = []
+  await mount(
+    <GuidesCard onTalk={() => actions.push("calls")} onHostStt={() => actions.push("stt")} />,
+    async () => {
+      const rows = [...document.querySelectorAll("button")]
+      assert.equal(rows.length, 2)
+      assert.match(rows[0].textContent ?? "", /^Calls/)
+      assert.match(rows[1].textContent ?? "", /^Speech-to-text/)
+      await click(rows[0])
+      await click(rows[1])
+      assert.deepEqual(actions, ["calls", "stt"])
+    },
+  )
+})
 
 test("first launch practices actual call controls with no host or microphone; only Start call launches", async () => {
   await db.settings.delete(TALK_ONBOARDING_KEY)

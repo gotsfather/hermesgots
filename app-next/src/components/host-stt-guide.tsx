@@ -45,11 +45,11 @@ export function HostSttGuide({
   if (step === "offer")
     return (
       <AskOnce
-        title={configured ? "Try Host STT?" : "Set up Host STT?"}
+        title={configured ? "Try speech-to-text?" : "Set up speech-to-text?"}
         body={
           configured
-            ? `Speech to text is already on for ${name}. Try its current setup, or walk through the settings.`
-            : "Want a little help setting up speech to text for this bot? We’ll show you where to go."
+            ? `Speech-to-text is already on for ${name}. Try its current setup, or walk through the settings.`
+            : "Want a little help setting up speech-to-text for this bot? We’ll show you where to go."
         }
         yes={configured ? "Use current setup" : "Guide me"}
         no={configured ? "Review setup" : entry === "settings-guides" ? "Not now" : "Set up myself"}

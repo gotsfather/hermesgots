@@ -40,13 +40,7 @@ export function GuidesCard({
 }) {
   return (
     <SettingsSection title="Guides" note={notice} noteRole="status">
-      <SettingsRow
-        icon={MicIcon}
-        title="Host STT"
-        sub={description ?? "Set up or try it in a thread"}
-        disabled={disabled}
-        onClick={onHostStt}
-      />
+      {/* Keep the guides ordered by their displayed titles. */}
       {onTalk && (
         <SettingsRow
           icon={AudioLinesIcon}
@@ -56,6 +50,13 @@ export function GuidesCard({
           disabled={talkBusy}
         />
       )}
+      <SettingsRow
+        icon={MicIcon}
+        title="Speech-to-text"
+        sub={description ?? "Set up or try it in a thread"}
+        disabled={disabled}
+        onClick={onHostStt}
+      />
       {children}
     </SettingsSection>
   )

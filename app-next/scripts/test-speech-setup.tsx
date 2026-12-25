@@ -196,7 +196,7 @@ async function profile(
       async () => {
         if (options.settings)
           await until(
-            () => !!matching("Host STT") && !matching("Host STT")?.disabled,
+            () => !!matching("Speech-to-text") && !matching("Speech-to-text")?.disabled,
             "Settings guide",
           )
         else await until(() => !!toggle(), "actual Host STT switch")
@@ -218,7 +218,7 @@ async function start(mock: ReturnType<typeof fakeHost>, route: "Hermes host" | "
   await click(toggle())
   await until(() => !!button("Guide me"), "offer of help")
   assert.ok(
-    find('[role="alertdialog"][aria-label="Set up Host STT?"]'),
+    find('[role="alertdialog"][aria-label="Set up speech-to-text?"]'),
     "first help is a real dialog",
   )
   assert.equal(mock.writes.length, 0)
@@ -401,7 +401,7 @@ test("Leaving the profile while readiness is checking aborts the request and ign
 test("Settings replays a declined guide without toggling or clearing a marker; Back does not resurrect it", async () =>
   profile(
     async (mock) => {
-      await click(matching("Host STT"))
+      await click(matching("Speech-to-text"))
       await until(() => !!button("Guide me"), "real profile coach from Settings")
       assert.equal(find('[role="dialog"][aria-label="Choose a bot"]'), null)
       assert.equal(toggle()?.getAttribute("aria-checked"), "false")
@@ -409,8 +409,8 @@ test("Settings replays a declined guide without toggling or clearing a marker; B
       assert.equal((await db.settings.get(speechSetupKey(botId)))?.value, true)
       assert.deepEqual(mock.writes, [])
       await click(find("[data-history-back]"))
-      await until(() => !!matching("Host STT"), "back to Settings")
-      await click(matching("Host STT"))
+      await until(() => !!matching("Speech-to-text"), "back to Settings")
+      await click(matching("Speech-to-text"))
       await until(() => !!button("Guide me"), "second voluntary replay")
       await click(button("Guide me"))
       await until(() => !!button("Cloud provider"), "real provider route")
@@ -422,7 +422,7 @@ test("Settings replays a declined guide without toggling or clearing a marker; B
 test("Settings in Lineup chooses a bot, rejects an older host, and practices with configured STT without writes", async () =>
   profile(
     async (mock) => {
-      await click(matching("Host STT"))
+      await click(matching("Speech-to-text"))
       const picker = () => find('[role="dialog"][aria-label="Choose a bot"]')
       await until(() => !!picker(), "Lineup bot selector")
       assert.equal(matching("Hidden bot", picker()!), null)
@@ -432,7 +432,7 @@ test("Settings in Lineup chooses a bot, rejects an older host, and practices wit
         "unsupported explanation",
       )
       assert.equal(find("[data-route]")?.textContent, "/all/settings")
-      await click(matching("Host STT"))
+      await click(matching("Speech-to-text"))
       await until(() => !!picker(), "choose another bot")
       await click(matching("Hermes", picker()!))
       await until(() => !!button("Use current setup"), "configured replay")
