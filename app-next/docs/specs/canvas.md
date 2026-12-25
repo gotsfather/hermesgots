@@ -142,7 +142,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The widget stands on a home screen's grid, drawn as hairlines down the middle of the gaps between
   cells, drawn at its size. The grid is 6×6 with the widget one cell in from the top left, so even
   at 4×4 a free cell stands round it on every side. It is drawn at its phone size on every screen,
-  350 px at most and centred, since the widget itself is never bigger than it is on a phone.
+  350 px at most, since the widget itself is never bigger than it is on a phone, and the sheet's
+  card on a wide screen is 390 px, a phone's width, so the grid fills it from side to side.
 - Its handles are the brackets Canvas's tiles and Mac dictation's overlay wear, one round each
   corner. Dragging any of them grows or shrinks the widget itself under the finger, from its top
   left, drawn for the nearest of 2×2, 4×2 and 4×4 with a tick as it crosses into another, and it
