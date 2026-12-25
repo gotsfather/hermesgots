@@ -1031,6 +1031,196 @@
     }
   }
 
+  /* ---------- Calls ---------- */
+
+  .cl {
+    padding: 18px 20px;
+  }
+
+  .cl-title {
+    margin-bottom: 4px;
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .cl-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 7px 0;
+    white-space: nowrap;
+
+    & > span:last-child {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    & b {
+      line-height: 1.35;
+    }
+  }
+
+  .cl-row .cl-icon {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    flex: none;
+    place-items: center;
+    border-radius: 12px;
+    background: var(--gs-plate);
+    color: var(--gs-muted);
+  }
+
+  .cl-row > .cl-bars:last-child {
+    gap: 8px;
+  }
+
+  .cl-row .cl-done {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--green-ink);
+    font-weight: 500;
+    line-height: 18px;
+  }
+
+  /* The call floats over the page it was started from, as it does on a laptop */
+  .cl-call {
+    position: absolute;
+    z-index: 1;
+    top: 20px;
+    right: 20px;
+    display: flex;
+    width: 244px;
+    height: 460px;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 16px;
+    border-radius: 24px;
+    background: var(--gs-surface);
+    box-shadow: var(--ss-shadow-float);
+  }
+
+  .cl-head {
+    display: flex;
+    width: 100%;
+    align-items: flex-start;
+    justify-content: space-between;
+    color: var(--gs-muted);
+
+    & > span {
+      display: flex;
+      flex-direction: column;
+    }
+
+    & b {
+      color: var(--gs-ink);
+      font-size: 15px;
+      line-height: 1.3;
+    }
+
+    & > svg {
+      margin-top: 3px;
+    }
+  }
+
+  .cl-time {
+    font-family: 'JetBrains Mono Variable', ui-monospace, monospace;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .cl-wave {
+    display: flex;
+    height: 30px;
+    align-items: center;
+    gap: 3px;
+    margin-top: 10px;
+    color: color-mix(in oklab, var(--ink) 55%, transparent);
+    transition: color 260ms ease;
+
+    & i {
+      width: 3px;
+      border-radius: 2px;
+      background: currentColor;
+      animation: gs-level 900ms ease-in-out infinite;
+    }
+
+    &[data-signal='speaking'] {
+      color: var(--gs-amber);
+    }
+
+    &[data-signal='thinking'] {
+      color: color-mix(in oklab, var(--ink) 20%, transparent);
+    }
+
+    &[data-held] i {
+      animation-play-state: paused;
+    }
+  }
+
+  .cl-status {
+    margin-top: 8px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .cl-lines {
+    display: grid;
+    width: 100%;
+    margin-top: 3px;
+    text-align: center;
+    text-wrap: balance;
+
+    & p {
+      grid-area: 1 / 1;
+      color: var(--gs-ink);
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+
+    & p[data-on] {
+      opacity: 1;
+      transition: opacity 220ms ease 140ms;
+    }
+
+    & p[data-who='you'] {
+      color: var(--gs-muted);
+    }
+  }
+
+  /* On a phone the call is the screen, with its work under it */
+  .ss-stage[data-layout='compact'] {
+    & .cl {
+      display: flex;
+      height: 334px;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0 18px;
+    }
+
+    & .cl-call {
+      position: static;
+      width: 100%;
+      height: auto;
+      padding: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    & .cl-head,
+    & .cl-title,
+    & .cl-old {
+      display: none;
+    }
+
+    & .cl-page {
+      padding-top: 6px;
+    }
+  }
+
   /* ---------- Model picker ---------- */
 
   /* The foot of a chat: the thread runs off the top, the composer is whole */
@@ -1508,7 +1698,8 @@ html:not(.js) .gs .ss-cursor {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gs .dc-level i {
+  .gs .dc-level i,
+  .gs .cl-wave i {
     animation: none;
   }
 }

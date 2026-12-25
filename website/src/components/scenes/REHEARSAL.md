@@ -1,7 +1,7 @@
 # Rehearsal: the scenes under the hero
 
-Thirteen stageshow scenes in place of the app screenshots: Canvas and Meetings on the lead cards,
-Code, Research, Dictation, Routines and Rooms on the grid, a phone per tab for the five bots
+Fourteen stageshow scenes, all but Calls in place of an app screenshot: Canvas and Meetings on the lead cards,
+Code, Research, Dictation, Calls, Routines and Rooms on the grid, a phone per tab for the five bots
 (`BotJob.tsx`) and the model picker. Drawn from the screenshots they replace, so from the app's own
 Storybook screens; the words are examples.
 
@@ -16,7 +16,8 @@ What they share (`shared.tsx`, `scenes.css`):
   design is in two places: `compact.below` in the scene and the container query in `site.css`.
 
 Gold: `fade-crop` and `static-card` for the pinned, bottom-bled crop, `stacked-cards` for Code and
-Routines, `ai-chat` for the threads, `phone-touch` for the Engineer's tap.
+Routines, `ai-chat` for the threads, `overlap` for Calls,
+`phone-touch` for the Engineer's tap.
 
 | Scene | What happens |
 | --- | --- |
@@ -25,6 +26,7 @@ Routines, `ai-chat` for the threads, `phone-touch` for the Engineer's tap.
 | Code | A command is allowed once, the tests pass, a draft pull request comes back |
 | Research | Claims are checked on their page; the one with no source is flagged |
 | Dictation | What was said, then the sentence that was meant |
+| Calls | Two jobs asked for in one breath become threads behind the call; one is done while the talk goes on |
 | Routines | The next routine comes due, runs and says what it found |
 | Rooms | Three bots take a part of one job each |
 | Bots | Inbox pings, Engineer asks then fixes, Home collects quotes, Ops lifts a cap, Explainer draws |
@@ -44,5 +46,10 @@ machine (gaps of 250 to 800ms). What it still prints:
 - `touching` on Research (the rolling count's hidden digits) and the picker (bars behind the open
   picker), and `loose stack` on the Engineer's terminal (a header over its output).
 - `half-pixel glyph` on Code's status icons.
+
+Calls was drawn later, from the app's redesigned call screen, and filmed at 1280 and 390 light, with its ending
+at 1280 and 390 dark under reduced motion. The gate was inconclusive for it too and does not pass: beyond
+`kit override` it names the coin's ring (`clipped glyph`), its change of face, the wave's bars and the arriving
+threads (`appears, then moves`).
 
 Not checked: Safari and Firefox, a real phone, a second reader.
