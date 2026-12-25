@@ -60,6 +60,11 @@ describe("what a diff touched", () => {
     assert.deepEqual(areasFor(["netlify.toml"]), ["app-next"])
   })
 
+  it("runs the website for the site and for the wiki it is built from", () => {
+    assert.deepEqual(areasFor(["website/src/pages/index.astro"]), ["website"])
+    assert.deepEqual(areasFor(["docs/wiki/quick-start.md"]), ["website"])
+  })
+
   it("runs nothing for a change no gate owns", () => {
     assert.deepEqual(areasFor(["docs/adr/0182-a-builds-version-code-is-when-it-was-built.md"]), [])
   })

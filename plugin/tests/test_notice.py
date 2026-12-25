@@ -45,14 +45,14 @@ class NoPullRequestNews(unittest.TestCase):
 class TheRecord(unittest.TestCase):
     """The repo's own record says what the plugin does: G1 cut the pull-request news from it too.
 
-    `docs/agents/sync.md` and `plugin/README.md` are where a reader learns the push table — the sync
+    `docs/agents/sync.md` and `plugin/ROUTES.md` are where a reader learns the push table — the sync
     doc holds it, since the root `AGENTS.md` keeps only the rules that hold everywhere — and they
     outlived three kinds and three categories that went with the pull-request news: a reader found
     switches no device has, and a body described as one sentence per kind when a notice carries its
     own.
     """
 
-    DOCS = ("docs/agents/sync.md", "plugin/README.md")
+    DOCS = ("docs/agents/sync.md", "plugin/ROUTES.md", "plugin/README.md")
     # The doc that holds the push table, and so the one that names every category a device switches.
     TABLE = "docs/agents/sync.md"
     GONE = ("pr_checks", "pr_merged", "afk_pr", "code_pr_checks", "code_pr_merged", "code_afk_pr")

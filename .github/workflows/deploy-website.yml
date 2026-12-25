@@ -6,7 +6,8 @@ name: Deploy Website
 # (15), exactly what Netlify's own Git build of a merge spent before the repo became the builder;
 # what changes is that it now runs behind the gate, and a refused deploy (credits exhausted) fails
 # the workflow visibly instead of staying in Netlify's build log.
-# A pull request touching website/** deploys a preview aliased `deploy-preview-<PR number>` after the
+# The wiki at /wiki is built from `docs/wiki/`, so a change there is a change to the site too.
+# A pull request touching either deploys a preview aliased `deploy-preview-<PR number>` after the
 # website gate passes, and comments the URL on the PR — free, and the site's live version does not move.
 # Netlify's own Git builds are off for this site, as they already are for the app's, so the site's
 # build environment no longer reaches a build here. What its variables carried is a repository
@@ -22,12 +23,14 @@ on:
     branches: [main]
     paths:
       - "website/**"
+      - "docs/wiki/**"
       - ".github/workflows/deploy-website.yml"
       # tests.yml is deliberately not here — the same reason deploy.yml gives: changing a test
       # workflow doesn't change the site that ships, and its own push trigger already runs it.
   pull_request:
     paths:
       - "website/**"
+      - "docs/wiki/**"
       - ".github/workflows/deploy-website.yml"
 
 # One deploy at a time per kind of run, by ref or PR: a newer run supersedes an older one, which is

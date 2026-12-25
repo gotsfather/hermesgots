@@ -1,0 +1,57 @@
+# Get the app
+
+Gots runs in a web browser, on Android and on a Mac. They all show the same bots.
+
+## What's available today
+
+Gots hasn't had its first numbered release yet. Until it does, you get test versions, and they change often.
+
+| Where | How to get it today |
+| --- | --- |
+| **Web** | Open the test site, [candidate--hermesgots.netlify.app](https://candidate--hermesgots.netlify.app). |
+| **Mac** | Download [the latest test build](https://github.com/gotsfather/hermesgots/releases/tag/latest). |
+| **Android** | Invited testers get it through Firebase App Tester. Anyone else can [build it](build-the-apps.md). Join the waiting list on [hermesgots.dev](https://hermesgots.dev). |
+| **iPhone and iPad** | There's no app yet. Use the web version. |
+
+> [!IMPORTANT]
+> The test site needs one extra word when you link. Run this in step 4 of the [Quick start](quick-start.md), with your own address:
+>
+> ```bash
+> hermes gots link --url https://my-computer.tail1234.ts.net --origin https://candidate--hermesgots.netlify.app
+> ```
+>
+> Without it, your host refuses the site, and linking fails.
+
+[app.hermesgots.dev](https://app.hermesgots.dev) still opens the **previous** version of Gots, which asks you to sign in with GitHub. This wiki doesn't cover that version. The new app moves there with the first release.
+
+## Web
+
+Open the address in any up-to-date browser. To make it feel like an app, install it:
+
+- **Android (Chrome):** menu, then **Add to Home screen**.
+- **iPhone and iPad (Safari):** Share, then **Add to Home Screen**. Notifications only work once you've done this.
+- **Computer (Chrome or Edge):** the install icon in the address bar.
+
+Your host needs an `https://` address for the web version. [Reach your host from anywhere](reach-your-host.md) explains why.
+
+## Android
+
+Needs Android 7 or newer. The Android app can do a few things a browser can't:
+
+- [Dictate into any app](dictation.md) with a floating bubble.
+- Put a [canvas](canvas.md) on your home screen.
+- Receive links and files you share from other apps.
+
+If your phone blocks an app from outside the Play Store, it offers a setting to allow it for the app you downloaded with.
+
+## Mac
+
+1. Download `Gots_latest_universal.dmg` from the test build page. It works on both Apple and Intel Macs.
+2. Open it, and drag Gots to **Applications**.
+3. The first time, right-click Gots and choose **Open**, then **Open** again. macOS asks because Apple hasn't checked this app. On newer versions, you may need **System Settings › Privacy & Security › Open Anyway**.
+
+After that, it updates itself. Choose between tested and newest builds in **Settings › Updates**.
+
+The Mac app adds [hold a key to dictate](dictation.md) in any app. It can't receive push notifications or sign in to an account.
+
+**Next:** open Gots and [link your host](quick-start.md#5-open-gots).
