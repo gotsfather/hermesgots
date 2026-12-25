@@ -8,6 +8,9 @@ A project is where your bot builds things for you. Home is a gallery that shows 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
 
+The board's four lanes are to be replaced by the line in [factory.md](factory.md), where one project's
+line is drawn as **In a project**. Until that is built, the moments below stand.
+
 ## Moments
 
 Each moment is one Screens story. A line reads: the story's name in bold, the screen's

@@ -14,6 +14,7 @@ is [lineup.md](../lineup.md).
 | Menu and sidebar | [menu.md](menu.md) | `Redesign/Screens/Menu and sidebar` |
 | Projects | [projects.md](projects.md) | `Redesign/Screens/Projects` |
 | Code | [code.md](code.md) | `Redesign/Screens/Code` |
+| Factory | [factory.md](factory.md) | `Redesign/Screens/Factory`, one group per phase |
 | Routines | [routines.md](routines.md) | `Redesign/Screens/Routines` |
 | Meetings | [meetings.md](meetings.md) | `Redesign/Screens/Meetings` |
 | Research | [research.md](research.md) | `Redesign/Screens/Research` |

@@ -2,6 +2,7 @@
 import {
   AudioLinesIcon,
   CodeXmlIcon,
+  FactoryIcon,
   FolderIcon,
   FrameIcon,
   HistoryIcon,
@@ -33,10 +34,17 @@ export const HUB_PLACES: readonly { id: HubPlaceId; name: string; icon: LucideIc
   { id: "market", name: "Marketplace", icon: StoreIcon },
 ]
 
+/**
+ * Factory, designed in Storybook (`docs/specs/factory.md`) and not in the app yet. It stands outside
+ * the catalog, so no live nav or saved order holds it; only its stories put it in Places.
+ */
+export const FACTORY_PLACE = "factory" as string as PlaceId
+
 const HUB_META = new Map(HUB_PLACES.map((one) => [one.id, one]))
 
 /** A place's own name and icon; a canvas added to Places is named by its hub's line, else Canvas. */
 export function hubPlace(id: PlaceId) {
   if (isCanvasPlace(id)) return { id, name: "Canvas", icon: FrameIcon }
+  if (id === FACTORY_PLACE) return { id, name: "Factory", icon: FactoryIcon }
   return HUB_META.get(id) ?? { id, name: id, icon: MessageCircleIcon }
 }

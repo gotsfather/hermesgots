@@ -29,6 +29,7 @@ import { FACT_TAG } from "@/components/facts"
 import { HostSttPracticePreview } from "@/components/host-stt-practice-preview"
 import { SpeechSetupPreview } from "@/components/speech-setup-preview"
 import { DictationScreen } from "@/components/dictation-screen"
+import { FactoryScreen } from "@/components/factory-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { HostsScreen } from "@/components/hosts-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
@@ -63,6 +64,12 @@ import * as speechSetupStories from "@/components/redesign-screen-speech-setup.s
 import * as dictationStories from "@/components/redesign-screen-dictation.stories"
 import * as talkStories from "@/components/redesign-screen-continuous-talk.stories"
 import * as codeStories from "@/components/redesign-screen-code.stories"
+import * as factory1Stories from "@/components/redesign-screen-factory-1-switch-it-on.stories"
+import * as factory2Stories from "@/components/redesign-screen-factory-2-carry-it-to-green.stories"
+import * as factory3Stories from "@/components/redesign-screen-factory-3-scorecard.stories"
+import * as factory4Stories from "@/components/redesign-screen-factory-4-merge-rules.stories"
+import * as factory5Stories from "@/components/redesign-screen-factory-5-more-sources.stories"
+import * as factory6Stories from "@/components/redesign-screen-factory-6-improve-itself.stories"
 import * as headerStories from "@/components/redesign-screen-header.stories"
 import * as hostsStories from "@/components/redesign-screen-hosts.stories"
 import * as meetingsStories from "@/components/redesign-screen-meetings.stories"
@@ -112,6 +119,14 @@ const BOARDS: Board[] = [
   board("projects", (start) => <ProjectsScreen start={start} />, projectsStories),
   board("continuous-talk", (start) => <ContinuousTalkPreview start={start} />, talkStories),
   board("code", (start) => <CodeScreen start={start} />, codeStories),
+  board("factory", (start) => <FactoryScreen start={start} />, {
+    ...factory1Stories,
+    ...factory2Stories,
+    ...factory3Stories,
+    ...factory4Stories,
+    ...factory5Stories,
+    ...factory6Stories,
+  }),
   board("routines", (start) => <RoutinesScreen start={start} />, routinesStories),
   board("meetings", (start) => <MeetingsScreen start={start} />, meetingsStories),
   board("research", (start) => <ResearchScreen start={start} />, researchStories),
@@ -202,6 +217,21 @@ const SAYS = new Map<string, Record<string, string>>([
       home: "Next up: Watch Lisbon fares.",
       delete: "Delete “Watch Lisbon fares”?",
       super: "Bots",
+    },
+  ],
+  [
+    "factory",
+    {
+      off: "Issues in, pull requests out",
+      stalled: "How long should it keep trying?",
+      blocked: "GitHub refused the sign-in",
+      stuck: "Stuck after 2 tries",
+      "events-down": "It looks every 3 minutes until this works.",
+      "score-early": "Trends start at 10 finished items",
+      shadow: "of 20 matched yours",
+      held: "Your rules keep sign-in for you.",
+      stranger: "Nothing starts until you’ve read it.",
+      "improve-empty": "Nothing worth changing this week",
     },
   ],
   [
