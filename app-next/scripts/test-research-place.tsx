@@ -1,3 +1,4 @@
+import { openPlaceWriter } from "./place-writer-kit"
 /**
  * Research with a real bot: the host's missions on the home (what needs you, what is being read,
  * then the finished ones), a brief passed right from its card, a mission's page with its answer and
@@ -259,6 +260,7 @@ test("a kind the host doesn't run says so and starts nothing", async () => {
   await withHost("kinds", ["research"], async (wrote) => {
     await on("/bot/p1/research", async () => {
       await settled()
+      await openPlaceWriter()
       const startRadio = (name: string) =>
         [
           ...document.querySelectorAll(

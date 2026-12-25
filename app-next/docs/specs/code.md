@@ -8,6 +8,9 @@ Code is where your bot writes software for you. Home sorts every coding session 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
 
+
+On phones below 768px the board rests as a 52px launcher with no project/repository row. The original `/code/new` writer restores the exact selected project, repositories, mode, model, and staged files. A ready mic enters the writer before recording; the draft arrow opens review, never starts unseen work. Tablet and desktop remain unchanged.
+
 ## Moments
 
 Each moment is one Screens story. A line reads: the story's name in bold, the screen's

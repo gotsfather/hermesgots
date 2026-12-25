@@ -54,6 +54,7 @@ test("typing in Chat draws the composer, not the hub", async () => {
     </MemoryRouter>,
     async () => {
       await settle()
+      await click(find('[data-compact-chat] button[data-slot="composer-field"]'))
       const hub = countRenders("BotHubFor")
       const box = countRenders("PromptForm")
 

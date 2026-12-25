@@ -159,6 +159,10 @@ export interface StartBoxProps {
   /** The input's accessible name; defaults to the placeholder. */
   label?: string
   before?: ReactNode
+  /** Only on the Spotlight board, whose actual onActivate opens the existing editor. */
+  launcherLeading?: ReactNode
+  /** Affirmatively ready selected STT route, never inferred from !micOff. */
+  launcherMic?: boolean
   /** The mic, where this place can hear you: starts a new thread with the mic on. */
   onTalk?: () => void
   /** The mic under a finger or pointer: a tap starts a take, a hold talks until you let go. */
@@ -208,6 +212,8 @@ function StartBoxBase({
   placeholder,
   label,
   before,
+  launcherLeading,
+  launcherMic,
   after,
   onTalk,
   onTalkPress,
@@ -325,9 +331,10 @@ function StartBoxBase({
     e.preventDefault()
     pick(to)
   }
+  const launching = launcherLeading !== undefined
   const controls = (typed: boolean) => (
     <>
-      {onTalk && (
+      {onTalk && (!launching || (launcherMic && !typed)) && (
         <button
           type="button"
           aria-label={micOff ? "Talk, not available yet" : "Talk"}
@@ -339,13 +346,17 @@ function StartBoxBase({
           onContextMenu={(event) => event.preventDefault()}
           className={cn(
             "inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full select-none",
-            micOff ? "text-muted-foreground opacity-50" : "text-muted-foreground hover:bg-accent",
+            launching
+              ? "bg-background text-foreground ring-1 ring-border"
+              : micOff
+                ? "text-muted-foreground opacity-50"
+                : "text-muted-foreground hover:bg-accent",
           )}
         >
           <MicIcon className="size-5" />
         </button>
       )}
-      {after?.(typed)}
+      {(!launching || typed || !launcherMic || !onTalk) && after?.(typed)}
     </>
   )
   return (
@@ -354,7 +365,7 @@ function StartBoxBase({
       className={cn("relative flex flex-col gap-2 px-4", className)}
       onClick={onActivate ? activateClick : undefined}
     >
-      {shown && (
+      {shown && !launching && (
         <div data-start-row className="relative -mx-1">
           <div
             ref={row}
@@ -371,56 +382,56 @@ function StartBoxBase({
           >
             {!targetOnly &&
               choices.map((c, i) => {
-              const on = c.id === value
-              const Icon = c.icon
-              const hidden = open && !on
-              const tone = toneClasses(c.tone)
-              return (
-                <span
-                  key={c.id}
-                  data-in={!hidden ? "" : undefined}
-                  className={cn(
-                    "start-choice inline-flex shrink-0 items-center overflow-hidden",
-                    hidden
-                      ? "pointer-events-none max-w-0 -translate-x-2 pr-0 opacity-0"
-                      : "max-w-[220px] translate-x-0 pr-1 opacity-100",
-                  )}
-                >
-                  <button
-                    ref={(el) => {
-                      chips.current[i] = el
-                    }}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    aria-hidden={hidden || undefined}
-                    aria-disabled={choicesOff || c.off || undefined}
-                    tabIndex={hidden ? -1 : on ? 0 : -1}
-                    onClick={() => {
-                      if (!hidden) control(c)
-                    }}
-                    className="inline-flex h-11 shrink-0 items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                const on = c.id === value
+                const Icon = c.icon
+                const hidden = open && !on
+                const tone = toneClasses(c.tone)
+                return (
+                  <span
+                    key={c.id}
+                    data-in={!hidden ? "" : undefined}
+                    className={cn(
+                      "start-choice inline-flex shrink-0 items-center overflow-hidden",
+                      hidden
+                        ? "pointer-events-none max-w-0 -translate-x-2 pr-0 opacity-0"
+                        : "max-w-[220px] translate-x-0 pr-1 opacity-100",
+                    )}
                   >
-                    <span
-                      className={cn(
-                        "relative inline-flex h-9 items-center gap-1.5 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap",
-                        on ? tone.text : "text-muted-foreground ring-1 ring-border ring-inset",
-                        c.off && "opacity-50",
-                      )}
+                    <button
+                      ref={(el) => {
+                        chips.current[i] = el
+                      }}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      aria-hidden={hidden || undefined}
+                      aria-disabled={choicesOff || c.off || undefined}
+                      tabIndex={hidden ? -1 : on ? 0 : -1}
+                      onClick={() => {
+                        if (!hidden) control(c)
+                      }}
+                      className="inline-flex h-11 shrink-0 items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
-                      {on && (
-                        <span
-                          aria-hidden
-                          className={cn("absolute inset-0 rounded-full", tone.wash)}
-                        />
-                      )}
-                      <Icon aria-hidden className="relative size-[15px]" />
-                      <span className="relative">{c.label}</span>
-                    </span>
-                  </button>
-                </span>
-              )
-            })}
+                      <span
+                        className={cn(
+                          "relative inline-flex h-9 items-center gap-1.5 rounded-full bg-background px-2.5 text-[13px] font-semibold whitespace-nowrap",
+                          on ? tone.text : "text-muted-foreground ring-1 ring-border ring-inset",
+                          c.off && "opacity-50",
+                        )}
+                      >
+                        {on && (
+                          <span
+                            aria-hidden
+                            className={cn("absolute inset-0 rounded-full", tone.wash)}
+                          />
+                        )}
+                        <Icon aria-hidden className="relative size-[15px]" />
+                        <span className="relative">{c.label}</span>
+                      </span>
+                    </button>
+                  </span>
+                )
+              })}
             {target && (
               <span
                 aria-hidden={!targetShown || undefined}
@@ -438,12 +449,14 @@ function StartBoxBase({
           </div>
         </div>
       )}
-      {note && <p className="px-1 text-[13px] leading-snug text-muted-foreground">{note}</p>}
+      {note && !launching && (
+        <p className="px-1 text-[13px] leading-snug text-muted-foreground">{note}</p>
+      )}
       {edge}
       <ComposerBox
         className="relative"
         files={
-          files && files.length > 0 ? (
+          !launching && files && files.length > 0 ? (
             <ul aria-label="Files in your message" className="flex flex-wrap gap-1.5">
               {files.map((f, i) => (
                 <li
@@ -474,29 +487,57 @@ function StartBoxBase({
             </Layer>
           )}
         </Presence>
-        {children ??
-          voice ?? (
-            <PromptForm
-              multiline
-              fieldRef={fieldRef}
-              value={text}
-              onChange={onText}
-              onCaret={onCaret}
-              onFieldKey={onFieldKey}
-              onSend={onSend}
-              onEscape={onEscape}
-              onFieldFocus={onActivate ? activate : undefined}
-              noKeyboard={Boolean(onActivate)}
-              onPasteFiles={onPasteFiles}
-              autoFocus={autoFocus}
-              ready={ready}
-              marks={marks}
-              label={placeholder}
-              ariaLabel={label}
-              before={before}
-              after={controls}
-            />
-          )}
+        {children ?? voice ?? (
+          <PromptForm
+            multiline
+            fieldRef={fieldRef}
+            value={text}
+            onChange={onText}
+            onCaret={onCaret}
+            onFieldKey={onFieldKey}
+            onSend={
+              launching
+                ? () => {
+                    // Context is hidden on this launcher. Review the original destination and draft in
+                    // its existing full writer before the explicit Send (do not play a send sound yet).
+                    activate()
+                    return false
+                  }
+                : onSend
+            }
+            onEscape={onEscape}
+            onFieldFocus={onActivate ? activate : undefined}
+            noKeyboard={Boolean(onActivate)}
+            onPasteFiles={onPasteFiles}
+            autoFocus={autoFocus}
+            ready={ready}
+            marks={marks}
+            label={
+              launching && files?.length && !text
+                ? `${files.length} file${files.length === 1 ? "" : "s"} attached`
+                : placeholder
+            }
+            ariaLabel={label}
+            before={launching ? undefined : before}
+            launcherLeading={
+              launching && files?.length ? (
+                <>
+                  {launcherLeading}
+                  <span
+                    aria-label={`${files.length} file${files.length === 1 ? "" : "s"} attached`}
+                    className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground"
+                  >
+                    <FileIcon aria-hidden className="size-3.5" />
+                    {files.length}
+                  </span>
+                </>
+              ) : (
+                launcherLeading
+              )
+            }
+            after={controls}
+          />
+        )}
       </ComposerBox>
     </div>
   )

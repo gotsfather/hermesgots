@@ -1,3 +1,4 @@
+import { PlaceWriterSlots } from "@/components/place-writer"
 /**
  * Routines in Lineup: every bot's in one day plan, each naming its bot. What keeps failing leads,
  * then whichever routine of any bot runs next, large, then the rest by when they run. The box asks
@@ -10,7 +11,6 @@ import { Skeleton } from "@/components/skeleton"
 import type { Bot } from "@/components/bots"
 import {
   Gather,
-  InSlot,
   LineupWide,
   PlaceBox,
   boardOf,
@@ -178,7 +178,7 @@ function Page({
       <RoutineList name="Paused" dot="bg-muted-foreground/50" rows={paused}>
         {drawn}
       </RoutineList>
-      <InSlot slot={slots.dock}>
+      <PlaceWriterSlots slots={slots} enabled={!picking.bar} scope="lineup-routines" title="Routines" text={text} placeholder="What, and when?" dock={<>
         {picking.bar ?? (
           <PlaceBox
             faces={faces}
@@ -198,13 +198,13 @@ function Page({
             )}
           />
         )}
-      </InSlot>
-      <InSlot slot={slots.over}>
+      </>} over={<>
         {picking.over}
         {boards.map(({ bot, board }) => (
           <Fragment key={bot.id}>{board.over}</Fragment>
         ))}
-      </InSlot>
+      </>} />
+
     </LineupWide>
   )
 }

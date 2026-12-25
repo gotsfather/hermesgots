@@ -20,11 +20,13 @@ import {
   UploadIcon,
   XIcon,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { BOTS, botById } from "./bots"
 import { ChangeBox } from "./canvas-parts"
 import { CoinFace } from "./coin-face"
+import { Draft } from "@/lib/draft"
+import { CompactChatComposer } from "./compact-chat-composer"
 import { COMPOSER_SINGLE_ROW, Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { ThinkingButton, ThinkingLevels, ThinkingPicker } from "./thinking-chip"
 import type { Thinking as ThinkingLevel } from "@/lib/thinking-level"
@@ -57,6 +59,75 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+
+/** Production resting phone composer: the same shared box used in current conversations. */
+export const CompactPhone: Story = {
+  render: () => <CompactPhoneDemo />,
+}
+function CompactPhoneDemo() {
+  const [draft] = useState(() => new Draft(""))
+  const [state, setState] = useState<"ready" | "unready" | "draft" | "working">("ready")
+  const [open, setOpen] = useState(false)
+  const [words, setWords] = useState("")
+  const anchor = useRef<HTMLButtonElement>(null)
+  function pick(next: typeof state) {
+    setState(next)
+    const text = next === "draft" ? "Could you check the failing tests?" : ""
+    draft.set(text)
+    setWords(text)
+    setOpen(false)
+  }
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {(["ready", "unready", "draft", "working"] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            aria-pressed={item === state}
+            className="min-h-11 rounded-full border border-border px-3 text-sm"
+            onClick={() => pick(item)}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+      {open ? (
+        <>
+          <Composer
+            botName="Hermes"
+            value={words}
+            onChange={(value) => {
+              draft.set(value)
+              setWords(value)
+            }}
+          />
+          <button
+            className="min-h-11 rounded-full border border-border"
+            onClick={() => setOpen(false)}
+          >
+            Back
+          </button>
+        </>
+      ) : (
+        <CompactChatComposer
+          draft={draft}
+          botName="Hermes"
+          ready={Boolean(words)}
+          files={0}
+          busy={state === "working"}
+          micReady={state === "ready"}
+          onOpen={() => setOpen(true)}
+          onPlus={() => setOpen(true)}
+          plusAnchor={anchor}
+          plusOpen={false}
+          onTalk={() => setOpen(true)}
+          onStop={() => pick("ready")}
+        />
+      )}
+    </>
+  )
+}
 
 /** Two-row Chat composer: message on top, + and thinking chip on bottom-left, mic and Send on bottom-right. Tap the mic to test the in-box voice switch. */
 export const Empty: Story = {

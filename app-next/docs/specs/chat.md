@@ -8,6 +8,9 @@ Everything today’s chat does stays: work rows, approvals, questions, queueing 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
 
+
+Below 768px Main chat and existing side chats use the 52px resting launcher. Its field uses the same conversation and draft in a full-page writer; Back returns to that exact transcript. The mic appears only on positive readiness, Stop remains available when working, and the draft arrow opens review. On the full writer Thinking, Calls, attachments, model selection, queue and steer keep their existing controls.
+
 ## Moments
 
 Each moment is one Screens story. A line reads: the story's name in bold, the screen's

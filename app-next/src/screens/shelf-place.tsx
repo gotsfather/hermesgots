@@ -1,3 +1,4 @@
+import { usePlaceWriter } from "@/components/place-writer"
 /**
  * Shelf, with a real bot: its host's shelf (`plugin/shelf.py`), which every bot on the host saves to
  * and answers from. The home opens on one pick for the time you have, the box that asks the shelf,
@@ -704,11 +705,12 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     reread: read.reread,
   })
 
+  const writer = usePlaceWriter({ enabled: Boolean(onScreen && body === home && startBox && !lineup), scope: bot.id, title: "Shelf", text: startText, placeholder: choice === "ask" ? "Ask what you saved…" : choice === "upload" ? "A file, up to 10 MB" : "Paste a link or some words", bot, focus: choice !== "upload" })
+  const presented = writer.present(dock, over)
   return {
     board,
     body,
-    over,
-    dock,
+    ...presented,
     wide: "scroll" as const,
     /** What hasn't been read, for the sidebar's line. */
     unread,

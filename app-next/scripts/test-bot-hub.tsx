@@ -82,7 +82,7 @@ test("switches bots from Roster on a phone", async () => {
     </MemoryRouter>,
     async () => {
       await settle()
-      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Hermes's chat is open")
+      assert.ok(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]'), "Hermes's chat is open")
       assert.ok(find('nav[aria-label="Places"]'), "the row of places is there")
       assert.ok(find('[aria-label="Search Hermes"]'), "so is search")
       assert.equal(
@@ -108,7 +108,7 @@ test("switches bots from Roster on a phone", async () => {
       assert.ok(!words.includes("Manage"), "Manage isn't built yet")
       await click(find('[data-bot-id="p2"]'))
       await settle()
-      assert.ok(find('textarea[aria-label="Message Scout"]'), "Scout's chat is open")
+      assert.ok(find('textarea[aria-label="Message Scout"], [data-compact-chat] button[aria-label^="Message Scout."]'), "Scout's chat is open")
       await leave()
       absent('[role="dialog"][aria-label="Switch bots"]', "Roster closes on a pick")
     },
@@ -192,7 +192,7 @@ test("a switch replaces the address, so back leaves the app rather than stepping
       await openRoster(find('[aria-label^="Hermes,"]'))
       await click(find('[data-bot-id="p2"]'))
       await settle()
-      assert.ok(find('textarea[aria-label="Message Scout"]'), "Scout's chat is open")
+      assert.ok(find('textarea[aria-label="Message Scout"], [data-compact-chat] button[aria-label^="Message Scout."]'), "Scout's chat is open")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "REPLACE")
     },
   )
@@ -214,13 +214,13 @@ test("each sidebar place goes on top of the page it was tapped on, Chat too", as
       assert.equal(find("main h1")?.textContent, "Canvas", "the built Canvas place opened")
       assert.doesNotMatch(find("main")?.textContent ?? "", /not in this build/)
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
-      absent('textarea[aria-label="Message Hermes"]', "no box on a page that isn't Chat")
+      absent('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]', "no box on a page that isn't Chat")
       await click(find('nav[aria-label="Places"] button[aria-label="Research"]'))
       assert.match(find("main")?.textContent ?? "", /Research/)
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH")
       await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
       await settle()
-      assert.ok(find('textarea[aria-label="Message Hermes"]'), "back on Hermes's chat")
+      assert.ok(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]'), "back on Hermes's chat")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "as a visit, so Back is Research")
     },
   )
@@ -625,7 +625,7 @@ test("Alt+1 opens the first bot in Roster's order", async () => {
         })
         await settle()
         assert.ok(
-          find('textarea[aria-label="Message Dog"]'),
+          find('textarea[aria-label="Message Dog"], [data-compact-chat] button[aria-label^="Message Dog."]'),
           "Alt+1 opens Dog, first in Roster's recent-first order",
         )
       },
@@ -736,7 +736,7 @@ test("a sidebar thread steps straight back to Main chat, with no unvisited list"
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "pushed over Chat")
       await click(find('button[aria-label="Back to Main chat"]'))
       await settle()
-      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Chat opens, not the thread")
+      assert.ok(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]'), "Chat opens, not the thread")
       absent("h2", "with no thread's header")
       assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "by going back")
     },
@@ -767,7 +767,7 @@ test("Chat opens on the first press after a thread was opened over Threads", asy
       await settle()
       await click(find('[data-quick-place="chat"]'))
       await settle()
-      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Chat opens on the first press")
+      assert.ok(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]'), "Chat opens on the first press")
       absent("h2", "with no thread's header")
     },
   )
@@ -818,7 +818,7 @@ test("the phone gear opens Settings as a screen of its own", async () => {
       assert.match(page(), /Appearance/)
       await click(find('button[aria-label="Back"]'))
       await settle()
-      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back returns to Chat")
+      assert.ok(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]'), "Back returns to Chat")
 
       await click(find('button[aria-label^="Menu"]'))
       await click(find('aside[aria-label="Menu"] button[aria-label="Settings"]'))
@@ -939,7 +939,7 @@ test("system back from Developer returns to the Settings list", async () => {
         )
         await click(find("[data-step-back]"))
         await settle()
-        assert.ok(find('textarea[aria-label="Message Hermes"]'), "the next back returns to Chat")
+        assert.ok(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]'), "the next back returns to Chat")
       },
     )
   } finally {
@@ -1043,7 +1043,7 @@ test("the Threads box opens the blank new thread screen with staged files, skill
           () => !find('[role="dialog"][aria-label="Add to your message"]'),
           "picking a file closes +",
         )
-        assert.match(document.body.textContent ?? "", /notes\.txt/, "the file chip sits on the box")
+        assert.ok(find('[aria-label="1 file attached"]'), "the compact box shows the staged file count")
         assert.equal(listBox()?.value, "", "the typed words stay empty for the file alone")
         await click(listBox())
         await until(
@@ -1051,12 +1051,12 @@ test("the Threads box opens the blank new thread screen with staged files, skill
           "clicking the Threads composer opens the blank new thread screen",
         )
         await until(
-          () => Boolean(find('textarea[aria-label="Message Hermes"]')),
+          () => Boolean(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]')),
           "the blank new thread composer draws",
         )
         assert.equal(
           document.activeElement,
-          find('textarea[aria-label="Message Hermes"]'),
+          find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]'),
           "the blank new thread composer takes focus",
         )
         assert.ok(
@@ -1543,10 +1543,10 @@ test("More opens Projects, and the hub menu still opens Roster", async () => {
     async () => {
       await settle()
       await openMorePlace("projects")
-      assert.equal(find('textarea[aria-label="Message Hermes"]'), null, "Projects is open")
+      assert.equal(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]'), null, "Projects is open")
       await click(find('[data-quick-place="chat"]'))
       await settle()
-      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back lands on Main chat")
+      assert.ok(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]'), "Back lands on Main chat")
       await click(find('[aria-label^="Menu"]'))
       await click(find('[aria-label$="Switch bots"]'))
       await leave()
@@ -1766,7 +1766,7 @@ test("the Chat shortcut from Threads returns to Main as a top-level page change"
         assert.ok(find('button[aria-label*="Tap for its profile"]'), "Threads uses the hub header")
         await click(find('[data-quick-place="chat"]'))
         await settle()
-        assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back lands on Main chat")
+        assert.ok(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]'), "Back lands on Main chat")
         assert.equal(calls, 1, "Back runs in a view transition")
         assert.equal(root.dataset.page, "top", "a page over Chat leaves as any top-level page does")
         await finish()
@@ -1916,7 +1916,7 @@ test("a deep-linked Advanced settings page still steps back through a page it op
       assert.match(main(), /Gotsntfy/, "the system back returns to Advanced settings")
       await click(find('main [aria-label="Back"]'))
       await settle()
-      assert.ok(find('textarea[aria-label="Message Hermes"]'), "Back reaches Main, not an unvisited profile")
+      assert.ok(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]'), "Back reaches Main, not an unvisited profile")
     },
   )
   globalThis.fetch = realFetch
@@ -2642,9 +2642,9 @@ test("browse is the way into your Chrome, and one that isn't set up opens a chat
         "https://github.com/anomalyco/browse",
       )
       await press("main button", "Ask Hermes to set up")
-      const box = () => find('textarea[aria-label="Message Hermes"]') as HTMLTextAreaElement | null
-      await until(() => /browse install/.test(box()?.value ?? ""), "the setup waits in the box")
-      assert.equal(box()?.value, SETUP_PROMPT)
+      const box = () => find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]') as HTMLTextAreaElement | null
+      await until(() => /browse install/.test(box()?.value ?? box()?.textContent ?? ""), "the setup waits in the box")
+      assert.equal(box()?.value ?? box()?.textContent, SETUP_PROMPT)
       assert.deepEqual(wrote, [["browse", { mode: "browse" }]], "nothing is sent for you")
     },
   )
@@ -3320,7 +3320,7 @@ test("Android back runs the page transition its header Back runs", async () => {
       </BrowserRouter>,
       async () => {
         await settle()
-        await until(() => Boolean(find("textarea")), "chat loads")
+        await until(() => Boolean(find("textarea, [data-compact-chat] button[data-slot=\"composer-field\"]")), "chat loads")
         await openSettingsAppearance()
         await vt.endAll()
 
@@ -3384,7 +3384,7 @@ test("browser Back and Forward animate their page transitions", async () => {
       </BrowserRouter>,
       async () => {
         await settle()
-        await until(() => Boolean(find("textarea")), "chat loads")
+        await until(() => Boolean(find("textarea, [data-compact-chat] button[data-slot=\"composer-field\"]")), "chat loads")
         await openSettingsAppearance()
         await vt.endAll()
 
@@ -3469,7 +3469,7 @@ test("a browser Back keeps the old page until its transition takes the old snaps
       </BrowserRouter>,
       async () => {
         await settle()
-        await until(() => Boolean(find("textarea")), "chat loads")
+        await until(() => Boolean(find("textarea, [data-compact-chat] button[data-slot=\"composer-field\"]")), "chat loads")
         await openSettingsAppearance()
         await vt.endAll()
 
@@ -3527,7 +3527,7 @@ test("Android back morphs the profile like the header Back button", async () => 
       </BrowserRouter>,
       async () => {
         await settle()
-        await until(() => Boolean(find("textarea")), "chat loads")
+        await until(() => Boolean(find("textarea, [data-compact-chat] button[data-slot=\"composer-field\"]")), "chat loads")
         await click(find('button[aria-label*="Tap for its profile"]'))
         await until(() => Boolean(find('[aria-label="Profile sections"]')), "profile draws")
         await vt.endAll()

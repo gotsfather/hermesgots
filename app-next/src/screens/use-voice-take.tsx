@@ -6,6 +6,7 @@
 import {
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   type PointerEvent,
@@ -23,6 +24,7 @@ import { logTake } from "@/lib/log-take"
 import { HostSaid, readDictation, type Connection, type DictationReady } from "@/chat-next/api"
 import { tell } from "@/lib/tell"
 import { play, useMicSounds } from "@/lib/sounds"
+import { useOnline, useReach } from "@/lib/use-reach"
 
 /** A press on the mic held this long talks until you let go; today's app's own. */
 const MIC_HOLD_MS = 400
@@ -80,6 +82,77 @@ export interface VoiceTake {
   micOff: boolean
   /** Why the mic can't hear you, said on the box's edge; cleared once the host can hear you. */
   note?: string
+}
+
+/** Readiness belongs to the actual selected STT route, never to the absence of an error.
+ * Unknown settings, pending host capability and an offline host never show a ready microphone.
+ * The deliberate mic press still runs the existing take preflight. */
+export function useComposerDictationReady(
+  connection: Connection | undefined,
+  enabled: boolean,
+): boolean {
+  const server = connection?.server,
+    key = connection?.key
+  const online = useOnline()
+  const reach = useReach(server ? { baseUrl: server } : undefined)
+  const scope = useMemo(
+    () => ({ enabled, server, key, online, reach }),
+    [enabled, server, key, online, reach],
+  )
+  const [answer, setAnswer] = useState<{ scope: typeof scope; ready: boolean }>()
+  useEffect(() => {
+    if (!scope.enabled) return
+    let live = true,
+      generation = 0
+    let permission: PermissionStatus | undefined
+    const refresh = async () => {
+      const mine = ++generation
+      let ready = false
+      try {
+        if (canRecord()) {
+          const next = await navigator.permissions
+            ?.query({ name: "microphone" as PermissionName })
+            .catch(() => undefined)
+          if (!live || mine !== generation) return
+          permission?.removeEventListener?.("change", changed)
+          permission = next
+          permission?.addEventListener?.("change", changed)
+          if (permission?.state !== "denied") {
+            const local = await localTakeSetup()
+            if (!live || mine !== generation) return
+            ready = local.local
+              ? !local.problem
+              : Boolean(
+                  scope.online &&
+                  scope.reach === "online" &&
+                  scope.server &&
+                  scope.key &&
+                  (await readDictation({ server: scope.server, key: scope.key })).ready,
+                )
+          }
+        }
+      } catch {
+        /* Unknown readiness must not route audio by guesswork. */
+      }
+      if (live && mine === generation) setAnswer({ scope, ready })
+    }
+    const changed = () => {
+      if (!live || document.visibilityState === "hidden") return
+      setAnswer({ scope, ready: false })
+      void refresh()
+    }
+    void refresh()
+    window.addEventListener("focus", changed)
+    document.addEventListener("visibilitychange", changed)
+    return () => {
+      live = false
+      generation++
+      permission?.removeEventListener?.("change", changed)
+      window.removeEventListener("focus", changed)
+      document.removeEventListener("visibilitychange", changed)
+    }
+  }, [scope])
+  return Boolean(enabled && answer?.scope === scope && answer.ready)
 }
 
 export function useVoiceTake({

@@ -1,3 +1,4 @@
+import { PlaceWriterSlots } from "@/components/place-writer"
 /**
  * Canvas in Lineup: every bot's canvases, each as its card or its widget, wearing its bot's face.
  * The bot on the send button makes the next one.
@@ -11,7 +12,6 @@ import { STARTERS, leadParts, shownCanvases } from "@/components/canvas-data"
 import { CanvasHome, CanvasStartSheet } from "@/components/canvas-pages"
 import {
   Gather,
-  InSlot,
   LineupWide,
   PlaceBox,
   boardOf,
@@ -114,7 +114,7 @@ function Page({
         ))}
         empty={!views.length}
       />
-      <InSlot slot={slots.dock}>
+      <PlaceWriterSlots slots={slots} enabled={able.length > 0} scope="lineup-canvas" title="Canvas" text={text} placeholder="Make something…" hasFiles={files.length > 0} onPlus={() => setSheet("start")} dock={<>
         {able.length > 0 && (
           <PlaceBox
             faces={faces}
@@ -150,8 +150,7 @@ function Page({
             }
           />
         )}
-      </InSlot>
-      <InSlot slot={slots.over}>
+      </>} over={<>
         <input
           ref={picker}
           type="file"
@@ -183,7 +182,8 @@ function Page({
         {boards.map(({ bot, board }) => (
           <Fragment key={bot.id}>{board.over}</Fragment>
         ))}
-      </InSlot>
+      </>} />
+
     </>
   )
 }

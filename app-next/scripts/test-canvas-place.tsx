@@ -1,3 +1,4 @@
+import { openPlaceWriter } from "./place-writer-kit"
 /**
  * Canvas with a real bot: the host's records read into cards, its builds into versions, the faces
  * kept in step with what the host still has, and the place drawing its home (or saying the host
@@ -426,6 +427,7 @@ test("Canvas starts a page from the bottom box, with ideas and files", async () 
     "startpage",
     ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
+      await openPlaceWriter()
       assert.deepEqual(
         startRadios().map((b) => b.textContent?.trim()),
         ["Page", "Widget"],
@@ -499,6 +501,7 @@ test("Canvas start uploads a picked file before creating the canvas", async () =
     "startpick",
     ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
+      await openPlaceWriter()
       const picker = find('input[type="file"][multiple]')
       if (!(picker instanceof HTMLInputElement)) throw new Error("the canvas file picker")
       const file = new File(["x"], "photo.jpg", { type: "image/jpeg" })
@@ -544,6 +547,7 @@ test("Canvas start uploads a pasted file and names it in the canvas's first turn
     "startpaste",
     ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
+      await openPlaceWriter()
       const file = new File(["hello"], "notes.txt", { type: "text/plain" })
       const event = await paste(find('textarea[aria-label="Make something…"]'), [file])
       assert.equal(event.defaultPrevented, true, "the start box takes the pasted file")
@@ -589,6 +593,7 @@ test("the empty home's start box pastes and picks files before creating the canv
     "emptyfiles",
     ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
+      await openPlaceWriter()
       await until(
         () => Boolean(find('textarea[aria-label="Make something…"]')),
         "the start box sits on the empty home",
@@ -676,6 +681,7 @@ test("Canvas starts a widget from the bottom box with the widget prompt", async 
     "startwidget",
     ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
+      await openPlaceWriter()
       await click(startRadios()[1])
       await typeInto(find('textarea[aria-label="Start a widget"]'), "This month’s total")
       await click(find('form button[type="submit"]'))

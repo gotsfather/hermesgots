@@ -291,8 +291,8 @@ test("a code start box activates its composer on click or focus", async () => {
         <LinkedStarter onActivate={() => (opened += 1)} />
       </DeviceProvider>,
       async () => {
-        const chipSel = 'button[aria-label^="How hard it thinks"]'
-        await until(() => Boolean(find(chipSel)), "the thinking chip draws")
+        await until(() => Boolean(find("textarea")), "the compact field draws")
+        assert.equal(find('button[aria-label^="How hard it thinks"]'), null, "thinking stays in the full writer")
         assert.equal(
           find("textarea")?.getAttribute("inputmode"),
           "none",
@@ -335,7 +335,7 @@ test("the shared start box pulls the thinking chip in against + in Code and Thre
     for (const fixedCode of [true, false]) {
       await mount(
         <DeviceProvider device="phone">
-          <LinkedStarter fixedCode={fixedCode} onActivate={() => undefined} />
+          <LinkedStarter fixedCode={fixedCode} />
         </DeviceProvider>,
         async () => {
           await until(() => Boolean(find(chipSel)), "the thinking chip draws beside +")

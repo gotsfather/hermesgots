@@ -991,7 +991,15 @@ wide on a phone and 448px wider, with 22px corners. The composer is one box in o
 16px from the sides, growing with the words to eight lines and then scrolling: two rows, at least
 90px tall, when it carries leading controls (`+`, the thinking chip, the crosshair) — the words
 full width on top and the controls on the row under them; one 52px row when it carries only a
-trailing action button, growing to two rows as soon as the words become multiline. Its 44px send
+trailing action button, growing to two rows as soon as the words become multiline. On phone widths
+below 768px, the resting composer is a 52px launcher: +, a single preview line, and one 44px
+trailing action. It hides context chips (not the selected context), attachment rows and Thinking;
+tap its field to open the existing full-page writer. Empty and affirmatively ready STT shows the
+mic in the trailing slot, otherwise disabled Send. A held draft's arrow reviews the actual target
+and existing writer before sending, never starts hidden work. In a working chat with no draft,
+the existing Stop action remains available. Back keeps the unsent draft, and open voice, approval,
+and other blocking controls remain the real interface. Larger widths keep the full existing box.
+The full writer's 44px send
 button stands in the row from the start — muted until there is something to send, then the bot's
 colour — becomes Stop when the box is empty and the bot is working, with the mic beside it whether
 the box holds words or not; what the mic hears lands at the caret the take started from. A coding

@@ -8,6 +8,9 @@ Threads is one bot’s side chats: exactly what the chat list holds, without the
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
 
+
+On phones below 768px the board rests as a single 52px launcher, with no context or attachment rows; the full existing `/threads/new` writer opens via the same container morph and retains the unsent draft and staged files on Back. Its draft arrow reviews rather than submitting. The mic appears only when the selected STT route has confirmed readiness. Lineup preserves its chosen recipient and existing first-message writer.
+
 ## Moments
 
 Each moment is one Screens story. A line reads: the story's name in bold, the screen's

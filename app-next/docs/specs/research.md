@@ -8,6 +8,9 @@ Your bot reads widely and writes back with a source on every sentence. The page 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
 
+
+Below 768px the resting Research start is the shared compact launcher. Its full-page writer retains the original mission type, target, attachments and controller; only explicit existing actions start research.
+
 ## Moments
 
 Each moment is one Screens story. A line reads: the story's name in bold, the screen's

@@ -1,3 +1,4 @@
+import { openPlaceWriter } from "./place-writer-kit"
 /**
  * Routines with a real bot: the host's jobs as a day plan, a routine's page with its runs, and the
  * controls the host offers; Skip stays hidden, since no host can skip one run yet.
@@ -335,6 +336,7 @@ test("an ask the host never took goes back in the box, not into the plan", async
       await settle()
       await settle()
       await settle()
+      await openPlaceWriter()
       const box = find("form textarea[aria-label]") as HTMLTextAreaElement
       assert.ok(box, "the ask box")
       const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!

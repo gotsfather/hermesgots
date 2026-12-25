@@ -527,6 +527,7 @@ test("clicking the board composer carries the whole code draft to /code/new and 
   globalThis.fetch = host(FEATURES, projects, wrote)
   try {
     for (const wide of [false, true]) {
+      wrote.length = 0
       await db.conversations.clear()
       await db.profiles.clear()
       await db.profiles.put(profile(`code-draft-${wide ? "wide" : "phone"}`))
@@ -543,10 +544,12 @@ test("clicking the board composer carries the whole code draft to /code/new and 
             field.dispatchEvent(new Event("input", { bubbles: true }))
           })
         }
-        await until(
-          () => Boolean(box()) && Boolean(find('button[aria-label^="Project:"]')),
-          "the board composer and project chip draw",
-        )
+        await until(() => Boolean(box()), "the board composer draws")
+        if (!wide) {
+          assert.equal(find('button[aria-label^="Project:"]'), null, "the phone launcher hides context")
+          await click(box())
+        }
+        await until(() => Boolean(find('button[aria-label^="Project:"]')), "the full project's chip draws")
         await typeWords("Build a quieter sidebar")
         await click(find('button[aria-label^="Project:"]'))
         const picker = () =>
@@ -598,7 +601,7 @@ test("clicking the board composer carries the whole code draft to /code/new and 
           "the mode badge takes Plan",
         )
         const draft = box()?.value
-        await click(box())
+        if (wide) await click(box())
         await until(
           () => find("[data-address]")?.textContent === "/bot/p1/code/new",
           "clicking the composer opens the full New code session page",
@@ -628,18 +631,22 @@ test("clicking the board composer carries the whole code draft to /code/new and 
         )
         await until(() => Boolean(box()), "the board composer draws again")
         assert.equal(box()?.value, draft, "the words come back to the board")
-        assert.ok(find('button[aria-label="Project: Website"]'), "the picked project comes back")
+        if (wide) assert.ok(find('button[aria-label="Project: Website"]'), "the picked project comes back")
+        else assert.equal(find('button[aria-label="Project: Website"]'), null, "phone context stays hidden")
         assert.equal(
           find('button[aria-label^="Add a photo"]')?.getAttribute("aria-label"),
           "Add a photo, file or skill. Mode: Plan",
           "the mode comes back",
         )
-        assert.ok(find('button[aria-label="Remove request.txt"]'), "the staged file comes back")
+        if (wide) assert.ok(find('button[aria-label="Remove request.txt"]'), "the staged file comes back")
+        else assert.ok(find('[aria-label="1 file attached"]'))
         await click(box())
         await until(
           () => Boolean(find('ul[aria-label="Repositories"]')),
           "the full page opens again",
         )
+        assert.ok(find('button[aria-label="Project: Website"]'), "the picked project is restored")
+        assert.ok(find('button[aria-label="Remove request.txt"]'), "the staged attachment is restored")
         assert.deepEqual(
           [...document.querySelectorAll('ul[aria-label="Repositories"] button')].map((one) =>
             one.getAttribute("aria-pressed"),
@@ -652,9 +659,14 @@ test("clicking the board composer carries the whole code draft to /code/new and 
         await act(async () => {
           find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
         })
+        if (!wide) {
+          await until(() => find("[data-address]")?.textContent === "/bot/p1/code/new", "review opens the original full writer")
+          assert.equal(wrote.some((one) => one.url.endsWith("/workspace")), false, "review never starts a workspace")
+          await act(async () => find("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })))
+        }
         await until(
           () => wrote.some((one) => one.url.endsWith("/workspace")),
-          "the board send starts the worktree",
+          "the explicit send starts the worktree",
         )
         const made = (await db.conversations.toArray())[0]
         assert.deepEqual(made.startRepos, ["/w/beta"], "the board send keeps the repository subset")
@@ -744,7 +756,7 @@ test("the board composer opens /code/new on click and draws no repository icon",
   }
 })
 
-test("a board send with no narrowed repositories leaves the repository list to the host", async () => {
+test("a compact Code launch must review the original repository scope before sending", async () => {
   const realFetch = globalThis.fetch
   const wrote: { url: string; body: unknown }[] = []
   globalThis.fetch = host(FEATURES, PROJECTS, wrote)
@@ -757,6 +769,8 @@ test("a board send with no narrowed repositories leaves the repository list to t
       </MemoryRouter>,
       async () => {
         await until(() => Boolean(find(CODE_BOX)), "the board composer draws")
+        await click(find(CODE_BOX))
+        await until(() => Boolean(find('button[aria-label="Project: Gots"]')), "the existing full writer draws")
         await act(async () => {
           const box = find(CODE_BOX)
           Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
@@ -772,14 +786,10 @@ test("a board send with no narrowed repositories leaves the repository list to t
         )
         const made = (await db.conversations.toArray())[0]
         assert.equal(made?.projectId, "gots")
-        assert.equal(
-          made?.startRepos,
-          undefined,
-          "the board send stores no narrowed repository list",
-        )
+        assert.deepEqual(made?.startRepos, ["/w/hermesgots"], "the full writer records its confirmed repository scope")
         const started = wrote.find((one) => one.url.endsWith("/workspace"))
         const body = (started?.body ?? {}) as { repos?: string[] }
-        assert.equal("repos" in body, false, "the host uses the project's repositories")
+        assert.deepEqual(body.repos, ["/w/hermesgots"], "the host uses the reviewed repository")
       },
     )
   } finally {
@@ -857,6 +867,11 @@ for (const wide of [false, true]) {
           null,
           "no New code session FAB on the board",
         )
+        if (!wide) {
+          assert.equal(find('button[aria-label^="Project:"]'), null)
+          assert.equal(find(CODE_BOX)?.getAttribute("inputmode"), "none")
+          await click(find(CODE_BOX))
+        }
         await until(
           () => Boolean(find('button[aria-label="Project: Gots"]')),
           "the project list settles",
@@ -1360,6 +1375,8 @@ test("with no project ready, Code sends the reader to Projects", async () => {
     assert.match(main(), /Hermes codes in a project\. Make one in Projects first\./)
     assert.ok(button("Open Projects"))
     await until(() => Boolean(find(CODE_BOX)), "the board composer draws")
+    await click(find(CODE_BOX))
+    await until(() => Boolean(find('button[aria-label="Project: Choose a project"]')), "the full writer shows the project picker")
     assert.ok(
       find('button[aria-label="Project: Choose a project"]'),
       "and keeps the project picker",
@@ -1496,6 +1513,8 @@ test("the Code board shows the last five done and loads ten more at a time", asy
 /** Lays every box out as wide as a desktop, so the hub draws a desktop's layout. */
 async function onDesktop(body: () => Promise<void>) {
   const real = Element.prototype.getBoundingClientRect
+  const realWidth = window.innerWidth
+  window.innerWidth = 1440
   Element.prototype.getBoundingClientRect = function () {
     return { ...real.call(this), width: 1440, height: 900 }
   }
@@ -1503,6 +1522,7 @@ async function onDesktop(body: () => Promise<void>) {
     await body()
   } finally {
     Element.prototype.getBoundingClientRect = real
+    window.innerWidth = realWidth
   }
 }
 
@@ -1976,6 +1996,9 @@ test("on a phone a side thread keeps its to-dos on the box, with nothing beside 
         await settle()
         await settle()
         absent('aside[aria-label="The work"]', "no panel beside it on a phone")
+        await until(() => Boolean(find('[data-compact-chat]')), "the compact writer draws")
+        await click(find('[data-compact-chat] [data-slot="composer-field"]'))
+        await until(() => /1 of 2 to-dos done/.test(document.body.textContent ?? ""), "the full composer keeps the to-do control")
         assert.match(
           document.body.textContent ?? "",
           /1 of 2 to-dos done/,

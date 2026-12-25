@@ -174,6 +174,7 @@ export function PromptForm({
   label,
   ariaLabel,
   before,
+  launcherLeading,
   after,
   ready,
   className,
@@ -217,6 +218,8 @@ export function PromptForm({
   /** The accessible name, where it differs from the placeholder. */
   ariaLabel?: string
   before?: ReactNode
+  /** Leading control of the compact, focus-only Spotlight board launcher; not a new editor. */
+  launcherLeading?: ReactNode
   /** What follows the words, told whether anything is typed: the send, stop or talk button. */
   after: (typed: boolean) => ReactNode
   className?: string
@@ -242,13 +245,14 @@ export function PromptForm({
   const sendIt = () => {
     if (onSend && onSend() !== false) play("send")
   }
+  const launcher = launcherLeading !== undefined
   const compact = !before
   const box = useRef<HTMLTextAreaElement>(null)
   const mirror = useRef<HTMLDivElement>(null)
   const [wrapped, setWrapped] = useState(false)
   const wrappedAt = useRef(Infinity)
   const lastEscape = useRef(-Infinity)
-  const twoRow = !compact || (value.length > 0 && (value.includes("\n") || wrapped))
+  const twoRow = !launcher && (!compact || (value.length > 0 && (value.includes("\n") || wrapped)))
   const pasted = (event: ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
     if (!onPasteFiles) return
     const files = pastedFiles(event.clipboardData)
@@ -269,6 +273,11 @@ export function PromptForm({
   )
   const syncWrap = useCallback(
     (el: HTMLTextAreaElement) => {
+      if (launcher) {
+        el.style.height = "24px"
+        el.style.overflowY = "hidden"
+        return
+      }
       fitBox(el)
       if (!compact) return
       const text = el.value
@@ -292,7 +301,7 @@ export function PromptForm({
         setWrapped(false)
       }
     },
-    [compact],
+    [compact, launcher],
   )
   useLayoutEffect(() => {
     const el = box.current
@@ -320,12 +329,20 @@ export function PromptForm({
     return (
       <form
         data-layout={twoRow ? "two-row" : "single-row"}
-        className={cn(twoRow ? "flex flex-col" : COMPOSER_SINGLE_ROW, className)}
+        className={cn(
+          twoRow
+            ? "flex flex-col"
+            : launcher
+              ? "flex min-h-[52px] items-center gap-1 px-1 py-1"
+              : COMPOSER_SINGLE_ROW,
+          className,
+        )}
         onSubmit={(e) => {
           e.preventDefault()
           if (typed) sendIt()
         }}
       >
+        {launcher && launcherLeading}
         <div
           data-slot="composer-field"
           className={cn(
@@ -340,6 +357,7 @@ export function PromptForm({
               data-setup-anchor={fieldGuideAnchor}
               ref={attachBox}
               rows={1}
+              wrap={launcher ? "off" : undefined}
               value={value}
               onChange={(e) => onChange?.(e.target.value, e.target.selectionStart)}
               onSelect={(e) =>
@@ -376,11 +394,12 @@ export function PromptForm({
               aria-label={ariaLabel ?? label}
               className={cn(
                 "block max-h-[192px] w-full min-w-0 resize-none overflow-hidden bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground",
-                marked && "text-transparent caret-foreground",
+                marked && !launcher && "text-transparent caret-foreground",
+                launcher && "overflow-hidden text-ellipsis whitespace-nowrap",
                 inputClassName,
               )}
             />
-            {marked && (
+            {marked && !launcher && (
               <div
                 ref={attachMirror}
                 aria-hidden="true"

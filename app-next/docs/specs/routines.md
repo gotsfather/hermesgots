@@ -8,6 +8,9 @@ Routines are what your bot does on its own, on a schedule. The home answers two 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
 
+
+Below 768px the resting Routines start is the shared compact launcher. Its full-page writer retains the original routine composer and controller, with no routine started merely by opening.
+
 ## Moments
 
 Each moment is one Screens story. A line reads: the story's name in bold, the screen's

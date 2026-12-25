@@ -1,3 +1,4 @@
+import { openPlaceWriter } from "./place-writer-kit"
 /**
  * Meetings with a real bot: the host's meetings on the home (in progress, every open to-do, then by
  * week), a meeting's page with its summary and topics, and only the controls the host offers: ticking
@@ -184,6 +185,7 @@ test("Meetings starts Record, Upload and Ask from the bottom box", async () => {
   await withHost("startbox", ["meetings", "meetings_ask"], async () => {
     await on("/bot/p1/meetings", async () => {
       await settled()
+      await openPlaceWriter()
       const radios = [
         ...document.querySelectorAll(
           '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
@@ -247,6 +249,7 @@ test("Meetings Ask sends to the picked meeting", async () => {
     async (wrote) => {
       await on("/bot/p1/meetings", async () => {
         await settled()
+        await openPlaceWriter()
         const radios = [
           ...document.querySelectorAll(
             '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
@@ -309,6 +312,7 @@ test("a host that can't transcribe fades Record and says why", async () => {
     async () => {
       await on("/bot/p1/meetings", async () => {
         await settled()
+        await openPlaceWriter()
         const rowButton = [
           ...document.querySelectorAll(
             '[role="radiogroup"][aria-label="What to start"] [role="radio"]',
@@ -531,6 +535,7 @@ test("leaving Meetings mid-recording closes the microphone and keeps what was he
     await withHost("leave", ["meetings"], async () => {
       await on("/bot/p1/meetings", async () => {
         await settled()
+        await openPlaceWriter()
         await click(labelled("Start recording"))
         await settled()
         assert.equal(opened, 1)

@@ -1,3 +1,4 @@
+import { openPlaceWriter } from "./place-writer-kit"
 /**
  * Shelf with a real bot: the host's shelf on the home (the pick for your time, what was just saved,
  * everything by kind), an item's page with why it was saved and what the host read, the fixes for
@@ -180,6 +181,7 @@ test("Shelf draws the pick for your time, what was just saved and everything rea
   await withHost("home", ["shelf"], async () => {
     await on("/bot/p1/shelf", async () => {
       await settled()
+      await openPlaceWriter()
       assert.match(main(), /1 saved · 1 unread/)
       const just = find('section[aria-label="Just saved"]')?.textContent ?? ""
       assert.match(just, /Agent tool design.*Reading…/)
@@ -196,6 +198,8 @@ test("Shelf draws the pick for your time, what was just saved and everything rea
       ].map((b) => b.textContent?.trim())
       assert.deepEqual(startChoices, ["Save", "Upload"])
       assert.ok(find('textarea[aria-label="Save to Shelf"]'))
+      await click(find('button[aria-label="Back to Shelf"]'))
+      await settled()
       await click(button("30 min"))
       assert.match(
         find('section[aria-label="Got some time?"]')?.textContent ?? "",
@@ -261,6 +265,7 @@ test("a host that answers from the shelf names what it used", async () => {
   await withHost("ask", ["shelf", "shelf_ask"], async (wrote) => {
     await on("/bot/p1/shelf", async () => {
       await settled()
+      await openPlaceWriter()
       const box = find('textarea[aria-label="Ask your shelf"]')
       if (!(box instanceof HTMLTextAreaElement)) assert.fail("the box is on screen")
       assert.equal(box.placeholder, "Ask what you saved…")
@@ -409,6 +414,7 @@ test("Save on the home keeps a link, words or a file", async () => {
   await withHost("save", ["shelf"], async (wrote) => {
     await on("/bot/p1/shelf", async () => {
       await settled()
+      await openPlaceWriter()
       const startRadio = (name: string) =>
         [
           ...document.querySelectorAll(
@@ -463,6 +469,7 @@ test("Shelf keeps the typed words when the choice switches", async () => {
   await withHost("switch", ["shelf", "shelf_ask"], async () => {
     await on("/bot/p1/shelf", async () => {
       await settled()
+      await openPlaceWriter()
       const radios = [
         ...document.querySelectorAll(
           '[role="radiogroup"][aria-label="What to start"] [role="radio"]',

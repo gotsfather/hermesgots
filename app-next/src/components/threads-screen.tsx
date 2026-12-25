@@ -36,6 +36,8 @@ import { BarButton as ActionButton, SelectionBar } from "./selection"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
 import type { FaceChoice } from "./use-send-face"
+import type { ThreadStartCarry } from "@/lib/thread-start-carry"
+import type { RefObject } from "react"
 import { useThreadStart, type ThreadsSend } from "./thread-start"
 import { NearRows } from "./near-rows"
 import { ThreadRow } from "./thread-row"
@@ -106,9 +108,11 @@ export interface ThreadsListProps {
   /** The box under the list: its first message starts a thread. */
   onNew: (text: string, extra?: ThreadsSend, to?: Bot) => void
   /** The box's mic: a new thread opens with the mic on. */
-  onStartWith?: (how: "talk", text: string) => void
+  onStartWith?: (how: "talk", text: string, extra?: ThreadsSend) => void
   /** Opens the blank new thread page when the reader clicks or focuses the box. */
   onNewScreen?: (extra?: ThreadsSend) => void
+  carry?: RefObject<ThreadStartCarry | undefined>
+  shown?: boolean
   /** Says a sentence in passing; without it the list draws its own toast. */
   say?: (text: string, sound?: SoundName) => void
   /** Threads just deleted, so a screen showing one of them can leave it. */
@@ -136,6 +140,8 @@ export function useThreadsList({
   onNew,
   onStartWith,
   onNewScreen,
+  carry,
+  shown,
   say,
   onRemoved,
   start = "all",
@@ -172,6 +178,8 @@ export function useThreadsList({
     onNew,
     onStartWith,
     onActivate: onNewScreen,
+    carry,
+    shown,
     autoFocus,
     start,
     tell,
