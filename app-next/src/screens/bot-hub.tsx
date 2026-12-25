@@ -372,7 +372,19 @@ function BotHubFor({
     if (composeOpen) return
     const query = new URLSearchParams(location.search)
     query.set("compose", "1")
-    boxPage(() => navigate(`${location.pathname}?${query}${location.hash}`, { state: location.state }))
+    boxPage(() => navigate(`${location.pathname}?${query}${location.hash}`, {
+      state: { ...location.state, compactComposerOpened: true },
+    }))
+  }
+  const closeCompose = () => {
+    if (location.state?.compactComposerOpened) return void back()
+    // A directly restored writer may have no same-conversation history entry to pop.
+    const query = new URLSearchParams(location.search)
+    query.delete("compose")
+    const search = query.toString()
+    boxPage(() => navigate(`${location.pathname}${search ? `?${search}` : ""}${location.hash}`, {
+      replace: true, state: location.state,
+    }))
   }
   const pagePlace: HubPlaceId | null = isHubPlace(page) ? page : null
   const pageHome = pagePlace !== null
@@ -414,7 +426,7 @@ function BotHubFor({
     opens,
     composeOpen,
     onOpenCompose: narrowCompose && canComposeHere ? openCompose : undefined,
-    onCloseCompose: () => void back(),
+    onCloseCompose: closeCompose,
     threadCarry: fromLauncher ? threadCarry : undefined,
     onScreen: !passing && (page === "chat" || (page === "threads" && Boolean(thread))),
     onAgent: (agent) => openAgentRef.current(agent.session),
@@ -1046,7 +1058,7 @@ function BotHubFor({
     composeOpen || newCode || blankNew ? (
       // Back is a plain history step: the pop picks its move from where it lands, the box gliding
       // up only onto the list it came from (`popMotionFor`), so header and system Back agree.
-      <StartBack phone={device === "phone"} backTo={backTo} onBack={() => void back()} />
+      <StartBack phone={device === "phone"} backTo={backTo} onBack={composeOpen ? closeCompose : () => void back()} />
     ) : opens !== undefined && !blankNew ? (
       <ThreadBar
         bot={bot}

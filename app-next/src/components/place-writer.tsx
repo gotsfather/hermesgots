@@ -28,6 +28,7 @@ export interface PlaceWriterOptions {
 }
 const round = "inline-flex size-11 shrink-0 items-center justify-center rounded-full"
 
+// oxlint-disable-next-line react/only-export-components
 export function usePlaceWriter(options: PlaceWriterOptions) {
   const { enabled, scope, title, text, placeholder, bot, hasFiles, onTalk } = options
   const wide = useWide()
@@ -38,7 +39,9 @@ export function usePlaceWriter(options: PlaceWriterOptions) {
   const opener = useRef<HTMLButtonElement>(null)
   const action = useRef<"focus" | "plus" | "talk" | undefined>(undefined)
   const recent = useRef(options)
-  recent.current = options
+  useEffect(() => {
+    recent.current = options
+  }, [options])
   const showing = compact && opened === scope
   if (opened !== undefined && (!compact || opened !== scope)) {
     setOpened(undefined)

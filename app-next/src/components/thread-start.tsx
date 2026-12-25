@@ -112,7 +112,7 @@ export function useThreadStart({
   fixedCode = false,
   talkInPlace = false,
   onActivate,
-  carry,
+  carry: carryRef,
   autoFocus,
   scope = botId,
 }: ThreadStartOptions) {
@@ -188,15 +188,17 @@ export function useThreadStart({
   }
   // Only the real Threads board consumes its writer's returned unsent draft.
   useEffect(() => {
-    if (!shown || !carry || carry.current?.botId !== botId) return
-    const held = carry.current
-    carry.current = undefined
+    if (!shown || !carryRef || carryRef.current?.botId !== botId) return
+    const held = carryRef.current
+    carryRef.current = undefined
     if (!held) return
     draft.set(held.text)
+    // A native writer has closed: reconcile its external draft snapshot into this board.
+    // oxlint-disable-next-line react/set-state-in-effect
     setStaged(stage([], held.files).staged)
     setMentions(held.mentions)
     setModelPick(held.modelChoice ? { used: true, pick: chosenOf(held.modelChoice) } : undefined)
-  }, [shown, carry, botId, draft])
+  }, [shown, carryRef, botId, draft])
   const sendFace = useSendFace(faces)
   // The model belongs to the bot it was picked on, so another bot starts on its own.
   const [seenBot, setSeenBot] = useState(botId)
@@ -520,8 +522,8 @@ export function useThreadStart({
         onActivate
           ? () => {
               const files = staged.map((one) => one.file)
-              if (compactLauncher && !fixedCode && carry && botId) {
-                carry.current = {
+              if (compactLauncher && !fixedCode && carryRef && botId) {
+                carryRef.current = {
                   botId,
                   text: draft.get(),
                   files,
@@ -630,8 +632,8 @@ export function useThreadStart({
                   setModelPick(undefined)
                   setModelOpen(false)
                 } else {
-                  if (compactLauncher && carry && botId) {
-                    carry.current = {
+                  if (compactLauncher && carryRef && botId) {
+                    carryRef.current = {
                       botId,
                       text: draft.get(),
                       files: [],

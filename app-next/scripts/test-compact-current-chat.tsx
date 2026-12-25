@@ -101,6 +101,30 @@ test("Main and existing thread open their own writer and Back retains words with
         },
       )
     }
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads/thread1?compose=1"]}>
+        <Routes>
+          <Route
+            path="/bot/:botId/*"
+            element={
+              <>
+                <Where />
+                <BotHubScreen />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => !!textarea(), "the directly restored writer draws")
+        await click(find('button[aria-label^="Back to"]'))
+        await until(
+          () => !!launcher() && address() === "/bot/p1/threads/thread1",
+          "close returns to the same conversation even without a writer history entry",
+        )
+        assert.equal(runRequests, 0)
+      },
+    )
   } finally {
     globalThis.fetch = realFetch
     await db.profiles.clear()

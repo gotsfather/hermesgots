@@ -4,6 +4,7 @@
  * read in the hook drew all of that again on every key.
  */
 import { countRenders } from "./component-renders.mjs"
+import { openPlaceWriter } from "./place-writer-kit"
 
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
@@ -60,6 +61,8 @@ const routes = (
 test("typing in Lineup's Threads box draws the box, not every bot's lists", async () => {
   await db.profiles.bulkPut([ADA, BEN])
   await mount(<MemoryRouter initialEntries={["/all/threads"]}>{routes}</MemoryRouter>, async () => {
+    await settle()
+    await openPlaceWriter()
     await settle()
     const page = countRenders("LineupFor")
     const box = countRenders("StartBoxBase")

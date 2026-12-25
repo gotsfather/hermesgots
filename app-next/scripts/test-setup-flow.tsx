@@ -57,7 +57,7 @@ test("home opens with local bots and no account or vault", async () => {
       </MemoryRouter>,
       async () => {
         await until(
-          () => Boolean(find('textarea[aria-label="Message Hermes"]')),
+          () => Boolean(find('[data-compact-chat] button[aria-label="Message Hermes. Open full composer"]')),
           "the local bot's chat opens with no account or vault",
         )
         await settle()
