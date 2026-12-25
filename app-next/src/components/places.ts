@@ -3,11 +3,11 @@ import {
   AudioLinesIcon,
   CodeXmlIcon,
   FolderIcon,
-  FrameIcon,
   HistoryIcon,
   LayersIcon,
   LibraryBigIcon,
   MessageCircleIcon,
+  ShapesIcon,
   StoreIcon,
   TelescopeIcon,
   UsersIcon,
@@ -21,7 +21,7 @@ export const ALL_THREADS = "threads" as const
 
 export const HUB_PLACES: readonly { id: HubPlaceId; name: string; icon: LucideIcon }[] = [
   { id: "chat", name: "Chat", icon: MessageCircleIcon },
-  { id: "canvas", name: "Canvas", icon: FrameIcon },
+  { id: "canvas", name: "Canvas", icon: ShapesIcon },
   { id: "research", name: "Research", icon: TelescopeIcon },
   { id: "meetings", name: "Meetings", icon: AudioLinesIcon },
   { id: "shelf", name: "Shelf", icon: LibraryBigIcon },
@@ -37,6 +37,6 @@ const HUB_META = new Map(HUB_PLACES.map((one) => [one.id, one]))
 
 /** A place's own name and icon; a canvas added to Places is named by its hub's line, else Canvas. */
 export function hubPlace(id: PlaceId) {
-  if (isCanvasPlace(id)) return { id, name: "Canvas", icon: FrameIcon }
+  if (isCanvasPlace(id)) return { id, name: "Canvas", icon: ShapesIcon }
   return HUB_META.get(id) ?? { id, name: id, icon: MessageCircleIcon }
 }

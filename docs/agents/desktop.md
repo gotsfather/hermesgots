@@ -22,7 +22,8 @@ rest). The bundle lands in `app-next/src-tauri/target/release/bundle/` — or
 and `dmg/`.
 
 No Linux gate builds it, since Tauri does not cross-compile for macOS:
-`.github/workflows/macos.yml` builds the universal bundle on `macos-latest`. It runs on a push to `main` that touches the
+`.github/workflows/macos.yml` builds the universal bundle on `macos-latest`, or on the owner's own Mac when GitHub has no runner to give
+(`docs/agents/ci.md`). It runs on a push to `main` that touches the
 app, on a pull request only where it changes the Mac app's own code (`docs/agents/ci.md` lists the paths), and by
 hand on any branch, and keeps the dmg as `gots-macos-dmg`, which is what anyone downloads.
 
@@ -41,6 +42,11 @@ hand on any branch, and keeps the dmg as `gots-macos-dmg`, which is what anyone 
   a Cmd-click, which the plugin skips, would otherwise go nowhere.
 - A press with no target — a `Link`, a route the page pushes — stays the page's. Do not send one
   through the shell.
+
+`gots://` links come the other way. `tauri.conf.json` registers the scheme, and `onDesktopLink` hands
+each address to `onAppLink` (`app-next/src/lib/native.ts`), the one listener the Android app uses too. A
+server's sign-in comes back through one (ADR 0324). macOS reads the scheme from the installed bundle,
+so `desktop:dev` never receives one.
 
 `isNative()` stays false in the shell, so every Capacitor path keeps its browser fallback; a change
 that needs a *Mac* native call is a new line in `desktop.ts` and a command in `app-next/src-tauri/src/lib.rs`.
@@ -114,7 +120,8 @@ The app updates itself from the repository's GitHub releases, without the App St
 checks its channel's feed thirty seconds after launch, every six hours and when the channel
 changes, installs that build over the bundle on disk, and then asks *Restart* or *Later* in a native
 dialog. Settings › This device › Updates (`components/update-channel-row.tsx`, through the shell's
-`update_channel` and `set_update_channel` commands) picks the channel: **Stable**, the newest dated
+`update_channel`, `set_update_channel` and `check_for_update` commands) picks the channel, and its
+check button checks and installs at once: **Stable**, the newest dated
 release, or **Latest**, `mac.json` on the rolling `latest` pre-release, whose Mac files every
 merge's `macos.yml` run replaces.
 
@@ -180,8 +187,6 @@ Each is a Capacitor path with no desktop equivalent, and each falls back rather 
   to a host inherits that host's account instead.
 - **Push notifications.** macOS pushes need APNs and a signed app; without one the app polls while
   it is open, as a browser tab does.
-- **`gots://` deep links.** The sign-in return, a Server access handoff and the push reply links open
-  nothing, since the bundle declares no URL scheme. The manual link form covers a new install.
 - **Bluetooth (the Charm screen)**, the Android back button, a tray or menu-bar item.
 - **The Bubble.** Hold to dictate is the Mac's way into other apps; it needs the app open, with its
   window closed or not.

@@ -9,7 +9,8 @@ import type { HoldBridge, HoldSettings } from "@/lib/desktop-dictation"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
 import type { LocalModelsState } from "@/lib/local-model"
 import { db } from "@/lib/db"
-import { readAIDictationSetup } from "@/lib/ai-dictation-setup"
+import { readAIDictationSetup, rememberAIDictationSetup } from "@/lib/ai-dictation-setup"
+import { START_FRAMES } from "@/lib/hold-frame"
 import { click, find, mount, until } from "./component-kit"
 
 const realFetch = globalThis.fetch
@@ -30,7 +31,7 @@ const button = (text: string) =>
     (b) => b.textContent?.trim() === text || b.getAttribute("aria-label") === text,
   ) ?? null
 const toggle = () => find('[role="switch"][aria-label="AI Dictation"]')
-function nativeModel(ready = false, failFirst = false) {
+function nativeModel(ready = false, failFirst = false, failReads = false) {
   let state: LocalModelsState = {
     recommended: "lite",
     selected: ready ? "lite" : null,
@@ -44,7 +45,10 @@ function nativeModel(ready = false, failFirst = false) {
   const calls: string[] = []
   const bridge: LocalModelBridge = {
     available: () => true,
-    state: async () => structuredClone(state),
+    state: async () => {
+      if (failReads) throw new Error("Cannot read model inventory")
+      return structuredClone(state)
+    },
     download: async (id) => {
       calls.push(`download:${id}`)
       if (failFirst) {
@@ -64,8 +68,11 @@ function nativeModel(ready = false, failFirst = false) {
       calls.push(`select:${id}`)
       if (id !== "smart") state = { ...state, selected: id }
     },
-    remove: async () => {},
+    remove: async (id) => {
+      calls.push(`remove:${id}`)
+    },
     setCleanup: async (cleanup) => {
+      calls.push(`cleanup:${cleanup}`)
       state = { ...state, cleanup }
     },
     transcribe: async (wav) => {
@@ -75,9 +82,15 @@ function nativeModel(ready = false, failFirst = false) {
     },
     clean: async (text) => ({ text }),
   }
-  return { bridge, calls }
+  return {
+    bridge,
+    calls,
+    allowReads: () => {
+      failReads = false
+    },
+  }
 }
-function nativeBubble() {
+function nativeBubble(initial: Partial<BubbleState> = {}) {
   const state: BubbleState = {
     enabled: false,
     running: false,
@@ -86,8 +99,11 @@ function nativeBubble() {
     overlay: true,
     accessibility: true,
     battery: true,
+    ...initial,
   }
   const calls: boolean[] = []
+  const grants: string[] = []
+  let returning: (() => void) | undefined
   const bridge: BubbleBridge = {
     available: () => true,
     state: async () => ({ ...state }),
@@ -95,20 +111,94 @@ function nativeBubble() {
       calls.push(on)
       state.localTranscription = on
     },
-    requestMicrophone: async () => true,
-    enable: async () => ({ started: true }),
-    disable: async () => {},
-    openOverlay: async () => undefined,
-    openAccessibility: async () => undefined,
-    openBattery: async () => undefined,
-    setBot: async () => {},
-    onReturn: () => () => {},
+    frame: async () => ({ size: 1.15, transparency: 0.3 }),
+    setFrame: async () => {
+      grants.push("frame")
+    },
+    requestMicrophone: async () => {
+      grants.push("microphone")
+      state.microphone = true
+      return true
+    },
+    enable: async () => {
+      grants.push("enable")
+      state.enabled = true
+      state.running = true
+      return { started: true }
+    },
+    disable: async () => {
+      grants.push("disable")
+      state.enabled = false
+      state.running = false
+    },
+    openOverlay: async () => {
+      grants.push("overlay")
+      return undefined
+    },
+    openAccessibility: async () => {
+      grants.push("accessibility")
+      return undefined
+    },
+    openBattery: async () => {
+      grants.push("battery")
+      return undefined
+    },
+    setBot: async () => {
+      grants.push("bot")
+    },
+    onReturn: (listener) => {
+      returning = listener
+      return () => {
+        returning = undefined
+      }
+    },
   }
-  return { bridge, calls, state }
+  return { bridge, calls, state, grants, returnFromSettings: () => returning?.() }
 }
+function nativeHold(initial: Partial<HoldSettings> = {}) {
+  let state: HoldSettings = { enabled: false, key: ["AltRight"], look: "dune", ...initial }
+  const writes: HoldSettings[] = []
+  const actions: string[] = []
+  const bridge: HoldBridge = {
+    available: () => true,
+    availability: async () => ({ available: true }),
+    settings: async () => structuredClone(state),
+    setSettings: async (next) => {
+      state = structuredClone(next)
+      writes.push(structuredClone(next))
+    },
+    permissions: async () => ({ accessibility: true, inputMonitoring: true }),
+    request: async (which) => {
+      actions.push(which)
+    },
+    recording: async () => {
+      actions.push("recording key")
+    },
+    frames: async () => structuredClone(START_FRAMES),
+    onFrames: async () => () => {},
+    setFrame: async () => {
+      actions.push("frame")
+    },
+    restart: async () => {
+      actions.push("restart")
+    },
+  }
+  return { bridge, writes, actions }
+}
+
+const withoutHost = () => {
+  const requests: string[] = []
+  globalThis.fetch = (async (input) => {
+    requests.push(String(input))
+    throw new Error("No host in this test")
+  }) as typeof fetch
+  return requests
+}
+
 function fakeAudio() {
   let processor: { onaudioprocess: ((event: unknown) => void) | null } | undefined
   let tracks = 0
+  let opens = 0
   class FakeAudio {
     sampleRate = 16000
     destination = {}
@@ -155,7 +245,10 @@ function fakeAudio() {
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
     value: {
-      getUserMedia: async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }),
+      getUserMedia: async () => {
+        opens++
+        return { getTracks: () => [track], getAudioTracks: () => [track] }
+      },
     },
   })
   return {
@@ -165,6 +258,7 @@ function fakeAudio() {
         inputBuffer: { getChannelData: () => new Float32Array(8192).fill(0.1) },
       }),
     stopped: () => tracks,
+    opened: () => opens,
   }
 }
 
@@ -180,10 +274,13 @@ test("Android AI Dictation coach uses the real Model row and switch, then record
   await mount(<BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} />, async () => {
     await until(() => !!toggle(), "AI Dictation toggle visible")
     await click(toggle())
-    await until(() => !!button("Show me"), "native coach opens")
+    await until(() => !!button("Guide me"), "native coach opens")
     assert.equal(phone.calls.length, 0)
-    assert.equal(find('[role="dialog"]'), null, "coaching does not block the settings")
-    await click(button("Show me"))
+    assert.ok(
+      find('[role="alertdialog"][aria-label="Set up AI Dictation?"]'),
+      "first offer is an accessible dialog",
+    )
+    await click(button("Guide me"))
     await until(() => !!button("Model, Not selected. Change model"), "real model row")
     assert.equal(toggle()?.getAttribute("aria-checked"), "false")
     await click(button("Model, Not selected. Change model"))
@@ -199,13 +296,18 @@ test("Android AI Dictation coach uses the real Model row and switch, then record
     await click(toggle())
     await until(() => !!button("Try it"), "practice offered, not started")
     assert.equal(button("Record practice take"), null)
+    assert.equal(audio.opened(), 0)
     await click(button("Try it"))
     await until(() => !!button("Record practice take"), "practice shown")
+    assert.equal(audio.opened(), 0, "practice is private and opt-in")
     assert.deepEqual(phone.calls, [true])
     assert.equal(await readAIDictationSetup(), true)
     for (let i = 0; i < 2; i++) {
       await click(button("Record practice take"))
-      await until(() => !!audio.processor()?.onaudioprocess, "the local PCM recorder is listening")
+      await until(
+        () => !!button("Stop") && !!audio.processor()?.onaudioprocess,
+        "the local PCM recorder is listening",
+      )
       assert.ok(find('[data-slot="local-dictation"]'), "the local Dune recorder is used")
       await act(async () => audio.feed())
       await click(button("Stop"))
@@ -227,44 +329,41 @@ test("Android AI Dictation coach uses the real Model row and switch, then record
     await click(toggle())
     await click(toggle())
     assert.deepEqual(phone.calls, [true, false, true], "returning device keeps ordinary switch")
-    assert.equal(button("Show me"), null)
+    assert.equal(button("Guide me"), null)
   })
 })
 
 test("Mac coach uses the actual model picker and keeps the device off until the real toggle", async () => {
   const models = nativeModel()
-  let state: HoldSettings = { enabled: false, key: ["AltRight"], look: "dune" }
-  const writes: (boolean | undefined)[] = []
-  const bridge: HoldBridge = {
-    available: () => true,
-    availability: async () => ({ available: true }),
-    settings: async () => ({ ...state }),
-    setSettings: async (next) => {
-      state = next
-      writes.push(next.localTranscription)
-    },
-    permissions: async () => ({ accessibility: true, inputMonitoring: true }),
-    request: async () => {},
-    recording: async () => {},
-  }
-  await mount(<HoldSettingsCard bridge={bridge} modelBridge={models.bridge} />, async () => {
+  const mac = nativeHold()
+  const writes = () => mac.writes.map((next) => next.localTranscription)
+  await mount(<HoldSettingsCard bridge={mac.bridge} modelBridge={models.bridge} />, async () => {
     await until(() => !!toggle(), "AI Dictation toggle visible")
     await click(toggle())
-    await until(() => !!button("Show me"), "native coaching offered")
-    assert.deepEqual(writes, [], "merely offering help makes no settings write")
-    await click(button("Show me"))
+    await until(() => !!button("Guide me"), "native coaching offered")
+    assert.deepEqual(writes(), [], "merely offering help makes no settings write")
+    await click(button("Guide me"))
     await click(button("Model, Not selected. Change model"))
     await until(() => !!button("Download Fluid Speech Pro Lite"), "real model picker is visible")
-    assert.deepEqual(writes, [false], "effective off is pinned while choosing a first model")
+    assert.deepEqual(writes(), [], "opening the model picker is read-only")
+    const picker = find('[role="dialog"][aria-label="Model"]')
+    assert.ok(picker)
+    await act(async () =>
+      picker.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    )
+    await until(() => !button("Download Fluid Speech Pro Lite"), "picker dismissed")
+    assert.deepEqual(writes(), [], "dismissing the model picker preserves legacy settings")
+    await click(button("Model, Not selected. Change model"))
+    await until(() => !!button("Download Fluid Speech Pro Lite"), "reopened existing model picker")
     await click(button("Download Fluid Speech Pro Lite"))
     await until(
       () => document.body.textContent?.includes("Turn on AI Dictation") === true,
       "ready model",
     )
-    assert.deepEqual(writes, [false])
+    assert.deepEqual(writes(), [false], "effective off is pinned only when selecting a model")
     await click(toggle())
     await until(() => !!button("Skip practice"), "native practice offered")
-    assert.deepEqual(writes, [false, true])
+    assert.deepEqual(writes(), [false, true])
     await click(button("Skip practice"))
     assert.equal(toggle()?.getAttribute("aria-checked"), "true")
   })
@@ -283,7 +382,7 @@ test("Declining native coaching leaves ordinary settings available and never ena
     assert.deepEqual(phone.calls, [])
     await click(toggle())
     await until(() => !!button("Download Fluid Speech Pro Lite"), "ordinary model picker")
-    assert.equal(button("Show me"), null)
+    assert.equal(button("Guide me"), null)
     await click(button("Download Fluid Speech Pro Lite"))
     await until(() => !!button("Model, Fluid Speech Pro Lite. Change model"), "model selected")
     assert.deepEqual(phone.calls, [])
@@ -300,7 +399,8 @@ test("A failed download never enables AI Dictation and coaching follows the real
   await mount(<BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} />, async () => {
     await until(() => !!toggle(), "AI switch")
     await click(toggle())
-    await click(button("Show me"))
+    await until(() => !!button("Guide me"), "guide offered")
+    await click(button("Guide me"))
     await click(button("Model, Not selected. Change model"))
     await until(() => !!button("Download Fluid Speech Pro Lite"), "actual picker")
     await click(button("Download Fluid Speech Pro Lite"))
@@ -320,5 +420,276 @@ test("A failed download never enables AI Dictation and coaching follows the real
     await click(toggle())
     await until(() => !!button("Try it"), "enable and opt-in practice offer")
     assert.deepEqual(phone.calls, [true])
+  })
+})
+
+test("Replay on an Android phone with no grants follows the real Bubble permissions and does not request anything itself", async () => {
+  const models = nativeModel()
+  const phone = nativeBubble({
+    microphone: false,
+    overlay: false,
+    accessibility: false,
+    battery: false,
+  })
+  const requests = withoutHost()
+  await mount(
+    <BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} replay />,
+    async () => {
+      await until(() => !!button("Guide me"), "replay starts without first toggling AI Dictation")
+      assert.equal(toggle(), null, "the AI switch is still hidden by the actual Bubble card")
+      await click(button("Guide me"))
+      await until(
+        () => document.body.textContent?.includes("Bubble") === true,
+        "Bubble is the next real control",
+      )
+      assert.deepEqual(phone.grants, [])
+      assert.deepEqual(phone.calls, [])
+      await click(find('[role="switch"][aria-label="Bubble"]'))
+      await until(() => !!button("Allow"), "permission walk starts with microphone")
+      await click(button("Not now"))
+      assert.deepEqual(phone.grants, [], "the built-in permission walk can be canceled")
+      await click(find('[role="switch"][aria-label="Bubble"]'))
+      await click(button("Allow"))
+      await until(() => !!button("Open"), "overlay permission")
+      await click(button("Open"))
+      phone.state.overlay = true
+      await act(async () => phone.returnFromSettings())
+      await until(
+        () =>
+          phone.grants.includes("overlay") &&
+          document.body.textContent?.includes("Type into other apps") === true,
+        "accessibility permission",
+      )
+      await click(button("Open"))
+      phone.state.accessibility = true
+      await act(async () => phone.returnFromSettings())
+      await until(
+        () => document.body.textContent?.includes("Keep the Bubble running") === true,
+        "battery permission",
+      )
+      await click(button("Allow"))
+      phone.state.battery = true
+      await act(async () => phone.returnFromSettings())
+      await until(
+        () => !!toggle() && !!button("Model, Not selected. Change model"),
+        "real model step after grants",
+      )
+      assert.deepEqual(phone.grants, [
+        "microphone",
+        "overlay",
+        "accessibility",
+        "battery",
+        "enable",
+      ])
+      assert.deepEqual(phone.calls, [], "permissions do not turn AI Dictation on")
+      assert.deepEqual(models.calls, [])
+      assert.deepEqual(requests, [])
+    },
+  )
+})
+
+for (const platform of ["Android", "Mac"] as const) {
+  test(`${platform} configured replay is read-only before practice, can be dismissed, and can replay again`, async () => {
+    const models = nativeModel(true)
+    const phone = nativeBubble({ enabled: true, running: true, localTranscription: true })
+    const mac = nativeHold({ enabled: true, localTranscription: true, look: "compact" })
+    const audio = fakeAudio()
+    const requests = withoutHost()
+    const page = () =>
+      platform === "Android" ? (
+        <BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} replay />
+      ) : (
+        <HoldSettingsCard bridge={mac.bridge} modelBridge={models.bridge} replay />
+      )
+    // Already configured before this version: the marker may never have existed.
+    assert.equal(await readAIDictationSetup(), false)
+    await mount(page(), async () => {
+      await until(
+        () => !!button("Use current setup"),
+        "the configured dialog starts immediately from replay",
+      )
+      assert.ok(find('[role="alertdialog"][aria-label="Try AI Dictation?"]'))
+      assert.equal(toggle()?.getAttribute("aria-checked"), "true")
+      // Passive navigation away is not a completed or declined onboarding.
+    })
+    assert.equal(await readAIDictationSetup(), false)
+    await mount(page(), async () => {
+      await until(() => !!button("Review setup"), "guide can replay after passive navigation away")
+      await click(button("Review setup"))
+      await until(
+        () => !!button("Continue to practice"),
+        "the active model can be reviewed without turning the switch off",
+      )
+      assert.equal(toggle()?.getAttribute("aria-checked"), "true")
+      assert.ok(button("Model, Fluid Speech Pro Lite. Change model"))
+      await click(button("Continue to practice"))
+      await until(
+        () => !!button("Try it") || !!button("Record practice take"),
+        "practice offered using existing setup",
+      )
+      if (button("Try it")) await click(button("Try it"))
+      await until(() => !!button("Record practice take"), "private practice ready")
+      assert.equal(
+        audio.opened(),
+        0,
+        "guide never opens the mic until the record control is pressed",
+      )
+    })
+    assert.deepEqual(phone.calls, [])
+    assert.deepEqual(phone.grants, [])
+    assert.deepEqual(mac.actions, [])
+    assert.deepEqual(mac.writes, [])
+    assert.deepEqual(models.calls, [])
+    assert.deepEqual(requests, [])
+  })
+}
+
+test("Replay restores one revoked Bubble grant without turning off an existing local setup", async () => {
+  const models = nativeModel(true)
+  const phone = nativeBubble({
+    enabled: true,
+    running: false,
+    localTranscription: true,
+    overlay: false,
+  })
+  const requests = withoutHost()
+  await rememberAIDictationSetup()
+  await mount(
+    <BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} replay />,
+    async () => {
+      await until(
+        () => !!button("Guide me") || !!button("Review setup"),
+        "guide after permission revocation",
+      )
+      await click(button("Guide me") ?? button("Review setup"))
+      await until(() => !!button("Review permissions"), "requires permission repair")
+      assert.equal(
+        find('[role="switch"][aria-label="Bubble"]')?.getAttribute("aria-checked"),
+        "true",
+      )
+      assert.deepEqual(phone.grants, [], "opening the guide never starts native actions")
+      await click(button("Review permissions"))
+      await until(() => !!button("Open"), "shows the real overlay permission prompt")
+      await click(button("Open"))
+      phone.state.overlay = true
+      await act(async () => phone.returnFromSettings())
+      await until(() => !!button("Continue to practice"), "continues existing model after repair")
+      assert.equal(toggle()?.getAttribute("aria-checked"), "true")
+      assert.deepEqual(
+        phone.grants,
+        ["overlay", "enable"],
+        "does not disable existing service for repair",
+      )
+      assert.deepEqual(phone.calls, [])
+      assert.deepEqual(models.calls, [])
+      assert.deepEqual(requests, [])
+    },
+  )
+})
+
+test("Replay reports a failed model inventory read, offers retry, and makes no configuration changes", async () => {
+  const models = nativeModel(true, false, true)
+  const phone = nativeBubble({ enabled: true, running: true, localTranscription: true })
+  const requests = withoutHost()
+  await mount(
+    <BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} replay />,
+    async () => {
+      await until(
+        () => !!button("Try again"),
+        "read failure has a recovery action instead of an incorrect setup",
+      )
+      assert.match(document.body.textContent ?? "", /Couldn’t read this device’s models/)
+      models.allowReads()
+      await click(button("Try again"))
+      await until(
+        () => !!button("Use current setup"),
+        "inventory retry restores the configured route",
+      )
+      await click(button("Use current setup"))
+      await until(() => !!button("Record practice take"), "reuses existing enabled model")
+      assert.deepEqual(phone.calls, [])
+      assert.deepEqual(models.calls, [])
+      assert.deepEqual(requests, [])
+    },
+  )
+})
+
+test("A configured replay keeps practice private even with a linked bot available", async () => {
+  const models = nativeModel(true)
+  const phone = nativeBubble({ enabled: true, running: true, localTranscription: true })
+  const audio = fakeAudio()
+  const requests = withoutHost()
+  await rememberAIDictationSetup()
+  const linked = {
+    id: "guide-test",
+    name: "Guide test bot",
+    baseUrl: "https://not-a-real-host.example.invalid/v1",
+    apiKey: "test-key-not-a-credential",
+    model: "test-model",
+    botId: "guide-test",
+    createdAt: 1,
+    updatedAt: 1,
+  }
+  await db.profiles.put(linked)
+  const saved = await db.settings.toArray()
+  await mount(
+    <BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} replay />,
+    async () => {
+      await until(() => !!button("Use current setup"), "configured replay available despite marker")
+      await click(button("Use current setup"))
+      await until(() => !!button("Record practice take"), "practice visible")
+      assert.equal(audio.opened(), 0)
+      await click(button("Record practice take"))
+      await until(
+        () => !!button("Stop") && !!audio.processor()?.onaudioprocess,
+        "recording from explicit control",
+      )
+      await act(async () => audio.feed())
+      await click(button("Stop"))
+      await until(
+        () => document.body.textContent?.includes("Device words only.") === true,
+        "local transcript",
+      )
+      await click(button("Exit setup guide"))
+      await until(() => !button("Record practice take"), "practice exits")
+      assert.equal(audio.stopped(), 1)
+      assert.deepEqual(phone.calls, [])
+      assert.deepEqual(models.calls, ["transcribe"])
+      assert.deepEqual(
+        requests,
+        [],
+        "no log, chat, bot, or transcription request leaves the device",
+      )
+    },
+  )
+  assert.deepEqual(await db.settings.toArray(), saved)
+  assert.deepEqual(await db.profiles.toArray(), [linked])
+  assert.equal(await db.conversations.count(), 0, "no thread was created for practice")
+})
+
+test("Passively dismissing the first-time setup offer neither turns AI Dictation on nor records a decline", async () => {
+  const models = nativeModel()
+  const phone = nativeBubble()
+  const requests = withoutHost()
+  await mount(<BubbleSettings bridge={phone.bridge} modelBridge={models.bridge} />, async () => {
+    await until(() => !!toggle(), "AI switch")
+    await click(toggle())
+    await until(() => !!button("Guide me"), "first offer")
+    const intro = find('[role="alertdialog"][aria-label="Set up AI Dictation?"]')
+    assert.ok(intro)
+    await act(async () =>
+      intro.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    )
+    await until(() => !button("Guide me"), "passive dismissal")
+    assert.equal(await readAIDictationSetup(), false)
+    assert.deepEqual(phone.calls, [])
+    assert.deepEqual(models.calls, [])
+    await click(toggle())
+    await until(() => !!button("Guide me"), "first offer remains available")
+    await click(button("Not now"))
+    await until(() => !button("Guide me"), "intentional dismissal")
+    assert.equal(await readAIDictationSetup(), true)
+    assert.deepEqual(phone.calls, [])
+    assert.deepEqual(requests, [])
   })
 })

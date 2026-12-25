@@ -30,3 +30,5 @@ other bots' widgets; that cross-bot view now lives only in Lineup.
 
 The home carries no second heading and no filters: the title, its lead line and Gallery stand in
 one row over the grid, and archived canvases stand faded at the end of it.
+
+Amended 2026-12-25: the choice and the order now sync with the appearance document (ADR 0339).

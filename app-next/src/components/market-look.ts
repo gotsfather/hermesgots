@@ -101,6 +101,7 @@ const PLAIN: Record<MarketKind, LucideIcon> = {
   skill: SparklesIcon,
   mcp: PlugIcon,
   plugin: PuzzleIcon,
+  canvas: ShapesIcon,
 }
 const TINTS: Tint[] = ["green", "orange", "blue", "violet", "teal"]
 

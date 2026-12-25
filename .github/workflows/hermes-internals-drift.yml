@@ -8,6 +8,7 @@ name: Hermes internals drift
 on:
   pull_request:
     paths:
+      - "plugin/bot_chat.py"
       - "plugin/delegation.py"
       - "plugin/sessions.py"
       - "plugin/outbox.py"
@@ -20,6 +21,7 @@ on:
   push:
     branches: [main]
     paths:
+      - "plugin/bot_chat.py"
       - "plugin/delegation.py"
       - "plugin/sessions.py"
       - "plugin/outbox.py"

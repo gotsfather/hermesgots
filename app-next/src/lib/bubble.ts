@@ -21,6 +21,7 @@ import {
   type BubbleBlock,
   type BubbleHostInfo,
 } from "@/lib/bubble-config"
+import { bubbleFrameOf, type BubbleFrame } from "@/lib/bubble-frame"
 import type { BubbleState } from "@/lib/bubble-setup"
 import { db, type Profile } from "@/lib/db"
 import { getBubbleProfile, getSettings, pinBubbleProfile } from "@/lib/device-settings"
@@ -48,6 +49,8 @@ interface BubblePlugin {
   state(): Promise<Partial<BubbleState>>
   setLocalTranscription(options: { on: boolean }): Promise<void>
   setSmartCleanup(options: { on: boolean }): Promise<void>
+  frame(): Promise<Partial<BubbleFrame>>
+  setFrame(options: BubbleFrame): Promise<void>
   takeaways(): Promise<{ kept?: KeptTake[] }>
   took(options: { ids: string[] }): Promise<void>
   openOverlay(): Promise<void>
@@ -147,6 +150,23 @@ export async function setBubbleLocalTranscription(on: boolean) {
   // Mirroring reads the bot's host, so it runs behind the answer: the switch turns at once and the
   // block catches up.
   void mirrorBubble().catch(() => undefined)
+}
+
+/** How big the Bubble floats and how see-through its disc is; none where the phone can't say. */
+export async function bubbleFrame(): Promise<BubbleFrame | undefined> {
+  if (!bubbleAvailable()) return
+  try {
+    return bubbleFrameOf(await Bubble.frame())
+  } catch (error) {
+    console.debug("[gots] reading the Bubble's size", error)
+    return
+  }
+}
+
+/** Saves the Bubble's size and transparency; a mark on screen is drawn again by them. */
+export async function setBubbleFrame(frame: BubbleFrame) {
+  if (!bubbleAvailable()) return
+  await Bubble.setFrame(frame)
 }
 
 /** Mirrors Developer's Smart Cleanup switch so Bubble takes honour it with Gots closed. */

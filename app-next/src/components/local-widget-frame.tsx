@@ -2,7 +2,7 @@
  * A widget's own HTML in the opaque-origin Canvas sandbox. It is never a full page: writes and opens
  * are refused, and what it asks of the host is a narrow read or a tool the reader already allowed.
  */
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { WIDGET_READY_MESSAGE } from "@/lib/canvas-bridge"
 import type { CanvasMode } from "@/lib/canvas-document"
 import { callCanvas } from "@/lib/canvas-host"
@@ -14,12 +14,30 @@ import { headFirst, widgetBridge, widgetPage } from "@/lib/widget-page"
 import { widgetPalette } from "@/lib/widget-palette"
 import { DocumentFrame } from "./document-frame"
 
+/**
+ * The pages made in this session, by what they are made of, so a widget drawn again (Canvas opened
+ * once more, a size it had before) skips compiling its classes and loading its libraries. A handful
+ * is enough for a screen of tiles at two sizes in two modes.
+ */
+const made = new Map<string, string>()
+const MADE_MAX = 48
+
+function keep(key: string, page: string) {
+  made.delete(key)
+  made.set(key, page)
+  if (made.size > MADE_MAX) made.delete(made.keys().next().value as string)
+}
+
+/** How long after its frame loads a widget that never says it is ready counts as drawn. */
+const SETTLE_MS = 250
+
 export function LocalWidgetFrame({
   source,
   host,
   size,
   mode,
   stale,
+  onDrawn,
   onUndrawable,
 }: {
   source: WidgetSource
@@ -27,12 +45,20 @@ export function LocalWidgetFrame({
   size: WidgetSize
   mode: CanvasMode
   stale: boolean
+  /** The page has drawn: its widget said it was ready, or its frame loaded and settled. */
+  onDrawn?: () => void
   /** The page can't be drawn. */
   onUndrawable: () => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const undrawable = useEffectEvent(onUndrawable)
-  const [document, setDocument] = useState<string>()
+  const drawn = useEffectEvent(() => onDrawn?.())
+  const native = isNative()
+  const madeKey = `${host.baseUrl}\n${source.id}\n${source.version}\n${mode}\n${size}\n${native}\n${source.html.length}`
+  // Held for as long as it is this page, so a later eviction can't blank a frame on screen.
+  const ready = useMemo(() => made.get(madeKey), [madeKey])
+  const [fresh, setFresh] = useState<{ key: string; page: string }>()
+  const document = ready ?? (fresh?.key === madeKey ? fresh.page : undefined)
   useEffect(() => {
     let live = true
     const body = headFirst(source.html)
@@ -40,16 +66,18 @@ export function LocalWidgetFrame({
       undrawable()
       return
     }
+    if (ready) return
     widgetPage(body, {
       key: `widget:${host.baseUrl}:${host.apiKey}:${source.id}`,
       version: source.version,
       mode,
       tokens: widgetPalette(mode),
       size,
-      native: isNative(),
+      native,
     })
       .then((page) => {
-        if (live) setDocument(page)
+        keep(madeKey, page)
+        if (live) setFresh({ key: madeKey, page })
       })
       .catch(() => {
         if (live) undrawable()
@@ -57,7 +85,9 @@ export function LocalWidgetFrame({
     return () => {
       live = false
     }
-  }, [source, mode, size, host.baseUrl, host.apiKey])
+  }, [source, mode, size, host.baseUrl, host.apiKey, native, madeKey, ready])
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(settle.current), [])
   useEffect(() => {
     const ask = stale
       ? undefined
@@ -72,7 +102,11 @@ export function LocalWidgetFrame({
       },
     })
     const listen = (e: MessageEvent) => {
-      if (e.source === frame.current?.contentWindow && e.data?.type === WIDGET_READY_MESSAGE) return
+      if (e.source === frame.current?.contentWindow && e.data?.type === WIDGET_READY_MESSAGE) {
+        clearTimeout(settle.current)
+        drawn()
+        return
+      }
       hear(e)
     }
     window.addEventListener("message", listen)
@@ -87,6 +121,10 @@ export function LocalWidgetFrame({
       doc={document}
       className="pointer-events-none block size-full border-0"
       aria-hidden="true"
+      onLoad={() => {
+        clearTimeout(settle.current)
+        settle.current = setTimeout(() => onDrawn?.(), SETTLE_MS)
+      }}
     />
   )
 }

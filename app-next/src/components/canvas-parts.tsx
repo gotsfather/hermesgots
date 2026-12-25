@@ -12,7 +12,6 @@ import {
   FrameIcon,
   HistoryIcon,
   LockIcon,
-  MoveDiagonal2Icon,
   PinIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -23,14 +22,18 @@ import {
   createElement,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react"
 
 import type { Face } from "@/lib/face"
+import { tick, type Corner } from "@/lib/corners"
 import { cn } from "@/lib/utils"
 import { botById } from "./bots"
 import {
@@ -49,6 +52,7 @@ import {
   type WidgetSize,
 } from "./canvas-data"
 import { CANVAS_HUE_CLASS, canvasHueStyle } from "./canvas-hue"
+import { CornerBrackets } from "./corner-brackets"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
 import { MoreButton } from "./options-menu"
@@ -191,20 +195,39 @@ function capture(el: Element, pointer: number) {
   }
 }
 
-/** Whether the grid is being arranged, and the tile held up while it's dragged. */
-const Arranging = createContext<{ editing: boolean; lifted?: string }>({ editing: false })
+/**
+ * Whether the grid is being arranged, the one tile arranged where only one is arranged at a time,
+ * the one tile whose corners resize it (the last pressed), and the tile held up while it's dragged.
+ */
+const Arranging = createContext<{
+  editing: boolean
+  chosen?: string
+  sized?: string
+  lifted?: string
+}>({
+  editing: false,
+})
 
 const WIGGLE = "motion-safe:animate-[wiggle_0.3s_ease-in-out_infinite_alternate]"
+/** A tile being resized stands over the rest and holds still under the finger. */
+const RESIZING = "z-20 animate-none!"
 
-/** A tile's look while the grid is arranged: it wiggles, and the one dragged stands lifted. */
+/**
+ * A tile's look while it is arranged: it wiggles, holds its touches for the drag, and the one
+ * dragged stands lifted.
+ */
 function useArranging(key: string) {
-  const { editing, lifted } = useContext(Arranging)
+  const { editing: grid, chosen, sized, lifted } = useContext(Arranging)
+  const editing = grid && (!chosen || chosen === key)
   const up = lifted === key
   return {
     editing,
+    /** Its corners are drawn: one tile at a time, so two tiles' corners never meet in a gap. */
+    sizing: editing && sized === key,
     tile: {
       "data-tile": key,
       className: cn(
+        editing && "touch-none",
         editing && !up && WIGGLE,
         up && "z-10 scale-105 opacity-90 shadow-xl transition-transform",
       ),
@@ -212,12 +235,143 @@ function useArranging(key: string) {
   }
 }
 
+/** A tile's cells across and down, in the grid's own cells. */
+const cellsOf = (size: WidgetSize): [number, number] => [
+  size === "2x2" ? 1 : 2,
+  size === "4x4" ? 2 : 1,
+]
+
+/**
+ * A tile's resize, as Mac dictation's overlay is resized: a rounded bracket round each of its four
+ * corners, following the tile's own curve a few pixels out. Dragging any of them grows the tile
+ * under the finger, away from the opposite corner, out of the card being what grows it whichever
+ * corner is held; it ticks as it crosses into another size and lands on the nearest size it allows
+ * when let go. A tap on a corner steps to the next size, and the first corner takes the arrow keys.
+ * Answers the tile's box style while it is dragged, and the brackets to draw in that box.
+ */
+function useTileResize({
+  title,
+  size,
+  sizes,
+  radius,
+  on,
+  onResize,
+}: {
+  title: string
+  size: WidgetSize
+  sizes: WidgetSize[]
+  /** The tile's corner radius, which the brackets follow. */
+  radius: number
+  on: boolean
+  onResize?: (size: WidgetSize) => void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [live, setLive] = useState<{ w: number; h: number; corner: Corner }>()
+  /** A press that moved, so the click it lifts as doesn't step the size too. */
+  const moved = useRef(false)
+  const can = on && Boolean(onResize) && sizes.length > 1
+  const step = (by: 1 | -1) => {
+    tick()
+    onResize?.(sizes[(sizes.indexOf(size) + by + sizes.length) % sizes.length] ?? size)
+  }
+  const down = (corner: Corner, e: ReactPointerEvent<HTMLButtonElement>) => {
+    const tile = box.current?.parentElement
+    if (!tile || !onResize) return
+    e.stopPropagation()
+    e.preventDefault()
+    e.currentTarget.focus()
+    const grip = e.currentTarget
+    capture(grip, e.pointerId)
+    const r = tile.getBoundingClientRect()
+    const [cols, rows] = cellsOf(size)
+    const gap = parseFloat(getComputedStyle(tile.parentElement ?? tile).columnGap) || 0
+    const cellW = (r.width - (cols - 1) * gap) / cols
+    const cellH = (r.height - (rows - 1) * gap) / rows
+    // It draws only from the smallest to the largest it can land on.
+    const spans = [size, ...sizes].map(cellsOf)
+    const across = spans.map(([c]) => c * (cellW + gap) - gap)
+    const tall = spans.map(([, r]) => r * (cellH + gap) - gap)
+    const { side, rise } = corner
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let w = r.width
+    let h = r.height
+    let shown = size
+    moved.current = false
+    const land = () =>
+      sizeFor(Math.round((w + gap) / (cellW + gap)), Math.round((h + gap) / (cellH + gap)), sizes)
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - x0
+      const dy = ev.clientY - y0
+      if (!moved.current && Math.hypot(dx, dy) <= 8) return
+      moved.current = true
+      // Out of the tile is what grows it, whichever corner is held.
+      w = Math.min(Math.max(...across), Math.max(Math.min(...across), r.width + side * dx))
+      h = Math.min(Math.max(...tall), Math.max(Math.min(...tall), r.height + rise * dy))
+      setLive({ w, h, corner })
+      const next = land()
+      if (next !== shown) {
+        shown = next
+        tick()
+      }
+    }
+    const end = (ev: PointerEvent) => {
+      grip.removeEventListener("pointermove", move)
+      grip.removeEventListener("pointerup", end)
+      grip.removeEventListener("pointercancel", end)
+      setLive(undefined)
+      if (moved.current && ev.type === "pointerup" && land() !== size) onResize(land())
+    }
+    grip.addEventListener("pointermove", move)
+    grip.addEventListener("pointerup", end)
+    grip.addEventListener("pointercancel", end)
+  }
+  const click = () => {
+    if (moved.current) {
+      moved.current = false
+      return
+    }
+    step(1)
+  }
+  const key = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const by =
+      e.key === "ArrowRight" || e.key === "ArrowDown"
+        ? 1
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
+          ? -1
+          : 0
+    if (!by) return
+    e.preventDefault()
+    step(by)
+  }
+  const corners = can && (
+    <CornerBrackets
+      radius={radius}
+      label={`Make ${title} another size`}
+      held={live?.corner}
+      onDown={down}
+      onClick={click}
+      onKey={key}
+    />
+  )
+  /** The tile's box: its cell, or while dragged its live size, held at the corner opposite. */
+  const boxStyle = live
+    ? {
+        width: live.w,
+        height: live.h,
+        [live.corner.side > 0 ? "left" : "right"]: 0,
+        [live.corner.rise > 0 ? "top" : "bottom"]: 0,
+      }
+    : { inset: 0 }
+  return { box, boxStyle, corners, resizing: Boolean(live) }
+}
+
 /**
  * A canvas that shows its widget in place of its card, at the widget's size. Tapping it opens the
  * canvas, as the card does; a waiting plan rings it, a build shows its spinner, and every bot's
  * list puts the bot's face on it. A pin shows only in the order, since the widget's own head holds
- * the corner a pin would take. While the grid is arranged, a handle at its corner drags it bigger
- * or smaller among the sizes its widget allows.
+ * the corner a pin would take. While the grid is arranged, the brackets at its corners drag it
+ * bigger or smaller among the sizes its widget allows.
  */
 export function FaceTile({
   canvas,
@@ -230,7 +384,7 @@ export function FaceTile({
 }: {
   canvas: CanvasView
   size: WidgetSize
-  /** The sizes its widget allows, for the handle. */
+  /** The sizes its widget allows, for the frame. */
   sizes?: WidgetSize[]
   /** Whose canvas, where the list holds more than one bot's. */
   coin?: Coin
@@ -239,105 +393,60 @@ export function FaceTile({
   children: ReactNode
 }) {
   const working = canvas.build && canvas.build.phase !== "waiting"
-  const { editing, tile } = useArranging(`${canvas.bot}/${canvas.id}`)
-  const box = useRef<HTMLDivElement>(null)
-  /** A drag on the handle just ended, so the click it lifts as doesn't step the size too. */
-  const dragged = useRef(false)
-  const resizable = editing && onResize && (sizes?.length ?? 0) > 1
-  const drag = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const el = box.current
-    if (!el || !onResize || !sizes) return
-    e.stopPropagation()
-    e.preventDefault()
-    const handle = e.currentTarget
-    capture(handle, e.pointerId)
-    const r = el.getBoundingClientRect()
-    const cell = r.width / (size === "2x2" ? 1 : 2)
-    const x0 = e.clientX
-    const y0 = e.clientY
-    let shown = size
-    dragged.current = false
-    const move = (ev: PointerEvent) => {
-      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) dragged.current = true
-      const c = Math.min(2, Math.max(1, Math.round((r.width + ev.clientX - x0) / cell)))
-      const w = Math.min(2, Math.max(1, Math.round((r.height + ev.clientY - y0) / cell)))
-      const next = sizeFor(c, w, sizes)
-      if (next !== shown) {
-        shown = next
-        onResize(next)
-      }
-    }
-    const end = () => {
-      handle.removeEventListener("pointermove", move)
-      handle.removeEventListener("pointerup", end)
-      handle.removeEventListener("pointercancel", end)
-    }
-    handle.addEventListener("pointermove", move)
-    handle.addEventListener("pointerup", end)
-    handle.addEventListener("pointercancel", end)
-  }
-  const step = () => {
-    if (dragged.current) {
-      dragged.current = false
-      return
-    }
-    if (!onResize || !sizes?.length) return
-    onResize(sizes[(sizes.indexOf(size) + 1) % sizes.length] ?? size)
-  }
+  const { editing, sizing, tile } = useArranging(`${canvas.bot}/${canvas.id}`)
+  const rz = useTileResize({
+    title: canvas.title,
+    size,
+    sizes: sizes ?? [],
+    radius: 26,
+    on: sizing,
+    onResize,
+  })
   return (
     <div
-      ref={box}
       {...tile}
-      className={cn("relative min-w-0", tile.className)}
+      className={cn("relative min-w-0", tile.className, rz.resizing && RESIZING)}
       style={span(size)}
       data-face={size}
     >
-      <button
-        type="button"
-        aria-label={editing ? `${canvas.title}, ${sizeWords(size)}` : `Open ${canvas.title}`}
-        onClick={editing ? undefined : onOpen}
-        className={cn(
-          "size-full overflow-hidden rounded-[26px] bg-card text-card-foreground ring-1",
-          canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
-          canvas.archived && "opacity-60",
-        )}
-      >
-        {children}
-      </button>
-      {working && !editing && (
-        <span className="pointer-events-none absolute top-2.5 right-2.5 inline-flex size-6 items-center justify-center rounded-full bg-background/90 ring-1 ring-border">
-          <WorkSpinner className="size-3.5" />
-        </span>
-      )}
-      {coin && !editing && (
-        <CoinFace
-          coin={coin}
-          size={22}
-          className="pointer-events-none absolute right-2.5 bottom-2.5"
-        />
-      )}
-      {resizable && (
+      <div ref={rz.box} className="absolute" style={rz.boxStyle}>
         <button
           type="button"
-          data-resize
-          aria-label={`Make ${canvas.title} another size`}
-          onPointerDown={drag}
-          onClick={step}
-          className="absolute -right-1.5 -bottom-1.5 inline-flex size-9 touch-none items-center justify-center rounded-full bg-foreground text-background shadow after:absolute after:-inset-1.5"
+          aria-label={editing ? `${canvas.title}, ${sizeWords(size)}` : `Open ${canvas.title}`}
+          onClick={editing ? undefined : onOpen}
+          className={cn(
+            "size-full overflow-hidden rounded-[26px] bg-card text-card-foreground ring-1",
+            canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
+            canvas.archived && "opacity-60",
+          )}
         >
-          <MoveDiagonal2Icon aria-hidden className="size-4" />
+          {children}
         </button>
-      )}
+        {working && !editing && (
+          <span className="pointer-events-none absolute top-2.5 right-2.5 inline-flex size-6 items-center justify-center rounded-full bg-background/90 ring-1 ring-border">
+            <WorkSpinner className="size-3.5" />
+          </span>
+        )}
+        {coin && !editing && (
+          <CoinFace
+            coin={coin}
+            size={22}
+            className="pointer-events-none absolute right-2.5 bottom-2.5"
+          />
+        )}
+        {rz.corners}
+      </div>
     </div>
   )
 }
 
 /**
- * Every canvas in one grid of square cells, about the 170 px a widget step is drawn at: two across
- * on a phone, four on a tablet, six wider. A card takes 4×2, a face its widget's size, and the grid
- * packs the small faces into the gaps. Holding a tile starts arranging it, where the grid can be
- * arranged: the tiles wiggle, a drag moves the one held, a tap on a tile opens nothing, and a
- * press anywhere else ends it.
+ * Every canvas in one grid of square cells, about the 170 px a widget step is drawn at: two or four
+ * across on a phone's layout, by how wide the grid is, four on a tablet, six wider. A card takes
+ * 4×2, a face its widget's size, and the grid packs the small faces into the gaps. Holding a tile
+ * starts arranging it, where the grid can be arranged: on a phone only the tile held, wider every
+ * tile. Those wiggle, a drag moves the one held, a tap on one opens nothing, and a tap anywhere else
+ * ends it, opening nothing on another tile.
  */
 export function CanvasGrid({
   children,
@@ -355,9 +464,18 @@ export function CanvasGrid({
   onMove?: (from: string, to: string, shown: string[]) => void
 }) {
   const device = useDevice()
-  const cols = device === "phone" ? 2 : device === "tablet" ? 4 : 6
-  const gap = device === "phone" ? 12 : 16
+  const phone = device === "phone"
+  const gap = phone ? 12 : 16
+  const box = useRef<HTMLDivElement>(null)
+  const width = useWidth(box)
+  const cols = phone ? phoneCols(width, gap) : device === "tablet" ? 4 : 6
   const [lifted, setLifted] = useState<string>()
+  const [heldKey, setChosen] = useState<string>()
+  /** On a phone one tile is arranged at a time: the one held, or the first face a story opens on. */
+  const chosen = phone && editing ? heldKey : undefined
+  /** The tile whose corners show: the arranged one on a phone, the last pressed wider. */
+  const [pressedKey, setPressed] = useState<string>()
+  const sized = editing ? (chosen ?? pressedKey) : undefined
   const grid = useRef<HTMLDivElement>(null)
   const liftedNow = useRef<string>(undefined)
   /** The tile the held one last moved to, so hovering on over it doesn't move it back and forth. */
@@ -365,6 +483,7 @@ export function CanvasGrid({
   const held = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number } | undefined>(
     undefined,
   )
+  /** The next click is the lift of a hold or a drag, not a tap: it opens and ends nothing. */
   const swallow = useRef(false)
   const arrangeable = Boolean(onEditing && onMove)
 
@@ -386,13 +505,19 @@ export function CanvasGrid({
     if ((e.target as HTMLElement).closest("[data-resize]")) return
     const key = (e.target as HTMLElement).closest<HTMLElement>("[data-tile]")?.dataset.tile
     if (!key) return
-    if (editing) return lift(key, e.pointerId)
+    if (editing) {
+      if (chosen && key !== chosen) return
+      setPressed(key)
+      return lift(key, e.pointerId)
+    }
     const pointer = e.pointerId
     held.current = {
       x: e.clientX,
       y: e.clientY,
       timer: setTimeout(() => {
         swallow.current = true
+        setChosen(key)
+        setPressed(key)
         onEditing?.(true)
         navigator.vibrate?.(10)
         lift(key, pointer)
@@ -412,6 +537,7 @@ export function CanvasGrid({
     onMove(lifted, over, shownKeys())
   }
   const up = () => {
+    if (liftedNow.current) swallow.current = true
     if (held.current?.timer) clearTimeout(held.current.timer)
     held.current = undefined
     liftedNow.current = undefined
@@ -419,15 +545,32 @@ export function CanvasGrid({
     setLifted(undefined)
   }
   useEffect(() => () => clearTimeout(held.current?.timer), [])
-  // A press anywhere but on a tile ends arranging.
+  // A story opens arranging with no tile held: it arranges the first face, or sizes it wider.
+  useEffect(() => {
+    if (!editing || (phone ? heldKey : pressedKey)) return
+    const first = grid.current?.querySelector<HTMLElement>("[data-face]") ?? undefined
+    const key = first?.dataset.tile ?? shownKeys()[0]
+    if (phone) setChosen(key)
+    else setPressed(key)
+  }, [phone, editing, heldKey, pressedKey])
+  // A tap anywhere but on a tile being arranged ends arranging, and opens nothing on another tile. A
+  // tap rather than a press, so a scroll keeps it; the click a drag lifts as is no tap.
   useEffect(() => {
     if (!editing || !onEditing) return
-    const away = (e: PointerEvent) => {
-      if (!(e.target as Element | null)?.closest?.("[data-tile]")) onEditing(false)
+    const away = (e: MouseEvent) => {
+      const target = e.target as Element | null
+      if (swallow.current && grid.current?.contains(target)) return
+      const tile = (target?.closest?.("[data-tile]") as HTMLElement | null)?.dataset.tile
+      if (tile && (!chosen || tile === chosen)) return
+      if (tile) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+      onEditing(false)
     }
-    document.addEventListener("pointerdown", away, true)
-    return () => document.removeEventListener("pointerdown", away, true)
-  }, [editing, onEditing])
+    document.addEventListener("click", away, true)
+    return () => document.removeEventListener("click", away, true)
+  }, [editing, onEditing, chosen])
   // A touch that lifts a tile mid-press would otherwise scroll the page, which cancels the drag: a
   // touch-action set once the press has begun doesn't reach it, so its moves are held here.
   useEffect(() => {
@@ -441,16 +584,20 @@ export function CanvasGrid({
   }, [arrangeable])
 
   return (
-    <div className="@container" aria-label={label}>
-      <Arranging.Provider value={{ editing, lifted }}>
+    <div ref={box} className="@container" aria-label={label}>
+      <Arranging.Provider value={{ editing, chosen, sized, lifted }}>
         <div
           ref={grid}
-          className={cn("grid", arrangeable && "select-none", editing && "touch-none")}
+          className={cn("grid", arrangeable && "select-none")}
           style={{
             gap,
             gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
             gridAutoRows: `calc((100cqw - ${(cols - 1) * gap}px) / ${cols})`,
             gridAutoFlow: "row dense",
+          }}
+          onPointerDownCapture={() => {
+            // A touch drag lifts with no click, so a mark it left would eat the next tap.
+            swallow.current = false
           }}
           onPointerDown={down}
           onPointerMove={move}
@@ -458,7 +605,6 @@ export function CanvasGrid({
           onPointerCancel={up}
           onContextMenu={arrangeable ? (e) => e.preventDefault() : undefined}
           onClickCapture={(e) => {
-            // The press that started arranging lifts its finger as a click: it opens nothing.
             if (!swallow.current) return
             swallow.current = false
             e.preventDefault()
@@ -475,6 +621,34 @@ export function CanvasGrid({
 /** How long a press holds before it starts arranging the grid. */
 const HOLD_MS = 450
 
+/** The cell a widget step is drawn at, which the grid's cells stay near. */
+const CELL = 170
+
+/**
+ * Columns for a phone's layout, which a 768 px tablet held upright draws too: two on a phone and
+ * four once three 170 px cells would fit, so a widget isn't drawn twice its size there and four
+ * cells never get narrower than about 125 px. Never three, since a card takes two.
+ */
+// oxlint-disable-next-line react/only-export-components
+export function phoneCols(width: number, gap: number) {
+  return width && (width + gap) / (CELL + gap) >= 3 ? 4 : 2
+}
+
+/** An element's width, again on every resize; 0 until it's measured. */
+function useWidth(ref: RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    setWidth(el.clientWidth)
+    if (typeof ResizeObserver === "undefined") return
+    const seen = new ResizeObserver(() => setWidth(el.clientWidth))
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [ref])
+  return width
+}
+
 /** A page's bars, as a canvas's card and a story's page draw its numbers. */
 export function PageBars({
   bars,
@@ -488,15 +662,22 @@ export function PageBars({
   return <Spark values={bars} hue={hue} className={className} />
 }
 
+/** The sizes a card comes in. */
+const CARD_SIZES: WidgetSize[] = ["2x2", "4x2"]
+
 /**
  * A canvas in the list: its picture or bars, its title, what it's doing or when it last changed,
  * and its marks: a widget, a pin, a lock for one from the Gallery, and its bot's face for everyone's.
+ * It takes 4×2 cells, or 2×2 made small, where its picture keeps the room and the line under the
+ * title is left to the bigger card. While the grid is arranged, the brackets at its corners size it.
  */
 export function CanvasCard({
   canvas,
   art,
   face,
   coin,
+  small = false,
+  onResize,
   onOpen,
 }: {
   canvas: CanvasView
@@ -505,64 +686,98 @@ export function CanvasCard({
   face?: boolean
   /** A real bot's face, in place of the seed's. */
   coin?: Coin
+  /** Drawn at 2×2. */
+  small?: boolean
+  /** Left out where the card can't change size. */
+  onResize?: (size: WidgetSize) => void
   onOpen: () => void
 }) {
   const line = cardLine(canvas)
-  const { editing, tile } = useArranging(`${canvas.bot}/${canvas.id}`)
+  const size: WidgetSize = small ? "2x2" : "4x2"
+  const { editing, sizing, tile } = useArranging(`${canvas.bot}/${canvas.id}`)
+  const rz = useTileResize({
+    title: canvas.title,
+    size,
+    sizes: CARD_SIZES,
+    radius: 24,
+    on: sizing && Boolean(onResize),
+    onResize,
+  })
   return (
-    <button
-      type="button"
-      data-tile={tile["data-tile"]}
-      onClick={editing ? undefined : onOpen}
-      style={span("4x2")}
-      className={cn(
-        "flex min-w-0 flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
-        tile.className,
-        canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
-        canvas.archived && "opacity-60",
-      )}
+    <div
+      {...tile}
+      data-card={size}
+      className={cn("relative min-w-0", tile.className, rz.resizing && RESIZING)}
+      style={span(size)}
     >
-      <span
-        className={cn(
-          "relative flex min-h-0 flex-1 items-end overflow-hidden bg-(--cv-plate) px-4 pb-3",
-          CANVAS_HUE_CLASS,
-        )}
-        style={canvasHueStyle(canvas.hue)}
-      >
-        {art}
-        <span className="absolute top-3 left-3 flex gap-1.5">
-          {canvas.widget && (
-            <span className="inline-flex h-6 items-center rounded-full bg-background/85 px-2 text-[11px] font-semibold whitespace-nowrap">
-              Widget
-            </span>
+      <div ref={rz.box} className="absolute" style={rz.boxStyle}>
+        <button
+          type="button"
+          aria-label={editing ? `${canvas.title}, ${sizeWords(size)}` : undefined}
+          onClick={editing ? undefined : onOpen}
+          className={cn(
+            "flex size-full min-w-0 flex-col overflow-hidden rounded-3xl bg-card text-left ring-1",
+            canvas.build?.phase === "waiting" ? "ring-2 ring-info" : "ring-border",
+            canvas.archived && "opacity-60",
           )}
-          {canvas.foreign && (
-            <span className="inline-flex size-6 items-center justify-center rounded-full bg-background/85">
-              <LockIcon aria-label="From the Gallery" className="size-3.5" />
-            </span>
-          )}
-        </span>
-        {canvas.pinned && (
-          <PinIcon aria-label="Pinned" className="absolute top-3.5 right-3.5 size-4" />
-        )}
-      </span>
-      <span className="flex items-center gap-2.5 p-3.5">
-        <CanvasMark mark={canvas.mark} hue={canvas.hue} size={32} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold">{canvas.title}</span>
+        >
           <span
             className={cn(
-              "flex items-center gap-1.5 text-[13px]",
-              line.tone === "info" ? "font-medium text-info-ink" : "text-muted-foreground",
+              "relative flex min-h-0 flex-1 items-end overflow-hidden bg-(--cv-plate) pb-3",
+              small ? "px-3" : "px-4",
+              CANVAS_HUE_CLASS,
             )}
+            style={canvasHueStyle(canvas.hue)}
           >
-            {line.tone === "work" && <WorkSpinner className="size-3.5" />}
-            <span className="truncate">{line.t}</span>
+            {art}
+            <span
+              className={cn("absolute flex gap-1.5", small ? "top-2.5 left-2.5" : "top-3 left-3")}
+            >
+              {canvas.widget && !small && (
+                <span className="inline-flex h-6 items-center rounded-full bg-background/85 px-2 text-[11px] font-semibold whitespace-nowrap">
+                  Widget
+                </span>
+              )}
+              {canvas.foreign && (
+                <span className="inline-flex size-6 items-center justify-center rounded-full bg-background/85">
+                  <LockIcon aria-label="From the Gallery" className="size-3.5" />
+                </span>
+              )}
+            </span>
+            {canvas.pinned && (
+              <PinIcon
+                aria-label="Pinned"
+                className={cn("absolute size-4", small ? "top-3 right-3" : "top-3.5 right-3.5")}
+              />
+            )}
           </span>
-        </span>
-        {face && <CoinFace coin={coin ?? botById(canvas.bot)} size={26} />}
-      </span>
-    </button>
+          <span className={cn("flex items-center", small ? "gap-2 p-2.5" : "gap-2.5 p-3.5")}>
+            <CanvasMark mark={canvas.mark} hue={canvas.hue} size={small ? 24 : 32} />
+            <span className="min-w-0 flex-1">
+              <span
+                className={cn("block truncate font-semibold", small ? "text-sm" : "text-[15px]")}
+              >
+                {canvas.title}
+              </span>
+              {!small && (
+                <span
+                  className={cn(
+                    "flex items-center gap-1.5 text-[13px]",
+                    line.tone === "info" ? "font-medium text-info-ink" : "text-muted-foreground",
+                  )}
+                >
+                  {line.tone === "work" && <WorkSpinner className="size-3.5" />}
+                  <span className="truncate">{line.t}</span>
+                </span>
+              )}
+            </span>
+            {small && line.tone === "work" && <WorkSpinner className="size-3.5 shrink-0" />}
+            {face && <CoinFace coin={coin ?? botById(canvas.bot)} size={small ? 20 : 26} />}
+          </span>
+        </button>
+        {rz.corners}
+      </div>
+    </div>
   )
 }
 

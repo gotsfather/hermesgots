@@ -28,10 +28,17 @@ Device-wide coaching in Settings › Dictation, using Android’s Bubble and the
 - **Download failed** · `failed` · New in the app
   The real model picker allows retry or another choice.
 
+- **Bubble permissions** · `permission` · New in the app
+  The guide points to the Bubble switch until Android grants are available, then gets out of the way of the existing permission prompts. A Bubble already enabled can review missing permissions without switching it off.
+- **Replay with a configured model** · `configured` · New in the app
+  Start from Settings › Guides › AI Dictation. Use the existing model for practice or review it first. No model or settings change happens merely by replaying.
+- **Review the existing model** · `review-model` · New in the app
+  Keep the downloaded model or choose another through the native picker. Continue to practice without toggling AI Dictation off and on.
+
 ## Rules
 
-- AI Dictation is a device setting, separate from bot/host configuration. The coach is nonmodal, highlights the actual control and does not block navigation. Every tip can be dismissed. First enable offers help; declining uses ordinary controls, and a subsequent enable without a ready model opens the actual model picker without enabling.
-- The permission/capability rules of Bubble and Hold remain in force. The model row is revealed while preparing AI, without changing its effective device preference. On Mac, the implicit off state is pinned off only before opening the real model picker, so selecting a first model is not mistaken for enabling.
+- AI Dictation is a device setting, separate from bot/host configuration. The first offer is a neutral confirmation dialog. Subsequent coachmarks use the shared padded spotlight on the actual control and do not block navigation. Every tip can be dismissed. Settings › Guides offers replay in Spotlight and Lineup whenever this device supports the guide, regardless of earlier completion or dismissal. No bot picker is involved. Closing the intro without choosing does not mark onboarding seen. First enable also offers help; deliberately declining uses ordinary controls, and a subsequent enable without a ready model opens the actual model picker without enabling.
+- The permission/capability rules of Bubble and Hold remain in force. The model row is revealed while preparing AI, without changing its effective device preference. On Mac, the implicit off state is pinned off only when the user chooses or downloads a speech model during setup, never just for opening the real picker, so selecting a first model is not mistaken for enabling.
 - Choosing/downloading models, pending progress, stop/retry, and optional developer-enabled Smart cleanup use existing native settings and the native download service. Downloads may continue while guidance is closed.
 - The real switch verifies a ready selected model before enabling and verifies the native state. The device-local onboarding-seen record does not sync. Returning devices keep ordinary controls.
 - Practice is explicitly opted into after enabling. Two optional recordings use the real local PCM/Dune recording and native transcriber, bypassing host metadata and cloud STT. The disposable practice transcript is never sent or saved. Skip or exit does not undo the configured device setting. Native mic permission is still requested by the existing recorder.

@@ -1,7 +1,8 @@
 /** A small coaching layer over the real native settings, never a second model picker. */
 import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
-import { DeviceGuideTip } from "@/components/device-guide-tip"
+import { GuideTip } from "@/components/setup-guide-tip"
+import { AskOnce } from "@/components/sheets"
 import { AIDictationPracticeTake } from "@/components/ai-dictation-practice-take"
 import { chosenModelId } from "@/lib/local-model"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
@@ -17,6 +18,11 @@ type GuideProps = {
   smartCleanup: boolean
   onClose: () => void
   renderPractice: (index: number, result: (words: string) => void) => ReactNode
+  active?: boolean
+  onRecoverPermissions?: () => void
+  needsPermissions?: boolean
+  replay?: boolean
+  onDecline?: () => void
   initialHeard?: boolean
 }
 
@@ -28,6 +34,11 @@ export function AIDictationGuide({
   onClose,
   renderPractice,
   initialHeard = false,
+  active = false,
+  needsPermissions = false,
+  onRecoverPermissions,
+  onDecline = onClose,
+  replay = false,
 }: GuideProps) {
   const [index, setIndex] = useState(0)
   const [words, setWords] = useState(initialHeard ? "Help me plan my day." : "")
@@ -43,29 +54,51 @@ export function AIDictationGuide({
       setWords("")
     } else setStage("done")
   }
+  const configured = active && ready && !needsPermissions
   if (stage === "intro")
     return (
-      <DeviceGuideTip
-        anchor="ai-dictation-toggle"
-        title="Set up AI Dictation?"
-        body="We can help you choose a speech model on this device. Your audio stays here, even offline."
-        onClose={onClose}
-        actions={
-          <>
-            <Button variant="ghost" size="sm" onClick={onClose}>
-              Not now
-            </Button>
-            <Button size="sm" onClick={() => setStage("model")}>
-              Show me
-            </Button>
-          </>
+      <AskOnce
+        title={configured ? "Try AI Dictation?" : "Set up AI Dictation?"}
+        body={
+          configured
+            ? "Your local model is ready. Try a private recording or review your settings."
+            : "Choose a speech model for this device, then try it with your own voice. Your audio stays here."
         }
+        yes={configured ? "Use current setup" : "Guide me"}
+        no={configured ? "Review setup" : "Not now"}
+        neutral
+        danger={false}
+        onYes={() => setStage(configured ? "practice" : "model")}
+        onNo={configured ? () => setStage("model") : replay ? onClose : onDecline}
+        dismissLabel={configured ? "Close guide" : undefined}
+        onDismiss={onClose}
       />
     )
   if (stage === "model") {
+    if (needsPermissions)
+      return (
+        <GuideTip
+          anchor="ai-dictation-bubble"
+          alignAnchor="ai-dictation-card"
+          title={onRecoverPermissions ? "Review Bubble permissions" : "Set up the Bubble first"}
+          body={
+            onRecoverPermissions
+              ? "Bubble is already on. Review the missing permissions to get its AI Dictation controls back."
+              : "Turn on Bubble to review the permissions Android needs. The AI Dictation switch appears once they’re allowed."
+          }
+          actions={
+            onRecoverPermissions && (
+              <Button variant="secondary" size="lg" onClick={onRecoverPermissions}>
+                Review permissions
+              </Button>
+            )
+          }
+          onClose={onClose}
+        />
+      )
     if (models.picking)
       return (
-        <DeviceGuideTip
+        <GuideTip
           anchor="ai-dictation-picker"
           title="Choose a speech model"
           body={
@@ -76,10 +109,26 @@ export function AIDictationGuide({
           onClose={onClose}
         />
       )
+    if (configured)
+      return (
+        <GuideTip
+          anchor="ai-dictation-model"
+          alignAnchor="ai-dictation-card"
+          title="Review your model"
+          body="Your current model is ready. Keep it for practice or open Model to choose another."
+          onClose={onClose}
+          actions={
+            <Button variant="secondary" size="lg" onClick={() => setStage("practice")}>
+              Continue to practice
+            </Button>
+          }
+        />
+      )
     if (ready)
       return (
-        <DeviceGuideTip
+        <GuideTip
           anchor="ai-dictation-toggle"
+          alignAnchor="ai-dictation-card"
           title="Turn on AI Dictation"
           body="Your speech model is ready. Turn on the switch to start using it on this device."
           onClose={onClose}
@@ -87,16 +136,18 @@ export function AIDictationGuide({
       )
     if (models.pending.speech || models.pending.smart || models.busy)
       return (
-        <DeviceGuideTip
+        <GuideTip
           anchor="ai-dictation-model"
+          alignAnchor="ai-dictation-card"
           title="Getting your model ready"
           body="The Model row shows download progress. You can leave and return when it's ready."
           onClose={onClose}
         />
       )
     return (
-      <DeviceGuideTip
+      <GuideTip
         anchor="ai-dictation-model"
+        alignAnchor="ai-dictation-card"
         title={failed ? "Try the download again" : "Choose a speech model"}
         body={
           failed
@@ -109,17 +160,18 @@ export function AIDictationGuide({
   }
   if (stage === "try")
     return (
-      <DeviceGuideTip
+      <GuideTip
         anchor="ai-dictation-toggle"
+        alignAnchor="ai-dictation-card"
         title="AI Dictation is on"
         body="Try saying a phrase to check that your local model hears you. Nothing is sent or saved in practice."
         onClose={onClose}
         actions={
           <>
-            <Button size="sm" variant="ghost" onClick={onClose}>
+            <Button size="lg" variant="ghost" onClick={onClose}>
               Skip practice
             </Button>
-            <Button size="sm" onClick={() => setStage("practice")}>
+            <Button variant="secondary" size="lg" onClick={() => setStage("practice")}>
               Try it
             </Button>
           </>
@@ -128,13 +180,14 @@ export function AIDictationGuide({
     )
   if (stage === "done")
     return (
-      <DeviceGuideTip
+      <GuideTip
         anchor="ai-dictation-toggle"
+        alignAnchor="ai-dictation-card"
         title="You're ready"
         body={`AI Dictation is on. ${count} of 2 practice takes completed.`}
         onClose={onClose}
         actions={
-          <Button size="sm" onClick={onClose}>
+          <Button variant="secondary" size="lg" onClick={onClose}>
             Done
           </Button>
         }
@@ -154,21 +207,23 @@ export function AIDictationGuide({
         </p>
         {renderPractice(index, setWords)}
       </div>
-      <DeviceGuideTip
-        anchor="ai-dictation-practice"
-        title={words ? "Your words are here" : "Press the microphone"}
+      <GuideTip
+        anchor={words ? "ai-dictation-recorder" : "ai-dictation-practice-mic"}
+        alignAnchor="ai-dictation-practice"
+        placement="above"
+        title={words ? "Your words are here" : "Try a practice recording"}
         body={
           words
             ? "You can try recording again or go on."
-            : "Say the example or use your own words. Practice stays on this device."
+            : "Tap the microphone, say a phrase, then tap Stop. Nothing is sent or saved."
         }
         onClose={onClose}
         actions={
           <>
-            <Button variant="ghost" size="sm" onClick={advance}>
+            <Button variant="ghost" size="lg" onClick={advance}>
               Skip test
             </Button>
-            <Button size="sm" disabled={!words.trim()} onClick={advance}>
+            <Button variant="secondary" size="lg" disabled={!words.trim()} onClick={advance}>
               {index ? "Finish" : "Next test"}
             </Button>
           </>
@@ -182,14 +237,38 @@ export function AIDictationGuide({
 export function NativeAIDictationGuide({
   modelBridge,
   enabled,
+  models,
   ...props
-}: Omit<GuideProps, "renderPractice"> & {
+}: Omit<GuideProps, "renderPractice" | "models"> & {
+  models: Models
   modelBridge: LocalModelBridge
   enabled: () => Promise<boolean>
 }) {
+  if ((!models.state || models.readError) && (props.stage === "intro" || props.stage === "model")) {
+    if (!models.readError)
+      return (
+        <p role="status" className="text-sm text-muted-foreground">
+          Checking this device’s models…
+        </p>
+      )
+    return (
+      <AskOnce
+        title="Couldn’t read this device’s models"
+        body="Check the local model list again or return to Settings. Nothing has changed."
+        yes="Try again"
+        no="Not now"
+        neutral
+        danger={false}
+        onYes={() => void models.refresh()}
+        onNo={props.onClose}
+        onDismiss={props.onClose}
+      />
+    )
+  }
   return (
     <AIDictationGuide
       {...props}
+      models={models}
       renderPractice={(index, onResult) => (
         <AIDictationPracticeTake
           key={index}

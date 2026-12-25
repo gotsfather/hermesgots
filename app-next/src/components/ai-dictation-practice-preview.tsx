@@ -37,6 +37,7 @@ export function AIDictationPracticeSample({
       <span className="min-w-0 flex-1 text-sm">{heard ? phrase : "Your words appear here…"}</span>
       <Button
         className="size-12"
+        data-setup-anchor="ai-dictation-practice-mic"
         aria-label="Record practice take"
         size="icon-lg"
         onClick={() => {

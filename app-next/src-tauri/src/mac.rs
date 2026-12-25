@@ -1,6 +1,11 @@
 //! The parts of hold to dictate only macOS can do: hear the dictation key held in any app, keep the
-//! overlay above everything without taking focus, and put a take's words on the clipboard and paste
-//! them where the person was typing.
+//! overlay above everything without taking focus, let the person drag it or a corner of it, and put a
+//! take's words on the clipboard and paste them where the person was typing.
+//!
+//! The overlay window never takes a click, so pressing it can't make Gots the active app and take
+//! focus from the app being typed in. Its card is dragged through the same tap instead: a press on
+//! the card is kept from every app and its moves are handed to `dictation.rs`. That needs the active
+//! tap, so without Accessibility the card stays where it is.
 //!
 //! The shortcut, and Escape while a take runs, are heard through a Quartz event tap: an active one where Accessibility is allowed, so
 //! the shortcut's own key can be kept from the app in front, and a listen-only one where only Input
@@ -33,6 +38,9 @@ const SESSION_TAP: u32 = 1;
 const HEAD_INSERT: u32 = 0;
 const LISTEN_ONLY: u32 = 1;
 const ACTIVE: u32 = 0;
+const LEFT_MOUSE_DOWN: u32 = 1;
+const LEFT_MOUSE_UP: u32 = 2;
+const LEFT_MOUSE_DRAGGED: u32 = 6;
 const KEY_DOWN: u32 = 10;
 const KEY_UP: u32 = 11;
 const AUTOREPEAT_FIELD: u32 = 8;
@@ -40,9 +48,11 @@ const FLAGS_CHANGED: u32 = 12;
 const TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
 const TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
 const KEYCODE_FIELD: u32 = 9;
-const HID_TAP: u32 = 0;
 const KEY_V: u16 = 9;
+const KEY_COMMAND: u16 = 55;
 const FLAG_COMMAND: u64 = 0x0010_0000;
+/// `kCGEventSourceStatePrivate`: a source whose keys don't join the keyboard's shared state.
+const SOURCE_PRIVATE: i32 = -1;
 const AX_ERROR_SUCCESS: i32 = 0;
 
 #[link(name = "ApplicationServices", kind = "framework")]
@@ -58,6 +68,8 @@ unsafe extern "C" {
     fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
     fn CGEventGetIntegerValueField(event: CGEventRef, field: u32) -> i64;
     fn CGEventGetFlags(event: CGEventRef) -> u64;
+    fn CGEventGetLocation(event: CGEventRef) -> Point;
+    fn CGEventSourceCreate(state: i32) -> *mut c_void;
     fn CGEventCreateKeyboardEvent(source: *const c_void, keycode: u16, down: bool) -> CGEventRef;
     fn CGEventSetFlags(event: CGEventRef, flags: u64);
     fn CGEventPost(tap: u32, event: CGEventRef);
@@ -89,6 +101,73 @@ unsafe extern "C" {
     fn CFRelease(object: CFTypeRef);
     static kCFRunLoopCommonModes: CFTypeRef;
     static kCFRunLoopDefaultMode: CFTypeRef;
+}
+
+/// A point on the screens in global points, from the top left of the main display: where a mouse
+/// event is, and how Tauri's logical positions count on macOS.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+
+pub use gots_dictation::overlay::{Card, Drag};
+
+/// What the tap tells `dictation.rs` while a card is dragged: how far from the press, and whether
+/// the button is up, which ends it.
+pub struct Dragged {
+    pub drag: Drag,
+    pub dx: f64,
+    pub dy: f64,
+    pub done: bool,
+}
+
+type OnDrag = Box<dyn Fn(Dragged) + Send>;
+static CARD: Mutex<Option<Card>> = Mutex::new(None);
+static DRAGGING: Mutex<Option<(Drag, Point)>> = Mutex::new(None);
+static ON_DRAG: Mutex<Option<OnDrag>> = Mutex::new(None);
+static ACTIVE_TAP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Where the card is now, or none once the overlay hides.
+pub fn set_card(card: Option<Card>) {
+    *CARD.lock().unwrap() = card;
+    if card.is_none() {
+        *DRAGGING.lock().unwrap() = None;
+    }
+}
+
+/// A mouse event the tap heard: kept from every app while it presses or drags the card.
+fn on_mouse(kind: u32, event: CGEventRef) -> bool {
+    if !ACTIVE_TAP.load(Ordering::SeqCst) {
+        return false;
+    }
+    let at = unsafe { CGEventGetLocation(event) };
+    let mut dragging = DRAGGING.lock().unwrap();
+    let report = match (kind, *dragging) {
+        (LEFT_MOUSE_DOWN, _) => {
+            let card = *CARD.lock().unwrap();
+            *dragging = card
+                .and_then(|card| gots_dictation::overlay::drag_at(card, at.x, at.y))
+                .map(|drag| (drag, at));
+            return dragging.is_some();
+        }
+        (LEFT_MOUSE_DRAGGED | LEFT_MOUSE_UP, Some((drag, from))) => Dragged {
+            drag,
+            dx: at.x - from.x,
+            dy: at.y - from.y,
+            done: kind == LEFT_MOUSE_UP,
+        },
+        _ => return false,
+    };
+    if report.done {
+        *dragging = None;
+    }
+    drop(dragging);
+    if let Some(on) = ON_DRAG.lock().unwrap().as_ref() {
+        on(report);
+    }
+    true
 }
 
 /// What the person has allowed: Accessibility pastes (and hears the key), Input Monitoring hears it.
@@ -176,6 +255,13 @@ extern "C" fn on_event(
         }
         return event;
     }
+    if matches!(kind, LEFT_MOUSE_DOWN | LEFT_MOUSE_DRAGGED | LEFT_MOUSE_UP) {
+        return if on_mouse(kind, event) {
+            std::ptr::null_mut()
+        } else {
+            event
+        };
+    }
     let (action, swallow) = {
         let mut listening = LISTENING.lock().unwrap();
         let Listening {
@@ -221,7 +307,12 @@ fn make_tap() -> (CFMachPortRef, bool) {
             SESSION_TAP,
             HEAD_INSERT,
             option,
-            (1 << KEY_DOWN) | (1 << KEY_UP) | (1 << FLAGS_CHANGED),
+            (1 << KEY_DOWN)
+                | (1 << KEY_UP)
+                | (1 << FLAGS_CHANGED)
+                | (1 << LEFT_MOUSE_DOWN)
+                | (1 << LEFT_MOUSE_DRAGGED)
+                | (1 << LEFT_MOUSE_UP),
             on_event,
             std::ptr::null_mut(),
         )
@@ -240,8 +331,12 @@ fn make_tap() -> (CFMachPortRef, bool) {
 /// and a listen-only tap is swapped for an active one once Accessibility is granted. A listen-only
 /// tap made before Input Monitoring is granted hears only Gots's own windows, and keeps doing so
 /// until a restart: that grant is read once a launch.
-pub fn listen(on_action: impl Fn(Action) + Send + 'static) {
+pub fn listen(
+    on_action: impl Fn(Action) + Send + 'static,
+    on_drag: impl Fn(Dragged) + Send + 'static,
+) {
     *ON_ACTION.lock().unwrap() = Some(Box::new(on_action));
+    *ON_DRAG.lock().unwrap() = Some(Box::new(on_drag));
     std::thread::Builder::new()
         .name("gots-hold-key".into())
         .spawn(|| unsafe {
@@ -255,6 +350,7 @@ pub fn listen(on_action: impl Fn(Action) + Send + 'static) {
                 let source = CFMachPortCreateRunLoopSource(std::ptr::null(), tap, 0);
                 CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes);
                 TAP.store(tap, Ordering::SeqCst);
+                ACTIVE_TAP.store(active, Ordering::SeqCst);
                 CGEventTapEnable(tap, true);
                 if active {
                     CFRunLoopRun();
@@ -270,6 +366,7 @@ pub fn listen(on_action: impl Fn(Action) + Send + 'static) {
                     }
                 }
                 TAP.store(std::ptr::null_mut(), Ordering::SeqCst);
+                ACTIVE_TAP.store(false, Ordering::SeqCst);
                 CGEventTapEnable(tap, false);
                 CFRunLoopRemoveSource(run_loop, source, kCFRunLoopCommonModes);
                 CFMachPortInvalidate(tap);
@@ -386,22 +483,39 @@ pub fn copy(text: &str) -> bool {
 }
 
 /// Presses ⌘V in the front app when something there has focus; answers whether it did.
+///
+/// The presses come from a private source, and ⌘ goes down and up around V: posted from the shared
+/// state, as they were, macOS could keep ⌘ down after the paste, so the next key the person typed
+/// was a ⌘ shortcut (⌘` or ⌘Tab switched their window).
 pub fn paste_if_focused() -> bool {
     if !focused_element() {
         return false;
     }
     unsafe {
-        for down in [true, false] {
-            let event = CGEventCreateKeyboardEvent(std::ptr::null(), KEY_V, down);
+        let source = CGEventSourceCreate(SOURCE_PRIVATE);
+        if source.is_null() {
+            return false;
+        }
+        let keys = [
+            (KEY_COMMAND, true, FLAG_COMMAND),
+            (KEY_V, true, FLAG_COMMAND),
+            (KEY_V, false, FLAG_COMMAND),
+            (KEY_COMMAND, false, 0),
+        ];
+        let mut sent = true;
+        for (key, down, flags) in keys {
+            let event = CGEventCreateKeyboardEvent(source as *const c_void, key, down);
             if event.is_null() {
-                return false;
+                sent = false;
+                break;
             }
-            CGEventSetFlags(event, FLAG_COMMAND);
-            CGEventPost(HID_TAP, event);
+            CGEventSetFlags(event, flags);
+            CGEventPost(SESSION_TAP, event);
             CFRelease(event as CFTypeRef);
         }
+        CFRelease(source as CFTypeRef);
+        sent
     }
-    true
 }
 
 /// Makes the overlay a panel above every app and Space that the mouse goes through, and shows it

@@ -30,9 +30,7 @@ type LocalModelSheetProps = Parameters<typeof LocalModelChoices>[0] & { onClose:
 export function LocalModelSheet({ onClose, ...props }: LocalModelSheetProps) {
   return (
     <BottomSheet label="Model" onClose={onClose}>
-      <p data-setup-anchor="ai-dictation-picker" className="px-1 pb-2 text-lg font-semibold">
-        Model
-      </p>
+      <p className="px-1 pb-2 text-lg font-semibold">Model</p>
       <LocalModelChoices {...props} />
     </BottomSheet>
   )
@@ -70,77 +68,80 @@ function LocalModelChoices({
   const anyDownloading = state?.models.some((one) => one.phase === "downloading") ?? false
   return (
     <>
-      {speechModelsFor(state).map((model) => {
-        const id = model.id
-        const chosen = id === selectedId
-        const status = statusOf(state, id)
-        const downloading = status?.phase === "downloading"
-        const ready = selectableModel(state, id)
-        const words = (
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-[15px] font-medium">{model.title}</span>
-            <span className="text-[13px] text-muted-foreground">{pickerDetail(model)}</span>
-          </span>
-        )
-        return (
-          <div
-            key={id}
-            className={cn(
-              "flex min-h-[60px] items-center gap-2 rounded-[14px] pr-1",
-              chosen ? "bg-success/10" : "hover:bg-accent",
-            )}
-          >
-            {ready ? (
-              <>
-                <button
-                  type="button"
-                  aria-pressed={chosen}
-                  aria-label={`Choose ${model.title}`}
-                  onClick={() => onPick(id)}
-                  className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
-                >
-                  {words}
-                  {chosen && (
-                    <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
-                  )}
-                </button>
-                {/* macOS keeps Apple's model, so there is nothing of ours to delete. */}
-                {id !== APPLE_MODEL.id && (
+      <div data-setup-anchor="ai-dictation-picker">
+        {speechModelsFor(state).map((model) => {
+          const id = model.id
+          const chosen = id === selectedId
+          const status = statusOf(state, id)
+          const downloading = status?.phase === "downloading"
+          const ready = selectableModel(state, id)
+          const words = (
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-[15px] font-medium">{model.title}</span>
+              <span className="text-[13px] text-muted-foreground">{pickerDetail(model)}</span>
+            </span>
+          )
+          return (
+            <div
+              key={id}
+              className={cn(
+                "flex min-h-[60px] items-center gap-2 rounded-[14px] pr-1",
+                chosen ? "bg-success/10" : "hover:bg-accent",
+              )}
+            >
+              {ready ? (
+                <>
                   <button
                     type="button"
-                    aria-label={`Delete ${model.title}`}
-                    disabled={busy}
-                    onClick={() => onDelete(id)}
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
+                    aria-pressed={chosen}
+                    aria-label={`Choose ${model.title}`}
+                    onClick={() => onPick(id)}
+                    className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 bg-transparent py-0 pr-1 pl-2.5 text-left"
                   >
-                    <Trash2Icon aria-hidden className="size-4" />
+                    {words}
+                    {chosen && (
+                      <CheckIcon aria-label="Chosen" className="size-5 shrink-0 text-success-ink" />
+                    )}
                   </button>
-                )}
-              </>
-            ) : downloading ? (
-              <Downloading
-                title={model.title}
-                progress={status?.progress}
-                // macOS downloads Apple's model itself and offers no way to stop it.
-                onStop={id === APPLE_MODEL.id ? undefined : () => onStop(id)}
-              >
-                {words}
-              </Downloading>
-            ) : (
-              <button
-                type="button"
-                aria-label={`Download ${model.title}`}
-                disabled={busy || anyDownloading || !state}
-                onClick={() => onDownload(id)}
-                className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
-              >
-                {words}
-                <DownloadMark />
-              </button>
-            )}
-          </div>
-        )
-      })}
+                  {/* macOS keeps Apple's model, so there is nothing of ours to delete. */}
+                  {id !== APPLE_MODEL.id && (
+                    <button
+                      type="button"
+                      aria-label={`Delete ${model.title}`}
+                      disabled={busy}
+                      onClick={() => onDelete(id)}
+                      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-muted p-0 disabled:opacity-60"
+                    >
+                      <Trash2Icon aria-hidden className="size-4" />
+                    </button>
+                  )}
+                </>
+              ) : downloading ? (
+                <Downloading
+                  title={model.title}
+                  progress={status?.progress}
+                  // macOS downloads Apple's model itself and offers no way to stop it.
+                  onStop={id === APPLE_MODEL.id ? undefined : () => onStop(id)}
+                >
+                  {words}
+                </Downloading>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`Download ${model.title}`}
+                  disabled={busy || anyDownloading || !state}
+                  onClick={() => onDownload(id)}
+                  className="group flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-transparent py-0 pr-1 pl-2.5 text-left disabled:opacity-60"
+                >
+                  {words}
+                  <DownloadMark />
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <div data-setup-tip-slot="ai-dictation-picker" />
       {smartCleanup && (
         <>
           <p className="border-t border-border px-1 pt-3 pb-1 text-xs font-semibold text-muted-foreground">

@@ -19,10 +19,12 @@ import {
   liveHoldBridge,
   type DesktopAvailability,
   type HoldBridge,
+  type HoldLook,
   type HoldPermission,
   type HoldPermissions,
   type HoldSettings,
 } from "@/lib/desktop-dictation"
+import type { HoldFrame, HoldFrames } from "@/lib/hold-frame"
 import { chosenModelId, cleanupRowValue, modelRowValue } from "@/lib/local-model"
 import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-bridge"
 import { getBubbleProfile, setBubbleProfile } from "@/lib/device-settings"
@@ -32,7 +34,7 @@ import { readAIDictationSetup, rememberAIDictationSetup } from "@/lib/ai-dictati
 import { useSmartCleanupShown } from "@/lib/use-developer-settings"
 import { useAllProfiles } from "@/lib/shared-records"
 
-import { NativeAIDictationGuide } from "@/components/ai-dictation-setup"
+import { NativeAIDictationGuide } from "@/components/native-ai-guide-lazy"
 import { enableReadyAI, useAIDictationGuide } from "@/lib/use-ai-dictation-guide"
 
 /** How often a missing permission is read again while the card shows. */
@@ -41,13 +43,18 @@ const PERMISSIONS_POLL_MS = 2000
 export function HoldSettingsCard({
   bridge = liveHoldBridge,
   modelBridge = liveLocalModelBridge,
+  replay = false,
+  onReplayExit,
 }: {
   bridge?: HoldBridge
   modelBridge?: LocalModelBridge
+  replay?: boolean
+  onReplayExit?: () => void
 }) {
   const [settings, setSettings] = useState<HoldSettings>()
   const [permissions, setPermissions] = useState<HoldPermissions>()
   const [availability, setAvailability] = useState<DesktopAvailability>()
+  const [frames, setFrames] = useState<HoldFrames>()
   const [recordingKey, setRecordingKey] = useState(false)
   const recording = useCallback(
     (on: boolean) =>
@@ -59,7 +66,7 @@ export function HoldSettingsCard({
   const [busy, setBusy] = useState(false)
   const [asked, setAsked] = useState<HoldPermission[]>([])
   const models = useLocalModels(modelBridge)
-  const ai = useAIDictationGuide()
+  const ai = useAIDictationGuide(replay, onReplayExit)
   const smartOn = useSmartCleanupShown() === true
   const [pickingBot, setPickingBot] = useState(false)
   const profiles = useAllProfiles()
@@ -117,6 +124,33 @@ export function HoldSettingsCard({
     return () => clearInterval(timer)
   }, [missing, bridge])
 
+  // A corner of the overlay itself changes a frame too, while a take shows over this page.
+  useEffect(() => {
+    let live = true
+    const hear = (next: HoldFrames) => live && setFrames(next)
+    void bridge
+      .frames()
+      .then(hear)
+      .catch((error: unknown) => console.debug("[gots] reading the overlay's frames", error))
+    const hearing = bridge.onFrames(hear)
+    hearing.catch((error: unknown) => console.debug("[gots] hearing the overlay's frames", error))
+    return () => {
+      live = false
+      void hearing.then((stop) => stop()).catch(() => undefined)
+    }
+  }, [bridge])
+
+  const saveFrame = async (look: HoldLook, frame: HoldFrame) => {
+    setFrames((now) => now && { ...now, [look]: frame })
+    try {
+      await bridge.setFrame(look, frame)
+    } catch (error) {
+      console.debug("[gots] sizing the overlay", error)
+      tell.error("Couldn’t resize the overlay.")
+      setFrames(await bridge.frames().catch(() => undefined))
+    }
+  }
+
   const save = async (next: HoldSettings) => {
     setBusy(true)
     setSettings(next)
@@ -165,19 +199,23 @@ export function HoldSettingsCard({
     if (!(await deviceEnabled())) throw new Error("Couldn’t enable AI Dictation. Try again.")
     await refresh()
   }
-  const openModel = async () => {
-    // When unset, the Mac defaults to a chosen local model. Pin the already-effective off
-    // state before the user chooses the first model, not while merely offering help.
-    if (!local && settings.localTranscription === undefined) {
+  // Older Macs derive local mode from the selected model. Preserve their current
+  // off state only when the user actually chooses a speech model, never just for
+  // opening or dismissing the picker. Keep shortcuts/look and other fields intact.
+  const pickSpeech = async (choose: () => Promise<void>) => {
+    if (ai.preparing && !local && settings.localTranscription === undefined) {
       try {
-        await bridge.setSettings({ ...settings, localTranscription: false })
-        await refresh()
+        const saved = await bridge.settings()
+        if (saved.localTranscription === undefined && !chosenModelId(await modelBridge.state())) {
+          await bridge.setSettings({ ...saved, localTranscription: false })
+          await refresh()
+        }
       } catch {
-        tell.error("Couldn’t open the speech models.")
+        tell.error("Couldn’t update the speech model. Try again.")
         return
       }
     }
-    models.setPicking(true)
+    await choose()
   }
   const chooseLocal = async (on: boolean) => {
     if (busy) return
@@ -194,7 +232,7 @@ export function HoldSettingsCard({
         models.busy
       ) {
         ai.setManual(true)
-        await openModel()
+        models.setPicking(true)
         return
       }
       setBusy(true)
@@ -241,8 +279,10 @@ export function HoldSettingsCard({
         }
         onPickKey={() => setRecordingKey(true)}
         onLook={(look) => void save({ ...settings, look })}
-        onPickModel={() => void openModel()}
-        onPickCleanup={() => void openModel()}
+        frames={frames}
+        onFrame={(look, frame) => void saveFrame(look, frame)}
+        onPickModel={() => models.setPicking(true)}
+        onPickCleanup={() => models.setPicking(true)}
         onLocalTranscription={(on) => void chooseLocal(on)}
         onPickBot={() => setPickingBot(true)}
       />
@@ -272,7 +312,7 @@ export function HoldSettingsCard({
           />
         )}
       </Presence>
-      {ai.stage && (
+      {ai.stage && availability?.available && models.available && (
         <NativeAIDictationGuide
           stage={ai.stage}
           setStage={ai.setStage}
@@ -281,6 +321,9 @@ export function HoldSettingsCard({
           smartCleanup={smartOn}
           enabled={deviceEnabled}
           onClose={ai.close}
+          active={local}
+          onDecline={ai.decline}
+          replay={replay}
         />
       )}
       <Presence>
@@ -290,9 +333,12 @@ export function HoldSettingsCard({
             pending={models.pending}
             smartCleanup={smartOn}
             busy={models.busy}
-            onPick={(id) => void models.choose(id)}
+            onPick={(id) => void pickSpeech(() => models.choose(id))}
             onCleanup={(mode) => void models.chooseCleanup(mode)}
-            onDownload={(id) => void models.download(id)}
+            onDownload={(id) => {
+              if (id === "smart") void models.download(id)
+              else void pickSpeech(() => models.download(id))
+            }}
             onDelete={(id) => void models.remove(id)}
             onClose={() => models.setPicking(false)}
           />

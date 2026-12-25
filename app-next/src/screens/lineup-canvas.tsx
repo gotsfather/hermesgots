@@ -1,12 +1,11 @@
 /**
  * Canvas in Lineup: every bot's canvases, each as its card or its widget, wearing its bot's face.
- * The bot on the send button makes the next one; a Gallery canvas asks which bot gets it.
+ * The bot on the send button makes the next one.
  */
 import { PlusIcon } from "lucide-react"
 import { Fragment, useRef, useState, type ReactNode } from "react"
 
 import { stage, type Staged } from "@/chat-next/attach"
-import { BotMenu } from "@/components/bot-menu"
 import type { Bot } from "@/components/bots"
 import { STARTERS, leadParts, shownCanvases } from "@/components/canvas-data"
 import { CanvasHome, CanvasStartSheet } from "@/components/canvas-pages"
@@ -26,7 +25,7 @@ import {
   useFaceChoice,
   type LineupPlaceProps,
 } from "@/components/lineup-parts"
-import { PageSheet, PageTitle } from "@/components/page-frame"
+import { PageTitle } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { useStartChoice } from "@/components/start-box"
 import { useCanvasOrder } from "@/lib/canvas-order"
@@ -78,7 +77,7 @@ function Page({
   const [kind, setKind] = useStartChoice("lineup", "canvas", CANVAS_CHOICES)
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Staged[]>([])
-  const [sheet, setSheet] = useState<"" | "start" | "gallery">("")
+  const [sheet, setSheet] = useState<"" | "start">("")
   const picker = useRef<HTMLInputElement>(null)
   const addFiles = (picked: File[]) => {
     const next = stage(files, picked)
@@ -90,7 +89,6 @@ function Page({
   const nodes = new Map(cards.map((c) => [c.canvas, c.node]))
   const views = cards.map((c) => c.canvas)
   const settled = boards.every(({ board }) => board.settled)
-  const galleries = able.filter((b) => boardOf(boards, b)?.onGallery)
 
   if (!views.length && allAway(bots))
     return (
@@ -113,7 +111,6 @@ function Page({
           <Fragment key={`${c.bot}/${c.id}`}>{nodes.get(c)}</Fragment>
         ))}
         empty={!views.length}
-        onGallery={galleries.length ? () => setSheet("gallery") : undefined}
       />
       <InSlot slot={slots.dock}>
         {able.length > 0 && (
@@ -179,21 +176,6 @@ function Page({
               }}
               onClose={() => setSheet("")}
             />
-          )}
-          {sheet === "gallery" && (
-            <PageSheet key="gallery" title="Which bot gets it?" onClose={() => setSheet("")}>
-              <BotMenu
-                bare
-                label="Which bot gets it?"
-                bots={faces.bots.filter((b) => galleries.includes(b))}
-                recent={faces.bots.filter((b) => galleries.includes(b)).slice(0, 3)}
-                offOf={(b) => (b.presence === "offline" ? `${b.name} is offline` : undefined)}
-                onPick={(b) => {
-                  setSheet("")
-                  boardOf(boards, b)?.onGallery?.()
-                }}
-              />
-            </PageSheet>
           )}
         </Presence>
         {boards.map(({ bot, board }) => (

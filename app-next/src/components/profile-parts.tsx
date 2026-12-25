@@ -4,7 +4,14 @@
  * that open Threads. The rows below keep today's titles and wording, in 20 px cards of 60 px rows.
  */
 import { CheckIcon, PencilIcon, XIcon, type LucideIcon } from "lucide-react"
-import { useEffect, useState, type ReactNode, type RefObject } from "react"
+import {
+  isValidElement,
+  useEffect,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react"
 
 import { Switch } from "@/components/ui/switch"
 import { swapTabsAcross } from "@/lib/motion"
@@ -243,15 +250,19 @@ export function SettingsSection({
   title,
   aside,
   note,
+  noteRole,
   children,
+  setupAnchor,
 }: {
   title: string
+  setupAnchor?: string
   aside?: string
   note?: string
+  noteRole?: "status"
   children: ReactNode
 }) {
   return (
-    <section className="flex flex-col gap-2">
+    <section data-setup-anchor={setupAnchor} className="flex flex-col gap-2">
       {/* A page's own settings, ahead of its sections, carry no caption. */}
       {(title || aside) && (
         /* Inset to where the card's 20 px corner ends, so the caption lines up with its flat edge. */
@@ -263,7 +274,11 @@ export function SettingsSection({
       <div className="divide-y divide-border overflow-hidden rounded-[20px] bg-card ring-1 ring-border">
         {children}
       </div>
-      {note && <p className="px-1 text-xs text-muted-foreground">{note}</p>}
+      {note && (
+        <p role={noteRole} className="px-1 text-xs text-muted-foreground">
+          {note}
+        </p>
+      )}
     </section>
   )
 }
@@ -272,7 +287,9 @@ export function SettingsSection({
 export const NOT_SET = "Not set"
 
 interface SettingsRowProps {
-  icon: LucideIcon
+  setupAnchor?: string
+  /** An icon, or a drawn mark where the row stands for something with one of its own. */
+  icon: LucideIcon | ReactElement
   title: string
   /** What the setting is for: only where the row drills in or its purpose isn't plain. */
   sub?: string
@@ -281,6 +298,8 @@ interface SettingsRowProps {
   /** A switch at the row's end. */
   checked?: boolean
   onCheckedChange?: (on: boolean) => void
+  /** The switch's accessible name where the title alone doesn't tell two rows apart. */
+  switchLabel?: string
   /** A switch held while its change is under way. */
   disabled?: boolean
   onClick?: () => void
@@ -300,11 +319,13 @@ export function SettingsRow({
   value,
   checked,
   onCheckedChange,
+  switchLabel,
   disabled,
   onClick,
   danger,
   accent,
   end,
+  setupAnchor,
 }: SettingsRowProps) {
   const toggle = checked !== undefined
   const body = (
@@ -319,7 +340,7 @@ export function SettingsRow({
               : "bg-muted text-muted-foreground",
         )}
       >
-        <Icon className="size-4.5" aria-hidden />
+        {isValidElement(Icon) ? Icon : <Icon className="size-4.5" aria-hidden />}
       </span>
       <span className="min-w-0 flex-1">
         <span
@@ -347,13 +368,16 @@ export function SettingsRow({
   )
   if (toggle)
     return (
-      <label className="flex min-h-[60px] items-center gap-3 px-4 py-2">
+      <label
+        data-setup-anchor={setupAnchor}
+        className="flex min-h-[60px] items-center gap-3 px-4 py-2"
+      >
         {body}
         <Switch
           checked={checked}
           onCheckedChange={onCheckedChange}
           disabled={disabled}
-          aria-label={title}
+          aria-label={switchLabel ?? title}
           className="data-checked:bg-(--hub)"
         />
       </label>
@@ -361,7 +385,10 @@ export function SettingsRow({
   // A row that only says something isn't a button, so it reads and looks as text.
   if (!onClick)
     return (
-      <div className="flex min-h-[60px] items-center gap-3 px-4 py-2">
+      <div
+        data-setup-anchor={setupAnchor}
+        className="flex min-h-[60px] items-center gap-3 px-4 py-2"
+      >
         {body}
         {end}
       </div>
@@ -370,6 +397,7 @@ export function SettingsRow({
     <button
       type="button"
       onClick={onClick}
+      data-setup-anchor={setupAnchor}
       disabled={disabled}
       className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-accent disabled:opacity-50 disabled:hover:bg-transparent"
     >

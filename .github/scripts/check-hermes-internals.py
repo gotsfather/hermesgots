@@ -67,6 +67,13 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], Union[str, Tuple[str, ...]]], ...] = (
     # reader who follows that comment to the rejected alternative is never sent to a module that is
     # gone: it moved out of `tools/async_delegation.py` into the subagents package's background run.
     (BACKGROUND_PATHS, "def interrupt_for_session"),
+    # The provider speed test: the client its concurrent requests go through and whether that one only
+    # streams (`plugin/speed_probe.py`), and the resolver that tells a built-in provider from one of
+    # the profile's own (`plugin/speed_test.py`). Losing the last is silent: a session another
+    # endpoint served would be scored rather than marked as fallen back.
+    (("agent/auxiliary_client.py",), "def resolve_provider_client("),
+    (("agent/auxiliary_client.py",), "def _provider_requires_stream("),
+    (("hermes_cli/auth.py",), "def resolve_provider("),
     # The run table the gate check reads, in whichever module holds it.
     (("gateway/platforms/api_server.py", "gateway/platforms/api_server_runs.py"), "_run_statuses"),
     # A delivered turn: the cause and everything `plugin/bot_chat.py` reads to publish it onto the
@@ -79,7 +86,18 @@ ANCHORS: Tuple[Tuple[Tuple[str, ...], Union[str, Tuple[str, ...]]], ...] = (
     (("gateway/session_events.py",), "self.observers = set()"),
     (("gateway/session_pending_controls.py",), "def snapshot"),
     (("gateway/session_authority.py",), "async def respond"),
-    (("gateway/session_authority.py",), "execution_generation"),
+    # Which turn a session runs, the viewer that must be attached for Hermes to ask at all, the rule
+    # that declines a question without one, and the steer the Desktop's own takes. The first is the
+    # exact assignment: a looser word matched a field the live entry never had, and Main's prompts
+    # went unpublished on every release while this check passed.
+    (("gateway/session_authority.py",), "self.executing = {}"),
+    (("gateway/session_authority.py",), "async def attach"),
+    (("gateway/session_authority.py",), "async def detach"),
+    # The close and the vanished-viewer timer an attach calls off, which the plugin hands back.
+    (("gateway/session_authority.py",), "self.pending_closes = {}"),
+    (("gateway/session_viewer_close.py",), "authority.orphan_closes[session_id]"),
+    (("gateway/session_local.py",), "'session:respond' in member.capabilities"),
+    (("gateway/session_busy_controls.py",), "async def correct("),
     # How a prompt's wait ends and until when it runs, as `plugin/waits.py` reads them: the hook that
     # says a wait is over, the two words for nobody answering, and the stamp a pending prompt carries.
     (("approval/human_input_hooks.py",), "on_human_input_resolved"),

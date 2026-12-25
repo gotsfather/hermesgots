@@ -16,6 +16,7 @@ import { LocalModelSheet } from "./local-model-sheet"
 import { Presence } from "./presence"
 import type { BubbleGrant, BubbleState } from "@/lib/bubble-setup"
 import type { HoldPermission, HoldPermissions, HoldSettings } from "@/lib/desktop-dictation"
+import type { HoldFrames } from "@/lib/hold-frame"
 import {
   chosenModelId,
   cleanupName,
@@ -26,12 +27,14 @@ import {
 } from "@/lib/local-model"
 import { byDay } from "@/lib/dictation-history"
 import { countWords } from "@/lib/dictation-take"
+import type { BubbleFrame } from "@/lib/bubble-frame"
 import type { Face } from "@/lib/face"
 
 type BubbleStart =
   | "off"
   | "setup"
   | "on"
+  | "resize"
   | "pick"
   | "local"
   | "empty"
@@ -50,6 +53,8 @@ type HoldStart =
   | "hold-key"
   | "hold-dune"
   | "hold-compact"
+  | "hold-resize"
+  | "hold-resize-compact"
   | "hold-bot"
   | "hold-apple"
 
@@ -180,6 +185,20 @@ const STATE: Record<
     models: MODELS,
   },
   on: {
+    state: {
+      enabled: true,
+      running: true,
+      localTranscription: false,
+      microphone: true,
+      overlay: true,
+      accessibility: true,
+      battery: true,
+    },
+    asking: null,
+    bot: "Hermes",
+    models: READY,
+  },
+  resize: {
     state: {
       enabled: true,
       running: true,
@@ -475,7 +494,7 @@ function HoldBoard({ start }: { start: HoldStart }) {
   const [settings, setSettings] = useState<HoldSettings>({
     enabled: true,
     key: ["AltRight"],
-    look: start === "hold-compact" ? "compact" : "dune",
+    look: start === "hold-compact" || start === "hold-resize-compact" ? "compact" : "dune",
     localTranscription: start !== "hold-bot",
   })
   const [permissions, setPermissions] = useState<HoldPermissions>({
@@ -485,6 +504,10 @@ function HoldBoard({ start }: { start: HoldStart }) {
   const [asked, setAsked] = useState<HoldPermission[]>(
     start === "hold-restart" ? ["inputMonitoring"] : [],
   )
+  const [frames, setFrames] = useState<HoldFrames>({
+    dune: { zoom: 0.6, transparency: 0.3 },
+    compact: { zoom: 0.8, transparency: 0 },
+  })
   const [recordingKey, setRecordingKey] = useState(start === "hold-key")
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(null)
   const [modelPick, setModelPick] = useState(start === "hold-apple")
@@ -521,6 +544,9 @@ function HoldBoard({ start }: { start: HoldStart }) {
             onRestart={() => setPermissions({ accessibility: true, inputMonitoring: true })}
             onPickKey={() => setRecordingKey(true)}
             onLook={(look) => setSettings((now) => ({ ...now, look }))}
+            frames={frames}
+            onFrame={(look, frame) => setFrames((now) => ({ ...now, [look]: frame }))}
+            resizing={start === "hold-resize" || start === "hold-resize-compact"}
             onPickModel={() => setModelPick(true)}
             onPickCleanup={() => setModelPick(true)}
           />
@@ -612,6 +638,7 @@ function BubbleBoard({ start }: { start: BubbleStart }) {
   const smartCleanup = start !== "nosmart"
   const [models, setModels] = useState(seed.models)
   const [bot, setBot] = useState(seed.bot)
+  const [frame, setFrame] = useState<BubbleFrame>({ size: 1.15, transparency: 0.3 })
   // The two History moments start with one take's sheet open, so the screenshot is of the sheet.
   const opened = start === "unchanged" ? "h0" : start === "changed" ? "h1" : undefined
   const [openEntry, setOpenEntry] = useState<DictationSheetItem | null>(
@@ -645,6 +672,9 @@ function BubbleBoard({ start }: { start: BubbleStart }) {
             }}
             onNotNow={() => setAsking(null)}
             onPickBot={() => setPicking(true)}
+            frame={frame}
+            onFrame={setFrame}
+            resizing={start === "resize"}
           />
           <BoardHistory onOpen={setOpenEntry} />
         </div>

@@ -64,7 +64,9 @@ const texts = (value: unknown) =>
 const raws = (value: unknown): Raw[] =>
   Array.isArray(value) ? value.filter((v): v is Raw => Boolean(v) && typeof v === "object") : []
 
-const KINDS = new Set<string>(["skill", "mcp", "plugin"])
+const KINDS = new Set<string>(["skill", "mcp", "plugin", "canvas"])
+/** The Gallery's own limit on a canvas's screenshots (`plugin/gallery.py`). */
+const MOST_SCREENS = 4
 const VOUCHED = new Set<string>(["Official", "Verified", "Trusted"])
 const STATES = new Set<string>(["on", "off", "connecting", "failed", "needs_access", "plugin"])
 
@@ -110,9 +112,9 @@ export function marketItem(raw: Raw): MarketItem | undefined {
   const mark = text(raw.mark)
   const vouched = text(raw.vouched)
   const said = Object.fromEntries(
-    (["about", "text", "address", "runs", "signIn", "version", "requires"] as const).flatMap(
-      (key) => (text(raw[key]) ? [[key, text(raw[key])]] : []),
-    ),
+    (
+      ["about", "text", "address", "runs", "signIn", "version", "requires", "canvasMark"] as const
+    ).flatMap((key) => (text(raw[key]) ? [[key, text(raw[key])]] : [])),
   )
   const lists = Object.fromEntries(
     (["files", "tools", "issues"] as const).flatMap((key) =>
@@ -130,6 +132,9 @@ export function marketItem(raw: Raw): MarketItem | undefined {
     ...(raw.picture === true ? { picture: true } : {}),
     ...(raw.logo === true ? { logo: true } : {}),
     ...(raw.cover === true ? { cover: true as const } : {}),
+    ...(typeof raw.screens === "number" && raw.screens > 0
+      ? { screens: Math.min(Math.floor(raw.screens), MOST_SCREENS) }
+      : {}),
     ...(VOUCHED.has(vouched) ? { vouched: vouched as MarketItem["vouched"] } : {}),
     ...(typeof raw.installs === "number" && raw.installs > 0
       ? { installs: countWords(raw.installs) }
@@ -252,15 +257,22 @@ export async function readMarketJobs(host: HostConnection, signal?: AbortSignal)
   return marketJobs((await pluginCall<Raw>(host, path("/jobs"), { signal })).jobs)
 }
 
-/** Starts an add, and answers how it stands. `anyway` passes a scan's warning the reader has seen. */
+/**
+ * Starts an add, and answers how it stands. `anyway` passes a scan's warning the reader has seen;
+ * `bot` is the app's name for the bot, which a canvas keeps as its own.
+ */
 export async function addFromMarket(
   host: HostConnection,
   id: string,
-  { values = {}, anyway = false }: { values?: Record<string, string>; anyway?: boolean } = {},
+  {
+    values = {},
+    anyway = false,
+    bot,
+  }: { values?: Record<string, string>; anyway?: boolean; bot?: string } = {},
 ): Promise<MarketJob> {
   const [job] = marketJobs([
     await pluginCall(host, path("/add"), {
-      body: { id, values, anyway },
+      body: { id, values, anyway, ...(bot ? { profile_id: bot } : {}) },
       signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
     }),
   ])
@@ -280,6 +292,14 @@ export const removeFromMarket = async (host: HostConnection, one: AddedItem) =>
 
 export const marketPicture = (host: HostConnection, id: string, cover: boolean) =>
   pluginBlob(host, path("/picture", { id, ...(cover ? { cover: "1" } : {}) }), reading())
+
+/** One of a Gallery canvas's screenshots, fetched by the host at the commit the store pinned. */
+export const marketScreen = (
+  host: HostConnection,
+  id: string,
+  number: number,
+  theme: "light" | "dark",
+) => pluginBlob(host, path("/screen", { id, n: String(number), theme }), reading())
 
 /** Adds a server of the reader's own; a refusal carries Hermes's reason. */
 export async function addOwnServer(host: HostConnection, server: TypedServer) {

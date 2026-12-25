@@ -17,7 +17,8 @@ from typing import Any, Dict, List, Optional
 from unittest import mock
 from unittest.mock import patch
 
-from plugin import PREFIX, builds, canvas_checks, canvases, chats, events, outbox, progress, push
+from plugin import PREFIX, attachments, builds, canvas_checks, canvases, chats, events, outbox
+from plugin import progress, push
 from plugin.store import connect, db_path
 from plugin.tests._helpers import (
     FakeWeb,
@@ -419,6 +420,81 @@ class AFailedRunTest(unittest.TestCase):
         self.assertEqual(self.host.newest()["phase"], builds.FAILED)
 
 
+class AStuckBuildTest(unittest.TestCase):
+    """A build whose run ended without its end reaching the plugin is ended by the sweep."""
+
+    def setUp(self) -> None:
+        self.host = Host(self)
+        builds._alive.clear()
+
+    def sweep(self, later_ms: int) -> List[str]:
+        return builds.sweep(
+            self.host.path,
+            self.host.adapter._run_statuses,
+            builds.queued_sessions(self.host.path),
+            now=builds.now_ms() + later_ms,
+        )
+
+    def test_a_build_with_a_live_run_is_left_alone(self) -> None:
+        build = self.host.start()  # its run is running
+        self.assertEqual(self.sweep(builds.STUCK_MS * 3), [])
+        self.assertNotIn(self.host.newest()["phase"], builds.FINISHED)
+        self.assertEqual(build["id"], self.host.newest()["id"])
+
+    def test_a_build_whose_run_vanished_carries_on_once_then_fails(self) -> None:
+        build = self.host.start()
+        session = build["session_id"]
+        self.host.write(session)
+        # The host restarted: its runs are forgotten and no end ever came.
+        self.host.adapter._run_statuses.clear()
+        self.assertEqual(self.sweep(builds.STUCK_MS // 2), [], "not before it has been quiet a while")
+
+        # Stuck once: it is picked up again with a turn on its own session, not ended.
+        self.assertEqual(self.sweep(builds.STUCK_MS + 1000), [build["id"]])
+        self.assertNotIn(self.host.newest()["phase"], builds.FINISHED)
+        self.assertEqual(self.host.newest()["activity"], builds.RESUMING)
+        self.assertEqual(self.host.queued(session), [builds.CARRY_ON])
+        self.assertEqual(self.sweep(builds.STUCK_MS * 3), [], "a build with a turn queued is next")
+
+        # That turn starts, and its run vanishes too: the second time, the build ends.
+        self.host.tick(session)
+        self.assertEqual(self.host.posted[-1]["body"]["session_id"], session)
+        self.host.adapter._run_statuses.clear()
+        builds._alive.clear()
+        self.assertEqual(self.sweep(builds.STUCK_MS * 3), [build["id"]])
+        ended = self.host.newest()
+        self.assertEqual(ended["phase"], builds.FAILED)
+        self.assertEqual(ended["summary"], builds.STUCK_WHY)
+        self.assertEqual(canvases.draft(self.host.path, self.host.id), TWEAKED)
+
+    def test_a_build_stuck_checking_publishes_its_draft(self) -> None:
+        build = self.host.start()
+        self.host.write(build["session_id"])
+        self.host.adapter._run_statuses.clear()
+        builds._place(self.host.path, build["id"], builds.CHECKING)
+        self.assertEqual(self.sweep(builds.STUCK_MS + 1000), [build["id"]])
+        self.assertEqual(self.host.newest()["phase"], builds.PUBLISHED)
+        self.assertEqual(self.host.version(), 1)
+        self.assertEqual(self.host.record()["flag"], canvas_checks.UNCHECKED)
+
+    def test_a_run_on_the_compressed_session_keeps_the_build_alive(self) -> None:
+        build = self.host.start()
+        root = build["session_id"]
+        self.host.adapter._run_statuses.clear()
+        self.host.adapter.run("run_9", f"{root}-next", "running", 5)
+        with mock.patch.object(
+            builds.sessions, "chat_session", lambda home, sid, roots=None: sid.removesuffix("-next")
+        ):
+            self.assertEqual(self.sweep(builds.STUCK_MS * 3), [])
+        self.assertEqual(self.host.queued(root), [])
+
+    def test_a_working_build_says_when_its_step_began(self) -> None:
+        build = self.host.start()
+        since = builds.open_map(self.host.path)[self.host.id].get("since")
+        self.assertIsInstance(since, int)
+        self.assertEqual(build["id"], self.host.newest()["id"])
+
+
 class NoReminderTest(unittest.TestCase):
     """A build's session is ``canvas-``'s, not a Gots chat's, so it is never asked — while a chat of
     Gots's that holds a list still is (ADR 0194)."""
@@ -711,6 +787,9 @@ class PlanWaitingTest(unittest.TestCase):
         self.assertIn("A request to change it is a build", seeded, "while a change is still a build")
 
 
+CHECK = {"name": "the heading is blue", "script": "return 1"}
+
+
 def passing_answer(request: Dict[str, Any]) -> Dict[str, Any]:
     """What the harness page answers for a draft that passes every test."""
     return {
@@ -944,6 +1023,83 @@ class CheckedBeforePublishTest(unittest.TestCase):
             self.assertEqual(self.host.record()["requests"], [PROMPT])
             self.assertEqual(self.host.record()["summary"], SUMMARY)
 
+    def change(self, answer: Any, **plan: Any) -> str:
+        """A change to a page already published, its first run ended under a check that answers so."""
+        first = self.build()
+        self.host.end(first["session_id"], completed=True)
+        self.assertEqual(self.host.version(), 1)
+        planted = plant_runner(answer)
+        self.addCleanup(planted.stop)
+        planted.start()
+        self.host.queue("make the heading blue")
+        # A tick opens the change's build on a session of its own.
+        self.host.adapter.run("run_1", first["session_id"], "completed", 2)
+        self.host.tick()
+        session = self.host.build()["session_id"]
+        filed = {"changes": "A blue heading.", "checks": [CHECK], "wait": False, **plan}
+        self.host.plan(session, **filed)
+        self.host.write(session, TWEAKED)
+        self.host.adapter.run("run_2", session, "completed", 3)
+        return session
+
+    def test_a_clean_check_of_a_change_publishes_with_no_report_turn(self) -> None:
+        session = self.change(passing_answer)
+        self.host.end(session, completed=True)
+        self.assertEqual(self.host.version(), 2, "a clean check publishes the change")
+        self.assertEqual(self.host.queued(session), [], "no report turn is queued")
+        self.assertEqual(self.host.record()["flag"], canvas_checks.PASSING)
+        self.assertEqual(self.host.record()["summary"], SUMMARY, "the run's own reply is kept")
+        self.assertEqual(self.host.newest()["rounds"], 1)
+        shots = attachments.folder(self.host.home, session) / "check-1"
+        self.assertFalse(shots.exists(), "no report names the screenshots, so none are left")
+
+    def test_a_check_with_anything_to_read_keeps_its_report_turn(self) -> None:
+        def noisy(request: Dict[str, Any]) -> Dict[str, Any]:
+            return {**passing_answer(request), "console": ["warn: a slow chart"]}
+
+        def silent(request: Dict[str, Any]) -> Dict[str, Any]:
+            return {"tests": [], "console": []}
+
+        for name, answer, plan in (
+            ("a failing test", failing_answer, {}),
+            ("a console line", noisy, {}),
+            ("a page that answered no test", silent, {}),
+            ("a plan with no tests", passing_answer, {"checks": []}),
+        ):
+            with self.subTest(name):
+                self.setUp()
+                session = self.change(answer, **plan)
+                self.host.end(session, completed=True)
+                self.assertEqual(self.host.version(), 1, "nothing is published yet")
+                self.assertEqual(len(self.host.queued(session)), 1, "the report is the next turn")
+
+    def test_a_widget_change_keeps_its_report_turn(self) -> None:
+        session = self.change(passing_answer)
+        canvases.handle_widget_write({"html": DOCUMENT}, session_id=session)
+        self.assertNotEqual(canvases.widget_draft_state(self.host.path, self.host.id).state, "none")
+        self.host.end(session, completed=True)
+        self.assertEqual(self.host.version(), 1)
+        self.assertEqual(len(self.host.queued(session)), 1)
+
+    def test_a_request_sent_during_a_clean_check_is_the_builds_next_turn(self) -> None:
+        session = self.change(passing_answer)
+        checking = canvas_checks.check
+
+        def asked(*args: Any, **kwargs: Any) -> Any:
+            self.host.queue("and bigger")
+            return checking(*args, **kwargs)
+
+        with patch.object(canvas_checks, "check", asked):
+            self.host.end(session, completed=True)
+        self.assertEqual(self.host.version(), 1, "the build waits for the request it was sent")
+        self.host.tick()
+        self.assertEqual(self.host.posted[-1]["body"]["session_id"], session)
+        # Its turn ends on the draft the check already passed, so that draft publishes once.
+        self.host.adapter.run("run_3", session, "completed", 4)
+        self.host.end(session, completed=True)
+        self.assertEqual(self.host.version(), 2)
+        self.assertEqual(self.host.record()["requests"], ["make the heading blue", "and bigger"])
+
     def test_a_build_whose_checks_keep_failing_publishes_flagged_failing(self) -> None:
         planted = plant_runner(failing_answer)
         self.addCleanup(planted.stop)
@@ -959,8 +1115,8 @@ class CheckedBeforePublishTest(unittest.TestCase):
                 document=fixed[0],
             )
             session = build["session_id"]
-            # Three rounds: each report posts, the agent tries again, and the check still fails.
-            for number in range(1, 4):
+            # Every round: each report posts, the agent tries again, and the check still fails.
+            for number in range(1, builds.ROUNDS + 1):
                 self.host.adapter.run(f"run_{number}", session, "completed", 10 + number)
                 self.host.end(session, completed=True)
                 self.assertEqual(self.host.version(), 0, "still failing, so still nothing published")
@@ -972,11 +1128,11 @@ class CheckedBeforePublishTest(unittest.TestCase):
                 self.host.write(session, fixed[number])
             # The round cap reached with the draft still changing: the build publishes what it
             # has, flagged failing — a build never stalls on its checks.
-            self.host.adapter.run("run_4", session, "completed", 20)
+            self.host.adapter.run("run_last", session, "completed", 20)
             self.host.end(session, completed=True)
             self.assertEqual(self.host.version(), 1)
             self.assertEqual(self.host.record()["flag"], canvas_checks.FAILING)
-            self.assertEqual(self.host.newest()["rounds"], 3)
+            self.assertEqual(self.host.newest()["rounds"], builds.ROUNDS)
 
     def test_a_build_on_a_host_with_no_browser_publishes_unchecked(self) -> None:
         with take_chromium_away():

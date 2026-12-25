@@ -10,10 +10,18 @@ import {
   activeWork,
   type TalkJob,
   type TalkLine,
+  type TalkRoute,
   type TalkSignal,
   type TalkMeter,
 } from "./continuous-talk-types"
 import { TALK_WORK_MS, TALK_RUN_RETRY_MS, TALK_RUN_RETRY_MAX_MS, TALK_MAX_MS } from "./freshness"
+import {
+  holdEarScreen,
+  keepRoute,
+  keptRoute,
+  readCallDevices,
+  type CallDevices,
+} from "./call-sound"
 import { elapsedClock } from "./clock"
 import { spoken } from "./words"
 import { promptOf } from "./run-prompt"
@@ -37,13 +45,18 @@ import { RealtimeTalk } from "./continuous-talk-realtime"
 export interface TalkSnapshot {
   signal: TalkSignal
   elapsed: string
-  modeLabel: string
+  /** The call plays the bot's voice itself, so a tap can stop it; a live provider barges in by voice. */
+  interruptible: boolean
+  /** Where the phone plays the call; absent where there is no choice, as on a computer or a headset. */
+  route?: TalkRoute
   caption: string
+  /** Whose words the caption holds: a live partial is yours before it is a line. */
+  captionWho: TalkLine["who"]
   lines: TalkLine[]
   jobs: TalkJob[]
   detail?: string
 }
-const errorText = (error: unknown) => spoken(error, "Continuous Talk could not continue.")
+const errorText = (error: unknown) => spoken(error, "The call could not continue.")
 const terminal = new Set(["completed", "failed", "cancelled", "interrupted"])
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -53,8 +66,9 @@ export class TalkController {
   private snapshot: TalkSnapshot = {
     signal: "connecting",
     elapsed: "00:00",
-    modeLabel: "Continuous Talk",
+    interruptible: false,
     caption: "",
+    captionWho: "Bot",
     lines: [],
     jobs: [],
   }
@@ -80,6 +94,17 @@ export class TalkController {
       void this.refreshWork()
   }
   private unmuting = false
+  private devices?: CallDevices
+  /** A switch of route under way. */
+  private moving?: Promise<boolean>
+  /** Until the call is up its mic is being handed to the voice, so it can't be swapped. */
+  private starting = true
+  /** The phone's devices changed while a switch was under way; read again once it lands. */
+  private devicesDirty = false
+  private onDevices = () => {
+    if (this.starting) this.devicesDirty = true
+    else void this.fitDevices()
+  }
   private aborter = new AbortController()
   private session?: TalkSession
   private stream?: MediaStream
@@ -132,7 +157,11 @@ export class TalkController {
     })
   }
   private append(who: TalkLine["who"], text: string) {
-    this.patch({ lines: [...this.snapshot.lines, { who, text }].slice(-150), caption: text })
+    this.patch({
+      lines: [...this.snapshot.lines, { who, text }].slice(-150),
+      caption: text,
+      captionWho: who,
+    })
   }
   private liveCaption(who: TalkLine["who"], text: string) {
     if (this.stopped || !text.trim()) return
@@ -140,7 +169,7 @@ export class TalkController {
     const last = lines.at(-1)
     if (last?.who === who && text.startsWith(last.text)) lines[lines.length - 1] = { who, text }
     else if (!last || last.who !== who || last.text !== text) lines.push({ who, text })
-    this.patch({ lines: lines.slice(-150), caption: text })
+    this.patch({ lines: lines.slice(-150), caption: text, captionWho: who })
   }
   private jobs() {
     const jobs = [...(this.foregroundWait ? [this.foregroundWait] : []), ...this.workRows]
@@ -151,7 +180,7 @@ export class TalkController {
       const capability = await talkCapability(this.host)
       if (this.stopped) return
       if (!capability.ready)
-        throw new Error(capability.reason || "Continuous Talk is unavailable on this host.")
+        throw new Error(capability.reason || "Calls are unavailable on this host.")
       if (!navigator.mediaDevices?.getUserMedia)
         throw new Error("Microphone access is unavailable on this device.")
       let stream: MediaStream
@@ -165,6 +194,10 @@ export class TalkController {
         return
       }
       this.stream = stream
+      navigator.mediaDevices.addEventListener?.("devicechange", this.onDevices)
+      await this.fitDevices()
+      if (this.stopped) return
+      stream = this.stream
       this.openRequested = true
       const opened = await openTalk(this.host, this.botId, this.callId)
       if (this.stopped) {
@@ -184,14 +217,6 @@ export class TalkController {
       this.workTimer = setInterval(this.onVisible, TALK_WORK_MS)
       document.addEventListener("visibilitychange", this.onVisible)
       if (opened.mode !== "chained") {
-        this.patch({
-          modeLabel: {
-            "gpt-live": "GPT-Live",
-            "grok-live": "Grok Voice",
-            "gemini-live": "Gemini Live",
-            "elevenlabs-live": "ElevenLabs Realtime",
-          }[opened.mode],
-        })
         const hooks = {
           request: (text: string, id: string) => this.submit(text, id),
           caption: (who: "You" | "Bot", text: string) => this.liveCaption(who, text),
@@ -214,12 +239,12 @@ export class TalkController {
         const ready = await readDictation(this.connection, this.aborter.signal)
         if (this.stopped) return
         if (!ready.ready) throw new Error(ready.reason || "Speech-to-text is not available.")
-        this.patch({
-          modeLabel: "Voice chat",
-        })
+        this.patch({ interruptible: true })
         await this.startCapture(stream, ready)
       }
       this.state("listening")
+      this.starting = false
+      if (this.devicesDirty) this.onDevices()
     } catch (error) {
       if (!this.stopped) this.fail(errorText(error))
     }
@@ -235,7 +260,7 @@ export class TalkController {
           this.connection,
           ready,
           (text) => {
-            if (!this.stopped && !this.muted) this.patch({ caption: text })
+            if (!this.stopped && !this.muted) this.patch({ caption: text, captionWho: "You" })
           },
           !this.finishing.size,
         )
@@ -246,7 +271,7 @@ export class TalkController {
         this.speech = undefined
         if (!utterance) return
         this.finishing.add(utterance)
-        this.state("thinking", "Hearing what you said")
+        this.state("thinking")
         void utterance
           .finish()
           .then((text) => {
@@ -356,11 +381,11 @@ export class TalkController {
       id: this.session.chat_id,
       kind: "chat",
       session_id: this.session.session_id,
-      title: "Continuous Talk",
+      title: "Call",
       status: "needs_you",
     }
     this.jobs()
-    this.state("thinking", "Open the conversation to answer the request")
+    this.state("thinking")
   }
   private async run(text: string) {
     const session = this.session!
@@ -461,6 +486,7 @@ export class TalkController {
     stopSpeaking(`talk-${this.callId}`)
   }
   async mute() {
+    if (this.moving) await this.moving
     if (this.stopped || this.unmuting || this.snapshot.signal === "connecting") return
     if (!this.muted) {
       this.muted = true
@@ -468,18 +494,20 @@ export class TalkController {
       for (const turn of this.finishing) void turn.cancel()
       this.capture?.mute(true)
       this.realtime?.mute(true)
-      this.stream?.getTracks().forEach((track) => track.stop())
+      const held = this.holdsMic()
+      this.stream?.getTracks().forEach((track) => (held ? (track.enabled = false) : track.stop()))
       this.clearPlayback()
       this.patch({ signal: "muted" })
       return
     }
     this.unmuting = true
     try {
-      const stream = await openMicrophone()
+      const stream = await this.openRouted()
       if (this.stopped) {
         stream.getTracks().forEach((track) => track.stop())
         return
       }
+      this.stream?.getTracks().forEach((track) => track.stop())
       this.stream = stream
       if (this.capture) await this.capture.replaceInput(stream)
       if (this.realtime) await this.realtime.replaceInput(stream)
@@ -496,7 +524,95 @@ export class TalkController {
       if (!this.stopped) this.patch({ signal: "muted", detail: micError(error) })
     } finally {
       this.unmuting = false
+      if (this.devicesDirty) this.onDevices()
     }
+  }
+  private openRouted(route = this.snapshot.route) {
+    return openMicrophone(route && this.devices?.[route])
+  }
+  /**
+   * A muted call lets go of its mic, but the phone moves its sound back to the loudspeaker once no
+   * mic is open, and a live provider may still be talking. At the ear that mic stays held, silent.
+   */
+  private holdsMic(route = this.snapshot.route) {
+    return !this.muted || (Boolean(this.realtime) && route === "earpiece")
+  }
+  /** Reads which devices the phone offers, and moves the call when a headset came or went. */
+  private async fitDevices() {
+    if (this.stopped) return
+    if (this.moving || this.unmuting) {
+      this.devicesDirty = true
+      return
+    }
+    this.devicesDirty = false
+    const devices = await readCallDevices()
+    if (this.stopped) return
+    if (this.moving || this.unmuting) {
+      this.devicesDirty = true
+      return
+    }
+    this.devices = devices
+    const route = devices && keptRoute()
+    // The mic a call opens with already plays out loud where no headset is on.
+    if (!this.snapshot.route && route === "speaker") this.patch({ route })
+    else if (route !== this.snapshot.route) await this.moveTo(route)
+  }
+  /** Loudspeaker or earpiece, kept for the next call. Answers false where the phone refused. */
+  async setRoute(route: TalkRoute): Promise<boolean> {
+    if (
+      this.stopped ||
+      this.starting ||
+      this.moving ||
+      this.unmuting ||
+      !this.devices ||
+      route === this.snapshot.route
+    )
+      return true
+    if (!(await this.moveTo(route))) return this.stopped
+    keepRoute(route)
+    return true
+  }
+  private moveTo(route?: TalkRoute) {
+    const moving = this.move(route).finally(() => {
+      this.moving = undefined
+      if (this.devicesDirty && !this.starting) this.onDevices()
+    })
+    this.moving = moving
+    return moving
+  }
+  /** The phone's sound follows the mic the call holds, so a new route is a new mic. */
+  private async move(route?: TalkRoute): Promise<boolean> {
+    let opened: MediaStream | undefined
+    try {
+      if (this.holdsMic(route)) {
+        opened = await this.openRouted(route)
+        if (this.stopped) return false
+        if (this.muted) opened.getTracks().forEach((track) => (track.enabled = false))
+        else {
+          await this.capture?.replaceInput(opened)
+          await this.realtime?.replaceInput(opened)
+          if (this.stopped) return false
+        }
+      }
+      this.stream?.getTracks().forEach((track) => track.stop())
+      this.stream = opened ?? this.stream
+      opened = undefined
+      this.patch({ route })
+      holdEarScreen(route === "earpiece")
+      return true
+    } catch (error) {
+      console.debug("[gots] the call's sound did not move", error)
+      return false
+    } finally {
+      opened?.getTracks().forEach((track) => track.stop())
+    }
+  }
+  /** Stops the bot mid-sentence; what it was saying stays in the transcript. */
+  interrupt() {
+    if (this.stopped || this.realtime || this.snapshot.signal !== "speaking") return
+    this.clearPlayback()
+    // The answer it was speaking is finished work, even while `drain` still reads the jobs after it.
+    this.state("listening")
   }
   private fail(detail: string) {
     this.close("error", detail)
@@ -507,6 +623,8 @@ export class TalkController {
   private close(signal: "ended" | "error", detail?: string) {
     if (this.stopped) return
     this.stopped = true
+    holdEarScreen(false)
+    navigator.mediaDevices?.removeEventListener?.("devicechange", this.onDevices)
     this.aborter.abort()
     clearInterval(this.clock)
     clearInterval(this.workTimer)

@@ -38,6 +38,7 @@ function bot(id: string, name: string, host: string, createdAt: number): Profile
 
 function fakeBridge(initial: BubbleState) {
   const state = { ...initial }
+  const frame = { size: 1, transparency: 0 }
   const calls: string[] = []
   const returning = new Set<() => void>()
   const bridge: BubbleBridge = {
@@ -46,6 +47,11 @@ function fakeBridge(initial: BubbleState) {
     setLocalTranscription: async (on: boolean) => {
       calls.push(`local:${on}`)
       state.localTranscription = on
+    },
+    frame: async () => ({ ...frame }),
+    setFrame: async (next) => {
+      calls.push(`frame:${next.size}:${next.transparency}`)
+      Object.assign(frame, next)
     },
     requestMicrophone: async () => {
       calls.push("requestMicrophone")
@@ -838,5 +844,74 @@ test("changing the bot picks it without a toast", async () => {
       false,
       "changing the bot shows no toast",
     )
+  })
+})
+
+test("Resize sizes the Bubble by a corner and the keyboard, within its bounds, and saves it", async () => {
+  const fake = fakeBridge({
+    enabled: true,
+    running: true,
+    localTranscription: false,
+    microphone: true,
+    overlay: true,
+    accessibility: true,
+    battery: true,
+  })
+  await mount(<BubbleSettings bridge={fake.bridge} />, async () => {
+    const toggle = () =>
+      [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-expanded") !== null)
+    await until(() => Boolean(toggle()), "Resize shows once the phone says the Bubble's size")
+    assert.equal(toggle()?.textContent, "Resize")
+    assert.equal(
+      document.querySelector('[data-slot="bubble-resize"]'),
+      null,
+      "closed until pressed",
+    )
+    await click(toggle() ?? null)
+    assert.equal(toggle()?.textContent, "Done")
+    const mark = () => document.querySelector("[data-bubble-size]")
+    await until(() => Boolean(mark()), "the preview draws once its chunk loads")
+    assert.equal(mark()?.getAttribute("data-bubble-size"), "1")
+    assert.equal(document.querySelectorAll("[data-corner]").length, 4)
+
+    const corner = document.querySelector('[aria-label="Resize, 100%"]') as HTMLElement
+    await act(async () => {
+      corner.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))
+    })
+    await settle()
+    assert.deepEqual(
+      fake.calls.filter((call) => call.startsWith("frame:")),
+      ["frame:1.05:0"],
+    )
+    assert.equal(mark()?.getAttribute("data-bubble-size"), "1.05")
+
+    for (let press = 0; press < 12; press++) {
+      const held = document.querySelector('[aria-label^="Resize, "]') as HTMLElement
+      await act(async () => {
+        held.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+      })
+    }
+    await settle()
+    assert.equal(
+      mark()?.getAttribute("data-bubble-size"),
+      "0.85",
+      "never smaller than a 44 px target",
+    )
+
+    const disc = () => document.querySelector<HTMLElement>("[data-bubble-disc]")
+    const solid = Number(disc()?.style.opacity)
+    await act(async () => {
+      find('[role="slider"][aria-label="Transparency"]')?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "End", bubbles: true }),
+      )
+    })
+    await settle()
+    assert.equal(fake.calls.at(-1), "frame:0.85:0.8", "the size is kept as the disc fades")
+    assert.ok(Math.abs(Number(disc()?.style.opacity) - solid * 0.2) < 0.001, "the disc fades")
+    for (let part = disc()?.nextElementSibling; part; part = part.firstElementChild)
+      assert.equal((part as HTMLElement).style.opacity || "1", "1", "the coin stays solid")
+
+    await click(toggle() ?? null)
+    assert.equal(document.querySelector('[data-slot="bubble-resize"]'), null, "Done puts it away")
   })
 })

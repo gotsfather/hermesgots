@@ -112,7 +112,7 @@ export function BrowseTabPage({
   tab: number | undefined
   onClose: () => void
 }) {
-  const { frame, failed, gone, now } = useBrowseFrame(host, tab)
+  const { frame, failed, gone, now } = useBrowseFrame(host, tab === undefined ? undefined : { tab })
   const [field, setField] = useState<BrowseField>()
   const [busy, setBusy] = useState(false)
   const queue = useRef<Queued[]>([])

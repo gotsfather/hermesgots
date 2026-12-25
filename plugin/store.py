@@ -143,8 +143,10 @@ logger = logging.getLogger(__name__)
 # epoch and how many attempts were made, as four nullable columns on `session_failures` — empty for
 # every row an older store holds and every failure a host before 1.0.5 kept. 102 drops the host's
 # cached widget pictures (`canvas_widget_renders`, and the `widgets` folder in each canvas's own): a
-# widget is drawn by the device that shows it (ADR 0317).
-SCHEMA_VERSION = 102
+# widget is drawn by the device that shows it (ADR 0317). 103 counts the times the stuck-build sweep
+# picked a build up again (`healed` on `canvas_builds`, `builds.sweep`, ADR 0328), so a build that
+# sticks once is carried on and one that sticks again ends.
+SCHEMA_VERSION = 103
 
 
 def data_dir(hermes_home: Path) -> Path:
@@ -1410,6 +1412,8 @@ def _migrate(conn: sqlite3.Connection, path: Path) -> None:
             conn.execute(
                 "ALTER TABLE canvas_builds ADD COLUMN kind TEXT NOT NULL DEFAULT 'build'"
             )
+        if "healed" not in build_columns:
+            conn.execute("ALTER TABLE canvas_builds ADD COLUMN healed INTEGER NOT NULL DEFAULT 0")
         # v61: the data a canvas keeps, one row per document of one collection. `value` is the
         # document as JSON and `at` is the host's clock when it was written, since the page owns the
         # data and a device's copy is only the page it was drawn from. No version or undo reads or

@@ -45,6 +45,11 @@ DOC_BYTES = 64
 PAGE_ROWS = 200
 PAGE_MAX = 500
 
+# What one page may weigh. A document can be 256 KB, so a page cut by rows alone could carry a
+# canvas's whole 64 MB in one answer, which a phone's read times out on. A page always carries at
+# least one document, so a reader following ``next`` always moves on.
+PAGE_BYTES = 4 * 1024 * 1024
+
 # The one measure of a document's weight, as SQLite reads it: its collection, its id, its JSON value
 # as UTF-8 bytes, and ``DOC_BYTES`` for the envelope a read carries for it. Every reader of the
 # measure is built from this one expression — a collection's SUM, the catalogue's ``bytes``, the bound
@@ -61,11 +66,10 @@ WEIGHT = (
 COLLECTIONS = f"""SELECT collection, COUNT(*), MAX(at), SUM({WEIGHT})
                   FROM canvas_docs WHERE canvas_id = ? GROUP BY collection ORDER BY collection"""
 
-# Every row with what it weighs, for the whole-array read a device from before the paged route
-# makes: the same measure, one document to a row, so the read is cut where the next document would
-# pass the bound rather than after it.
-WEIGHED = f"""SELECT collection, id, value, at, {WEIGHT}
-              FROM canvas_docs WHERE canvas_id = ? ORDER BY collection, id"""
+# Every row with what it weighs, for the reads that are cut by weight: a page, and the whole-array
+# read a device from before the paged route makes. The same measure, one document to a row, so a read
+# is cut where the next document would pass the bound rather than after it.
+WEIGHED = f"SELECT collection, id, value, at, {WEIGHT} FROM canvas_docs WHERE canvas_id = ?"
 
 
 def weight(conn: sqlite3.Connection, collection: str, doc_id: str, value: str) -> int:
@@ -132,13 +136,15 @@ def each(
 
 def catalogue(conn: sqlite3.Connection, canvas_id: str) -> Dict[str, Any]:
     """A canvas's data by collection: each one's name, how many documents it holds, the newest of
-    their clocks, and what the whole of the canvas's data weighs.
+    their clocks and what they weigh, and what the whole of the canvas's data weighs.
 
     One statement grouped by collection, so a canvas of five thousand documents is one read rather
     than five thousand, and no document is parsed to answer it. ``bytes`` is the measure the canvas's
     cap counts — each document's collection, its id and the JSON it is stored as, plus ``DOC_BYTES``
     for the envelope a read carries for it — so a reader can compare a catalogue to the cap it is
-    told without a second opinion about what a byte is.
+    told without a second opinion about what a byte is. A collection's own ``bytes`` is that measure
+    of it alone, which is how a device tells a collection of photos, to be read as it is looked at,
+    from one worth reading ahead.
 
     ``docs_at`` on the canvas's record is the newest of these, and a device compares it to what it
     last swept; a collection's own ``newest_at`` says which part of a canvas moved.
@@ -146,10 +152,27 @@ def catalogue(conn: sqlite3.Connection, canvas_id: str) -> Dict[str, Any]:
     rows = conn.execute(COLLECTIONS, (DOC_BYTES, canvas_id)).fetchall()
     return {
         "collections": [
-            {"collection": collection, "count": count, "newest_at": newest}
-            for collection, count, newest, _ in rows
+            {"collection": collection, "count": count, "newest_at": newest, "bytes": weighed}
+            for collection, count, newest, weighed in rows
         ],
         "bytes": sum(row[3] for row in rows),
+    }
+
+
+def _count(conn: sqlite3.Connection, canvas_id: str, collection: str) -> int:
+    return conn.execute(
+        "SELECT COUNT(*) FROM canvas_docs WHERE canvas_id = ? AND collection = ?",
+        (canvas_id, collection),
+    ).fetchone()[0]
+
+
+def one(conn: sqlite3.Connection, canvas_id: str, collection: str, doc_id: str) -> Dict[str, Any]:
+    """One document in a page's own shape: the document or none, no page after it, and the
+    collection's count."""
+    return {
+        "documents": list(each(conn, canvas_id, collection, doc_id=doc_id)),
+        "next": None,
+        "count": _count(conn, canvas_id, collection),
     }
 
 
@@ -185,24 +208,28 @@ def page(
     exists: it is the page's last id, and null exactly when this was the last page.
 
     ``limit`` is clamped to ``PAGE_MAX`` rather than refused, since the answer still says whether
-    another page follows; ``count`` is the whole collection's, not the page's, so a reader can say
-    how far it has to go.
+    another page follows; a page is also cut before the document that would take it past
+    ``PAGE_BYTES``, and says so the same way. ``count`` is the whole collection's, not the page's,
+    so a reader can say how far it has to go.
     """
     limit = max(1, min(int(limit), PAGE_MAX))
-    query, args = f"{DOCUMENTS} AND collection = ?", [canvas_id, collection]
+    query = f"{WEIGHED} AND collection = ?"
+    args: List[Any] = [DOC_BYTES, canvas_id, collection]
     if after is not None:
         query += " AND id > ?"
         args.append(after)
-    rows = conn.execute(f"{query} {ORDER} LIMIT ?", (*args, limit + 1)).fetchall()
-    documents = [stored(*row) for row in rows[:limit]]
-    count = conn.execute(
-        "SELECT COUNT(*) FROM canvas_docs WHERE canvas_id = ? AND collection = ?",
-        (canvas_id, collection),
-    ).fetchone()[0]
+    documents: List[Dict[str, Any]] = []
+    more, weighed = False, 0
+    for row in conn.execute(f"{query} {ORDER} LIMIT ?", (*args, limit + 1)):
+        weighed += row[4]
+        if len(documents) == limit or (documents and weighed > PAGE_BYTES):
+            more = True
+            break
+        documents.append(stored(*row[:4]))
     return {
         "documents": documents,
-        "next": documents[-1]["id"] if len(rows) > limit else None,
-        "count": count,
+        "next": documents[-1]["id"] if more else None,
+        "count": _count(conn, canvas_id, collection),
     }
 
 
@@ -381,7 +408,7 @@ def upto(conn: sqlite3.Connection, canvas_id: str, cap: int) -> List[Dict[str, A
     """
     held: List[Dict[str, Any]] = []
     total = 0
-    for row in conn.execute(WEIGHED, (DOC_BYTES, canvas_id)):
+    for row in conn.execute(f"{WEIGHED} {ORDER}", (DOC_BYTES, canvas_id)):
         if total + row[4] > cap:
             break
         total += row[4]

@@ -4,8 +4,9 @@
  * helper it set to work. A turn's row ids come from its place in the thread, so they hold from one
  * read to the next.
  */
-import { HANDOFF_TOOL, handOffOf } from "../lib/browse.ts"
+import { browsesChrome, HANDOFF_TOOL, handOffOf } from "../lib/browse.ts"
 import type { ToolEvent, Unsent } from "../lib/db.ts"
+import { usesPhone } from "../lib/phone.ts"
 import { formatThoughtSpan, thinkingLabel, type ReasoningRun } from "../lib/thinking.ts"
 import { activityOf, kindOf, phrases, todoTarget, type Kind } from "../lib/tools.ts"
 import { fileNameOf } from "../lib/media-kind.ts"
@@ -93,6 +94,13 @@ export type ChatRow =
   | { k: "helper"; id: string; t: string; sub: string; agent?: string; working?: boolean }
   /** A clarify call that has a result: the Receipt card drawn after its work block. */
   | { k: "asked"; id: string; call: ToolCall }
+  /**
+   * The tab of your Chrome the work row above it used, drawn live while that work goes on (`live`).
+   * The view shows only to a reader who watched it live; a chat opened later draws nothing here.
+   */
+  | { k: "browsing"; id: string; live: boolean }
+  /** The bot's phone, which the work row above it used, drawn live as `browsing` draws a tab. */
+  | { k: "phoning"; id: string; live: boolean }
   /** The bot asked you to take a tab of your Chrome over; `open` until the chat has moved on. */
   | { k: "stuck"; id: string; tab: number; message: string; open: boolean }
   /** The host compacted the conversation here; the rows above are summarised in what follows. */
@@ -300,7 +308,12 @@ export function chatRows({
       if (!open.block) return undefined
       const block = open.block
       delete open.block
-      rows.push(workRow(block, working))
+      const work = workRow(block, working)
+      rows.push(work)
+      if (block.browses && work.k === "work")
+        rows.push({ k: "browsing", id: `${block.id}-browsing`, live: !work.done })
+      if (block.phones && work.k === "work")
+        rows.push({ k: "phoning", id: `${block.id}-phoning`, live: !work.done })
       return block
     }
     turn.parts.forEach((part, index) => {
@@ -343,6 +356,8 @@ export function chatRows({
             ...(call.startedAt !== undefined ? { start: call.startedAt } : {}),
             ...(call.endedAt !== undefined ? { end: call.endedAt } : {}),
           })
+          if (browsesChrome(call.name) && open.block) open.block.browses = true
+          if (usesPhone(call.name) && open.block) open.block.phones = true
           if (call.name === "clarify" && call.result) {
             const block = flush()
             if (block) rows.push({ k: "asked", id: `${block.id}-asked-${call.id}`, call })
@@ -541,6 +556,10 @@ interface Block {
   id: string
   entries: Entry[]
   stopped: boolean
+  /** It used your Chrome, so the tab it was in is drawn under it while it works. */
+  browses?: boolean
+  /** It used the bot's phone, drawn under it the same way. */
+  phones?: boolean
 }
 
 /** Reads and searches this many in a row fold into one step, so the commands and edits stand out. */
@@ -610,7 +629,10 @@ function workRow({ id, entries, stopped }: Block, working: boolean): ChatRow {
   const failed = entries.filter((entry) => entry.step.failed).length
   const n = entries.length
   // A simple chat's pill says what it did before it says how long: "Read 2 files · 9s".
-  const did = titleOf(tools)
+  // In the past tense while a call still runs too: it is what a stretch is called once it is over.
+  const did = titleOf(
+    tools.map((tool) => (tool.status === "running" ? { ...tool, status: "completed" } : tool)),
+  )
   const summary = done && worked !== undefined && tools.length
     ? `${did} · ${formatThoughtSpan(worked)}`
     : tools.length
@@ -655,6 +677,45 @@ function workedMs(entries: Entry[]): number | undefined {
 /** One stretch of work as a chat lists it. */
 export type WorkRowForChat = Extract<ChatRow, { k: "work" }>
 
+/** What a chat's bot is on now: a line for the pill while it works, and the turn's newest work. */
+export interface Doing {
+  line?: string
+  work?: WorkRowForChat
+}
+
+/**
+ * What the bot is on, from the rows of the chat. The line names the call at work, and says as much
+ * when there is none: a reply being written, thinking before a first call, a helper still going. The
+ * work is the last turn's alone, so an older turn's steps never stand in for this one's.
+ */
+export function doingNow(
+  rows: ChatRow[],
+  { working, turn, last }: { working: boolean; turn: string; last?: Turn },
+): Doing {
+  const work = rows.findLast(
+    (row): row is WorkRowForChat => row.k === "work" && row.id.startsWith(`${turn}-`),
+  )
+  if (!working) return { work }
+  if (work && !work.done) return { line: work.title, work }
+  if (last && !last.done) {
+    if (last.pendingThought?.trim()) return { line: "Thinking…", work }
+    const part = last.parts.at(-1)
+    if (part?.kind === "text" && part.text.trim()) return { line: "Writing…", work }
+  }
+  return { line: "Working…", work }
+}
+
+/** A stretch that left the chat while it was at work, as it stood: nothing in it runs any more. */
+export function settledWork(work: WorkRowForChat): WorkRowForChat {
+  if (work.done) return work
+  return {
+    ...work,
+    done: true,
+    title: work.summary ?? thinkingLabel({ thinking: false }),
+    steps: work.steps.map(({ running: _running, ...step }) => step),
+  }
+}
+
 export function withWork(rows: ChatRow[]) {
   const shown: { row: ChatRow; work?: WorkRowForChat }[] = []
   let pending: WorkRowForChat | undefined
@@ -664,7 +725,8 @@ export function withWork(rows: ChatRow[]) {
       continue
     }
     shown.push(row.k === "bot" ? { row, work: pending } : { row })
-    pending = undefined
+    // The live tab stands under its work, which is still the next reply's.
+    if (row.k !== "browsing" && row.k !== "phoning") pending = undefined
   }
   return shown
 }

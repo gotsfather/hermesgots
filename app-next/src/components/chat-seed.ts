@@ -35,6 +35,14 @@ export type ChatItem =
   | { k: "answer"; t: string; deny?: boolean }
   | { k: "asked"; model: Receipt }
   | { k: "stuck"; t: string }
+  /** The tab of your Chrome the work row above it is at work in, live. */
+  | { k: "browsing"; frame: { image: string; width: number; height: number; title: string; url: string } }
+  /** The bot's phone, which the work row above it is using, live. */
+  | {
+      k: "phoning"
+      frame: { image: string; width: number; height: number }
+      focus?: { x: number; y: number }
+    }
   | { k: "compaction" }
   | {
       /** A turn the host gave up on: its words, and a classified provider failure's typed fields. */
@@ -60,6 +68,8 @@ export type ChatStart =
   | "asked"
   | "askedwork"
   | "stuck"
+  | "browsing"
+  | "phoning"
   | "busytype"
   | "plus"
   | "failed"
@@ -307,6 +317,50 @@ const sizedItems: ChatItem[] = [
   },
 ]
 
+/** A bookshop's orders page, as a picture of the tab the bot is reading. */
+const ORDERS_PAGE = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" font-family="sans-serif">
+  <rect width="1280" height="800" fill="#faf7f2"/>
+  <rect width="1280" height="72" fill="#2f4a3a"/>
+  <text x="48" y="46" font-size="26" font-weight="700" fill="#fff">Books &amp; Co.</text>
+  <text x="1040" y="46" font-size="18" fill="#dfe8e1">Account · Basket (0)</text>
+  <text x="48" y="140" font-size="36" font-weight="700" fill="#1d1d1b">Your orders</text>
+  <g font-size="20" fill="#1d1d1b">
+    <rect x="48" y="180" width="1184" height="170" rx="14" fill="#fff" stroke="#e6e0d6"/>
+    <rect x="80" y="208" width="80" height="114" rx="6" fill="#c9774a"/>
+    <text x="192" y="236" font-weight="700">The Overstory</text>
+    <text x="192" y="270" fill="#6b665e">Order 40-1187 · Placed 21 December</text>
+    <text x="192" y="310" fill="#2f7a4f" font-weight="700">Out for delivery · Arrives today by 6 pm</text>
+    <rect x="1040" y="236" width="160" height="52" rx="26" fill="#2f4a3a"/>
+    <text x="1076" y="270" fill="#fff">Track it</text>
+    <rect x="48" y="378" width="1184" height="170" rx="14" fill="#fff" stroke="#e6e0d6"/>
+    <rect x="80" y="406" width="80" height="114" rx="6" fill="#5b7fa6"/>
+    <text x="192" y="434" font-weight="700">A Psalm for the Wild-Built</text>
+    <text x="192" y="468" fill="#6b665e">Order 40-0954 · Placed 2 December</text>
+    <text x="192" y="508" fill="#6b665e">Delivered 5 December</text>
+  </g>
+</svg>`,
+)}`
+
+/** The phone's Do Not Disturb settings, as a picture of the screen the bot is on. */
+const DND_SCREEN = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="780" font-family="sans-serif">
+  <rect width="360" height="780" fill="#f6f8fc"/>
+  <text x="24" y="34" font-size="14" fill="#1f1f1f">9:41</text>
+  <text x="24" y="120" font-size="30" fill="#1f1f1f">Do Not Disturb</text>
+  <rect x="16" y="150" width="328" height="64" rx="32" fill="#d3e3fd"/>
+  <text x="40" y="188" font-size="17" fill="#041e49">Use Do Not Disturb</text>
+  <rect x="272" y="168" width="52" height="28" rx="14" fill="#0b57d0"/>
+  <circle cx="310" cy="182" r="10" fill="#fff"/>
+  <g font-size="16" fill="#1f1f1f">
+    <text x="24" y="270">People</text><text x="24" y="294" font-size="13" fill="#5f6368">Starred contacts can reach you</text>
+    <text x="24" y="350">Apps</text><text x="24" y="374" font-size="13" fill="#5f6368">2 apps can interrupt</text>
+    <text x="24" y="430">Duration</text><text x="24" y="454" font-size="13" fill="#0b57d0">Until 18:00</text>
+  </g>
+  <rect x="120" y="752" width="120" height="4" rx="2" fill="#1f1f1f"/>
+</svg>`,
+)}`
+
 export function chatSeed(start: ChatStart, name: string): ChatSeed {
   switch (start) {
     case "empty":
@@ -450,6 +504,59 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
           },
         ],
         made: "1 file",
+      }
+    case "browsing":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Check when my parcel from the bookshop arrives." },
+          {
+            k: "work",
+            title: "Browsing",
+            steps: [
+              { kind: "web", t: "Opened books.example/orders", input: "https://books.example/orders" },
+              { kind: "web", t: "Reading the page", running: true },
+            ],
+          },
+          {
+            k: "browsing",
+            frame: {
+              image: ORDERS_PAGE,
+              width: 1280,
+              height: 800,
+              title: "Your orders",
+              url: "https://books.example/orders",
+            },
+          },
+        ],
+        busy: true,
+        word: "Squinting",
+        doing: "Reading the page",
+        look: { state: "working", variant: "gyro" },
+      }
+    case "phoning":
+      return {
+        items: [
+          { k: "day", t: "Today" },
+          { k: "me", t: "Put my phone on Do Not Disturb until six." },
+          {
+            k: "work",
+            title: "Using the phone",
+            steps: [
+              { kind: "web", t: "Opened Settings" },
+              { kind: "web", t: "Tapped Until 18:00", running: true },
+            ],
+          },
+          {
+            k: "phoning",
+            frame: { image: DND_SCREEN, width: 360, height: 780 },
+            focus: { x: 0.14, y: 0.575 },
+          },
+        ],
+        busy: true,
+        word: "Tapping",
+        doing: "Tapped Until 18:00",
+        look: { state: "working", variant: "gyro" },
       }
     case "stuck":
       return {

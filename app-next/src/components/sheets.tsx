@@ -23,6 +23,7 @@ import { Popover } from "@base-ui/react/popover"
 import { useContext, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import { Spinner } from "@/components/ui/spinner"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -90,7 +91,9 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
                   className,
                 )}
               >
-                <OverlayFrameContext.Provider value={frame}>{children}</OverlayFrameContext.Provider>
+                <OverlayFrameContext.Provider value={frame}>
+                  {children}
+                </OverlayFrameContext.Provider>
               </Dialog.Popup>
             </Dialog.Viewport>
           </Dialog.Portal>
@@ -125,7 +128,9 @@ export function SheetFrame({ label, children, onClose, className, edge }: SheetP
                   className,
                 )}
               >
-                <OverlayFrameContext.Provider value={frame}>{children}</OverlayFrameContext.Provider>
+                <OverlayFrameContext.Provider value={frame}>
+                  {children}
+                </OverlayFrameContext.Provider>
               </Drawer.Popup>
             </Drawer.Viewport>
           </Drawer.Portal>
@@ -157,6 +162,7 @@ export function BottomSheet({ label, children, onClose, className, edge }: Sheet
 /** A row of a sheet or a menu: icon, words, and whatever it ends with. */
 export function SheetRow({
   icon: Icon,
+  lead,
   title,
   sub,
   end,
@@ -165,7 +171,9 @@ export function SheetRow({
   role,
   onClick,
 }: {
-  icon: LucideIcon
+  icon?: LucideIcon
+  /** A picture of its own in the icon's place, as a bot's face. */
+  lead?: ReactNode
   title: string
   sub?: string
   end?: ReactNode
@@ -185,9 +193,12 @@ export function SheetRow({
   )
   const content = (
     <>
-      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
-        <Icon className="size-4" aria-hidden />
-      </span>
+      {lead}
+      {Icon && (
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+          <Icon className="size-4" aria-hidden />
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{title}</span>
         {sub && <span className="block text-xs text-muted-foreground">{sub}</span>}
@@ -630,6 +641,10 @@ export function AskOnce({
   onYes,
   onNo,
   danger = true,
+  neutral = false,
+  busy = false,
+  onDismiss,
+  dismissLabel,
 }: {
   title: string
   body: string
@@ -639,11 +654,17 @@ export function AskOnce({
   onNo: () => void
   /** Off for a question whose yes loses nothing, like ending a recording to write it up. */
   danger?: boolean
+  /** Neutral onboarding confirmations use the ordinary app buttons. */
+  neutral?: boolean
+  busy?: boolean
+  /** For a choice where neither answer means “leave”, expose a separate visible exit. */
+  dismissLabel?: string
+  onDismiss?: () => void
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   const outerFrame = useContext(OverlayFrameContext)
   const container = outerFrame ?? host
-  const { open, closing, onOpenChange } = useOverlayOpen(onNo)
+  const { open, closing, onOpenChange } = useOverlayOpen(onDismiss ?? onNo)
   return (
     <div ref={setHost} data-closing={closing || undefined} className="contents">
       <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -668,29 +689,65 @@ export function AskOnce({
               data-closing={closing || undefined}
               className="m-card relative w-full max-w-[320px] rounded-3xl bg-popover p-5 text-popover-foreground shadow-xl outline-none"
             >
-              <p className="text-lg font-semibold">{title}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{body}</p>
-              <div className="mt-4 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={onNo}
-                  className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
-                >
-                  {no}
-                </button>
-                <button
-                  type="button"
-                  onClick={onYes}
-                  className={cn(
-                    "h-11 rounded-full px-4 font-semibold whitespace-nowrap",
-                    danger
-                      ? "bg-destructive/10 text-destructive-ink hover:bg-destructive/20 dark:bg-destructive/20"
-                      : "bg-primary text-primary-foreground hover:bg-primary/90",
-                  )}
-                >
-                  {yes}
-                </button>
+              <div className="flex items-start">
+                <p className="min-w-0 flex-1 text-lg font-semibold">{title}</p>
+                {onDismiss && dismissLabel && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="-mt-2 -mr-2 size-11"
+                    aria-label={dismissLabel}
+                    onClick={onDismiss}
+                  >
+                    <XIcon aria-hidden />
+                  </Button>
+                )}
               </div>
+              <p className="mt-1 text-sm text-muted-foreground">{body}</p>
+              {neutral ? (
+                <div className="mt-5 grid grid-cols-2 gap-2">
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    className="h-11"
+                    disabled={busy}
+                    onClick={onNo}
+                  >
+                    {no}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    className="h-11"
+                    disabled={busy}
+                    onClick={onYes}
+                  >
+                    {yes}
+                  </Button>
+                </div>
+              ) : (
+                <div className="mt-4 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={onNo}
+                    className="h-11 rounded-full px-4 font-medium whitespace-nowrap hover:bg-accent"
+                  >
+                    {no}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onYes}
+                    className={cn(
+                      "h-11 rounded-full px-4 font-semibold whitespace-nowrap",
+                      danger
+                        ? "bg-destructive/10 text-destructive-ink hover:bg-destructive/20 dark:bg-destructive/20"
+                        : "bg-primary text-primary-foreground hover:bg-primary/90",
+                    )}
+                  >
+                    {yes}
+                  </button>
+                </div>
+              )}
             </AlertDialog.Popup>
           </AlertDialog.Viewport>
         </AlertDialog.Portal>

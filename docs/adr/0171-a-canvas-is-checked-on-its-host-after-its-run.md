@@ -4,6 +4,9 @@
 the draft is drawn in the plugin's own headless Chromium on the gateway host, not through Hermes's
 agent browser, so a sandboxed terminal no longer needs the desktop image for it.
 
+**Amended by [ADR 0327](0327-a-clean-check-publishes-a-canvas-change.md)** (2026-12-24): a clean
+check of a change to a published page publishes it, with no report turn.
+
 (2026-11-19; not built yet.)
 
 A canvas's write was checked by `scan` and `warnings` and nothing ran the page. **A build's draft is
@@ -16,7 +19,7 @@ different document than the app draws would test the wrong page, which is why th
 megabytes rather than raw HTML.
 
 **The check runs after a build's run ends, and its report is posted as the next turn**, the
-screenshots inline as image parts, for up to three rounds. Inside a tool call, four renders could pass
+screenshots inline as image parts, for up to three rounds (two since [ADR 0328](0328-a-stuck-canvas-build-is-picked-up-again.md)). Inside a tool call, four renders could pass
 Hermes's tool timeout on a slow host; as a turn, nothing waits on the agent choosing to check. Checks
 still failing after the rounds publish the version flagged failing, and a host with no browser
 publishes it marked unchecked: a build never stalls on its checks.

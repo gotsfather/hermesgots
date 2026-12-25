@@ -151,6 +151,19 @@ class CheckTest(unittest.TestCase):
         for shot in report.shots:
             self.assertTrue(Path(shot.path).is_file(), f"{shot.path} was not written")
 
+    def test_a_line_only_a_later_drawing_logs_is_kept_and_a_repeated_one_is_said_once(self) -> None:
+        # The first drawing alone carries the tests, so a tablet's or the dark mode's own error is
+        # heard only if the other three are listened to as well.
+        drawn: list = []
+
+        def answer(request):
+            drawn.append(request)
+            own = ["error: only on a tablet"] if len(drawn) == 3 else []
+            return {"tests": [], "console": ["warn: everywhere", *own]}
+
+        report, _ = self.run_check(answer)
+        self.assertEqual(report.console, ["warn: everywhere", "error: only on a tablet"])
+
     def test_a_page_whose_tests_all_pass_answers_them_passing(self) -> None:
         report, _ = self.run_check(lambda request: {"tests": [
             {"name": one["name"], "ok": True, "error": None} for one in request["tests"]

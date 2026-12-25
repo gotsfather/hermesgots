@@ -3,7 +3,7 @@ import { ContinuousTalkPreview } from "./continuous-talk-preview"
 import { SCREEN_PARAMETERS, Screen } from "./screen-story"
 
 const meta = {
-  title: "Redesign/Screens/Continuous Talk",
+  title: "Redesign/Screens/Calls",
   parameters: SCREEN_PARAMETERS,
 } satisfies Meta
 export default meta
@@ -19,7 +19,7 @@ export const Listening: Story = {
   ),
 }
 export const Speaking: Story = {
-  name: "Speaking with captions",
+  name: "Speaking",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -72,6 +72,15 @@ export const Muted: Story = {
     </Screen>
   ),
 }
+export const Earpiece: Story = {
+  name: "Phone call mode",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ContinuousTalkPreview start="earpiece" />
+    </Screen>
+  ),
+}
 export const Reconnecting: Story = {
   name: "Reconnecting",
   tags: ["new-in-the-app"],
@@ -82,11 +91,71 @@ export const Reconnecting: Story = {
   ),
 }
 export const Ended: Story = {
-  name: "Call ended",
+  name: "Call interrupted",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
       <ContinuousTalkPreview start="ended" />
+    </Screen>
+  ),
+}
+
+export const OnboardingWelcome: Story = {
+  name: "Onboarding welcome",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ContinuousTalkPreview start="onboarding-welcome" />
+    </Screen>
+  ),
+}
+
+export const OnboardingPractice: Story = {
+  name: "Practice conversation",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ContinuousTalkPreview start="onboarding-practice" />
+    </Screen>
+  ),
+}
+
+export const OnboardingControls: Story = {
+  name: "Practice call controls",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ContinuousTalkPreview start="onboarding-controls" />
+    </Screen>
+  ),
+}
+
+export const OnboardingWork: Story = {
+  name: "Practice background work",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ContinuousTalkPreview start="onboarding-work" />
+    </Screen>
+  ),
+}
+
+export const OnboardingCompact: Story = {
+  name: "Practice compact call",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ContinuousTalkPreview start="onboarding-compact" />
+    </Screen>
+  ),
+}
+
+export const OnboardingComplete: Story = {
+  name: "Tour complete",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ContinuousTalkPreview start="onboarding-complete" />
     </Screen>
   ),
 }

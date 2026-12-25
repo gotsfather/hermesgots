@@ -28,6 +28,7 @@ const ROUND = "inline-flex size-11 shrink-0 items-center justify-center rounded-
 
 export function LocalVoiceBar({
   state,
+  ariaLabel = "Talking to the bot",
   words,
   levels,
   cleaning = false,
@@ -36,7 +37,9 @@ export function LocalVoiceBar({
   onStop,
   onSend,
   end,
+  stopGuideAnchor,
 }: {
+  ariaLabel?: string
   state: Exclude<VoiceState, "failed">
   /** The recognised words so far, in order. */
   words: string[]
@@ -50,6 +53,7 @@ export function LocalVoiceBar({
   onSend: () => void
   /** Takes Send's place, as Lineup's box does to say who it sends to. */
   end?: ReactNode
+  stopGuideAnchor?: string
 }) {
   // Escape cancels the take, read before anything else that listens for it.
   useEffect(() => {
@@ -111,7 +115,7 @@ export function LocalVoiceBar({
   return (
     <div
       role="group"
-      aria-label="Talking to the bot"
+      aria-label={ariaLabel}
       data-slot="local-dictation"
       onPointerDownCapture={() => (pressed.current = true)}
       className="overflow-hidden rounded-[26px]"
@@ -163,6 +167,7 @@ export function LocalVoiceBar({
                   <button
                     type="button"
                     aria-label="Stop"
+                    data-setup-anchor={stopGuideAnchor}
                     disabled={hearing}
                     onClick={here(onStop)}
                     className={cn(

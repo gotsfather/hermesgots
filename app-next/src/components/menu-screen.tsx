@@ -15,6 +15,8 @@ import { useState } from "react"
 import { GitHubMark, GoogleMark } from "./brand-marks"
 import { LEADERBOARD_URL } from "@/lib/community"
 import { BOTS, THREE, botById, needYou, type Bot } from "./bots"
+import { GuidesCard } from "./settings-guides"
+import { TalkOnboarding } from "./continuous-talk-onboarding"
 import { CoinFace } from "./coin-face"
 import { chatSeed } from "./chat-seed"
 import { ChatLog } from "./chat-screen"
@@ -161,8 +163,10 @@ function PhoneMenu({ start }: { start: MenuStart }) {
 /** The Mac shell's answers, for the Updates row the Mac app adds (ADR 0311). */
 const readStable = async () => "stable" as const
 const writeNothing = async () => undefined
+const upToDate = async () => undefined
 
 function PhoneSettings({ mac = false }: { mac?: boolean }) {
+  const [tour, setTour] = useState(false)
   const account = [
     { icon: UserIcon, title: "Account", sub: "ada@example.com" },
     { icon: TrophyIcon, title: "Community", sub: "Not joined" },
@@ -196,9 +200,11 @@ function PhoneSettings({ mac = false }: { mac?: boolean }) {
         </div>
         <SettingsSection title="This device">
           {rows(device)}
-          {mac && <UpdateChannelRow read={readStable} write={writeNothing} />}
+          {mac && <UpdateChannelRow read={readStable} write={writeNothing} check={upToDate} />}
         </SettingsSection>
+        <GuidesCard onHostStt={() => undefined} onTalk={() => setTour(true)} />
         <SettingsSection title="Account">{rows(account)}</SettingsSection>
+        {tour && <TalkOnboarding inline onAction={() => setTour(false)} />}
       </div>
     </Hub>
   )
@@ -206,6 +212,7 @@ function PhoneSettings({ mac = false }: { mac?: boolean }) {
 
 /** Settings signed out as its own screen on a phone: This device, the Sign in card and the FAQ. */
 function PhoneSignIn() {
+  const [tour, setTour] = useState(false)
   const device = [
     { icon: ServerIcon, title: "Hosts", sub: "2 hosts · 3 bots" },
     { icon: PaletteIcon, title: "Appearance", sub: "AMOLED" },
@@ -234,6 +241,8 @@ function PhoneSignIn() {
             />
           ))}
         </SettingsSection>
+        <GuidesCard onHostStt={() => undefined} onTalk={() => setTour(true)} />
+        {tour && <TalkOnboarding inline onAction={() => setTour(false)} />}
         <SettingsSection title="Sign in">
           <div className="flex flex-col gap-4 px-4 py-4">
             <p className="m-0 text-sm leading-relaxed text-muted-foreground">
@@ -381,7 +390,7 @@ function TabletRail({ start }: { start: MenuStart }) {
           }
         />
         <ChatColumn bot={bot} />
-        </HubScope>
+      </HubScope>
     </PlacesPushFrame>
   )
 }

@@ -114,6 +114,55 @@ class GalleryTest(unittest.TestCase):
         listed = gallery.listing(VERSION)["canvases"][0]
         self.assertEqual((listed["image"], listed["mark"]), (picture, "sprout"))
 
+    def screens(self, *themes: dict) -> list:
+        """Screenshots for the index, each theme's bytes filed at the pinned commit."""
+        listed = []
+        for number, held in enumerate(themes, start=1):
+            one = {}
+            for theme, body in held.items():
+                path = gallery.screen_path("habit-tracker", number, theme)
+                self.files[f"{ROOT}/{COMMIT}/{path}"] = body
+                one[theme] = {"path": path, "sha256": hashlib.sha256(body).hexdigest(), "size": len(body)}
+            listed.append(one)
+        return listed
+
+    def test_screenshots_are_counted_and_a_bad_one_ends_the_list(self) -> None:
+        shot = b"RIFF\0\0\0\0WEBPVP8 "
+        listed = self.screens({"light": shot, "dark": shot}, {"light": shot}, {"dark": shot}, {"light": shot})
+        self.publish(json.dumps(package()).encode(), screens=listed)
+        self.assertEqual(gallery.listing(VERSION)["canvases"][0]["screens"], 2)
+        gallery.forget()
+        moved = [{**listed[0], "light": {**listed[0]["light"], "path": "canvases/other/screens/1-light.webp"}}]
+        self.publish(json.dumps(package()).encode(), screens=moved)
+        self.assertEqual(gallery.listing(VERSION)["canvases"][0]["screens"], 0)
+
+    def test_a_screenshot_is_the_pinned_bytes_and_a_missing_dark_one_is_the_light(self) -> None:
+        light, dark = b"RIFF\0\0\0\0WEBPVP8 light", b"RIFF\0\0\0\0WEBPVP8 dark"
+        self.publish(json.dumps(package()).encode(), screens=self.screens({"light": light, "dark": dark}, {"light": light}))
+        self.assertEqual(gallery.screen("habit-tracker", "1", "dark"), dark)
+        self.assertEqual(gallery.screen("habit-tracker", 2, "dark"), light)
+        asked = len(self.asked)
+        self.assertEqual(gallery.screen("habit-tracker", 2, "light"), light)
+        self.assertEqual(len(self.asked), asked, "a picture already held by its hash isn't fetched again")
+        with self.assertRaises(canvases.CanvasError) as missing:
+            gallery.screen("habit-tracker", 3, "light")
+        self.assertEqual(missing.exception.status, 404)
+
+    def test_a_screenshot_the_hash_doesnt_vouch_for_is_refused(self) -> None:
+        shot = b"RIFF\0\0\0\0WEBPVP8 "
+        listed = self.screens({"light": shot})
+        self.publish(json.dumps(package()).encode(), screens=listed)
+        self.files[f"{ROOT}/{COMMIT}/{listed[0]['light']['path']}"] = b"RIFF\0\0\0\0WEBPVP8 !"
+        with self.assertRaises(canvases.CanvasError) as refused:
+            gallery.screen("habit-tracker", 1, "light")
+        self.assertEqual(refused.exception.status, 502)
+
+    def test_the_index_names_its_categories_in_order_once_each(self) -> None:
+        found = gallery.parse_index(json.dumps(
+            {"format": 1, "commit": COMMIT, "categories": ["Journal", "Play", "Journal", 3, " "], "canvases": []}
+        ).encode())
+        self.assertEqual(found["categories"], ["Journal", "Play"])
+
     def test_an_index_with_no_pinned_commit_is_refused(self) -> None:
         with self.assertRaises(canvases.CanvasError):
             gallery.parse_index(json.dumps({"format": 1, "canvases": []}).encode())
@@ -294,6 +343,11 @@ class GalleryTest(unittest.TestCase):
         canvases.undo(self.path, made["id"], documents=False)
         self.assertEqual(canvases.source(self.path, made["id"])["version"], "1.0.0")
         self.assertEqual(gallery.check(self.path, made["id"], VERSION)["latest"], "1.1.0")
+
+    def test_the_marketplace_reads_which_canvases_came_from_the_gallery(self) -> None:
+        made = self.install()
+        found = canvases.gallery_sources(self.path)
+        self.assertEqual([(one, source["slug"]) for one, source in found], [(made["id"], "habit-tracker")])
 
     def test_an_update_is_refused_while_a_build_is_open(self) -> None:
         made = self.install()

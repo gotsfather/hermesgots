@@ -24,8 +24,8 @@ import {
   wavBytes,
   type Resampler,
 } from "./local-audio"
-import { BARS, NO_TAKE, type TakeResult } from "./take"
-import { prefersReducedMotion } from "@/lib/media"
+import { readLevels } from "./mic-levels"
+import { NO_TAKE, type TakeResult } from "./take"
 
 interface Piece {
   samples: Float32Array
@@ -83,7 +83,7 @@ export class LocalTake {
   private pieces: Piece[] = []
   private chunks: Float32Array[] = []
   private held = 0
-  private levels = Array<number>(BARS).fill(0)
+  private stopMeter?: () => void
   private work: Promise<void> = Promise.resolve()
   private stopped = false
   private cancelled = false
@@ -144,6 +144,8 @@ export class LocalTake {
       processor.connect(audio.destination)
       this.source = source
       this.processor = processor
+      // Read apart from the chunks, which come four times a second: too few for bars to follow a voice.
+      this.stopMeter = readLevels(audio, source, this.onLevels)
     } catch (error) {
       // Nothing is listening yet: the stream and the context must not outlive the failed start.
       await this.stopCapture()
@@ -152,7 +154,7 @@ export class LocalTake {
   }
 
   /**
-   * One chunk of the mic: resampled to 16 kHz, metered for the bars, cut at the 20 s window or
+   * One chunk of the mic: resampled to 16 kHz, cut at the 20 s window or
    * after a pause so the words heard so far stream out while the reader is still talking.
    */
   private take(chunk: Float32Array) {
@@ -162,11 +164,6 @@ export class LocalTake {
     let sum = 0
     for (const one of samples) sum += one * one
     const rms = Math.sqrt(sum / samples.length)
-    if (!prefersReducedMotion()) {
-      const level = Math.min(1, rms * 5)
-      this.levels = [...this.levels.slice(1), level]
-      this.onLevels?.(this.levels)
-    }
     this.chunks.push(samples)
     this.held += samples.length
     this.quiet = rms < STREAM_QUIET_RMS ? this.quiet + samples.length : 0
@@ -231,6 +228,7 @@ export class LocalTake {
   }
 
   private async stopCapture() {
+    this.stopMeter?.()
     if (this.processor) this.processor.onaudioprocess = null
     this.processor?.disconnect()
     this.source?.disconnect()
@@ -284,6 +282,7 @@ export class LocalTake {
     } catch {
       // A settings or model read that fails leaves the words as heard rather than losing the take.
     }
+    if (this.cancelled) return NO_TAKE
     const heardRow = {
       heard,
       ms,
@@ -296,6 +295,7 @@ export class LocalTake {
     this.onStage?.("cleaning")
     try {
       const answer = await this.bridge.clean(heard)
+      if (this.cancelled) return NO_TAKE
       const cleaned = typeof answer?.text === "string" ? answer.text : ""
       return {
         text: cleaned || heard,
@@ -304,7 +304,7 @@ export class LocalTake {
         smart: answer?.smart === true,
       }
     } catch {
-      return { text: heard, ...heardRow }
+      return this.cancelled ? NO_TAKE : { text: heard, ...heardRow }
     }
   }
 

@@ -6,6 +6,7 @@
  * was typing. These are the shell's commands as the page calls them.
  */
 import { desktopInvoke, isDesktop } from "@/lib/desktop"
+import type { HoldFrame, HoldFrames } from "@/lib/hold-frame"
 import { DEFAULT_SHORTCUT } from "@/lib/hold-shortcut"
 import {
   chosenModelId,
@@ -14,6 +15,12 @@ import {
   type LocalModelsState,
 } from "@/lib/local-model"
 import type { LocalModelBridge } from "@/lib/local-model-bridge"
+
+/** Hears each look's size and transparency as the shell keeps them; answers what stops it. */
+export async function onHoldFrames(hear: (frames: HoldFrames) => void): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen<HoldFrames>("hold://frames", ({ payload }) => hear(payload))
+}
 
 /** What the overlay draws while the key is held. */
 export type HoldLook = "dune" | "compact"
@@ -75,6 +82,11 @@ export interface HoldBridge {
   request: (which: HoldPermission) => Promise<void>
   /** While a new shortcut is recorded, the saved one starts nothing. */
   recording: (on: boolean) => Promise<void>
+  /** Each look's size and transparency, which a corner of the overlay itself changes too. */
+  frames: () => Promise<HoldFrames>
+  setFrame: (look: HoldLook, frame: HoldFrame) => Promise<void>
+  /** Hears the frames whenever either place changes one; answers what stops it. */
+  onFrames: (hear: (frames: HoldFrames) => void) => Promise<() => void>
   /** Quits and opens Gots again: macOS hands an Input Monitoring grant only to a new launch. */
   restart: () => Promise<void>
 }
@@ -90,6 +102,9 @@ export const liveHoldBridge: HoldBridge = {
   permissions: () => desktopInvoke("hold_permissions"),
   request: (which) => desktopInvoke("hold_request_permission", { which }),
   recording: (on) => desktopInvoke("hold_recording", { recording: on }),
+  frames: () => desktopInvoke("hold_frames"),
+  setFrame: (look, frame) => desktopInvoke("hold_set_frame", { look, frame }),
+  onFrames: onHoldFrames,
   restart: () => desktopInvoke("hold_restart"),
 }
 
@@ -128,6 +143,11 @@ export interface Delivered {
 
 export function deliverTake(text: string): Promise<Delivered> {
   return desktopInvoke("hold_deliver", { text })
+}
+
+/** Where the overlay's card is drawn, in CSS pixels from its window's top left, for the shell to drag. */
+export function placeHoldCard(rect: { x: number; y: number; width: number; height: number }) {
+  return desktopInvoke<void>("hold_card", rect)
 }
 
 export function showHoldOverlay(visible: boolean): Promise<void> {

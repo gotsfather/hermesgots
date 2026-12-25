@@ -1,5 +1,12 @@
 # The Gallery installs what its index pins
 
+**Amended by [ADR 0329](0329-the-gallery-is-a-kind-in-the-marketplace.md)**: the Gallery is listed and
+installed from the Marketplace's Canvases, not from a sheet on Canvas.
+
+**Amended by [ADR 0335](0335-gallery-canvases-are-shelved-by-category-with-screenshots.md)** (2026-12-25):
+the index also names its categories' order and pins each canvas's phone screenshots by their own
+SHA-256, which the host fetches at the same commit.
+
 The Gallery is the store's canvases, offered in the app and installed on a bot. The store is a
 public repository, `gotsfather/gots-canvas-gallery`, whose merges are its owner's alone and
 whose CI writes `index.json` at its root: one entry a canvas, naming the package's path

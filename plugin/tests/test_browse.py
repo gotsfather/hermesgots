@@ -363,5 +363,52 @@ class FrameTest(BrowseCase):
         self.assertEqual((drawn["width"], drawn["height"]), (390, 760))
 
 
+class WatchTest(BrowseCase):
+    """A phone watching a chat draws the tab that chat is at work in, named by the chat alone."""
+
+    def drawn_for(self, chat: str = CHAT) -> int:
+        return browse_view.frame(self.path, self.home, None, None, chat)["tab"]
+
+    def test_the_tab_a_chat_works_in_is_the_one_drawn_for_it(self) -> None:
+        self.tool("browse_snapshot", tab=MINE)
+        self.assertEqual(self.drawn_for(), MINE)
+        self.tool("browse_click", tab=LENT, ref="e1")
+        self.assertEqual(self.drawn_for(), LENT)
+        self.tool("browse_snapshot", tab=MINE)
+        self.assertEqual(self.drawn_for(), MINE)
+
+    def test_a_tab_the_bot_opens_is_drawn_once_it_is_open(self) -> None:
+        self.relay.tabs.append({"tab": 99, "url": "https://new.example/", "title": "New", "group": "gots-default"})
+        self.tool("browse_navigate", url="https://new.example/")
+        self.assertEqual(self.drawn_for(), 99)
+
+    def test_a_chat_that_used_no_tab_has_none_to_draw(self) -> None:
+        self.tool("browse_snapshot", tab=MINE)
+        self.assertRefused("no_tab", self.drawn_for, "gots-chat-2")
+
+    def test_a_run_that_is_no_chat_is_not_watched(self) -> None:
+        self.tool("browse_snapshot", session="routine-1", tab=MINE)
+        self.assertRefused("no_tab", self.drawn_for, "routine-1")
+
+    def test_another_bots_chat_of_the_same_name_is_not_this_ones(self) -> None:
+        self.tool("browse_snapshot", tab=LENT)
+        self.assertRefused("no_tab", browse_view.frame, db_path(self.ada), self.ada, None, None, CHAT)
+
+    def test_handing_a_tab_back_keeps_it_the_chats_and_closing_it_does_not(self) -> None:
+        self.tool("browse_snapshot", tab=MINE)
+        self.control(MINE, "human")
+        self.control(MINE, "bot")
+        self.assertEqual(self.drawn_for(), MINE)
+        browse_view.close(self.path, self.home, MINE)
+        self.assertRefused("no_tab", self.drawn_for)
+
+    def test_a_bot_clicking_through_one_tab_writes_once(self) -> None:
+        self.tool("browse_snapshot", tab=MINE)
+        with mock.patch.object(browse, "_change") as change:
+            for _ in range(3):
+                self.tool("browse_click", tab=MINE, ref="e1")
+        self.assertEqual(change.call_count, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

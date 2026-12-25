@@ -6,6 +6,8 @@
  */
 import { useNavigate } from "react-router"
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -36,19 +38,21 @@ import { SubAgentSheet } from "./sub-agent-sheet"
 import { ThinkingPicker } from "@/components/thinking-chip"
 import { useThinking } from "@/lib/use-thinking"
 import { speak } from "@/chat-next/api"
+import { useFinding } from "@/screens/use-finding"
 import { useVoiceTake } from "@/screens/use-voice-take"
 import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
 import { ChatDriver, type ChatSnapshot } from "@/chat-next/driver"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
+import { settledWork, type Doing } from "@/chat-next/rows"
 import type { Conversation, ModelChoice } from "@/lib/db"
-import { equal } from "@/lib/equal"
 import { countRefusal, MAX_ATTACHMENTS } from "@/lib/attachment-caps"
 import type { Attachment } from "@/lib/chat-records"
 import {
   NO_RUNS,
   expectWorking,
   expectWorkingUntilSeen,
+  onRunsAnswer,
   settleWorking,
   useHostRuns,
 } from "@/lib/live-runs"
@@ -74,6 +78,10 @@ import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
 import { useChat, useProfile } from "@/lib/shared-records"
 
+const HostSttPracticeTip = lazy(() =>
+  import("@/components/host-stt-practice-tip").then((m) => ({ default: m.HostSttPracticeTip })),
+)
+
 export interface ChatPlace {
   /** The bot as the header draws it: busy while it works. */
   bot: Bot
@@ -89,8 +97,8 @@ export interface ChatPlace {
   sheetWith: (extra: { mode?: ModeControl }) => ReactNode
   /** What a simple chat is doing now, in the bot's own words: the pill under its face. */
   workingLine?: string
-  /** Opens the live activity, from that pill. */
-  openActivity: () => void
+  /** Opens the live activity, from that pill; nothing while the bot has no step to show. */
+  openActivity?: () => void
   /**
    * What the chat holds, for a page that draws more of it, such as a session's work. The reply being
    * written can be some words behind (`ChatDriver.page`).
@@ -127,12 +135,17 @@ export interface ChatPlaceOptions {
   start?: string
   /** Files a new thread's box starts with staged: a share's. */
   startFiles?: File[]
+  /** The words Search found in this chat: it opens at them, with a way to the others. */
+  find?: string
   /** A new thread's first message, sent as soon as it opens: the Threads box's. */
   sendNow?: string
   /** The threads and bots that first message names with @. */
   sendMentions?: Mention[]
   /** A new thread opens with the mic on: the Threads box's mic. */
   opensWith?: "talk"
+  /** A guide opened this blank thread after the user opted into Host STT practice. */
+  hostSttPractice?: boolean
+  onExitHostSttPractice?: () => void
   /** Whether this chat is the page shown: the hook stays mounted while another page shows. */
   onScreen?: boolean
   /** Make it a thread: a reply's thread symbol, with the message's words. */
@@ -148,6 +161,8 @@ export interface ChatPlaceOptions {
   onRoutine?: (target: { runId?: string; jobId?: string }) => void
   /** Opens the tab of your Chrome a stuck bot asked you to take over. */
   onBrowserTab?: (tab: number) => void
+  /** Opens the bot's phone full screen. */
+  onPhone?: () => void
   /**
    * Opens a sub-agent somewhere other than the chat's own sheet, such as a coding session's work
    * panel. Answers true when it did.
@@ -161,10 +176,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     opens,
     start,
     startFiles,
+    find,
     sendNow,
     sendMentions,
     sessionName,
     opensWith,
+    hostSttPractice,
+    onExitHostSttPractice,
     onScreen = true,
     onThread,
     onStarted,
@@ -235,6 +253,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   useEffect(() => {
     driver?.see(live)
   }, [driver, live])
+  // Every answer, one that says the same as the last too: a run this chat lost hold of as the phone
+  // slept is still the run the host named before, and nothing else would have it joined again.
+  useEffect(() => {
+    if (!driver) return
+    return onRunsAnswer(bot.id, (answer) => driver.see(answer))
+  }, [bot.id, driver])
   // The ends a list reads: the host's own, and a notice that landed while the app was shut.
   const news = useNoticeNews()
   const ends = useMemo(() => endedWith(live.ended, news), [live, news])
@@ -290,6 +314,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   /** While the bot works: Right now rather than Next. */
   const [steer, setSteer] = useState(false)
   const [plus, setPlus] = useState(false)
+  const finding = useFinding(find, `${bot.id}:${opens}`)
   const [modelOpen, setModelOpen] = useState(false)
   const plusAnchor = useRef<HTMLButtonElement>(null)
   /** Files picked for the next message. */
@@ -308,7 +333,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   // The Threads box's message starts its thread here, once per thread, with its files and mentions.
   const sentNow = useRef<ChatDriver>(undefined)
   useEffect(() => {
-    if (!driver || opens !== null || sendNow === undefined || sentNow.current === driver) return
+    if (
+      !driver ||
+      opens !== null ||
+      hostSttPractice ||
+      sendNow === undefined ||
+      sentNow.current === driver
+    )
+      return
     const files = stagedFrom(startFiles)
     if (!sendNow.trim() && !files.length) return
     sentNow.current = driver
@@ -318,7 +350,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       setMentions([])
     })
     void markSend(() => driver.send(sendNow, { files, mentions: named }))
-  }, [driver, opens, sendNow, startFiles, sendMentions, markSend])
+  }, [driver, opens, hostSttPractice, sendNow, startFiles, sendMentions, markSend])
   // A reading belongs to the bot it was for: leaving it drops it, and the side drivers close.
   useEffect(
     () => () => {
@@ -350,6 +382,10 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       skillNames,
       mentions.map((one) => one.name),
     )
+  /** The work open in the rail, and whether the rail follows what the bot does next. */
+  const [activity, setActivity] = useState<{ work: ActivityWork; live?: boolean }>()
+  /** What the bot is doing now, for the coin's pill. */
+  const [doing, setDoing] = useState<Doing>()
   // What was typed, picked or held belongs to the bot and the chat it was for: switching bots, or
   // moving between Chat and a thread or from one thread to another, starts clean. A new thread
   // taking its address is the same chat, so it keeps them.
@@ -364,6 +400,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     setStaged(stagedFrom(startFiles))
     setQuoted([])
     setMentions(sendMentions ?? [])
+    setActivity(undefined)
+    setDoing(undefined)
   }
 
   const away = !online || bot.presence === "offline" || Boolean(snap?.away)
@@ -456,14 +494,13 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     return () => document.removeEventListener("visibilitychange", mark)
   }, [onScreen, openChat, openEnd])
   const calm = !chatRow || typeof chatRow.projectId !== "string"
-  /** The stretch of work open in the rail, and what the bot is doing now for the coin's pill. */
-  const [activity, setActivity] = useState<ActivityWork | "live">()
-  const [doing, setDoing] = useState<ActivityWork>()
-  const liveWork = activity === "live" ? doing : activity
-  // The live rail follows the turn's work while it runs; once the turn stops it closes.
-  const reportWork = useCallback((work: ActivityWork | undefined) => {
-    setDoing((was) => (equal(was, work) ? was : work))
-    if (!work) setActivity((was) => (was === "live" ? undefined : was))
+  // The live rail follows the bot's work and stays until the reader closes it: while the bot writes,
+  // once it stops, and where a turn has no work to show yet, it keeps the steps it had.
+  const reportWork = useCallback((now: Doing) => {
+    setDoing(now)
+    setActivity((was) =>
+      was?.live ? { work: now.work ?? settledWork(was.work), live: true } : was,
+    )
   }, [])
   /**
    * Side threads Main started with `/thread`. Each runs on its own driver, off screen, so the
@@ -668,26 +705,47 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     [server, key],
   )
 
+  const practising = Boolean(hostSttPractice && opens === null && onScreen)
+  const [lastPractice, setLastPractice] = useState(false)
+  const [heardPractice, setHeardPractice] = useState(false)
+  if (lastPractice !== practising) {
+    setLastPractice(practising)
+    setHeardPractice(false)
+  }
   const voiceTake = useVoiceTake({
     botId: bot.id,
     botName: bot.name,
     connection,
     fieldRef,
     onScreen,
-    scope: `${bot.id}:${driverFor}`,
+    scope: `${bot.id}:${driverFor}${practising ? ":host-stt-practice" : ""}`,
     draft,
     onSend: send,
+    practice: practising ? { route: "host" } : undefined,
+    onPracticeResult: () => setHeardPractice(true),
+    stopGuideAnchor: practising ? "host-stt-stop" : undefined,
+    retryGuideAnchor: practising ? "host-stt-retry" : undefined,
   })
+  const exitPractice = () => {
+    voiceTake.cancel()
+    onExitHostSttPractice?.()
+  }
+  const practiceTip = practising ? (
+    <Suspense fallback={null}>
+      <HostSttPracticeTip phase={voiceTake.phase} heard={heardPractice} onExit={exitPractice} />
+    </Suspense>
+  ) : null
   // The Threads box's mic carries on here, once per new thread: it starts once the host can be
   // asked whether it hears.
   const openedWith = useRef<ChatDriver>(undefined)
   const talkNow = useEffectEvent(() => voiceTake.onTalk())
   useEffect(() => {
-    if (!driver || opens !== null || !opensWith || openedWith.current === driver) return
+    if (!driver || opens !== null || hostSttPractice || !opensWith || openedWith.current === driver)
+      return
     if (!connection) return
     openedWith.current = driver
     void Promise.resolve().then(() => talkNow())
-  }, [driver, opens, opensWith, connection])
+  }, [driver, opens, hostSttPractice, opensWith, connection])
   // Another page drops the reading too: it never stays on behind a page.
   useEffect(() => {
     if (!onScreen) stopSpeaking()
@@ -736,7 +794,17 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       </>
     ) : null
 
-  const dockWith = ({
+  const dockWith = (parts: Parameters<typeof boxWith>[0]) =>
+    finding.bar ? (
+      <div className="flex flex-col gap-2">
+        {finding.bar}
+        {boxWith(parts)}
+      </div>
+    ) : (
+      boxWith(parts)
+    )
+
+  const boxWith = ({
     slot,
     tools,
     steps,
@@ -774,11 +842,19 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         onContinuousTalk={voiceTake.voice ? undefined : launchTalk}
         onTalkPress={voiceTake.onTalkPress}
         micOff={voiceTake.micOff}
+        micGuideAnchor={practising ? "host-stt-mic" : undefined}
+        draftGuideAnchor={practising ? "host-stt-draft" : undefined}
+        fieldGuideAnchor={practising ? "host-stt-text" : undefined}
         voice={voiceTake.voice}
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
-        autoFocus={opens === null && onScreen}
+        autoFocus={opens === null && onScreen && !practising}
         files={files}
-        edge={edgeWith(steps)}
+        edge={
+          <>
+            {edgeWith(steps)}
+            {practiceTip}
+          </>
+        }
         tools={
           modelPill ? (
             <>
@@ -803,12 +879,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     bot: shown,
     /** The activity's panel, beside the chat on a bigger screen, the way a code session's work sits. */
     aside:
-      !phone && liveWork ? (
-        <ActivityRail work={liveWork} onClose={() => setActivity(undefined)} inline />
+      !phone && activity ? (
+        <ActivityRail work={activity.work} onClose={() => setActivity(undefined)} inline />
       ) : undefined,
     activitySheet:
-      liveWork && phone ? (
-        <ActivityRail work={liveWork} onClose={() => setActivity(undefined)} />
+      activity && phone ? (
+        <ActivityRail work={activity.work} onClose={() => setActivity(undefined)} />
       ) : undefined,
     log:
       !driver || !snap
@@ -874,12 +950,15 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   onOpenMedia={openFile}
                   onOpenRoutine={openRoutine}
                   onOpenBrowserTab={options.onBrowserTab}
+                  onOpenPhone={options.onPhone}
+                  session={openSession}
                   host={host}
                   calm={calm}
-                  onOpenActivity={setActivity}
+                  onOpenActivity={(work) => setActivity({ work })}
                   cards={opens === undefined ? launches : undefined}
                   onOpenThread={onOpenThread}
                   onWorking={reportWork}
+                  finding={finding.log}
                   onRemoveQueued={(id) =>
                     void driver.removeQueued(id).then((took) => {
                       if (!took) tell("Couldn’t remove that message. Try again.")
@@ -891,11 +970,9 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     snap,
     said,
     /** What the bot is doing now, for the pill under its face. */
-    workingLine: working && calm ? doing?.title : undefined,
+    workingLine: working && calm ? (doing?.line ?? "Working…") : undefined,
     /** Opens the live activity from that pill. */
-    openActivity: () => {
-      if (doing) setActivity("live")
-    },
+    openActivity: doing?.work && (() => setActivity({ work: doing.work!, live: true })),
     session:
       opens === null && newStarts.includes('"projectId"') ? { name: sessionName } : undefined,
     say: async (words) => {

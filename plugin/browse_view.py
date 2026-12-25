@@ -125,9 +125,16 @@ def state(path: Path, home: Path) -> Dict[str, Any]:
     return answer
 
 
-def frame(path: Path, home: Path, tab: Any, seen: Optional[str] = None) -> Dict[str, Any]:
-    """A tab as it looks now. ``image`` is null where the picture is the one the reader named as ``seen``."""
+def frame(
+    path: Path, home: Path, tab: Any, seen: Optional[str] = None, chat: Optional[str] = None
+) -> Dict[str, Any]:
+    """A tab as it looks now. ``image`` is null where the picture is the one the reader named as ``seen``.
+    Named by ``chat`` in place of ``tab``, it is the tab that chat is at work in (``browse.watched``)."""
     _using(path)
+    if tab is None and chat:
+        tab = browse.watched(home, chat)
+        if tab is None:
+            raise browse.Refused("This chat isn't using a tab.", "no_tab")
     found = browse.find(home, tab)
     number = found["tab"]
     kept = _frame_of(number)
@@ -248,7 +255,7 @@ def control(path: Path, home: Path, tab: Any, who: Any) -> Dict[str, Any]:
         title = _named(browse.find(home, number))
     except browse.Refused as refused:
         there = refused.code != "no_tab"
-    waiting = browse.give_back(home, number)
+    waiting = browse.give_back(home, number, gone=not there)
     if there:
         _unfit(number)
         text = f"I’m done in {title or 'your tab'}. Carry on."
@@ -293,7 +300,7 @@ def shut(home: Path, tab: Dict[str, Any], closer: Optional[str] = None) -> None:
     """Closes a tab and sends on the chats that waited for it, all but the one that closed it."""
     number = tab["tab"]
     browse.call("tabs", {"action": "close", "tab": number})
-    waiting = [one for one in browse.give_back(home, number) if one != (home, closer)]
+    waiting = [one for one in browse.give_back(home, number, gone=True) if one != (home, closer)]
     resume(waiting, f"{_named(tab) or 'That tab'} is closed. Carry on without it.")
 
 
@@ -355,7 +362,8 @@ def register(
         denied = unauthorized(request)
         if denied is not None:
             return denied
-        return await answer(frame, store(), home(), request.query.get("tab"), request.query.get("seen"))
+        query = request.query
+        return await answer(frame, store(), home(), query.get("tab"), query.get("seen"), query.get("chat"))
 
     async def put(request: Any) -> Any:
         denied = unauthorized(request)

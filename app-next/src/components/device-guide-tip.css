@@ -1,6 +1,0 @@
-/* Native-only coach outlines; no dependence on the Host STT guide or its overlay. */
-[data-ai-dictation-highlight] {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
-  border-radius: 0.75rem;
-}

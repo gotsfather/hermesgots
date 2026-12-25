@@ -22,6 +22,7 @@ import { tell } from "@/lib/tell"
 
 export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) {
   const [state, setState] = useState<LocalModelsState>()
+  const [readError, setReadError] = useState(false)
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const available = bridge.available()
@@ -53,7 +54,8 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
   }, [available])
 
   const refresh = useCallback(async () => {
-    const next = await bridge.state()
+    const next = await bridge.state().catch(() => undefined)
+    setReadError(!next)
     if (next) setState(next)
   }, [bridge])
 
@@ -210,6 +212,7 @@ export function useLocalModels(bridge: LocalModelBridge = liveLocalModelBridge) 
 
   return {
     available,
+    readError,
     state,
     pending,
     picking,

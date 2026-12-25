@@ -42,7 +42,13 @@ repository's own GitHub releases.
 - **The shell checks, downloads and installs on its own, then asks once.** Thirty seconds after launch,
   every six hours and at once when the channel changes, the channel's build is installed over the bundle on disk while the window stays
   open; a native dialog then offers *Restart* or *Later*, and *Later* is the next launch. Nothing of
-  it is in the page, so the web build and its rules are untouched.
+  the automatic check is in the page, so the web build and its rules are untouched.
+- **Settings can check at once.** A button beside the channel's dropdown asks the shell's
+  `check_for_update`, which checks the picked channel there and then, installs what it names and
+  asks the same *Restart* or *Later*; it answers *Up to date* when this Mac already runs that build.
+  The owner asked for it (2026-12-24) so a new build needn't wait for the next six-hourly check. One
+  check runs at a time, the button's or the shell's own, and a second waits its turn rather than
+  failing, so two never download over each other and a channel switched mid-check is still checked.
 - **The version is `package.json`'s**, which a release that moved the app has already bumped
   (`release.mjs`), so every release that ships a Mac build is newer than the last.
 

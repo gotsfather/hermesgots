@@ -8,6 +8,8 @@ import { HoldCard } from "./hold-card"
 import { LocalModelSheet } from "./local-model-sheet"
 import { AIDictationPracticeSample } from "./ai-dictation-practice-preview"
 import { useDevice } from "./responsive"
+import { type BubbleGrant, firstMissing } from "@/lib/bubble-setup"
+import { START_FRAMES } from "@/lib/hold-frame"
 import {
   cleanupRowValue,
   modelRowValue,
@@ -17,17 +19,64 @@ import {
   type PendingModels,
 } from "@/lib/local-model"
 
-type Start = AIDictationStage | "picker" | "downloading" | "downloaded" | "heard" | "failed"
-const READY = new Set<Start>(["downloaded", "try", "practice", "heard", "done"])
-const ENABLED = new Set<Start>(["try", "practice", "heard", "done"])
-export function AIDictationSetupPreview({ start = "intro" }: { start?: Start }) {
+type Start =
+  | AIDictationStage
+  | "picker"
+  | "downloading"
+  | "downloaded"
+  | "heard"
+  | "failed"
+  | "permission"
+  | "configured"
+  | "review-model"
+const READY = new Set<Start>([
+  "downloaded",
+  "try",
+  "practice",
+  "heard",
+  "done",
+  "configured",
+  "review-model",
+])
+const ENABLED = new Set<Start>(["try", "practice", "heard", "done", "configured", "review-model"])
+export function AIDictationSetupPreview({
+  start = "intro",
+  platform,
+}: {
+  start?: Start
+  platform?: "android" | "macos"
+}) {
   const device = useDevice()
+  const android = platform ? platform === "android" : device === "phone"
+  const [grants, setGrants] = useState({
+    microphone: start !== "permission",
+    overlay: start !== "permission",
+    accessibility: start !== "permission",
+    battery: start !== "permission",
+  })
+  const [asking, setAsking] = useState<BubbleGrant | null>(null)
+  const [bubbleOn, setBubbleOn] = useState(start !== "permission")
+  const missing = firstMissing(grants)
+  const grant = (which: BubbleGrant) => {
+    const next = { ...grants, [which]: true }
+    setGrants(next)
+    const remaining = firstMissing(next)
+    setAsking(remaining)
+    if (!remaining) setBubbleOn(true)
+  }
   const [stage, setStage] = useState<AIDictationStage | undefined>(
-    start === "picker" || start === "downloading" || start === "downloaded" || start === "failed"
+    start === "permission" ||
+      start === "review-model" ||
+      start === "picker" ||
+      start === "downloading" ||
+      start === "downloaded" ||
+      start === "failed"
       ? "model"
       : start === "heard"
         ? "practice"
-        : start,
+        : start === "configured"
+          ? "intro"
+          : start,
   )
   const [enabled, setEnabled] = useState(ENABLED.has(start))
   const [picking, setPicking] = useState(start === "picker")
@@ -97,7 +146,10 @@ export function AIDictationSetupPreview({ start = "intro" }: { start?: Start }) 
     onPickModel: () => setPicking(true),
     onPickCleanup: () => setPicking(true),
     onPickBot: () => {},
-    onToggle: () => {},
+    onToggle: () => {
+      if (android && missing) setAsking(missing)
+      else setBubbleOn((on) => !on)
+    },
   }
   return (
     <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
@@ -113,20 +165,19 @@ export function AIDictationSetupPreview({ start = "intro" }: { start?: Start }) 
       </header>
       <div className="flex flex-1 flex-col gap-3 overflow-auto px-4 pt-1 pb-6">
         <div className="mx-auto flex w-full max-w-[600px] flex-col gap-5">
-          {device === "phone" ? (
+          {android ? (
             <BubbleCard
               {...shared}
               state={{
-                enabled: true,
-                running: true,
+                enabled: bubbleOn,
+                running: bubbleOn,
                 localTranscription: enabled,
-                microphone: true,
-                overlay: true,
-                accessibility: true,
-                battery: true,
+                ...grants,
               }}
-              onGrant={() => {}}
-              onNotNow={() => {}}
+              frame={{ size: 1, transparency: 0 }}
+              asking={asking}
+              onGrant={grant}
+              onNotNow={() => setAsking(null)}
             />
           ) : (
             <HoldCard
@@ -143,14 +194,19 @@ export function AIDictationSetupPreview({ start = "intro" }: { start?: Start }) 
               onAllow={() => {}}
               onPickKey={() => {}}
               onLook={() => {}}
+              frames={START_FRAMES}
             />
           )}
-          {stage && (
+          {stage && !asking && (
             <AIDictationGuide
               stage={stage}
               setStage={setStage}
               models={{ state, pending, picking, busy: false }}
               smartCleanup={false}
+              active={enabled}
+              needsPermissions={android && Boolean(missing)}
+              replay={start === "configured" || start === "review-model" || start === "permission"}
+              onDecline={() => setStage(undefined)}
               onClose={() => setStage(undefined)}
               renderPractice={(index, result) => (
                 <AIDictationPracticeSample

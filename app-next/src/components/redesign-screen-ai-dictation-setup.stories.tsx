@@ -97,3 +97,31 @@ export const Failed: Story = {
     </Screen>
   ),
 }
+
+export const Permission: Story = {
+  name: "Bubble permissions",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <AIDictationSetupPreview start="permission" platform="android" />
+    </Screen>
+  ),
+}
+export const Configured: Story = {
+  name: "Replay with a configured model",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <AIDictationSetupPreview start="configured" />
+    </Screen>
+  ),
+}
+export const ReviewModel: Story = {
+  name: "Review the existing model",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <AIDictationSetupPreview start="review-model" />
+    </Screen>
+  ),
+}

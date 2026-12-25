@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect } from "react"
 import { Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { ContinuousTalkProvider } from "@/components/continuous-talk-provider"
+import { HubShell } from "@/components/hub"
 import { Mark } from "@/components/mark"
 import { CanvasShortcutLinks } from "@/components/canvas-shortcut-links"
 import { db } from "@/lib/db"
@@ -19,6 +20,7 @@ import { listenForShares, receiveShare } from "@/lib/share"
 import { tell } from "@/lib/tell"
 import { HubMovesContext, useHubMoves } from "@/lib/hub-navigation"
 import { BotHubScreen, OpenLastBot } from "@/screens/bot-hub"
+import { SearchOver } from "@/screens/search-over"
 
 const Setup = lazy(() => import("@/components/setup/setup").then((m) => ({ default: m.Setup })))
 const LegacyLink = lazy(() =>
@@ -60,17 +62,19 @@ function Hubs() {
   return (
     <HubMovesContext value={moves}>
       <ContinuousTalkProvider>
-        <Suspense fallback={<Mark />}>
-          <Routes>
-            <Route path="/bot/:botId/*" element={<BotHubScreen />} />
-            <Route path="/all/*" element={<LineupScreen />} />
-            <Route path="/share" element={<ShareScreen />} />
-            {LEGACY.map((path) => (
-              <Route key={path} path={path} element={<LegacyLink />} />
-            ))}
-            <Route path="*" element={<OpenLastBot />} />
-          </Routes>
-        </Suspense>
+        <HubShell over={<SearchOver />}>
+          <Suspense fallback={<Mark />}>
+            <Routes>
+              <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+              <Route path="/all/*" element={<LineupScreen />} />
+              <Route path="/share" element={<ShareScreen />} />
+              {LEGACY.map((path) => (
+                <Route key={path} path={path} element={<LegacyLink />} />
+              ))}
+              <Route path="*" element={<OpenLastBot />} />
+            </Routes>
+          </Suspense>
+        </HubShell>
       </ContinuousTalkProvider>
     </HubMovesContext>
   )
@@ -100,7 +104,7 @@ function Arrivals() {
           })
         return true
       }
-      // Android's browser ended a server's sign-in and handed its address over.
+      // The device's browser ended a server's sign-in and handed its address over.
       const ended = handedOver(url)
       if (ended) {
         void Browser.close().catch(() => undefined)

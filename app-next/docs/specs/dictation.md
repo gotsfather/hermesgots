@@ -28,6 +28,8 @@ unlike its line here fails the tests.
   One grant at a time: the dots, “Step 4 of 4”, what the battery exemption is for, and Allow beside Not now.
 - **On** · `on` · Works today
   The ready coin, the AI Dictation switch, the Bot row (“Hears your recordings”) and, under the card, the line that it works with Gots closed.
+- **Bubble, Resize** · `resize` · New in the app
+  The card on with Resize pressed under its rows: in place, the Bubble at rest as it floats over other apps, its dark disc and the bot's coin, at the size it has on the phone (115%) over a wallpaper of dunes that shows through the disc (30%), a rounded bracket round each corner to drag, then the Transparency slider; the button above reads Done.
 - **Bot for the Bubble** · `pick` · Works today
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
 - **AI Dictation** · `local` · New in the app
@@ -47,7 +49,7 @@ unlike its line here fails the tests.
 - **Cleaned up, nothing to change** · `unchanged` · New in the app
   A take's sheet where Smart cleanup answered with the words it was given: Transcribed over the words as heard, then Cleaned up over “Smart · nothing to change” and no second copy of the words.
 - **Hold to dictate** · `hold` · New in the app · desktop
-  The Mac app's card on: the waveform disc, “Hold or tap a key and talk into any app.”, the switch, then AI Dictation on, Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen; under the card, centred, the line that it works with the window closed, then History.
+  The Mac app's card on: the waveform disc, “Hold or tap a key and talk into any app.”, the switch, then AI Dictation on, Model (Fluid Speech Pro Lite), Cleanup (Normal), Key (Right ⌥) and the two Overlay pictures, Dune chosen, with Resize under them; under the card, centred, the line that it works with the window closed, then History.
 - **Hold to dictate, a bot hears it** · `hold-bot` · New in the app · desktop
   AI Dictation off: the Model and Cleanup rows give way to Bot (“Hears your recordings”, Hermes), whose row opens the phone's Bot for the Bubble sheet; Key and the Overlay pictures follow as before.
 - **Hold to dictate, Apple Speech** · `hold-apple` · New in the app · desktop
@@ -58,10 +60,14 @@ unlike its line here fails the tests.
   Allow pressed on “Hear the key in other apps” and macOS hasn't handed the grant to this launch: that row's button reads Restart; “Paste where you type” still reads Allow.
 - **Hold key** · `hold-key` · New in the app · desktop
   The Key sheet recording: a dashed box holding the keys pressed so far as keycaps (⌃ Space) over “Press the keys you want to hold”.
+- **Hold to dictate, Resize** · `hold-resize` · New in the app · desktop
+  Resize pressed: in place under the Overlay pictures, the chosen look (Dune) as a take draws it, at the size it has on screen (60%) over a wallpaper of dunes that shows through it (30%), a rounded bracket round each corner to drag, then the Transparency slider; the button above reads Done.
+- **Hold to dictate, Resize compact** · `hold-resize-compact` · New in the app · desktop
+  The same with Compact chosen: its pill at its own size (80%) and transparency (0%).
 - **Holding, Dune** · `hold-dune` · New in the app · desktop
-  The key held over another app: a 560 px card at the bottom centre of the screen with the Dune mound, the words as they are heard, and at its bottom left, where the composer keeps its +, the app the words will be pasted into (its icon, here its initial).
+  The key held over another app: a 448 px card at the bottom centre of the screen with the Dune mound, the words as they are heard, and at its bottom left, where the composer keeps its +, the app the words will be pasted into (its icon, here its initial).
 - **Holding, compact** · `hold-compact` · New in the app · desktop
-  The compact look with nothing focused: a 320 px pill with the clipboard icon, the live level bars and the clock, like a hosted take's.
+  The compact look with nothing focused: a 256 px pill with the clipboard icon, the live level bars and the clock, like a hosted take's.
 
 ## Rules
 
@@ -72,6 +78,14 @@ unlike its line here fails the tests.
   pill. Grants stay Allowed after the Bubble is turned off.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
   (Open), type into apps (Open), battery exemption (Allow). Not now leaves the Bubble off.
+- Once the Bubble is on, Resize sits under the card's rows, 16 px under the hairline, and opens in
+  place, closing with Done. It draws the mark at rest, one dp to a pixel, over the same wallpaper as
+  the Mac's Resize, and any of its four corners sizes it about its bottom centre from 85% (a 44 px
+  target) to 130% (the take's pill, grown with it, still inside a 360 dp phone); the arrow keys size
+  it by 5%. Transparency runs from 0 to 80% in tenths and fades the disc, never the coin, the
+  waveform or a take's controls. The phone keeps both; a change is saved as the pointer lets go, a
+  mark at rest is built again at the new size, and a take that is running keeps the size it started
+  at until it ends.
 - The AI Dictation switch sits under the Bubble header only once every permission is
   Allowed, above the Bot row once the Bubble is on: Title “AI Dictation”, Subtext “Transcribe your recordings on this device.”
   When AI Dictation is on, the Bot row is removed entirely. The Bot row carries no coin (the
@@ -176,19 +190,23 @@ over the same History (ADR 0310).
 - The shortcut talks two ways, told apart by how long it is down. Held, it is push to talk: the take
   starts once it has been down 150 ms and stops when any of its keys is let go, if it was down
   300 ms or longer. Tapped (let go sooner), it starts a take that runs hands free; the next press of
-  the shortcut stops it, and so does Escape, which also stops a held take. Any other key or modifier
+  the shortcut stops it and keeps what was said. Escape, during a take held or hands free, throws it
+  away: nothing is pasted, copied or logged. Any other key or modifier
   pressed while the shortcut is down makes the press an app's shortcut, which starts nothing, or
   cancels the take it started; keys typed during a hands-free take are the person's own. Where
-  Accessibility is allowed, the shortcut's own key (Space in ⌃ Space), and an Escape that stops a
-  take, are kept from the app in front.
-- Overlay is Dune (the default) or Compact. Either shows at the bottom centre of the screen the pointer is on, 12 pt
-  above the Dock, in a window that never takes focus or a click, over full-screen apps too. While the
-  model hears the last piece or Smart tidies the take, the Dune view says Writing or Tidying and the
-  compact pill a spinner with the same word. Both show where the words are going: the icon of the app
+  Accessibility is allowed, the shortcut's own key (Space in ⌃ Space), and an Escape that throws a
+  take away, are kept from the app in front.
+- Overlay is Dune (the default) or Compact. Either shows, the first time, at the bottom centre of the
+  screen the pointer is on, 12 pt above the Dock, in a window that never takes focus, over
+  full-screen apps too. Dragging the card moves it and dragging one of its corners resizes it, about
+  its bottom centre, between a quarter and the whole of its full size; letting go keeps the place and
+  the size for every take after, the place for both looks and the size for the one that showed. The press never reaches the app below, and needs Accessibility.
+  While the model hears the last piece or Smart tidies the take, the Dune view says Writing or
+  Tidying and the compact pill a spinner with the same word, centred on the pill. Both show where the words are going: the icon of the app
   in front when a take starts, where something in it has keyboard focus and Accessibility is
   allowed, or a clipboard icon where the words will only be copied — in the Dune view where the
-  composer keeps its +, at the start of the compact pill. Then one chip says where the words went: “Pasted”,
-  “Copied” or “Didn’t hear anything”, and the overlay goes. A take stops itself at 10 minutes.
+  composer keeps its +, at the start of the compact pill. Pasted words need no word of their own, so
+  the overlay just goes; otherwise one chip says “Copied” or “Didn’t hear anything” first. A take stops itself at 10 minutes.
 - The words always go to the clipboard. ⌘V is pressed for the person only where Accessibility is
   allowed and something in the app in front has keyboard focus; otherwise the words stay on the
   clipboard and the chip reads Copied. The take is logged to History as a composer take the Mac
@@ -200,8 +218,18 @@ over the same History (ADR 0310).
   instead; Accessibility is read live, so its row keeps Allow. The card reads the grants again every
   2 seconds while one is missing. The microphone is asked the
   first time a key is held.
-- The overlay window is 480 × 180 points: the page is laid out at 640 × 240 and drawn at 0.75, its
-  16 px inset making the 12 pt above the Dock.
+- Resize, under the Overlay pictures and 24 px clear of them (16 px above the preview once open), opens in place for the chosen look and closes with Done. It
+  draws the overlay itself, one of its points to a pixel (smaller only where the largest card has no
+  room), over a wallpaper drawn in the theme's colours, and any of its four corners sizes it about its bottom centre between the same quarter and whole; the
+  arrow keys size it by 5%. Transparency runs from 0 to 80% in tenths and fades the card, never its
+  words. Each look keeps its own size and transparency. A change is saved as the pointer lets go and
+  reaches a take that is showing; a corner dragged on the overlay itself moves the preview.
+- The compact pill's bars are the last 22 readings of the mic, read 20 times a second as a hosted
+  take's are, whoever hears the take.
+- The overlay page is laid out at 640 × 240 and drawn at a zoom, 0.375 until it is resized, in
+  a window that size times the zoom; the window is lifted so its card stands 12 pt above the Dock.
+  The ⌘V that pastes comes from a source of its own with ⌘ pressed and let go around V, so no ⌘
+  stays down after it.
 - The models run on the Mac through LiteRT 2.4.1, the version the phone pins, with the Metal
   accelerator tried first for Fluid Speech Pro, and Smart cleanup through llama.cpp on Metal. Only an
   Apple Silicon Mac on macOS 14 or later can load them. One model is in memory at a time, as on the
@@ -259,4 +287,4 @@ over the same History (ADR 0310).
   a detail sheet that can Copy or Delete a take.
 - Toast words get shorter.
 
-- The first enable of AI Dictation, where the model bridge is available, offers the optional [AI Dictation setup](ai-dictation-setup.md) coach through the real device controls.
+- The first enable of AI Dictation, where the model bridge is available, offers the optional [AI Dictation setup](ai-dictation-setup.md) coach through the real device controls. Settings › Guides › AI Dictation reopens this device’s guide even when a model is already configured.

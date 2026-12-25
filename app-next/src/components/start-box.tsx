@@ -350,6 +350,7 @@ function StartBoxBase({
   )
   return (
     <div
+      data-start-box
       className={cn("relative flex flex-col gap-2 px-4", className)}
       onClick={onActivate ? activateClick : undefined}
     >

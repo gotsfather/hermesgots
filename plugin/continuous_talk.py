@@ -1,4 +1,4 @@
-"""A profile-scoped Continuous Talk conversation and its independently owned work.
+"""A profile-scoped call (Calls) and its independently owned work.
 
 No call can approve protected actions or grant a Code session Auto mode. A call has its own normal
 chat; its short foreground turns create ordinary chats/Code sessions/research missions. The host
@@ -10,15 +10,18 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 import uuid
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any, Optional
 
 from . import chats, dictation, link, new_chats, outbox, prompt_builder, research, sessions, tools_common
 from .store import current_path, get_setting, home_of, put_setting
 from .profile_scope import profile_scope
+from .host_env import split_profile_url
 
 logger = logging.getLogger(__name__)
 FEATURE = "continuous_talk"
@@ -45,7 +48,7 @@ the user explicitly authorizes a particular installation under normal permission
 the relevant session if it needs an approval. Finishing the call never cancels background work."""
 SCHEMA = tools_common.tool_schema(
     TOOL,
-    "Start or check background work in the user's Continuous Talk call. Only for explicit user requests; "
+    "Start or check background work in the user's live call. Only for explicit user requests; "
     "answers permission and status from the host, never waits for the task to finish.",
     {
         "action": {"type": "string", "enum": ["projects", "start_chat", "start_code", "start_research", "status", "follow_up", "steer"]},
@@ -93,6 +96,63 @@ def _scope(path: Path, *ids: Any) -> Optional[str]:
     return None
 
 
+def app_bot_id(path: Path, asked: Any, request_profile: Any = None) -> str:
+    """The app's chat-list id, not an address to dial or a credential.
+
+    The authenticated API route already fixes the profile and its store, just as a new Canvas
+    does. The app supplies its own stable profile id so a call and delegated chats appear under
+    that bot. Unlike the external Charm, it need not provision a separate token or link record.
+    A named profile's explicitly multiplexed address must name that profile (or its former name).
+    """
+    if (not isinstance(asked, str) or not asked or len(asked) > 512
+            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in asked)):
+        raise TalkError("Open a call from the bot’s Main chat.")
+    if not asked.startswith("host:"):
+        # Legacy app profile ids are opaque UUIDs or short alphanumeric identifiers.
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,200}", asked):
+            raise TalkError("Not a bot id.")
+        return asked
+    address = asked[len("host:"):]
+    try:
+        valid = link.base_address(address, exact=True)
+    except ValueError:
+        valid = None
+    if not valid:
+        raise TalkError("Not a bot id.")
+    # Match the app's hostBotId for case, default ports, trailing slashes and the API suffix.
+    # This address is metadata only; do not lower-case the path or the profile name.
+    parts = urlsplit(valid)
+    host = parts.hostname or ""
+    try:
+        if ":" in host:
+            from ipaddress import IPv6Address
+
+            host = f"[{IPv6Address(host).compressed}]"
+        else:
+            host = host.encode("idna").decode("ascii").lower()
+    except (UnicodeError, ValueError):
+        raise TalkError("Not a bot id.") from None
+    port = parts.port
+    if port is not None and port != (443 if parts.scheme == "https" else 80):
+        host = f"{host}:{port}"
+    pathname = parts.path.rstrip("/")
+    if pathname.lower().endswith("/v1"):
+        pathname = pathname[:-3].rstrip("/")
+    # The browser has already resolved dot segments before it writes a bot id. Refuse ambiguous
+    # raw paths rather than letting a noncanonical profile suffix slip past the guard.
+    if any(segment.lower().replace("%2e", ".") in (".", "..") for segment in pathname.split("/")):
+        raise TalkError("Not a bot id.")
+    valid = f"{parts.scheme}://{host}{pathname}"
+    _, named = split_profile_url(valid)
+    home = home_of(path)
+    profile = link.profile_name(home)
+    if named is not None and named != profile and named not in link.previous_names(home):
+        raise TalkError("This is not the selected bot’s profile.")
+    if request_profile and profile != "default" and named is None:
+        raise TalkError("This is not the selected bot’s profile.")
+    return f"host:{valid}"
+
+
 def open_call(path: Path, bot_id: str, call_id: str, mode: str = "chained") -> dict:
     try:
         call_id = str(uuid.UUID(call_id))
@@ -103,7 +163,7 @@ def open_call(path: Path, bot_id: str, call_id: str, mode: str = "chained") -> d
         existing = get_setting(path, _key(session))
         if existing:
             return _read(path, session, active=True)
-        chat, session = new_chats.open_thread(path, bot_id, title="Continuous Talk", chat_id=call_id)
+        chat, session = new_chats.open_thread(path, bot_id, title="Call", chat_id=call_id)
         rec = {"chat_id": chat, "session_id": session, "bot_id": bot_id, "started": time.time(), "work": [], "mode": mode}
         put_setting(path, _key(session), rec)
         return rec
@@ -312,13 +372,13 @@ def handle(args: dict, task_id=None, session_id=None, **_kwargs) -> str:
     path = current_path()
     session = _scope(path, session_id, task_id)
     if not session:
-        return json.dumps({"error": "This tool is only available during an active Continuous Talk call."})
+        return json.dumps({"error": "This tool is only available during an active call."})
     try:
         return json.dumps(dispatch(path, session, args), ensure_ascii=False)
     except (ValueError, sessions.WorkspaceError, research.ResearchError) as error:
         return json.dumps({"error": str(error)})
     except Exception:
-        logger.exception("gots: Continuous Talk work failed")
+        logger.exception("gots: call work failed")
         return json.dumps({"error": "Couldn't perform that background action. Check the project or session."})
 
 
@@ -438,10 +498,10 @@ def release(path: Path, session: str) -> None:
             with profile_scope(home_of(path)):
                 release_live_session(rec.get("mode", "gpt-live"), release_id)
         except Exception:
-            logger.warning("gots: couldn't release Continuous Talk voice session", exc_info=True)
+            logger.warning("gots: couldn't release the call's voice session", exc_info=True)
 
 
-def register_routes(app: Any, prefix: str, adapter: Any, unauthorized, store_path, bot_for, request_profile, shared_error) -> None:
+def register_routes(app: Any, prefix: str, adapter: Any, unauthorized, store_path, request_profile, shared_error) -> None:
     """Use the same profile-scoped bearer protection as every other Gots API route."""
     from aiohttp import web
 
@@ -452,17 +512,15 @@ def register_routes(app: Any, prefix: str, adapter: Any, unauthorized, store_pat
         return web.json_response(await asyncio.to_thread(capability, store_path()))
 
     async def start(request):
-        bot, refused = await bot_for(request)
-        if refused is not None:
-            return refused
         try:
             body = await request.json()
             if not isinstance(body, dict):
                 return error("A call request must be an object.")
             path = store_path()
+            bot = await asyncio.to_thread(app_bot_id, path, request.query.get("bot"), request_profile())
             ready = await asyncio.to_thread(capability, path)
             if not ready["ready"]:
-                return error(ready["reason"] or "Continuous Talk is unavailable.", 503)
+                return error(ready["reason"] or "Calls are unavailable.", 503)
             rec = await asyncio.to_thread(open_call, path, bot, body.get("call_id"), ready["mode"])
             return web.json_response({"chat_id": rec["chat_id"], "session_id": rec["session_id"], **ready})
         except (ValueError, TypeError) as exc:
@@ -504,7 +562,7 @@ def register_routes(app: Any, prefix: str, adapter: Any, unauthorized, store_pat
         except (ValueError, TypeError, AttributeError) as exc:
             return error(str(exc))
         except Exception:
-            logger.warning("gots: live Continuous Talk could not connect")
+            logger.warning("gots: live call could not connect")
             return error("The configured live voice could not connect.", 502)
 
     async def end(request):

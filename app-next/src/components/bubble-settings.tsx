@@ -19,14 +19,15 @@ import { useLocalModels } from "@/lib/use-local-models"
 import { useSmartCleanupShown } from "@/lib/use-developer-settings"
 import { liveBubbleBridge, type BubbleBridge } from "@/lib/bubble-bridge"
 import { hasBubbleHost } from "@/lib/bubble-config"
-import { firstMissing, type BubbleGrant, type BubbleState } from "@/lib/bubble-setup"
+import type { BubbleFrame } from "@/lib/bubble-frame"
+import { allGranted, firstMissing, type BubbleGrant, type BubbleState } from "@/lib/bubble-setup"
 import { readAIDictationSetup, rememberAIDictationSetup } from "@/lib/ai-dictation-setup"
 import { getBubbleProfile } from "@/lib/device-settings"
 import { faceOf } from "@/lib/face"
 import { tell } from "@/lib/tell"
 import { useAllProfiles } from "@/lib/shared-records"
 
-import { NativeAIDictationGuide } from "@/components/ai-dictation-setup"
+import { NativeAIDictationGuide } from "@/components/native-ai-guide-lazy"
 import { enableReadyAI, useAIDictationGuide } from "@/lib/use-ai-dictation-guide"
 
 /** What the phone said when it would not start, in the words the setup showed why for. */
@@ -40,23 +41,32 @@ const REFUSED: Record<BubbleGrant, string> = {
 export function DictationSection({
   bridge = liveBubbleBridge,
   modelBridge = liveLocalModelBridge,
+  replay = false,
+  onReplayExit,
 }: {
   bridge?: BubbleBridge
   modelBridge?: LocalModelBridge
+  replay?: boolean
+  onReplayExit?: () => void
 } = {}) {
   if (isDesktop()) {
     return (
       <div className="flex flex-col gap-5">
-        <HoldSettingsCard modelBridge={modelBridge} />
-        <DictationHistory />
+        <HoldSettingsCard modelBridge={modelBridge} replay={replay} onReplayExit={onReplayExit} />
+        {!replay && <DictationHistory />}
       </div>
     )
   }
   if (!bridge.available()) return null
   return (
     <div className="flex flex-col gap-5">
-      <BubbleSettings bridge={bridge} modelBridge={modelBridge} />
-      <DictationHistory />
+      <BubbleSettings
+        bridge={bridge}
+        modelBridge={modelBridge}
+        replay={replay}
+        onReplayExit={onReplayExit}
+      />
+      {!replay && <DictationHistory />}
     </div>
   )
 }
@@ -64,18 +74,23 @@ export function DictationSection({
 export function BubbleSettings({
   bridge = liveBubbleBridge,
   modelBridge = liveLocalModelBridge,
+  replay = false,
+  onReplayExit,
 }: {
   bridge?: BubbleBridge
   modelBridge?: LocalModelBridge
+  replay?: boolean
+  onReplayExit?: () => void
 }) {
   const [state, setState] = useState<BubbleState>()
+  const [frame, setFrame] = useState<BubbleFrame>()
   const [asking, setAsking] = useState<BubbleGrant | null>(null)
   const [waiting, setWaiting] = useState<BubbleGrant | null>(null)
   const [busy, setBusy] = useState(false)
   const checking = useRef(false)
   const [picking, setPicking] = useState(false)
   const models = useLocalModels(modelBridge)
-  const ai = useAIDictationGuide()
+  const ai = useAIDictationGuide(replay, onReplayExit)
   const smartOn = useSmartCleanupShown() === true
   const profiles = useAllProfiles()
   const bubbleBot = useLiveQuery(getBubbleProfile, [])
@@ -93,6 +108,26 @@ export function BubbleSettings({
     // oxlint-disable-next-line react/set-state-in-effect -- refresh awaits bridge.state() before setState
     if (available) void refresh()
   }, [available, refresh])
+
+  useEffect(() => {
+    if (!available) return
+    let live = true
+    void bridge.frame().then((now) => live && setFrame(now))
+    return () => {
+      live = false
+    }
+  }, [available, bridge])
+
+  const saveFrame = async (next: BubbleFrame) => {
+    setFrame(next)
+    try {
+      await bridge.setFrame(next)
+    } catch (error) {
+      console.debug("[gots] sizing the Bubble", error)
+      tell.error("Couldn’t resize the Bubble.")
+      setFrame(await bridge.frame())
+    }
+  }
 
   const start = useCallback(async () => {
     setBusy(true)
@@ -262,7 +297,7 @@ export function BubbleSettings({
         modelName={modelName}
         cleanupName={chosenCleanupName}
         smartCleanup={smartOn}
-        preparingAI={ai.preparing}
+        preparingAI={ai.preparing && allGranted(state)}
         asking={asking}
         busy={busy}
         onToggle={(on) => void toggle(on)}
@@ -274,6 +309,8 @@ export function BubbleSettings({
           setAsking(null)
         }}
         onPickBot={() => setPicking(true)}
+        frame={frame}
+        onFrame={(next) => void saveFrame(next)}
       />
       <Presence>
         {picking && (
@@ -285,7 +322,7 @@ export function BubbleSettings({
           />
         )}
       </Presence>
-      {ai.stage && (
+      {ai.stage && models.available && !asking && (
         <NativeAIDictationGuide
           stage={ai.stage}
           setStage={ai.setStage}
@@ -294,6 +331,13 @@ export function BubbleSettings({
           smartCleanup={smartOn}
           enabled={deviceEnabled}
           onClose={ai.close}
+          active={state.localTranscription}
+          needsPermissions={!allGranted(state)}
+          onRecoverPermissions={
+            state.enabled && !allGranted(state) ? () => void toggle(true) : undefined
+          }
+          onDecline={ai.decline}
+          replay={replay}
         />
       )}
       <Presence>

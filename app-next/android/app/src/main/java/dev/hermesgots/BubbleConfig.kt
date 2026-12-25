@@ -44,6 +44,8 @@ object BubbleConfig {
     private const val FACE_EYES = "faceEyes"
     private const val FACE_FINISH = "faceFinish"
     private const val TIP_SEEN = "tipSeen"
+    private const val SIZE = "size"
+    private const val TRANSPARENCY = "transparency"
 
     /** How long the host said its Confirm can take. A bot never asked answers nothing, so it keeps the floor. */
     const val DEFAULT_WAIT_MS = 45_000
@@ -263,6 +265,34 @@ object BubbleConfig {
 
     /** A row written before ids existed: the same pair answers the same id between peek and forget. */
     private fun stableId(at: Long, text: String) = "$at-${text.hashCode()}"
+
+    /**
+     * How the mark is drawn over other apps: its size against its own 52 dp, and how much of the app
+     * behind shows through its disc, never through its coin. Settings' Resize sets both
+     * (`src/lib/bubble-frame.ts`, whose numbers these are).
+     */
+    data class Frame(val size: Float = 1f, val transparency: Float = 0f)
+
+    /** No smaller than a 44 px target; no larger than leaves the grown pill inside a 360 dp phone. */
+    const val MIN_SIZE = 0.85f
+    const val MAX_SIZE = 1.3f
+    const val MAX_TRANSPARENCY = 0.8f
+
+    fun frame(context: Context): Frame {
+        val prefs = prefs(context)
+        return held(prefs.getFloat(SIZE, 1f), prefs.getFloat(TRANSPARENCY, 0f))
+    }
+
+    fun saveFrame(context: Context, frame: Frame) {
+        val kept = held(frame.size, frame.transparency)
+        prefs(context).edit().putFloat(SIZE, kept.size).putFloat(TRANSPARENCY, kept.transparency).apply()
+    }
+
+    /** A frame inside its bounds: a NaN or an older page's number is the start frame's. */
+    fun held(size: Float, transparency: Float) = Frame(
+        size = if (size.isFinite()) size.coerceIn(MIN_SIZE, MAX_SIZE) else 1f,
+        transparency = if (transparency.isFinite()) transparency.coerceIn(0f, MAX_TRANSPARENCY) else 0f,
+    )
 
     data class Dock(val right: Boolean = true, val share: Float = 0.5f)
 

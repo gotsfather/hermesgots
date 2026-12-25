@@ -15,6 +15,8 @@ import { speechProviderLabel } from "@/lib/stt-providers"
 
 /** The feature a host advertises when it names the model a take is heard on. */
 export const SPEECH_MODEL = "speech_model"
+/** The host advertises its speech-to-text provider settings and model catalogue. */
+export const STT_SETTINGS = "stt_settings"
 
 /** One model the host could hear a take on, as its own catalogue lists it. */
 export interface SpeechModelRow {
@@ -279,16 +281,23 @@ export async function changeSpeech(
   provider: string,
   model: string,
   hearing: string,
+  explicitly = false,
 ): Promise<SpeechRead> {
   if (provider === "local") {
-    return speechOf(
+    const answer = speechOf(
       await pluginCall(host, "/speech", {
         body: { model },
         signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
       }),
     )
+    if (explicitly || (hearing && hearing !== "local" && hearing !== "none")) {
+      await writeSetting(host, "stt.provider", "local")
+      return readSpeech(host, AbortSignal.timeout(WRITE_TIMEOUT_MS))
+    }
+    return answer
   }
-  if (hearing !== provider) await writeSetting(host, "stt.provider", provider)
+  if (hearing !== provider && !explicitly) await writeSetting(host, "stt.provider", provider)
   if (model) await writeSetting(host, modelKey(provider), model)
+  if (explicitly) await writeSetting(host, "stt.provider", provider)
   return readSpeech(host, AbortSignal.timeout(WRITE_TIMEOUT_MS))
 }

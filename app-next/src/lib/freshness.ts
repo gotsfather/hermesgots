@@ -187,6 +187,18 @@ export const BROWSE_TABS_MS = 5_000
 /** The rest between two pictures of a tab being watched, and after one that didn't come. */
 export const BROWSE_FRAME_MS = 200
 export const BROWSE_RETRY_MS = 2_000
+/** How often a chat at work in your Chrome is asked for its tab before it has opened one. */
+export const BROWSE_OPENING_MS = 1_000
+
+/** A bot's phone, read while it is shown; each read asks the phone how it is, at most every ten seconds. */
+export const PHONE_STATE_MS = 10_000
+
+/**
+ * The rest between two pictures of the phone, and after one that didn't come (also how often a
+ * pairing is checked). Each picture is a round trip over Tailscale, so it is slower than a tab's.
+ */
+export const PHONE_FRAME_MS = 250
+export const PHONE_RETRY_MS = 2_000
 
 /**
  * How long a bot's WebBridge settings are trusted after its host answered them: the browser page
@@ -242,10 +254,14 @@ export function canvasPaces(live: boolean) {
 /** The misses after which a canvas's retry waits no longer, so a count past it is not kept. */
 export const CANVAS_MISS_CAP = Math.ceil(Math.log2(SAFETY_MS / CANVAS_RETRY_MS)) + 1
 
-/** Continuous Talk only checks background work after admission and while work remains active. */
+/** A call only checks background work after admission and while work remains active. */
 export const TALK_WORK_MS = 5_000
 export const TALK_RUN_RETRY_MS = 2_000
 export const TALK_RUN_RETRY_MAX_MS = 30_000
 /** A transient WebRTC disconnect gets time to recover without ending the conversation. */
 export const TALK_RECONNECT_GRACE_MS = 10_000
 export const TALK_MAX_MS = 2 * 60 * 60_000
+
+/** How often Developer's Speed test reads a running test back: a session takes a minute or more,
+ * and the page only moves a bar and a count. */
+export const SPEED_TEST_MS = 3_000

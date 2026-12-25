@@ -1,4 +1,4 @@
-/** Interactive fixture-only stories for the live Continuous Talk surface. */
+/** Interactive fixture-only stories for the live call surface. */
 import { useState } from "react"
 import { useWide } from "@/lib/media"
 import { BOTS } from "./bots"
@@ -9,11 +9,13 @@ import {
   ContinuousTalkSurface,
   type TalkJob,
   type TalkLine,
+  type TalkRoute,
   type TalkSignal,
 } from "./continuous-talk"
 import { Button } from "./ui/button"
+import { TalkOnboarding, type TourMoment } from "./continuous-talk-onboarding"
 
-export type TalkStart =
+type CallStart =
   | "listening"
   | "speaking"
   | "compact"
@@ -23,6 +25,16 @@ export type TalkStart =
   | "reconnecting"
   | "muted"
   | "ended"
+  | "earpiece"
+const TOUR_STARTS = {
+  "onboarding-welcome": "welcome",
+  "onboarding-practice": "practice",
+  "onboarding-controls": "controls",
+  "onboarding-work": "work",
+  "onboarding-compact": "compact",
+  "onboarding-complete": "complete",
+} as const
+export type TalkStart = CallStart | keyof typeof TOUR_STARTS
 const bot = BOTS[0]
 const lines: TalkLine[] = [
   { who: "You", text: "Start a code session for the Storybook redesign." },
@@ -56,12 +68,49 @@ const jobs: TalkJob[] = [
   },
 ]
 export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkStart }) {
+  if (Object.hasOwn(TOUR_STARTS, start))
+    return <TourPreview start={TOUR_STARTS[start as keyof typeof TOUR_STARTS]} />
+  return <CallPreview start={start as CallStart} />
+}
+function TourPreview({ start }: { start: TourMoment }) {
+  const [open, setOpen] = useState(true)
+  const [shot, setShot] = useState(start)
+  return (
+    <div className="relative size-full overflow-hidden bg-background" data-talk-preview>
+      <CodeScreen start="home" />
+      {open ? (
+        <TalkOnboarding
+          inline
+          start={shot}
+          bot={bot}
+          capability={{ ready: true, mode: "gpt-live" }}
+          canStartCall
+          onAction={() => setOpen(false)}
+        />
+      ) : (
+        <Button
+          className="absolute right-4 bottom-20 h-11 lg:bottom-4"
+          onClick={() => {
+            setShot("welcome")
+            setOpen(true)
+          }}
+        >
+          Replay onboarding
+        </Button>
+      )}
+    </div>
+  )
+}
+function CallPreview({ start }: { start: CallStart }) {
   const full = !useWide()
   const [signal, setSignal] = useState<TalkSignal>(
-    start === "speaking" || start === "muted" || start === "reconnecting" || start === "ended"
-      ? start
-      : "listening",
+    start === "ended"
+      ? "error"
+      : start === "speaking" || start === "muted" || start === "reconnecting"
+        ? start
+        : "listening",
   )
+  const [route, setRoute] = useState<TalkRoute>(start === "earpiece" ? "earpiece" : "speaker")
   const [compact, setCompact] = useState(start === "compact")
   const [hidden, setHidden] = useState(false)
   const [destination, setDestination] = useState("home")
@@ -105,7 +154,7 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
           className="absolute right-4 bottom-20 z-50 h-11 shadow-lg lg:bottom-4"
           onClick={reset}
         >
-          Continuous Talk
+          Start a call
         </Button>
       ) : (
         <ContinuousTalkSurface
@@ -115,19 +164,20 @@ export function ContinuousTalkPreview({ start = "listening" }: { start?: TalkSta
           elapsed="04:32"
           compact={compact}
           onCompact={setCompact}
+          route={full ? route : undefined}
+          onRoute={setRoute}
           onMute={() => setSignal((s) => (s === "muted" ? "listening" : "muted"))}
-          onEnd={() => {
-            setSignal("ended")
-            setCompact(false)
-          }}
+          onEnd={() => setHidden(true)}
+          onInterrupt={() => setSignal("listening")}
           onRetry={reset}
           onClose={() => setHidden(true)}
           onWork={(job) => setDestination(job.id)}
           jobs={selected}
-          lines={lines}
+          lines={signal === "speaking" ? lines : lines.slice(0, 5)}
           caption={signal === "speaking" ? lines[5].text : lines[4].text}
+          captionWho={signal === "speaking" ? "Bot" : "You"}
+          detail={signal === "error" ? "The voice connection dropped." : undefined}
           initialView={start === "transcript" || start === "activity" ? start : "call"}
-          initialCaptions={start === "speaking"}
         />
       )}
     </div>

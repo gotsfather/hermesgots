@@ -15,10 +15,12 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import type { ReactNode } from "react"
+import { lazy, Suspense, useState, type ReactNode } from "react"
 
 import { BotCoin } from "@/components/bot-coin"
+import { ResizeToggle } from "@/components/resize-corners"
 import { BottomSheet } from "@/components/sheets"
+import type { BubbleFrame } from "@/lib/bubble-frame"
 import {
   BUBBLE_GRANTS,
   allGranted,
@@ -65,7 +67,17 @@ export interface BubbleCardProps {
   onGrant: (grant: BubbleGrant) => void
   onNotNow: () => void
   onPickBot: () => void
+  /** The Bubble's size and transparency; none until the phone answers, and then no Resize. */
+  frame?: BubbleFrame
+  onFrame?: (frame: BubbleFrame) => void
+  /** Starts with Resize open, for its story. */
+  resizing?: boolean
 }
+
+/** Drawn only while Resize is open, so it loads when Resize is pressed. */
+const BubbleResize = lazy(() =>
+  import("@/components/bubble-resize").then((module) => ({ default: module.BubbleResize })),
+)
 
 const FALLBACK_BOT: BubbleBotView = { name: "Bubble", face: readyFace(4) }
 
@@ -85,13 +97,20 @@ export function BubbleCard({
   onGrant,
   onNotNow,
   onPickBot,
+  frame,
+  onFrame,
+  resizing = false,
 }: BubbleCardProps) {
+  const [resize, setResize] = useState(resizing)
   const on = state.enabled
   const lit = on || asking !== null
   const step = asking ? bubbleStep(asking) : null
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border">
+      <div
+        data-setup-anchor="ai-dictation-card"
+        className="flex flex-col gap-4 rounded-3xl bg-card p-[18px] ring-1 ring-border"
+      >
         <div className="flex items-center gap-3.5">
           <CardDisc>
             {state.localTranscription ? (
@@ -114,6 +133,7 @@ export function BubbleCard({
             </span>
           </span>
           <CardSwitch
+            guideAnchor="ai-dictation-bubble"
             label="Bubble"
             checked={on}
             lit={lit}
@@ -124,10 +144,7 @@ export function BubbleCard({
 
         <div className="flex flex-col">
           {allGranted(state) && (
-            <div
-              data-setup-anchor="ai-dictation-toggle"
-              className="flex min-h-[60px] items-center gap-3 border-t border-border"
-            >
+            <div className="flex min-h-[60px] items-center gap-3 border-t border-border">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-[15px]">AI Dictation</span>
                 <span className="text-[13px] leading-[1.4] text-muted-foreground">
@@ -135,6 +152,7 @@ export function BubbleCard({
                 </span>
               </span>
               <CardSwitch
+                guideAnchor="ai-dictation-toggle"
                 label="AI Dictation"
                 checked={state.localTranscription}
                 disabled={busy}
@@ -143,7 +161,7 @@ export function BubbleCard({
             </div>
           )}
 
-          {!on && step && (
+          {step && (
             <div data-bubble-setup className="flex flex-col gap-3 border-t border-border pt-3.5">
               <div className="flex items-center gap-1.5">
                 {stepDots(step.grant).map((dot) => (
@@ -271,6 +289,25 @@ export function BubbleCard({
                   <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
                 </button>
               )}
+              {frame && (
+                <div
+                  role="group"
+                  aria-label="Bubble size"
+                  className="flex flex-col gap-2 border-t border-border pb-1"
+                >
+                  <ResizeToggle open={resize} onOpen={setResize} />
+                  {resize && (
+                    <Suspense fallback={null}>
+                      <BubbleResize
+                        frame={frame}
+                        onFrame={(next) => onFrame?.(next)}
+                        bot={bot}
+                        local={state.localTranscription}
+                      />
+                    </Suspense>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -308,12 +345,14 @@ export function CardDisc({ children }: { children: ReactNode }) {
  * track. `lit` greens the track while a setup is under way, before the switch is on.
  */
 export function CardSwitch({
+  guideAnchor,
   label,
   checked,
   lit = checked,
   disabled,
   onChange,
 }: {
+  guideAnchor?: string
   label: string
   checked: boolean
   lit?: boolean
@@ -324,6 +363,7 @@ export function CardSwitch({
     <button
       type="button"
       role="switch"
+      data-setup-anchor={guideAnchor}
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}

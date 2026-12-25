@@ -26,3 +26,7 @@ catalogue sentence, full `canvas.data` contract and exhaustive sandbox refusals 
 `canvas-craft` (`SKILL.md`, `data.md`, generated `libraries.md`). The guide keeps the method, the
 user's design, the floor, the skill names, the two sandbox UX rules and compact tested fallbacks, at
 2,800 characters (1,180 headroom under the 3,980 gate).
+
+**Amended (2026-12-24):** the memory and the summary now come before the check. The host checks the
+draft once the run ends, and a clean check of a change publishes it with no further turn
+([ADR 0327](0327-a-clean-check-publishes-a-canvas-change.md)).

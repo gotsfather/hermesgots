@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { db, type Profile } from "@/lib/db"
 import { BotHubScreen } from "@/screens/bot-hub"
 
-import { mount, settle } from "./component-kit"
+import { mount, until } from "./component-kit"
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -75,7 +75,11 @@ test("a page asking for chart draws with Chart.js in its frame", async () => {
         </Routes>
       </MemoryRouter>,
       async () => {
-        for (let i = 0; i < 10; i++) await settle()
+        // The page is read through the device's copy of host answers, so it lands a write later.
+        await until(
+          () => Boolean(document.querySelector("iframe[data-canvas-frame]")),
+          "the page frame is drawn",
+        )
         const frame = document.querySelector("iframe[data-canvas-frame]")
         assert.ok(frame, "the page frame is drawn")
         const drawn = frame.getAttribute("srcdoc") ?? ""

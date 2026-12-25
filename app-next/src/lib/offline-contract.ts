@@ -173,7 +173,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "src/lib/canvas-copy.ts",
     kind: "host-read",
     contract: "cached",
-    note: "A canvas's collections are swept into a copy the page reads from; the copy moves onto the device so a visited canvas opens without its host (ADR 0293, step 7).",
+    note: "A canvas's collections are swept into a copy the page reads from, but for one too big or too heavy to sweep: that one is read from the host as the page asks, so it fails with the host away (ADR 0334). The copy moves onto the device so a visited canvas opens without its host (ADR 0293, step 7).",
   },
   {
     item: "src/lib/canvas-host.ts",
@@ -332,6 +332,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "A bot's routines and their runs keep their last answer; a change to a routine is refused (step 5).",
   },
   {
+    item: "src/lib/search-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "What is inside a thing is the host's to look through; with it away, search finds names from the kept lists and the words of the rooms and chats this device keeps, and says so.",
+  },
+  {
     item: "src/lib/session-host.ts",
     kind: "host-read",
     contract: "cached",
@@ -348,6 +354,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     kind: "host-read",
     contract: "cached",
     note: "The skill list and a skill's own file keep their last answer; switching one on or off is refused (step 5).",
+  },
+  {
+    item: "src/lib/speed-test-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "A test runs on the host and its figures are the host's; with the host away the page says so and starts nothing, and a running test carries on there.",
   },
   {
     item: "src/lib/speech-host.ts",
@@ -380,6 +392,12 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     note: "The tabs open in your Chrome and a picture of one: both are only true now, and driving a page needs the host.",
   },
   {
+    item: "src/lib/phone-host.ts",
+    kind: "host-read",
+    contract: "online-only",
+    note: "A bot's phone and a picture of its screen: both are only true now, and pairing or driving the phone needs the host.",
+  },
+  {
     item: "src/lib/mcp-access.ts",
     kind: "host-read",
     contract: "online-only",
@@ -389,7 +407,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "src/lib/market-host.ts",
     kind: "host-read",
     contract: "online-only",
-    note: "The marketplace's shelves, listings and pictures come from the bot's host, which reads the sources; adding, switching off and removing are writes and are refused with it away.",
+    note: "The marketplace's shelves, listings, pictures and canvas screenshots come from the bot's host, which reads the sources; adding, switching off and removing are writes and are refused with it away.",
   },
   {
     item: "src/lib/webbridge-host.ts",

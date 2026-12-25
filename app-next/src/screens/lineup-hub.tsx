@@ -6,11 +6,11 @@
  */
 import { PlusIcon } from "lucide-react"
 import { lazy, Suspense, useMemo, useState, type ComponentType, type ReactNode } from "react"
-import { useLocation, useParams } from "react-router"
+import { useLocation, useNavigate, useParams } from "react-router"
 
 import type { Bot } from "@/components/bots"
 import { FloatButton } from "@/components/float-button"
-import { Hub } from "@/components/hub"
+import { Hub, HubScreen } from "@/components/hub"
 import {
   LineupPage,
   LineupSub,
@@ -25,7 +25,7 @@ import { HUB_PLACES, isHubPlace, type HubPlaceId, type PlaceId } from "@/compone
 import { canvasOfPlace, isCanvasPlace } from "@/lib/place-order"
 import { canvasLines, shownPlaces, usePlaceCanvases } from "@/lib/place-canvases"
 import { Presence } from "@/components/presence"
-import { Responsive, useDevice } from "@/components/responsive"
+import { useDevice } from "@/components/responsive"
 import { SidebarFoot } from "@/components/sidebar"
 import { SidebarThreads } from "@/components/sidebar-threads"
 import { ThreadRow } from "@/components/thread-row"
@@ -43,6 +43,7 @@ import { lineupLines } from "@/lib/lineup-lines"
 import { marketAt } from "@/lib/market-features"
 import { changePage, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
+import { openSearch } from "@/lib/search-open"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { tell } from "@/lib/tell"
 import { todayActions } from "@/lib/today-actions"
@@ -72,7 +73,7 @@ const LineupMarket = lazy(() =>
   import("./lineup-market").then((m) => ({ default: m.LineupMarket })),
 )
 
-type Page = HubPlaceId | "search" | "settings"
+type Page = HubPlaceId | "settings"
 
 /** The places that gather every bot's own board (`components/lineup-gather.tsx`). */
 const GATHERED: Partial<Record<Page, ComponentType<LineupPlaceProps>>> = {
@@ -95,9 +96,9 @@ interface Opened {
 
 export function LineupScreen() {
   return (
-    <Responsive className="h-dvh">
+    <HubScreen>
       <Lineup />
-    </Responsive>
+    </HubScreen>
   )
 }
 
@@ -121,7 +122,7 @@ function Lineup() {
   const section = head === "settings" && isSettingsSection(sub) ? sub : undefined
   const inMarket = head === "market" && marketAt(sub, search) !== undefined
   if (
-    !(isHubPlace(head) || head === "search" || head === "settings") ||
+    !(isHubPlace(head) || head === "settings") ||
     (sub !== undefined && !section && !inMarket)
   )
     return <Redirect to={lineupPath()} replace />
@@ -160,9 +161,9 @@ function LineupFor({
   const name =
     page === "chat"
       ? "Bots"
-      : (HUB_PLACES.find((p) => p.id === page)?.name ??
-        (page === "settings" ? "Settings" : "Search"))
-  const { visit, back, fromRoot, backTo } = useHubNavigation(lineupPath(), name)
+      : (HUB_PLACES.find((p) => p.id === page)?.name ?? "Settings")
+  const replaceReplayIntent = useNavigate()
+  const { visit, back, backTo } = useHubNavigation(lineupPath(), name)
   useBubbleMirror()
   useBubbleTakeaways()
   const [savedOrder, saveOrder, pinCount] = usePlaceOrder(LINEUP_ID)
@@ -191,7 +192,8 @@ function LineupFor({
   }
   const go = (next: Page, state?: Opened) => {
     if (next === page && !state) return setDrawer(false)
-    turn(() => fromRoot(lineupPath(next), state), "top")
+    // A place from the sidebar goes on top of the page you were on, so Back returns to it.
+    turn(() => visit(lineupPath(next), state ? { state } : undefined), "top")
   }
   /** Something of one bot's, in that bot's own screens. */
   const openIn = (bot: string, path: string, state?: unknown) =>
@@ -231,7 +233,7 @@ function LineupFor({
         search="Search every bot"
         count={count}
         onMenu={() => setDrawer(true)}
-        onSearch={() => go("search")}
+        onSearch={openSearch}
         end={end}
       >
         {title}
@@ -324,7 +326,20 @@ function LineupFor({
                     section={section}
                     backTo={backTo}
                     hostUrl={hostKey}
-                    onOpen={(id) => turn(() => visit(lineupPath(`settings/${id}`)), "settings")}
+                    onHostStt={(id) => openIn(id, "profile", { replayGuide: "host-stt" })}
+                    replayAI={location.state?.replayGuide === "ai-dictation"}
+                    onReplayAIHandled={() =>
+                      void replaceReplayIntent(location.pathname, {
+                        replace: true,
+                        state: { ...location.state, replayGuide: undefined },
+                      })
+                    }
+                    onOpen={(id, replayGuide) =>
+                      turn(
+                        () => visit(lineupPath(`settings/${id}`), { state: { replayGuide } }),
+                        "settings",
+                      )
+                    }
                     onOpenHost={(url) =>
                       turn(
                         () => visit(lineupPath(`settings/hosts/${encodeURIComponent(url)}`)),
@@ -375,7 +390,7 @@ function LineupFor({
         const of = canvasOfPlace(next)
         if (of) openIn(of.bot, `canvas/${encodeURIComponent(of.id)}`)
       }}
-      onSearch={() => go("search")}
+      onSearch={openSearch}
       threads={side}
       onNewThread={newThread}
       onNewCode={newCode}

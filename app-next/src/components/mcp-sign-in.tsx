@@ -1,7 +1,6 @@
 /** Signing in to an MCP server, as the Marketplace and a bot's Tools page both offer it. */
 import { useEffect, useEffectEvent, useState } from "react"
 
-import { isDesktop } from "@/lib/desktop"
 import { startSignIn } from "@/lib/mcp-access"
 import { siteUrl } from "@/lib/native"
 import { openLink } from "@/lib/open-link"
@@ -36,10 +35,7 @@ export function McpSignIn({
   const [address, setAddress] = useState<string>()
   const [said, setSaid] = useState<string>()
   const done = useEffectEvent(onSignedIn)
-  // The provider sends the browser back to the site, which can't hand the answer to the Mac app.
-  const away = isDesktop()
   useEffect(() => {
-    if (away) return
     let gone = false
     startSignIn(host, botId, server, siteUrl()).then(
       (url) => {
@@ -54,14 +50,13 @@ export function McpSignIn({
     return () => {
       gone = true
     }
-  }, [away, host, botId, server])
-  const stopped = away ? "Sign in from Gots on the web or your phone." : said
+  }, [host, botId, server])
   return (
     <SignInSheet
       item={item}
       who={who}
       site={item.signIn ?? (address ? new URL(address).hostname : "")}
-      state={stopped ? { said: stopped } : address ? undefined : "reading"}
+      state={said ? { said } : address ? undefined : "reading"}
       onClose={onClose}
       onGo={() => {
         if (address) openLink(address)

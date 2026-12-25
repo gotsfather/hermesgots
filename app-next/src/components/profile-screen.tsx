@@ -35,6 +35,8 @@ import type { GeneralSettings } from "@/lib/general-settings"
 import { BOTS, type Bot } from "./bots"
 import { OpenTabs } from "./browse-parts"
 import { BrowseScreen } from "./browse-screen"
+import { PhoneCard } from "./phone-page"
+import { PhoneScreen } from "./phone-screen"
 import { FaceMaker } from "./face-maker"
 import { HubScope } from "./hub-scope"
 import {
@@ -68,6 +70,10 @@ export type ProfileStart =
   | "tabs"
   | "tab"
   | "taken"
+  | "phone"
+  | "phonepair"
+  | "phonestuck"
+  | "phonetaken"
   | "file"
   | SettingsStart
 
@@ -190,20 +196,50 @@ const VISITS = [
   { site: "gemeente.nl", why: "Checked the bin calendar", when: "12 Dec" },
 ]
 
-export function ProfileScreen({ start = "top", bot: given }: { start?: ProfileStart; bot?: Bot }) {
+export interface ProfileGuideDemo {
+  enabled: boolean
+  model: string
+  onToggle: (on: boolean) => void
+  onModel: () => void
+  onProviders: () => void
+}
+
+export function ProfileScreen({
+  start = "top",
+  bot: given,
+  guideDemo,
+}: {
+  start?: ProfileStart
+  bot?: Bot
+  guideDemo?: ProfileGuideDemo
+}) {
   const bot = given ?? BOTS[0]
   if (start === "advanced") return <AdvancedPage bot={bot} />
   if (start === "tab" || start === "taken") return <TabPage bot={bot} taken={start === "taken"} />
+  if (start === "phonestuck" || start === "phonetaken")
+    return <PhonePage bot={bot} taken={start === "phonetaken"} />
   if (SETTINGS_STARTS.includes(start))
     return <SettingsPage start={start as SettingsStart} bot={bot} />
-  return <ProfileBody start={start} bot={bot} />
+  return <ProfileBody start={start} bot={bot} guideDemo={guideDemo} />
 }
 
-function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
+function ProfileBody({
+  start,
+  bot,
+  guideDemo,
+}: {
+  start: ProfileStart
+  bot: Bot
+  guideDemo?: ProfileGuideDemo
+}) {
   const [tab, setTab] = useState<ProfileTab>(
     start === "upcoming" || start === "upcomingreading"
       ? "upcoming"
-      : start === "browser" || start === "nobrowser" || start === "tabs"
+      : start === "browser" ||
+          start === "nobrowser" ||
+          start === "tabs" ||
+          start === "phone" ||
+          start === "phonepair"
         ? "browser"
         : "profile",
   )
@@ -283,7 +319,13 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                   <SettingsSection title="Models">
                     <SettingsRow icon={CpuIcon} title="Model" value="claude-sonnet" />
                     <SettingsRow icon={LifeBuoyIcon} title="Fallback model" value="gpt-5-mini" />
-                    <SettingsRow icon={AudioLinesIcon} title="Speech to text" value="local/base" />
+                    <SettingsRow
+                      icon={AudioLinesIcon}
+                      title="Speech to text"
+                      setupAnchor={guideDemo ? "host-stt-model" : undefined}
+                      value={guideDemo?.model ?? "local/base"}
+                      onClick={guideDemo?.onModel}
+                    />
                   </SettingsSection>
                 </>
               )}
@@ -297,13 +339,17 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                     <SettingsRow icon={WrenchIcon} title="Tools" value="18" />
                     <SettingsRow icon={GlobeIcon} title="Browser" />
                   </SettingsSection>
-                  <SettingsSection title="Dictation">
+                  <SettingsSection
+                    title="Dictation"
+                    setupAnchor={guideDemo ? "host-stt-dictation-card" : undefined}
+                  >
                     <SettingsRow
                       icon={AudioLinesIcon}
-                      title="Use Dictation"
-                      sub="Speech turns into text on its host"
-                      checked={dictation}
-                      onCheckedChange={setDictation}
+                      title="Host STT"
+                      sub="Speech turns into text through Hermes"
+                      checked={guideDemo?.enabled ?? dictation}
+                      setupAnchor={guideDemo ? "host-stt-enable" : undefined}
+                      onCheckedChange={guideDemo?.onToggle ?? setDictation}
                     />
                   </SettingsSection>
                   <SettingsSection title="Providers">
@@ -314,7 +360,12 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                       title="Groq (speech-to-text)"
                       value="Key ending 7c11"
                     />
-                    <SettingsRow icon={PlusIcon} title="Add new provider" />
+                    <SettingsRow
+                      icon={PlusIcon}
+                      title="Add new provider"
+                      setupAnchor={guideDemo ? "host-stt-add-provider" : undefined}
+                      onClick={guideDemo?.onProviders}
+                    />
                   </SettingsSection>
                 </>
               )}
@@ -362,6 +413,25 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
                 ))}
               </div>
             ))}
+          {tab === "browser" && (start === "phone" || start === "phonepair") && (
+            <PhoneCard
+              record={
+                start === "phone"
+                  ? { status: "ready", model: "Pixel 4", held: false, waiting: PHONE_WAITING }
+                  : {
+                      status: "pairing",
+                      held: false,
+                      pairing: {
+                        code: "KQ4M-7TXB-2WPA",
+                        url: "https://droidpod.example/oauth/device",
+                      },
+                    }
+              }
+              onOpen={() => undefined}
+              onPair={async () => true}
+              onCancel={() => undefined}
+            />
+          )}
           {tab === "browser" && start === "tabs" && (
             <OpenTabs
               name={name}
@@ -442,6 +512,62 @@ function ProfileBody({ start, bot }: { start: ProfileStart; bot: Bot }) {
         />
       )}
       {toast && <Toast>{toast}</Toast>}
+    </HubScope>
+  )
+}
+
+const PHONE_WAITING = { message: "Unlock the banking app with your fingerprint.", session: "s1" }
+
+/** A phone's home screen drawn for the story, at DroidPod's picture size. */
+function phoneHome() {
+  const apps = [
+    "#e8453c",
+    "#4285f4",
+    "#34a853",
+    "#fbbc05",
+    "#7e57c2",
+    "#00897b",
+    "#f06292",
+    "#5d4037",
+  ]
+  const icons = apps
+    .map((fill, i) => {
+      const x = 42 + (i % 4) * 76
+      const y = 520 + Math.floor(i / 4) * 92
+      return `<rect x="${x}" y="${y}" width="56" height="56" rx="16" fill="${fill}"/>`
+    })
+    .join("")
+  return `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="780" font-family="sans-serif">
+<rect width="360" height="780" fill="#1d2733"/><text x="180" y="190" font-size="64" fill="#fff" text-anchor="middle">9:41</text>
+<text x="180" y="226" font-size="16" fill="#c9d1db" text-anchor="middle">Friday, 25 December</text>${icons}
+<rect x="36" y="712" width="288" height="44" rx="22" fill="#2c3846"/></svg>`,
+  )}`
+}
+
+/** The bot's phone over the whole app, with the bot stuck on a step only you can do. */
+function PhonePage({ bot, taken }: { bot: Bot; taken: boolean }) {
+  const [held, setHeld] = useState(taken)
+  return (
+    <HubScope bot={bot} className="relative flex size-full flex-col bg-background text-foreground">
+      <PhoneScreen
+        name={bot.name}
+        frame={{
+          held,
+          waiting: held ? undefined : PHONE_WAITING,
+          frame: "1",
+          image: phoneHome(),
+          width: 360,
+          height: 780,
+          screenWidth: 1080,
+          screenHeight: 2340,
+        }}
+        onHold={setHeld}
+        onAct={() => Promise.resolve(true)}
+        onOwner={() => undefined}
+        onUnpair={() => undefined}
+        onClose={() => undefined}
+      />
     </HubScope>
   )
 }

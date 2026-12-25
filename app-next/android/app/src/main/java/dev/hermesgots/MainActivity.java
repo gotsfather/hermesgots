@@ -37,6 +37,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CanvasWidgetPlugin.class);
         registerPlugin(PredictiveBackPlugin.class);
         registerPlugin(SaveFilePlugin.class);
+        registerPlugin(EarScreenPlugin.class);
         super.onCreate(savedInstanceState);
         // A WebView is white until its page paints; the splash's colour keeps a dark phone dark.
         getBridge().getWebView().setBackgroundColor(ContextCompat.getColor(this, R.color.splash_background));
