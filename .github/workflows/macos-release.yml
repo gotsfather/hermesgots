@@ -150,7 +150,8 @@ jobs:
           update="Gots_${VERSION}_universal.app.tar.gz"
           cp "$BUNDLE/macos/Gots.app.tar.gz" "$out/$update"
           cp "$BUNDLE/macos/Gots.app.tar.gz.sig" "$out/$update.sig"
-          cp "$BUNDLE"/dmg/*.dmg "$out/Gots_${VERSION}_universal.dmg"
+          # `gots_<version>_<commit>_<platform>`, as every install file is named.
+          cp "$BUNDLE"/dmg/*.dmg "$out/gots_${VERSION}_${GITHUB_SHA::6}_macos.dmg"
           node app-next/scripts/mac-updates.mjs feed "$out/latest.json" \
             --version "$VERSION" --tag "$TAG" --bundle "$update" --signature "$out/$update.sig"
           cat "$out/latest.json"
