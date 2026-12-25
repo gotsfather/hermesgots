@@ -173,7 +173,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "src/lib/canvas-copy.ts",
     kind: "host-read",
     contract: "cached",
-    note: "A canvas's collections are swept into a copy the page reads from; the copy moves onto the device so a visited canvas opens without its host (ADR 0293, step 7).",
+    note: "A canvas's collections are swept into a copy the page reads from, but for one too big or too heavy to sweep: that one is read from the host as the page asks, so it fails with the host away (ADR 0334). The copy moves onto the device so a visited canvas opens without its host (ADR 0293, step 7).",
   },
   {
     item: "src/lib/canvas-host.ts",
@@ -395,7 +395,7 @@ export const OFFLINE_CONTRACT: readonly ContractRow[] = [
     item: "src/lib/market-host.ts",
     kind: "host-read",
     contract: "online-only",
-    note: "The marketplace's shelves, listings and pictures come from the bot's host, which reads the sources; adding, switching off and removing are writes and are refused with it away.",
+    note: "The marketplace's shelves, listings, pictures and canvas screenshots come from the bot's host, which reads the sources; adding, switching off and removing are writes and are refused with it away.",
   },
   {
     item: "src/lib/webbridge-host.ts",
