@@ -375,8 +375,8 @@ const SHOT_NAME: Record<ShotKind, string> = {
 /** How wide each shape stands: a phone shows two of its own shape, and swipes to the rest. */
 const PHONE_SHOT = "w-[42%] max-w-[172px] @xl:w-auto @xl:flex-1"
 const SHOT_SHAPE: Partial<Record<ShotKind, [box: string, picture: string]>> = {
-  "roster-before": ["w-[78%] @xl:w-auto @xl:flex-1", "aspect-[4/3] rounded-[20px]"],
-  "roster-after": ["w-[78%] @xl:w-auto @xl:flex-1", "aspect-[4/3] rounded-[20px]"],
+  "roster-before": ["w-[78%] @xl:w-auto @xl:flex-1", "aspect-[8/5] rounded-[20px]"],
+  "roster-after": ["w-[78%] @xl:w-auto @xl:flex-1", "aspect-[8/5] rounded-[20px]"],
   page: ["min-w-0 flex-1 max-w-[412px]", "aspect-[6/5] rounded-[14px] @xl:aspect-[16/9]"],
   "page-phone": [PHONE_SHOT, "aspect-[3/4] rounded-[20px]"],
   icon: ["w-28", "aspect-square rounded-[28px]"],
@@ -405,7 +405,7 @@ function ThreadShot({ kind }: { kind: ShotKind }) {
             And back on Sunday?
           </span>
           <span className="text-[10px] leading-snug">The 17:52 has seats.</span>
-          <span className="mt-auto flex h-7 shrink-0 items-center overflow-hidden rounded-full bg-muted px-2.5 text-[10px] whitespace-nowrap text-muted-foreground">
+          <span className="mt-auto h-7 shrink-0 truncate rounded-full bg-muted px-2.5 text-[10px] leading-7 text-muted-foreground">
             Sends when you’re back
           </span>
         </>
