@@ -29,12 +29,12 @@ import { FACT_TAG } from "@/components/facts"
 import { HostSttPracticePreview } from "@/components/host-stt-practice-preview"
 import { SpeechSetupPreview } from "@/components/speech-setup-preview"
 import { DictationScreen } from "@/components/dictation-screen"
-import { FactoryScreen } from "@/components/factory-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { HostsScreen } from "@/components/hosts-screen"
 import { MeetingsScreen } from "@/components/meetings-screen"
 import { MenuScreen } from "@/components/menu-screen"
 import { ProfileScreen } from "@/components/profile-screen"
+import { ProjectBoardScreen } from "@/components/project-board-screen"
 import { ProjectsScreen } from "@/components/projects-screen"
 import { ResearchScreen } from "@/components/research-screen"
 import { CompareWorkspace } from "@/components/research-compare-workspace"
@@ -64,17 +64,18 @@ import * as speechSetupStories from "@/components/redesign-screen-speech-setup.s
 import * as dictationStories from "@/components/redesign-screen-dictation.stories"
 import * as talkStories from "@/components/redesign-screen-continuous-talk.stories"
 import * as codeStories from "@/components/redesign-screen-code.stories"
-import * as factory1Stories from "@/components/redesign-screen-factory-1-switch-it-on.stories"
-import * as factory2Stories from "@/components/redesign-screen-factory-2-carry-it-to-green.stories"
-import * as factory3Stories from "@/components/redesign-screen-factory-3-scorecard.stories"
-import * as factory4Stories from "@/components/redesign-screen-factory-4-merge-rules.stories"
-import * as factory5Stories from "@/components/redesign-screen-factory-5-more-sources.stories"
-import * as factory6Stories from "@/components/redesign-screen-factory-6-improve-itself.stories"
 import * as headerStories from "@/components/redesign-screen-header.stories"
 import * as hostsStories from "@/components/redesign-screen-hosts.stories"
 import * as meetingsStories from "@/components/redesign-screen-meetings.stories"
 import * as menuStories from "@/components/redesign-screen-menu.stories"
 import * as profileStories from "@/components/redesign-screen-profile.stories"
+import * as projectBoard0Stories from "@/components/redesign-screen-project-board-0-where-the-chat-sits.stories"
+import * as projectBoard1Stories from "@/components/redesign-screen-project-board-1-board-and-chat.stories"
+import * as projectBoard2Stories from "@/components/redesign-screen-project-board-2-lane-checks.stories"
+import * as projectBoard3Stories from "@/components/redesign-screen-project-board-3-health.stories"
+import * as projectBoard4Stories from "@/components/redesign-screen-project-board-4-merging.stories"
+import * as projectBoard5Stories from "@/components/redesign-screen-project-board-5-more-sources.stories"
+import * as projectBoard6Stories from "@/components/redesign-screen-project-board-6-checkup.stories"
 import * as projectsStories from "@/components/redesign-screen-projects.stories"
 import * as researchStories from "@/components/redesign-screen-research.stories"
 import * as canvasStories from "@/components/redesign-screen-canvas.stories"
@@ -117,16 +118,17 @@ const BOARDS: Board[] = [
   board("profile", (start) => <ProfileScreen start={start} />, profileStories),
   board("menu", (start) => <MenuScreen start={start} />, menuStories),
   board("projects", (start) => <ProjectsScreen start={start} />, projectsStories),
+  board("project-board", (start) => <ProjectBoardScreen start={start} />, {
+    ...projectBoard0Stories,
+    ...projectBoard1Stories,
+    ...projectBoard2Stories,
+    ...projectBoard3Stories,
+    ...projectBoard4Stories,
+    ...projectBoard5Stories,
+    ...projectBoard6Stories,
+  }),
   board("continuous-talk", (start) => <ContinuousTalkPreview start={start} />, talkStories),
   board("code", (start) => <CodeScreen start={start} />, codeStories),
-  board("factory", (start) => <FactoryScreen start={start} />, {
-    ...factory1Stories,
-    ...factory2Stories,
-    ...factory3Stories,
-    ...factory4Stories,
-    ...factory5Stories,
-    ...factory6Stories,
-  }),
   board("routines", (start) => <RoutinesScreen start={start} />, routinesStories),
   board("meetings", (start) => <MeetingsScreen start={start} />, meetingsStories),
   board("research", (start) => <ResearchScreen start={start} />, researchStories),
@@ -220,18 +222,16 @@ const SAYS = new Map<string, Record<string, string>>([
     },
   ],
   [
-    "factory",
+    "project-board",
     {
-      off: "Issues in, pull requests out",
-      stalled: "How long should it keep trying?",
-      blocked: "GitHub refused the sign-in",
-      stuck: "Stuck after 2 tries",
-      "events-down": "It looks every 3 minutes until this works.",
-      "score-early": "Trends start at 10 finished items",
-      shadow: "of 20 matched yours",
-      held: "Your rules keep sign-in for you.",
-      stranger: "Nothing starts until you’ve read it.",
-      "improve-empty": "Nothing worth changing this week",
+      empty: "Ready for a bot to take",
+      paused: "Paused. Nothing new starts.",
+      stuck: "Try 2 didn’t fix it",
+      gate: "2 checks aren’t met",
+      "live-down": "The board looks every 3 minutes until it does.",
+      "health-early": "A grade after 10 finished tasks",
+      practice: "of 20 matched yours",
+      stranger: "No bot has read this yet.",
     },
   ],
   [
