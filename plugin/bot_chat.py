@@ -566,6 +566,14 @@ def _release(projection: Projection) -> None:
     _failed.pop(projection.run_id, None)
 
 
+def _on_loop(loop: Any) -> bool:
+    """Whether the caller runs on *loop*, the one every projection is advanced on."""
+    try:
+        return asyncio.get_running_loop() is loop
+    except RuntimeError:
+        return False
+
+
 def projection_of(run_id: str) -> Optional[Dict[str, Any]]:
     """A delivered run, in the shape ``run_projection`` answers with.
 
@@ -574,16 +582,21 @@ def projection_of(run_id: str) -> Optional[Dict[str, Any]]:
     this instead where nothing else answers. ``None`` where this module projects no such run.
 
     Read afresh rather than off the last sweep: a held form answers its questions one by one, and the
-    prompt it has just answered would otherwise still read as the open one.
+    prompt it has just answered would otherwise still read as the open one. Only on the loop, though:
+    reading afresh publishes what it finds, which is the loop's alone to do, and some callers read off
+    it (``continuous_talk.work``, ``takes.day_entries``). They get the last sweep's word, and wake one.
     """
     with _lock:
         held = _live.get(run_id)
     if held is None:
         return None
-    try:
-        _advance(held)
-    except Exception:
-        logger.debug("gots: couldn't read run %s afresh", run_id, exc_info=True)
+    if _on_loop(held.loop):
+        try:
+            _advance(held)
+        except Exception:
+            logger.debug("gots: couldn't read run %s afresh", run_id, exc_info=True)
+    else:
+        wake()
     with _lock:
         controls = [dict(prompt) for prompt in held.open.values()]
         session_id = held.session_id

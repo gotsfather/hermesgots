@@ -460,9 +460,36 @@ class ProjectionTest(unittest.TestCase):
         bc.sweep(self.adapter)
         self.live.controls.drop("cl-1")
         self.live.controls.add(question("cl-2", "Delete them now?"))
-        found = bc.projection_of("run_1")
-        assert found is not None
+
+        async def body():
+            bc._live["run_1"].loop = asyncio.get_running_loop()
+            return bc.projection_of("run_1")
+
+        found = asyncio.run(body())
         self.assertEqual([prompt["prompt_id"] for prompt in found["pending_controls"]], ["cl-2"])
+
+    def test_a_read_off_the_loop_publishes_nothing(self) -> None:
+        # Two routes read a session's prompts on a worker thread. What a run publishes is the loop's.
+        bc.sweep(self.adapter)
+        self.live.controls.add(question())
+
+        async def body():
+            bc._live["run_1"].loop = asyncio.get_running_loop()
+            return await asyncio.to_thread(bc.projection_of, "run_1")
+
+        with mock.patch.object(bc, "wake") as woken:
+            found = asyncio.run(body())
+        self.assertEqual(found["pending_controls"], [])
+        self.assertEqual(self.adapter.stream.events, [])
+        woken.assert_called_once_with()
+
+    def test_a_turns_start_is_registered(self) -> None:
+        from plugin import register
+        from plugin.tests.test_progress import Context
+
+        context = Context()
+        register(context)
+        self.assertIn(bc.on_turn, context.hooks["pre_llm_call"])
 
 
 class SteerTest(unittest.TestCase):
@@ -566,7 +593,7 @@ class ApprovalAnswerTest(unittest.TestCase):
         self.live.controls.drop("req-1")
         self.live.controls.add(approval("req-2", jobs=[{"index": 1, "name": "a"},
                                                        {"index": 2, "name": "b"}]))
-        bc.projection_of("run_1")
+        bc.sweep(self.adapter)
         self.assertTrue(asyncio.run(bc.answer_approval("run_1", "once")))
         self.assertTrue(asyncio.run(bc.answer_approval("run_1", "deny")))
         self.assertEqual([given["response"] for given in self.authority.answered],
