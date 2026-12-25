@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/hero.png" alt="Gots: Hermes bots that got your back!" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
+    <img src="assets/hero-light.svg" alt="Gots: Hermes bots that got your back" width="100%">
+  </picture>
 </p>
 
 <p align="center">
@@ -11,22 +14,12 @@
 
 **Gots is an app for AI agents that run on your own computer.** Ask from your phone, close the app, and come back to finished work. The agents run on [Hermes Agent](https://hermesagent.com), which is free and open source, like Gots.
 
-<table>
-<tr>
-<td><img src="docs/wiki/images/chat.png" width="210" alt="A chat with a bot that sent a helper to get three quotes"></td>
-<td><img src="docs/wiki/images/research.png" width="210" alt="A finished research guide with its sources"></td>
-<td><img src="docs/wiki/images/code.png" width="210" alt="Coding sessions waiting for an answer"></td>
-<td><img src="docs/wiki/images/canvas.png" width="210" alt="Small apps a bot made"></td>
-</tr>
-<tr>
-<td align="center"><b>Chat</b><br><sub>Say what you need.</sub></td>
-<td align="center"><b>Research</b><br><sub>Answers with their sources.</sub></td>
-<td align="center"><b>Code</b><br><sub>Changes as pull requests.</sub></td>
-<td align="center"><b>Canvas</b><br><sub>Small apps, made for you.</sub></td>
-</tr>
-</table>
+- **[Chat](docs/wiki/chat.md):** say what you need, and come back to it done.
+- **[Research](docs/wiki/research.md):** answers with their sources.
+- **[Code](docs/wiki/code.md):** changes as pull requests.
+- **[Canvas](docs/wiki/canvas.md):** small apps, made for you.
 
-There's more: [routines](docs/wiki/routines.md) on a schedule, [rooms](docs/wiki/rooms.md) with several bots, [meeting notes](docs/wiki/meetings.md), [calls](docs/wiki/calls.md), and [dictation](docs/wiki/dictation.md) into any app.
+There's more: [routines](docs/wiki/routines.md) on a schedule, [rooms](docs/wiki/rooms.md) with several bots, [meeting notes](docs/wiki/meetings.md), [calls](docs/wiki/calls.md), and [dictation](docs/wiki/dictation.md) into any app. [See the screenshots](https://hermesgots.dev/screens).
 
 ## Get started
 

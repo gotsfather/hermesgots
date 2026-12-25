@@ -1,0 +1,74 @@
+/* The screenshots page: the wiki's pictures in a grid, on the site's own tokens. */
+.screens {
+  padding-block: 7.5rem 5rem;
+}
+
+.screens h1 {
+  font-size: clamp(2.25rem, 6vw, 3.5rem);
+}
+
+.screens .lede {
+  margin-top: 0.75rem;
+}
+
+.screens ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem 1rem;
+  margin: 2.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.screen {
+  display: block;
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+
+.screen-wide {
+  margin-top: 2.5rem;
+}
+
+.screen img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+}
+
+/* Phone pictures keep their top, so every one in a row is the same height. */
+.screens li img {
+  aspect-ratio: 5 / 8;
+  object-fit: cover;
+  object-position: top;
+}
+
+.screen b {
+  display: block;
+  margin-top: 0.875rem;
+  font-weight: 600;
+}
+
+.screen span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.screen:hover b {
+  color: var(--green-ink);
+}
+
+.screen:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 6px;
+}
+
+@media (min-width: 720px) {
+  .screens ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3rem 2rem;
+  }
+}

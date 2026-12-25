@@ -1,0 +1,52 @@
+---
+import "../styles/screens.css"
+import canvas from "../../../docs/wiki/images/canvas.png"
+import chat from "../../../docs/wiki/images/chat.png"
+import code from "../../../docs/wiki/images/code.png"
+import desktop from "../../../docs/wiki/images/desktop.png"
+import dictation from "../../../docs/wiki/images/dictation.png"
+import menu from "../../../docs/wiki/images/menu.png"
+import profile from "../../../docs/wiki/images/profile.png"
+import research from "../../../docs/wiki/images/research.png"
+import room from "../../../docs/wiki/images/room.png"
+import shelf from "../../../docs/wiki/images/shelf.png"
+import Base from "../layouts/Base.astro"
+
+// The wiki's own pictures, so a new one there updates this page too.
+const phones = [
+  { image: chat, title: "Chat", body: "Say what you need, and come back to it done.", page: "chat" },
+  { image: research, title: "Research", body: "A guide with its sources beside it.", page: "research" },
+  { image: code, title: "Code", body: "Approve a command, read a plan, answer a question.", page: "code" },
+  { image: canvas, title: "Canvas", body: "Small apps a bot makes for you.", page: "canvas" },
+  { image: room, title: "Rooms", body: "Several bots in one conversation.", page: "rooms" },
+  { image: menu, title: "Menu", body: "What needs you, what's working and what's done.", page: "find-your-way" },
+  { image: shelf, title: "Shelf", body: "Links you saved, with a pick for the time you have.", page: "shelf" },
+  { image: dictation, title: "Dictation", body: "Talk into any app on Android.", page: "dictation" },
+  { image: profile, title: "Bot profile", body: "Its files, its models and what it can use.", page: "bot-profile" },
+]
+---
+
+<Base title="Gots screenshots" description="What Gots looks like on a phone and a laptop: chat, research, code, canvas, rooms and more.">
+  <main class="screens wrap">
+    <h1>See Gots</h1>
+    <p class="lede">The app on a laptop and a phone, with sample data. Each picture leads to its guide.</p>
+    <a class="screen screen-wide" href="/wiki/find-your-way">
+      <img src={desktop.src} width={desktop.width} height={desktop.height} alt="" />
+      <b>On a laptop</b>
+      <span>The bot's places on the left, a chat in the middle.</span>
+    </a>
+    <ul>
+      {
+        phones.map(({ image, title, body, page }) => (
+          <li>
+            <a class="screen" href={`/wiki/${page}`}>
+              <img src={image.src} width={image.width} height={image.height} alt="" loading="lazy" decoding="async" />
+              <b>{title}</b>
+              <span>{body}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </main>
+</Base>
