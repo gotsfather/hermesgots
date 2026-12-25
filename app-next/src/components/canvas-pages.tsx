@@ -301,7 +301,7 @@ export function WidgetSheet({
   const missing = !w.sizes.includes(size)
   const dark = mode === "dark"
   return (
-    <PageSheet title="Widget" sub={canvas.title} onClose={onClose}>
+    <PageSheet title="Widget" sub={canvas.title} narrow onClose={onClose}>
       <div className="flex items-center gap-2">
         <span className="flex-1 text-sm text-muted-foreground" aria-live="polite">
           {missing && "Not made yet"}
