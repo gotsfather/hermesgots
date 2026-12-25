@@ -2,7 +2,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { chatRows, dayLabel, titleOf, withWork, wordsOf } from "../src/chat-next/rows.ts"
+import {
+  chatRows,
+  dayLabel,
+  settledWork,
+  titleOf,
+  withWork,
+  wordsOf,
+} from "../src/chat-next/rows.ts"
 
 const NOW = new Date(2026, 11, 15, 12).getTime()
 const turn = (fields) => ({ user: "", parts: [], done: true, delivered: [], ...fields })
@@ -1051,4 +1058,32 @@ test("your bubble carries the names it mentioned, for it to accent", () => {
     ],
   })
   assert.deepEqual(rows.find((row) => row.k === "me").names, ["Scout"])
+})
+
+test("a stretch that left the chat at work keeps its steps, with none of them still running", () => {
+  const [work] = chatRows({
+    turns: [
+      turn({
+        done: false,
+        parts: [
+          {
+            kind: "tools",
+            calls: [
+              { id: "a", name: "terminal", label: "pnpm lint", result: "ok" },
+              { id: "b", name: "terminal", label: "pnpm test" },
+            ],
+          },
+        ],
+      }),
+    ],
+    running: true,
+  })
+  assert.equal(work.done, false)
+  assert.equal(work.steps.at(-1).running, true)
+  const settled = settledWork(work)
+  assert.equal(settled.done, true)
+  assert.equal(settled.title, "Ran 2 commands", "it says what it did, not what it is on")
+  assert.equal(settled.steps.length, 2, "every step stays")
+  assert.ok(settled.steps.every((step) => !step.running))
+  assert.equal(settledWork(settled), settled, "one that is over is left as it is")
 })

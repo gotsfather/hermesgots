@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router"
 
 import { ChatDriver } from "@/chat-next/driver"
 import { db, type Conversation, type Profile } from "@/lib/db"
-import { refreshRuns } from "@/lib/live-runs"
+import { parseLiveRuns, refreshRuns } from "@/lib/live-runs"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { click, find, mount, settle, until } from "./component-kit"
 
@@ -49,11 +49,27 @@ const OLD = [
     timestamp: 2,
   },
 ]
+/** The same chat once a reply that ran the linter is written. */
+const LINTED = [
+  ...OLD,
+  { id: 3, role: "user", content: "Check the build", timestamp: 3 },
+  {
+    id: 4,
+    role: "assistant",
+    content: "",
+    timestamp: 4,
+    tool_calls: [
+      { id: "c3", function: { name: "terminal", arguments: '{"command":"pnpm lint"}' } },
+    ],
+  },
+  { id: 5, role: "tool", tool_call_id: "c3", content: "ok", timestamp: 5 },
+  { id: 6, role: "assistant", content: "All green.", finish_reason: "stop", timestamp: 6 },
+]
 const AT_REST = { sessions: {}, run_ids: {} }
 /** A run begun after the last reply was over: Hermes has written no row for it yet. */
 const RUNNING = { sessions: { "s-main": "running" }, run_ids: { "s-main": "r1" } }
 
-/** A host with one run, `r1`, whose stream the test writes, drops and ends. */
+/** A host whose newest run stream the test writes, drops and ends. */
 function host() {
   const said = {
     live: AT_REST as Record<string, unknown>,
@@ -62,6 +78,9 @@ function host() {
     rows: OLD as unknown[],
     streams: 0,
     asks: 0,
+    /** How often the bot's own chat was read, and what a read of it waits for. */
+    reads: 0,
+    held: undefined as Promise<void> | undefined,
   }
   let stream: ReadableStreamDefaultController<Uint8Array> | undefined
   const json = (body: unknown, status = 200) =>
@@ -74,12 +93,17 @@ function host() {
       said.asks += 1
       return said.dark ? json({}, 503) : json(said.live)
     }
-    if (url.includes("/messages?"))
-      return said.dark ? json({}, 503) : json({ data: url.includes("s-main") ? said.rows : OLD })
+    if (url.includes("/messages?")) {
+      if (said.dark) return json({}, 503)
+      if (!url.includes("s-main")) return json({ data: OLD })
+      said.reads += 1
+      await said.held
+      return json({ data: said.rows })
+    }
     if (url.endsWith("/agents")) return json({ agents: [] })
     if (url.includes("/queue")) return json({ items: [] })
     if (init?.method === "POST" && url.endsWith("/v1/runs")) return json({ run_id: "r1" })
-    if (url.includes("/v1/runs/r1/events")) {
+    if (/\/v1\/runs\/r\d\/events/.test(url)) {
       said.streams += 1
       return new Response(
         new ReadableStream<Uint8Array>({
@@ -90,7 +114,7 @@ function host() {
         { headers: { "Content-Type": "text/event-stream" } },
       )
     }
-    if (url.endsWith("/v1/runs/r1")) return json({ status: "running" })
+    if (/\/v1\/runs\/r\d$/.test(url)) return json({ status: "running" })
     return json({}, 404)
   }) as typeof fetch
   let seq = 0
@@ -197,21 +221,7 @@ test("the open activity stays through the bot's words, its next steps and the re
     assert.match(panel()?.textContent ?? "", /pnpm lint/, "the next steps show in it")
     await fake.event(finished("c3"))
 
-    fake.said.rows = [
-      ...OLD,
-      { id: 3, role: "user", content: "Check the build", timestamp: 3 },
-      {
-        id: 4,
-        role: "assistant",
-        content: "",
-        timestamp: 4,
-        tool_calls: [
-          { id: "c3", function: { name: "terminal", arguments: '{"command":"pnpm lint"}' } },
-        ],
-      },
-      { id: 5, role: "tool", tool_call_id: "c3", content: "ok", timestamp: 5 },
-      { id: 6, role: "assistant", content: "All green.", finish_reason: "stop", timestamp: 6 },
-    ]
+    fake.said.rows = LINTED
     fake.said.live = AT_REST
     await fake.event({ event: "run.completed", output: "All green." })
     await fake.end()
@@ -221,6 +231,31 @@ test("the open activity stays through the bot's words, its next steps and the re
 
     await click(find('[aria-label="Activity"] [aria-label="Close"], [aria-label="Close activity"]'))
     await until(() => !panel(), "the reader closes it")
+  })
+})
+
+test("the open activity keeps its steps while a new turn has none yet", async () => {
+  await openMain(async (fake) => {
+    await fake.poll(RUNNING)
+    await until(() => fake.said.streams === 1, "the run is followed")
+    await fake.event(command("c3", "pnpm lint"))
+    await until(() => pill()?.tagName === "BUTTON", "the pill opens the work")
+    await click(pill())
+    await fake.event(finished("c3"))
+    fake.said.rows = LINTED
+    await fake.event({ event: "run.completed", output: "All green." })
+    await fake.end()
+    await until(() => /All green/.test(find('[role="log"]')?.textContent ?? ""), "the reply lands")
+    await fake.poll(AT_REST)
+
+    await fake.poll({ ...RUNNING, run_ids: { "s-main": "r2" } })
+    await until(() => fake.said.streams === 2, "the next run is followed")
+    assert.equal(pill()?.textContent, "Working…", "the new turn has no step to show")
+    assert.equal(pill()?.tagName, "SPAN", "so its pill opens nothing")
+    assert.match(panel()?.textContent ?? "", /pnpm lint/, "the open steps stay")
+
+    await fake.event({ ...command("c4", "pnpm build"), run_id: "r2" })
+    assert.match(panel()?.textContent ?? "", /pnpm build/, "until the new turn has its own")
   })
 })
 
@@ -234,6 +269,17 @@ test("the open activity goes with the chat it was opened in", async () => {
     assert.ok(panel())
     await click(find("[data-elsewhere]"))
     await until(() => !panel(), "another thread does not show this chat's work")
+  })
+})
+
+test("the pill says the bot thinks before its first call", async () => {
+  await openMain(async (fake) => {
+    await fake.poll(RUNNING)
+    await until(() => fake.said.streams === 1, "the run is followed")
+    assert.equal(pill()?.textContent, "Working…", "nothing is heard of the run yet")
+    await fake.event({ event: "reasoning.available", text: "The build first, then the tests." })
+    await until(() => pill()?.textContent === "Thinking…", "a thought under way counts")
+    assert.equal(pill()?.getAttribute("data-live-pill"), "working")
   })
 })
 
@@ -396,5 +442,35 @@ test("a message sent before leaving a chat is still there, at work, on coming ba
     await late.open()
     await wait(() => late.get().turns.length === 1, "a turn nothing runs is the host's to say")
     late.close()
+  })
+})
+
+test("an answer that lands while a chat still opens reads it no second time", async () => {
+  await withDrivers(async (fake, open, wait) => {
+    const first = open()
+    await first.open()
+    await first.send("Check the build")
+    await wait(() => fake.said.streams === 1, "the run is followed")
+    await fake.event(command("c1", "pnpm build"))
+    await wait(() => calls(first).length === 1, "its first step is drawn")
+    first.close()
+    await new Promise((done) => setTimeout(done, 50))
+
+    let release = () => {}
+    fake.said.held = new Promise((done) => (release = done))
+    fake.said.live = RUNNING
+    const before = fake.said.reads
+    const back = open()
+    const opened = back.open()
+    await wait(() => fake.said.reads === before + 1, "the open asks for the chat")
+    // The poll's answer is from before the message was sent, so it names nothing at work.
+    back.see(parseLiveRuns(AT_REST))
+    await new Promise((done) => setTimeout(done, 50))
+    assert.equal(fake.said.reads, before + 1, "the open's own read is the only one")
+    release()
+    await opened
+    await wait(() => fake.said.streams === 2, "the run is followed again")
+    assert.equal(newest(back)?.user, "Check the build", "and the message is still in the chat")
+    back.close()
   })
 })

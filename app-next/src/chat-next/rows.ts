@@ -621,7 +621,10 @@ function workRow({ id, entries, stopped }: Block, working: boolean): ChatRow {
   const failed = entries.filter((entry) => entry.step.failed).length
   const n = entries.length
   // A simple chat's pill says what it did before it says how long: "Read 2 files · 9s".
-  const did = titleOf(tools)
+  // In the past tense while a call still runs too: it is what a stretch is called once it is over.
+  const did = titleOf(
+    tools.map((tool) => (tool.status === "running" ? { ...tool, status: "completed" } : tool)),
+  )
   const summary = done && worked !== undefined && tools.length
     ? `${did} · ${formatThoughtSpan(worked)}`
     : tools.length
