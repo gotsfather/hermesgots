@@ -182,7 +182,7 @@ export function LiveTab({
         {focus && (
           // The bot's cursor, DroidPod's arrow drawn as a hollow outline in the bot's colour with a
           // neon glow, its tip on the touch. The light theme's colour in both themes: it stands on the
-          // phone's screen, not on the app.
+          // phone's screen, not on the app. DroidPod is MIT licensed: plugin/phone_contract/LICENSE.
           <svg
             aria-hidden
             data-phone-touch=""
