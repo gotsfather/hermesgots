@@ -10,7 +10,7 @@ import java.io.File
 
 /**
  * Smart cleanup on the phone: a local take's words, heard by Fluid Speech Pro, go through
- * [SmartPass] and then into the Smart engine Developer picked (Coot Scribe 0.8B by default; a GGUF
+ * [SmartPass] and then into the Smart engine Developer picked (Muesli Cleanup 0.8B by default; a GGUF
  * run through llama.cpp) in the turn format that model was trained on ([SmartTurn]), and its reply
  * goes back through the pass. The model cleans the words; the pass writes the shapes it cannot — a
  * list on its own lines, a counted run as digits. The engine loads once, runs CPU-only with greedy

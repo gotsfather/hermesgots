@@ -2,7 +2,7 @@
  * The on-device models Settings › Dictation offers: Fluid Speech Pro files from
  * `litert-community/fluid-speech-pro` that transcribe a take, and Smart, which tidies its words, with
  * their sizes and SHA-256 checksums and which transcription set this phone should download. Smart runs
- * Coot Scribe 0.8B unless Developer picks Muesli Cleanup 0.8B, Emberon-2 350M or SpeakoFlow Mini 0.8B (`SMART_ENGINES`). Import-free so the unit tier pins the
+ * Muesli Cleanup 0.8B unless Developer picks Coot Scribe 0.8B, Emberon-2 350M or SpeakoFlow Mini 0.8B (`SMART_ENGINES`). Import-free so the unit tier pins the
  * choice without a phone.
  */
 
@@ -58,7 +58,7 @@ export const ENCODER_F16_20S: LocalModelFile = {
   sha256: "b11618955cf618bb2a4f6a04bca1bee88db1af50f881fb76f3816d2f3a3ec3cc",
 }
 
-/** Smart's default weights: Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B. */
+/** Smart's weights on a Mac: Coot Scribe 0.8B, a dictation-cleanup fine-tune of Qwen3.5-0.8B. */
 export const SMART_MODEL_FILE: LocalModelFile = {
   name: "coot-scribe-0.8b-Q4_K_M.gguf",
   bytes: 534_701_696,
@@ -69,8 +69,8 @@ const SPEECH_REPO = "litert-community/fluid-speech-pro"
 const SMART_REPO = "Coot-AI/coot-scribe-0.8b"
 
 /**
- * The speech model sets and the Smart cleanup model this phone can download. Smart's row carries its
- * default engine, Coot Scribe; `smartModelFor` gives it the size of the engine Developer picked, whose
+ * The speech model sets and the Smart cleanup model this phone can download. Smart's row carries
+ * the Mac's Coot Scribe; on a phone `smartModelFor` gives it the size of the engine Developer picked, whose
  * file and checksum the phone keeps (`LocalSttModels.SMART_ENGINES`).
  */
 export const LOCAL_MODELS: LocalModel[] = [
@@ -178,18 +178,18 @@ export interface SmartEngine {
   sizeLabel: string
 }
 
-/** The phone's Smart engines, as `LocalSttModels.SMART_ENGINES` names them; Coot Scribe first. */
+/** The phone's Smart engines, as `LocalSttModels.SMART_ENGINES` names them; the default, Muesli, first. */
 export const SMART_ENGINES: SmartEngine[] = [
-  {
-    id: "coot",
-    title: "Coot Scribe 0.8B",
-    detail: "Qwen3.5-0.8B fine-tune, MIT",
-    sizeLabel: "0.5 GB",
-  },
   {
     id: "muesli",
     title: "Muesli Cleanup 0.8B",
     detail: "Qwen3.5-0.8B fine-tune, Apache-2.0",
+    sizeLabel: "0.5 GB",
+  },
+  {
+    id: "coot",
+    title: "Coot Scribe 0.8B",
+    detail: "Qwen3.5-0.8B fine-tune, MIT",
     sizeLabel: "0.5 GB",
   },
   {
@@ -206,7 +206,7 @@ export const SMART_ENGINES: SmartEngine[] = [
   },
 ]
 
-/** The engine `id` names, or Coot Scribe for an unknown or unset one. */
+/** The engine `id` names, or Muesli Cleanup for an unknown or unset one. */
 export function smartEngine(id: string | undefined): SmartEngine {
   return SMART_ENGINES.find((one) => one.id === id) ?? SMART_ENGINES[0]
 }

@@ -618,10 +618,10 @@ test("Apple Speech is listed only where the Mac's state offers it, and has nothi
 test("Smart stays one row whose size follows the engine the phone reports behind it", () => {
   assert.deepEqual(
     SMART_ENGINES.map((one) => one.id),
-    ["coot", "muesli", "emberon", "speakoflow"],
+    ["muesli", "coot", "emberon", "speakoflow"],
   )
-  assert.equal(smartEngine(undefined).id, "coot")
-  assert.equal(smartEngine("nope").id, "coot")
+  assert.equal(smartEngine(undefined).id, "muesli")
+  assert.equal(smartEngine("nope").id, "muesli")
   const base: LocalModelsState = {
     recommended: "full",
     selected: null,

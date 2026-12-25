@@ -15,8 +15,8 @@ how a fixture shows what the pass is for. The engines are the ones Developer ›
 
 | Engine | GGUF | From |
 | --- | --- | --- |
-| `coot` (default) | `coot-scribe-0.8b-Q4_K_M.gguf` | `Coot-AI/coot-scribe-0.8b` |
-| `muesli` | `qwen35-0.8b-muesli-v12-Q4_K_M.gguf` | `Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf` |
+| `coot` | `coot-scribe-0.8b-Q4_K_M.gguf` | `Coot-AI/coot-scribe-0.8b` |
+| `muesli` (default) | `qwen35-0.8b-muesli-v12-Q4_K_M.gguf` | `Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf` |
 | `emberon` | `Emberon-2-Q4_K_M.gguf` | `PromethicLabs/Emberon-2` |
 | `speakoflow` | `SpeakoFlow-Mini-0.8B-Q4_K_M.gguf` | `SpeakoFlow/speakoflow-mini` |
 
@@ -33,8 +33,8 @@ Download the models you want into `~/.cache/gots-smart-cleanup/`, for example:
 
 ```bash
 mkdir -p ~/.cache/gots-smart-cleanup
-curl -L -o ~/.cache/gots-smart-cleanup/coot-scribe-0.8b-Q4_K_M.gguf \
-  https://huggingface.co/Coot-AI/coot-scribe-0.8b/resolve/main/coot-scribe-0.8b-Q4_K_M.gguf
+curl -L -o ~/.cache/gots-smart-cleanup/qwen35-0.8b-muesli-v12-Q4_K_M.gguf \
+  https://huggingface.co/Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf/resolve/main/qwen35-0.8b-muesli-v12-Q4_K_M.gguf
 ```
 
 A missing model prints the `curl` line for its engine.
@@ -86,7 +86,7 @@ ship. `eval.json` is the broader model eval, grouped by use case, and reports a 
 - `safety`: questions, requests, "summarize this" and "translate this" commands, and named
   requests stay text, not answers.
 
-The model's own prompt carries Coot Scribe's rules: remove fillers, stutters and false starts, keep
+Coot Scribe's own prompt carries its rules: remove fillers, stutters and false starts, keep
 the corrected version of a self-correction, fix punctuation and capitalisation, and turn clearly
 meant spoken symbols into symbols. Two shapes are not in its gift, and `pipeline.py` writes them: it
 puts a named list on its own lines before the model reads the take, because Coot keeps a list it is

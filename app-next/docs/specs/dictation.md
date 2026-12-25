@@ -113,9 +113,9 @@ unlike its line here fails the tests.
   A ready model shows an icon-only delete button (never a Downloaded text), and the chosen model or
   cleanup choice wears a tick. No transcription model is chosen without a press: the Model row reads
   “Not selected” until one is. Normal is the default cleanup, and deleting Smart returns the choice
-  to Normal. The Smart model is Coot Scribe 0.8B's Q4_K_M GGUF (0.5 GB,
-  `Coot-AI/coot-scribe-0.8b`) unless Developer › Dictation › Smart model picks Muesli Cleanup 0.8B
-  (0.5 GB), Emberon-2 350M (0.2 GB) or SpeakoFlow Mini 0.8B (0.5 GB) on a phone (ADR 0318, ADR 0340); Smart keeps its name and its row either
+  to Normal. On a phone the Smart model is Muesli Cleanup 0.8B's Q4_K_M GGUF (0.5 GB,
+  `Muesli-HQ/qwen35-0.8b-muesli-cleanup-v12-gguf`) unless Developer › Dictation › Smart model picks
+  Coot Scribe 0.8B (0.5 GB), Emberon-2 350M (0.2 GB) or SpeakoFlow Mini 0.8B (0.5 GB) (ADR 0318, ADR 0340); a Mac runs Coot Scribe; Smart keeps its name and its row either
   way, and its size follows the model behind it. It runs on the phone through llama.cpp as a separate
   cleanup step from the transcription model. The Smart Cleanup switch lives under Developer settings' Dictation group,
   off by default (ADR 0279); off, the composer's local takes skip the Smart step too, and turning it

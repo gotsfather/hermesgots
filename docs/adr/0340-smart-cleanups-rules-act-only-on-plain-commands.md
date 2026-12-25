@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-# Smart cleanup's rules act only on plain commands, and SpeakoFlow Mini can stand behind Smart
+# Smart cleanup's rules act only on plain commands, and Muesli stands behind Smart
 
 `SmartPass` (ADR 0287) wraps the Smart model in rules. Scored on public dictation sets for the first
 time, the rules turned out to break correct text whichever model ran: of 1,494 already right lines
@@ -32,11 +32,15 @@ The rules alone now change 11 of those 1,494 lines. On lines that need a fix the
 take 1 further away, against 105 and 51 before. The Kotlin, Rust and Python versions give the same
 output on 5,748 dataset lines.
 
-## SpeakoFlow Mini is a fourth engine
+## Muesli is the phone's default, and SpeakoFlow Mini a fourth engine
+
+Muesli Cleanup replaces Coot Scribe as the phone's default (ADR 0318), by the owner's choice on the
+scores below. A phone that ran Coot by default reads Smart as not downloaded until it has Muesli, and
+types the words as heard meanwhile; Coot's file stays, so picking it in Developer brings it straight
+back. A Mac keeps Coot.
 
 Developer › Smart model also offers SpeakoFlow Mini 0.8B (`SpeakoFlow/speakoflow-mini`, a
-Qwen3.5-0.8B fine-tune, Apache-2.0, 0.5 GB), with its published prompt and turn. Coot Scribe stays the
-default. Lines that came out exactly right, ignoring number style and small filler words, with the
+Qwen3.5-0.8B fine-tune, Apache-2.0, 0.5 GB), with its published prompt and turn. Lines that came out exactly right, ignoring number style and small filler words, with the
 rules above:
 
 | Set | Lines | SpeakoFlow Mini | Muesli | Coot Scribe | Emberon-2 |
@@ -65,4 +69,4 @@ incomplete characters. Only `libllama_jni.so` was rebuilt.
 - **A better Muesli prompt.** Four were tuned on separate lines. The best, with worked examples, fixed
   more lines and broke as many more, for no net gain on either held-out set.
 - **Dropping the rules.** Rejected: the shapes in `pass_cases.txt` are ones Coot does not write.
-- **Making SpeakoFlow Mini or Muesli the default now.** Left to the owner, after real takes on a phone.
+- **SpeakoFlow Mini as the default.** Rejected: its lead holds only on its own author's lines.
