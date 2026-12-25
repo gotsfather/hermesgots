@@ -34,7 +34,11 @@ import kotlin.math.roundToInt
  * the local model transcribes. Nothing is said on the mark itself — what went wrong is a toast,
  * where the phone already says things.
  */
-class BubbleView(context: Context) : FrameLayout(context) {
+class BubbleView(
+    context: Context,
+    /** The size Settings' Resize gave the mark, against its own dp: every part is built at it. */
+    val size: Float = 1f,
+) : FrameLayout(context) {
 
     /** The states a take puts the mark in, and the only thing that decides what is drawn. */
     enum class Face { Idle, Recording, Waiting, Done }
@@ -43,9 +47,12 @@ class BubbleView(context: Context) : FrameLayout(context) {
     var onDone: (() -> Unit)? = null
 
     private val ui = Handler(Looper.getMainLooper())
+
+    /** A length of the mark's own, in dp at a size of 1, as pixels at its size. */
+    private fun dp(value: Int) = context.px(value * size).roundToInt()
     private val disc = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
-        cornerRadius = context.px(MARK_DP / 2).toFloat()
+        cornerRadius = dp(MARK_DP / 2).toFloat()
     }
     private val circle: FrameLayout
     private val ring: SpinRing
@@ -72,36 +79,42 @@ class BubbleView(context: Context) : FrameLayout(context) {
         background = disc
 
         restCoin = BubbleCoinView(context)
-        restWave = context.glyph(R.drawable.ic_bubble_waveform, "Bubble", 0)
-        orb = WorkingOrbView(context)
-        ring = SpinRing(context)
-        circle = FrameLayout(context).apply {
-            addView(ring, LayoutParams(context.px(MARK_DP), context.px(MARK_DP), Gravity.CENTER))
-            addView(restCoin, LayoutParams(context.px(40), context.px(40), Gravity.CENTER))
-            addView(orb, LayoutParams(context.px(38), context.px(38), Gravity.CENTER))
-            addView(restWave, LayoutParams(context.px(34), context.px(34), Gravity.CENTER))
+        // CENTER_INSIDE never draws a glyph past its own 24 dp, so the mark's three fill their boxes
+        // instead and grow with it.
+        restWave = context.glyph(R.drawable.ic_bubble_waveform, "Bubble", 0).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
         }
-        addView(circle, LayoutParams(context.px(MARK_DP), context.px(MARK_DP)))
+        orb = WorkingOrbView(context)
+        ring = SpinRing(context, size)
+        circle = FrameLayout(context).apply {
+            addView(ring, LayoutParams(dp(MARK_DP), dp(MARK_DP), Gravity.CENTER))
+            addView(restCoin, LayoutParams(dp(40), dp(40), Gravity.CENTER))
+            addView(orb, LayoutParams(dp(38), dp(38), Gravity.CENTER))
+            addView(restWave, LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        }
+        addView(circle, LayoutParams(dp(MARK_DP), dp(MARK_DP)))
 
         cancel = context.glyph(R.drawable.ic_bubble_close, "Cancel recording", 0).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(0x1FFFFFFF)
             }
-            setPadding(context.px(11), context.px(11), context.px(11), context.px(11))
+            setPadding(dp(11), dp(11), dp(11), dp(11))
+            scaleType = ImageView.ScaleType.FIT_CENTER
         }
         done = context.glyph(R.drawable.ic_bubble_check, "Stop and type", 0).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(0xFF20A04E.toInt())
             }
-            setPadding(context.px(10), context.px(10), context.px(10), context.px(10))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            scaleType = ImageView.ScaleType.FIT_CENTER
         }
-        meter = LevelMeter(context)
+        meter = LevelMeter(context, size)
         clock = TextView(context).apply {
             text = BubbleText.clock(0)
             setTextColor(0xFFD7D7D7.toInt())
-            textSize = 14f
+            textSize = 14f * size
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             fontFeatureSettings = "tnum"
             includeFontPadding = false
@@ -112,25 +125,25 @@ class BubbleView(context: Context) : FrameLayout(context) {
         pill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(context.px(6), 0, context.px(6), 0)
+            setPadding(dp(6), 0, dp(6), 0)
         }
-        pill.addView(cancel, LinearLayout.LayoutParams(context.px(40), context.px(40)))
+        pill.addView(cancel, LinearLayout.LayoutParams(dp(40), dp(40)))
         pill.addView(
             meter,
-            LinearLayout.LayoutParams(0, context.px(28), 1f).apply {
-                marginStart = context.px(10)
-                marginEnd = context.px(6)
+            LinearLayout.LayoutParams(0, dp(28), 1f).apply {
+                marginStart = dp(10)
+                marginEnd = dp(6)
                 gravity = Gravity.CENTER_VERTICAL
             },
         )
         pill.addView(clock, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         pill.addView(
             done,
-            LinearLayout.LayoutParams(context.px(40), context.px(40)).apply {
-                marginStart = context.px(6)
+            LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                marginStart = dp(6)
             },
         )
-        addView(pill, LayoutParams(LayoutParams.MATCH_PARENT, context.px(MARK_DP)))
+        addView(pill, LayoutParams(LayoutParams.MATCH_PARENT, dp(MARK_DP)))
 
         cancel.setOnClickListener { onCancel?.invoke() }
         done.setOnClickListener { onDone?.invoke() }
@@ -143,8 +156,11 @@ class BubbleView(context: Context) : FrameLayout(context) {
         val waiting = face == Face.Waiting
         val rest = face == Face.Idle || face == Face.Done
         val local = BubbleConfig.localTranscription(context)
-        // The disc is darker over someone else's app at rest, and a touch more solid as a pill.
-        disc.setColor(if (recording || waiting) 0xDB161616.toInt() else 0xC6161616.toInt())
+        // The disc is darker over someone else's app at rest, and a touch more solid as a pill; the
+        // transparency Settings gave it fades the disc alone, so the coin and the controls stay solid.
+        val alpha = if (recording || waiting) 0xDB else 0xC6
+        val clear = 1f - BubbleConfig.frame(context).transparency
+        disc.setColor(((alpha * clear).roundToInt() shl 24) or 0x161616)
         circle.visibility = if (recording) GONE else VISIBLE
         pill.visibility = if (recording) VISIBLE else GONE
         // A local wait is the working orb; a host's wait is only the outside ring, with no coin in
@@ -210,10 +226,13 @@ class BubbleView(context: Context) : FrameLayout(context) {
          * The window a face asks for, in the view's own arithmetic: the mark is a circle, and a pill
          * is its children and its padding, so a child that changes size moves its window with it.
          */
-        fun widthOf(context: Context, face: Face) = when (face) {
-            Face.Idle, Face.Waiting, Face.Done -> context.px(MARK_DP)
-            Face.Recording -> context.px(PILL_DP)
+        fun widthOf(context: Context, face: Face, size: Float) = when (face) {
+            Face.Idle, Face.Waiting, Face.Done -> markOf(context, size)
+            Face.Recording -> context.px(PILL_DP * size).roundToInt()
         }
+
+        /** The mark's diameter, and the height of every face, at a size. */
+        fun markOf(context: Context, size: Float) = context.px(MARK_DP * size).roundToInt()
     }
 }
 
@@ -297,12 +316,12 @@ private fun Context.glyph(drawable: Int, label: String, pad: Int) = ImageView(th
  * room moves the meter as far as a loud one in a noisy room. Silence is the floor and draws the
  * shortest bar rather than a gap.
  */
-private class LevelMeter(context: Context) : View(context) {
+private class LevelMeter(context: Context, size: Float) : View(context) {
     private val bars = FloatArray(BARS) { 0f }
-    private val barWidth = context.px(3f)
-    private val gap = context.px(3f)
-    private val minBar = context.px(6f)
-    private val maxBar = context.px(26f)
+    private val barWidth = context.px(3f * size)
+    private val gap = context.px(3f * size)
+    private val minBar = context.px(6f * size)
+    private val maxBar = context.px(26f * size)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFD7D7D7.toInt()
         strokeCap = Paint.Cap.ROUND
@@ -364,11 +383,11 @@ private class LevelMeter(context: Context) : View(context) {
 }
 
 /** The wait, drawn: a green arc going round the empty disc while the host hears the take. */
-private class SpinRing(context: Context) : View(context) {
+private class SpinRing(context: Context, size: Float) : View(context) {
     private var angle = 0f
     private var wanted = false
-    private val stroke = context.px(3f)
-    private val radius = context.px(23.5f)
+    private val stroke = context.px(3f * size)
+    private val radius = context.px(23.5f * size)
     private val spin = ValueAnimator.ofFloat(0f, 360f).apply {
         duration = SPIN_MS
         repeatCount = ValueAnimator.INFINITE

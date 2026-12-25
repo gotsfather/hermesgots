@@ -100,6 +100,9 @@ class BubbleService : Service() {
     /** The density the mark's face was measured at, so a screen that rescaled itself gets a new face. */
     private var builtDensity = 0f
 
+    /** The size Settings' Resize gave the mark when it was built: another one builds it again. */
+    private var builtSize = 1f
+
     /**
      * When the mark may go with the keyboard down: the grace after a take ends, or the longer stay
      * after something went wrong. One deadline, because both answer the same question.
@@ -426,9 +429,10 @@ class BubbleService : Service() {
 
     private fun add() {
         val screen = metrics()
+        builtSize = BubbleConfig.frame(this).size
         val layout = WindowManager.LayoutParams(
-            BubbleView.widthOf(this, phase),
-            px(BubbleView.MARK_DP),
+            widthOf(phase),
+            mark(),
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
@@ -438,7 +442,7 @@ class BubbleService : Service() {
             // same gap the mark keeps when a drag snaps it back to this edge.
             dock(this, screen)
         }
-        val view = BubbleView(this).apply {
+        val view = BubbleView(this, builtSize).apply {
             onCancel = { cancel() }
             onDone = { stopTake() }
             setOnTouchListener(drag(layout))
@@ -944,9 +948,25 @@ class BubbleService : Service() {
     }
 
     private fun render() {
+        // A new size from Settings builds the mark again, but only at rest: a take's pill keeps the
+        // size it started at, and the next rest draws the new one.
+        if (bubble != null && phase == BubbleView.Face.Idle && !dragging &&
+            BubbleConfig.frame(this).size != builtSize
+        ) {
+            removeMark()
+            add()
+            bubble?.show(phase)
+            apply()
+            return
+        }
         bubble?.show(phase)
-        resize(BubbleView.widthOf(this, phase))
+        resize(widthOf(phase))
     }
+
+    /** The mark's diameter, and every face's height, at the size it was built at. */
+    private fun mark() = BubbleView.markOf(this, builtSize)
+
+    private fun widthOf(face: BubbleView.Face) = BubbleView.widthOf(this, face, builtSize)
 
     /**
      * Something went wrong: it is said where the phone says things — the mark is too small to read a
@@ -1009,8 +1029,8 @@ class BubbleService : Service() {
             return
         }
         val layout = params ?: return
-        layout.width = BubbleView.widthOf(this, phase)
-        layout.height = px(BubbleView.MARK_DP)
+        layout.width = widthOf(phase)
+        layout.height = mark()
         dock(layout, screen)
         push(layout)
         placeTip()
@@ -1032,7 +1052,7 @@ class BubbleService : Service() {
 
     /** The room the mark may move through vertically: below the top edge, and above the bin at the foot. */
     private fun roomY(screen: DisplayMetrics) =
-        (screen.heightPixels - px(SNAP_TOP_DP + BIN_FOOT_DP + BIN_DP + BubbleView.MARK_DP))
+        (screen.heightPixels - px(SNAP_TOP_DP + BIN_FOOT_DP + BIN_DP) - mark())
             .coerceAtLeast(1)
 
     /** Where the mark stands down the screen: its share of that room, from the top of the band. */
@@ -1041,11 +1061,11 @@ class BubbleService : Service() {
 
     private fun resize(width: Int) {
         val layout = params ?: return
-        if (layout.width == width && layout.height == px(BubbleView.MARK_DP)) return
+        if (layout.width == width && layout.height == mark()) return
         // The mark keeps the edge it is docked to: a pill on the right grows leftwards, so what
         // collapses back is the mark's own corner rather than a piece of the middle of the screen.
         layout.width = width
-        layout.height = px(BubbleView.MARK_DP)
+        layout.height = mark()
         layout.x = dockX(metrics(), width)
         push(layout)
     }
