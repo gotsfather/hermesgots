@@ -20,7 +20,7 @@ read ahead, and a page reading them one at a time still costs no requests.
 - **The copy still counts as whole** without a heavy collection. Its reads are the host's own, so a
   document one doesn't find is gone, not unread.
 - **A host that doesn't weigh its collections is swept as before.** The weights and the
-  one-document read ship in the same plugin version (0.174.0), so the weight's presence is the
+  one-document read ship in the same plugin version (0.176.0), so the weight's presence is the
   feature check.
 
 The other way was to keep the photos on the device. It would cost each device up to 64 MB a canvas

@@ -65,6 +65,8 @@ const raws = (value: unknown): Raw[] =>
   Array.isArray(value) ? value.filter((v): v is Raw => Boolean(v) && typeof v === "object") : []
 
 const KINDS = new Set<string>(["skill", "mcp", "plugin", "canvas"])
+/** The Gallery's own limit on a canvas's screenshots (`plugin/gallery.py`). */
+const MOST_SCREENS = 4
 const VOUCHED = new Set<string>(["Official", "Verified", "Trusted"])
 const STATES = new Set<string>(["on", "off", "connecting", "failed", "needs_access", "plugin"])
 
@@ -130,6 +132,9 @@ export function marketItem(raw: Raw): MarketItem | undefined {
     ...(raw.picture === true ? { picture: true } : {}),
     ...(raw.logo === true ? { logo: true } : {}),
     ...(raw.cover === true ? { cover: true as const } : {}),
+    ...(typeof raw.screens === "number" && raw.screens > 0
+      ? { screens: Math.min(Math.floor(raw.screens), MOST_SCREENS) }
+      : {}),
     ...(VOUCHED.has(vouched) ? { vouched: vouched as MarketItem["vouched"] } : {}),
     ...(typeof raw.installs === "number" && raw.installs > 0
       ? { installs: countWords(raw.installs) }
@@ -287,6 +292,14 @@ export const removeFromMarket = async (host: HostConnection, one: AddedItem) =>
 
 export const marketPicture = (host: HostConnection, id: string, cover: boolean) =>
   pluginBlob(host, path("/picture", { id, ...(cover ? { cover: "1" } : {}) }), reading())
+
+/** One of a Gallery canvas's screenshots, fetched by the host at the commit the store pinned. */
+export const marketScreen = (
+  host: HostConnection,
+  id: string,
+  number: number,
+  theme: "light" | "dark",
+) => pluginBlob(host, path("/screen", { id, n: String(number), theme }), reading())
 
 /** Adds a server of the reader's own; a refusal carries Hermes's reason. */
 export async function addOwnServer(host: HostConnection, server: TypedServer) {

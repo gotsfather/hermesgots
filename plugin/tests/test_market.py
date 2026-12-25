@@ -466,9 +466,9 @@ class AddTests(Sources):
 
 
 
-GALLERY = {"canvases": [
-    {"slug": "pocket", "title": "Pocket", "summary": "Saves links. Reads them later.", "category": "Personal",
-     "version": "1.2.0", "mark": "bookmark", "requires": {}},
+GALLERY = {"categories": ["Journal", "Reading", "Play"], "canvases": [
+    {"slug": "pocket", "title": "Pocket", "summary": "Saves links. Reads them later.", "category": "Reading",
+     "version": "1.2.0", "mark": "bookmark", "requires": {}, "screens": 2},
     {"slug": "newer", "title": "Newer", "summary": "Needs more.", "category": "", "version": "1",
      "mark": None, "requires": {"plugin": "9.0.0"}, "needs": "9.0.0"},
 ]}
@@ -492,13 +492,33 @@ class CanvasTests(AddTests):
             self.addCleanup(patch.stop)
 
     def test_a_canvas_is_listed_by_its_slug_with_its_own_mark_and_one_that_needs_more_is_not(self):
-        shelf = market.shelf("bot", "canvases", "gallery")
+        shelf = market.shelf("bot", "canvases", "category-reading")
         self.assertEqual([row["id"] for row in shelf["items"]], ["canvas:pocket"])
         row = shelf["items"][0]
         self.assertEqual((row["kind"], row["does"], row["canvasMark"], row["by"]),
                          ("canvas", "Saves links", "bookmark", "Gots Gallery"))
         self.assertNotIn("about", row)
         self.assertEqual(market.item("bot", "canvas:pocket")["about"], "Saves links. Reads them later.")
+
+    def test_canvases_are_shelved_by_category_in_the_stores_order_with_the_unnamed_after(self):
+        rows = [dict(GALLERY["canvases"][0], slug=slug, title=slug.title(), category=category)
+                for slug, category in (("garden", "Journal"), ("games", "Play"), ("odd", "Zoo"), ("loose", ""),
+                                       ("pocket", "Reading"), ("work", "Work"))]
+        held = {"categories": ["Journal", "Health", "Reading", "Play"], "canvases": rows}
+        with mock.patch.object(self.gallery, "listing", lambda version: held):
+            home = market.home("bot", "canvases")
+        self.assertEqual([(one["id"], one["title"]) for one in home["shelves"]], [
+            ("category-journal", "Journal"), ("category-reading", "Reading"), ("category-play", "Play"),
+            ("category-work", "Work"), ("category-zoo", "Zoo"), ("category-other", "More canvases")])
+        self.assertEqual([row["id"] for row in home["shelves"][0]["items"]], ["canvas:garden"])
+
+    def test_a_canvas_says_how_many_screenshots_it_has_and_only_a_canvas_has_any(self):
+        self.assertEqual(market.item("bot", "canvas:pocket")["screens"], 2)
+        with mock.patch.object(self.gallery, "screen", lambda slug, n, theme: (slug, n, theme)):
+            self.assertEqual(market.screen("bot", "canvas:pocket", "2", "dark"), ("pocket", "2", "dark"))
+        with self.assertRaises(MarketError) as refused:
+            market.screen("bot", "skill:a/b/c", "1", "light")
+        self.assertEqual(refused.exception.status, 404)
 
     def test_a_store_with_nothing_this_host_can_install_is_an_empty_tab_not_a_failure(self):
         for held in ({"canvases": []}, {"canvases": [GALLERY["canvases"][1]]}):

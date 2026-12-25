@@ -447,13 +447,16 @@ export const M = {
     glyph: MonitorIcon,
     tint: "blue",
   }),
-  habits: canvas(
-    "habit-tracker",
-    "Habit tracker",
-    "Ticks off a habit a day and keeps the streak",
-    "repeat",
-    "Ticks off a habit a day and keeps the streak. Your bot sees the streaks when you ask it how you are doing.",
-  ),
+  habits: {
+    ...canvas(
+      "habit-tracker",
+      "Habit tracker",
+      "Ticks off a habit a day and keeps the streak",
+      "repeat",
+      "Ticks off a habit a day and keeps the streak. Your bot sees the streaks when you ask it how you are doing.",
+    ),
+    screens: [1, 2, 3].map((n) => `/gallery-screens/habit-tracker-${n}.webp`),
+  },
   pocket: canvas(
     "pocket",
     "Pocket",
@@ -529,7 +532,10 @@ export const SHELVES: Record<MarketTab, Shelf[]> = {
     { id: "voice-and-calls", title: "Voice and calls", items: [M.fish, M.stream, M.meet] },
     { id: "desktop", title: "Desktop", items: [M.accent] },
   ],
-  canvases: [{ id: "gallery", title: "Gallery", items: [M.habits, M.pocket] }],
+  canvases: [
+    { id: "category-health", title: "Health", items: [M.habits] },
+    { id: "category-reading", title: "Reading", items: [M.pocket] },
+  ],
 }
 
 /** The Creative shelf in full, as its own page lists it. */
