@@ -19,7 +19,7 @@ export const Listening: Story = {
   ),
 }
 export const Speaking: Story = {
-  name: "Speaking with captions",
+  name: "Speaking",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>
@@ -72,6 +72,15 @@ export const Muted: Story = {
     </Screen>
   ),
 }
+export const Earpiece: Story = {
+  name: "Phone call mode",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <ContinuousTalkPreview start="earpiece" />
+    </Screen>
+  ),
+}
 export const Reconnecting: Story = {
   name: "Reconnecting",
   tags: ["new-in-the-app"],
@@ -82,7 +91,7 @@ export const Reconnecting: Story = {
   ),
 }
 export const Ended: Story = {
-  name: "Call ended",
+  name: "Call interrupted",
   tags: ["new-in-the-app"],
   render: () => (
     <Screen>

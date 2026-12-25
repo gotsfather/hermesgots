@@ -15,6 +15,7 @@ import {
 } from "./api"
 import { prefersReducedMotion } from "@/lib/media"
 import { randomId } from "@/lib/utils"
+import { readLevels } from "./mic-levels"
 import { LiveTake, type LiveCallbacks } from "./live-take"
 
 /** A piece's longest run: today's app's own cap. */
@@ -28,26 +29,24 @@ export const RECORD_TYPES = [
   "audio/webm",
 ]
 
-/** The meter's bars and how often it reads the mic: today's app's own. */
-export const BARS = 32
-const SAMPLE_MS = 50
-
 /** Whether this device can record at all. */
 export const canRecord = () =>
   typeof MediaRecorder === "function" && Boolean(globalThis.navigator?.mediaDevices?.getUserMedia)
 
-/** Why the mic couldn't be had, in today's app's words. */
-export function openMicrophone() {
+/** The mic every take and call opens; a call on a phone names which of its devices to use. */
+export function openMicrophone(deviceId?: string) {
   return navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: 1,
       echoCancellation: true,
       noiseSuppression: true,
       autoGainControl: true,
+      ...(deviceId && { deviceId: { exact: deviceId } }),
     },
   })
 }
 
+/** Why the mic couldn't be had, in today's app's words. */
 export function micError(error: unknown) {
   const name = error instanceof DOMException ? error.name : ""
   if (name === "NotAllowedError" || name === "SecurityError") return "Microphone access is blocked."
@@ -105,7 +104,7 @@ export class Take {
   /** The meter: how loud the last `BARS` readings were, 0 to 1, newest last. */
   private readonly onLevels?: (levels: number[]) => void
   private audio?: AudioContext
-  private meter?: ReturnType<typeof setInterval>
+  private stopMeter?: () => void
 
   private readonly liveCallbacks?: LiveCallbacks
 
@@ -147,19 +146,8 @@ export class Take {
     try {
       const audio = new AudioContext()
       void audio.resume().catch(() => {})
-      const analyser = audio.createAnalyser()
-      analyser.fftSize = 512
-      audio.createMediaStreamSource(stream).connect(analyser)
       this.audio = audio
-      const samples = new Uint8Array(analyser.fftSize)
-      let levels = Array<number>(BARS).fill(0)
-      this.meter = setInterval(() => {
-        analyser.getByteTimeDomainData(samples)
-        let sum = 0
-        for (const sample of samples) sum += ((sample - 128) / 128) ** 2
-        levels = [...levels.slice(1), Math.min(1, Math.sqrt(sum / samples.length) * 5)]
-        this.onLevels?.(levels)
-      }, SAMPLE_MS)
+      this.stopMeter = readLevels(audio, audio.createMediaStreamSource(stream), this.onLevels)
     } catch {
       // No meter: the bars stay flat.
     }
@@ -201,7 +189,7 @@ export class Take {
   private async end() {
     this.stopping = true
     clearTimeout(this.cut)
-    clearInterval(this.meter)
+    this.stopMeter?.()
     void this.audio?.close().catch(() => {})
     this.audio = undefined
     const recorder = this.recorder

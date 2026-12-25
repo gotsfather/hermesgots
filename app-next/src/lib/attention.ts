@@ -27,6 +27,17 @@ export function unreadOf(chat: Conversation, runs: Pick<LiveRuns, "ended">): boo
 }
 
 /**
+ * The prompt nobody answered in time that this chat hasn't been opened since, unless it waits on a
+ * newer one.
+ */
+export function ranOutOf(chat: Conversation, runs: Pick<LiveRuns, "ranOut" | "waiting">) {
+  const session = chat.hermesSessionId
+  const out = runs.ranOut[session]
+  const readAt = typeof chat.readAt === "number" ? chat.readAt : 0
+  return out && !runs.waiting[session] && out.at > readAt ? out : undefined
+}
+
+/**
  * How many rows of one bot hold unread finished runs. Archived chats, the bot's own Main and the
  * records the app keeps for itself are left out, as the sidebar leaves them out.
  */

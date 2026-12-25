@@ -11,6 +11,10 @@ imported one, and nothing the index says can make a page the hash didn't vouch f
 
 The store's own rules ride on top of an import's: a published canvas carries no data and
 declares no MCP tool, since the Gallery is read by people with none of its author's servers.
+
+An entry may also name phone screenshots, light and dark, each pinned by its own SHA-256 at the same
+commit, and the index names the order its categories are shelved in (ADR 0335). The host fetches a
+screenshot for the Marketplace and refuses bytes the index didn't vouch for, as it does a package.
 """
 
 from __future__ import annotations
@@ -51,6 +55,14 @@ SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 UNREACHABLE = "The Gallery couldn't be reached"
+MOST_SCREENS = 4
+MAX_SCREEN_BYTES = 300 * 1024
+THEMES = ("light", "dark")
+MOST_CATEGORIES = 20
+# A screenshot's bytes by their hash, since the hash is what the index pins: a new commit that keeps
+# a picture keeps its place here, and the few dozen the store has stay well under a few MB.
+_screens: Dict[str, bytes] = {}
+MOST_HELD_SCREENS = 64
 
 _lock = threading.Lock()
 # One read of a store's index at a time: a cold cache is filled by whoever asks first.
@@ -72,6 +84,10 @@ def root() -> str:
 
 def package_path(slug: str) -> str:
     return f"canvases/{slug}/package{canvas_transfer.SUFFIX}"
+
+
+def screen_path(slug: str, number: int, theme: str) -> str:
+    return f"canvases/{slug}/screens/{number}-{theme}.webp"
 
 
 def _get(url: str, cap: int, timeout: float = TIMEOUT_S) -> bytes:
@@ -104,8 +120,36 @@ def _picture(check, raw: Any) -> Optional[str]:
         return None
 
 
-def _entry(raw: Any) -> Optional[Tuple[Dict[str, Any], str]]:
-    """One index entry as the app lists it with the hash it is pinned by, or None if untrusted."""
+Pin = Tuple[str, int]
+
+
+def _screen_pins(slug: str, raw: Any) -> List[Dict[str, Pin]]:
+    """An entry's screenshots as each theme's hash and size, in order. One whose path, hash or size
+    the store's rules wouldn't write ends the list there, so a number always means the same picture."""
+    pins: List[Dict[str, Pin]] = []
+    for number, one in enumerate(raw if isinstance(raw, list) else [], start=1):
+        if number > MOST_SCREENS or not isinstance(one, dict):
+            break
+        held: Dict[str, Pin] = {}
+        for theme in THEMES:
+            pin = one.get(theme)
+            if not isinstance(pin, dict):
+                continue
+            sha, size = pin.get("sha256"), pin.get("size")
+            if (
+                pin.get("path") == screen_path(slug, number, theme)
+                and isinstance(sha, str) and SHA256.match(sha)
+                and isinstance(size, int) and not isinstance(size, bool) and 0 < size <= MAX_SCREEN_BYTES
+            ):
+                held[theme] = (sha, size)
+        if "light" not in held:
+            break
+        pins.append(held)
+    return pins
+
+
+def _entry(raw: Any) -> Optional[Tuple[Dict[str, Any], str, List[Dict[str, Pin]]]]:
+    """One index entry as the app lists it with the hashes it is pinned by, or None if untrusted."""
     if not isinstance(raw, dict):
         return None
     slug, path, sha = raw.get("slug"), raw.get("path"), raw.get("sha256")
@@ -127,6 +171,7 @@ def _entry(raw: Any) -> Optional[Tuple[Dict[str, Any], str]]:
 
     requires = raw.get("requires") if isinstance(raw.get("requires"), dict) else {}
     plugin = requires.get("plugin") if isinstance(requires.get("plugin"), str) else None
+    screens = _screen_pins(slug, raw.get("screens"))
     return (
         {
             "slug": slug,
@@ -138,14 +183,16 @@ def _entry(raw: Any) -> Optional[Tuple[Dict[str, Any], str]]:
             "mark": _picture(check_mark, raw.get("mark")),
             "image": _picture(check_image, raw.get("image")),
             "requires": {"plugin": plugin} if plugin else {},
+            "screens": len(screens),
         },
         sha,
+        screens,
     )
 
 
 def parse_index(raw: bytes) -> Dict[str, Any]:
-    """The index's entries this host can install, the commit their bytes are pinned at and each
-    entry's hash, which stays here and is never listed."""
+    """The index's entries this host can install, the commit their bytes are pinned at, the order
+    its categories are shelved in, and each entry's hashes, which stay here and are never listed."""
     try:
         body = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
@@ -157,13 +204,26 @@ def parse_index(raw: bytes) -> Dict[str, Any]:
         raise CanvasError("The Gallery's index names no commit.", 502)
     rows = body.get("canvases") if isinstance(body.get("canvases"), list) else []
     pins: Dict[str, str] = {}
+    screens: Dict[str, List[Dict[str, Pin]]] = {}
     entries = []
     for row in rows:
         found = _entry(row)
         if found and found[0]["slug"] not in pins:
             pins[found[0]["slug"]] = found[1]
+            screens[found[0]["slug"]] = found[2]
             entries.append(found[0])
-    return {"commit": commit, "canvases": entries, "pins": pins}
+    named = body.get("categories") if isinstance(body.get("categories"), list) else []
+    categories: List[str] = []
+    for one in named:
+        if isinstance(one, str) and one.strip() and one.strip()[:40] not in categories:
+            categories.append(one.strip()[:40])
+    return {
+        "commit": commit,
+        "canvases": entries,
+        "categories": categories[:MOST_CATEGORIES],
+        "pins": pins,
+        "screens": screens,
+    }
 
 
 def index(fresh: bool = False, max_age: Optional[float] = None) -> Dict[str, Any]:
@@ -211,11 +271,45 @@ def is_newer(latest: str, current: str) -> bool:
 
 
 def listing(plugin_version: str) -> Dict[str, Any]:
+    held = index()
     rows = []
-    for entry in index()["canvases"]:
+    for entry in held["canvases"]:
         needs = _needs(entry, plugin_version)
         rows.append({**entry, **({"needs": needs} if needs else {})})
-    return {"canvases": rows}
+    return {"canvases": rows, "categories": held.get("categories", [])}
+
+
+def screen(slug: Any, number: Any, theme: Any) -> bytes:
+    """One of a canvas's screenshots, as WebP bytes the index pinned. A dark one the canvas lacks is
+    its light one, since a picture of the page beats none. Blocking."""
+    if not (isinstance(slug, str) and SLUG.match(slug)):
+        raise CanvasError("Name a Gallery canvas by its slug.")
+    try:
+        number = int(number)
+    except (TypeError, ValueError):
+        raise CanvasError("Name a screenshot by its number.") from None
+    held = index()
+    pins = held.get("screens", {}).get(slug)
+    if pins is None:
+        raise CanvasError("The Gallery has no canvas by that name.", 404)
+    if not 1 <= number <= len(pins):
+        raise CanvasError("This canvas has no such screenshot.", 404)
+    shown = theme if theme in pins[number - 1] else "light"
+    sha, size = pins[number - 1][shown]
+    with _lock:
+        kept = _screens.get(sha)
+    if kept is not None:
+        return kept
+    raw = _get(f"{held['base']}/{held['commit']}/{screen_path(slug, number, shown)}", MAX_SCREEN_BYTES)
+    if len(raw) != size or hashlib.sha256(raw).hexdigest() != sha:
+        raise CanvasError("This screenshot doesn't match the Gallery's index.", 502)
+    if raw[:4] != b"RIFF" or raw[8:12] != b"WEBP":
+        raise CanvasError("This screenshot isn't a WebP.", 502)
+    with _lock:
+        if len(_screens) >= MOST_HELD_SCREENS:
+            _screens.pop(next(iter(_screens)))
+        _screens[sha] = raw
+    return raw
 
 
 def package_of(entry: Dict[str, Any], sha256: str, raw: bytes) -> Any:
@@ -379,6 +473,7 @@ def update(path: Path, canvas_id: str, plugin_version: str) -> Dict[str, Any]:
 def forget() -> None:
     with _lock:
         _cache.clear()
+        _screens.clear()
 
 
 __all__: List[str] = [
@@ -386,6 +481,7 @@ __all__: List[str] = [
     "UPDATES_FEATURE",
     "index",
     "listing",
+    "screen",
     "install",
     "check",
     "update",

@@ -24,6 +24,10 @@ fail() {
 [ -n "$(plutil -extract NSMicrophoneUsageDescription raw "$PLIST")" ] ||
   fail "no microphone usage string: the overlay's first take would crash"
 
+# Without the scheme a server's sign-in ends in the browser, and its Open Gots goes nowhere.
+[ "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$PLIST")" = "gots" ] ||
+  fail "gots:// links don't open the app"
+
 # macOS keeps a grant for the identifier and certificate the bundle's designated requirement names; a
 # bundle signed ad hoc, or only by the linker, names a hash that every build changes.
 codesign --verify --deep --strict --verbose=2 "$APP"

@@ -249,3 +249,7 @@ export const TALK_RUN_RETRY_MAX_MS = 30_000
 /** A transient WebRTC disconnect gets time to recover without ending the conversation. */
 export const TALK_RECONNECT_GRACE_MS = 10_000
 export const TALK_MAX_MS = 2 * 60 * 60_000
+
+/** How often Developer's Speed test reads a running test back: a session takes a minute or more,
+ * and the page only moves a bar and a count. */
+export const SPEED_TEST_MS = 3_000

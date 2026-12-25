@@ -3,31 +3,31 @@
  * (`market-screen.tsx`), a real bot's (`screens/market-place.tsx`) and Lineup's. It holds nothing of
  * its own but the layout, so what is read, added and asked for is the caller's.
  */
-import { CheckIcon, XIcon } from "lucide-react"
+import { CheckIcon, UsersIcon } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 
 import { Banner, Retry } from "./banner"
 import type { Bot } from "./bots"
+import { CoinFace } from "./coin-face"
 import type { MarketItem, MarketTab, Shelf } from "./market-item"
 import {
   AddedList,
   ItemPage,
   MarketBar,
+  ImportCanvas,
   OwnServer,
   type AddedRow,
   type Side,
   type WaitingRow,
 } from "./market-pages"
 import {
+  BotFilter,
   CoverPicks,
   InstalledStrip,
-  KindButton,
-  KindRows,
+  KindTabs,
   MarketRow,
-  RoundButton,
   RowGrid,
   ShelfBlock,
-  TAB_LOOK,
   type AddState,
   type InstalledTile,
 } from "./market-parts"
@@ -44,6 +44,7 @@ const SEARCH_WORDS: Record<MarketTab, string> = {
   skills: "Search skills",
   mcp: "Search MCP servers",
   plugins: "Search plugins",
+  canvases: "Search canvases",
 }
 
 export type MarketPage =
@@ -78,6 +79,9 @@ export interface MarketViewProps {
   waiting: WaitingRow[]
   /** The host can take a server no source lists. */
   own: boolean
+  /** A host can take a canvas file. */
+  imports: boolean
+  onImport: () => void
   stateOf: (item: MarketItem) => AddState
   onOpen: (item: MarketItem) => void
   onAdd: (item: MarketItem) => void
@@ -118,8 +122,12 @@ export function useMarketView(props: MarketViewProps) {
   const { bots, page, tab, query, added, waiting, own, stateOf, onAdd, onBack } = props
   const phone = useDevice() === "phone"
   const several = bots.length > 1
+  // What Installed is narrowed to, kept while a listing opened from it is read.
+  const [kind, setKind] = useState<MarketTab>("discover")
+  const [who, setWho] = useState<string>()
+  const only = several ? bots.find((bot) => bot.id === who) : undefined
   const [choosing, setChoosing] = useState(false)
-  const kindButton = useRef<HTMLButtonElement>(null)
+  const botButton = useRef<HTMLButtonElement>(null)
   const sidesOf = (id: string) => added?.find((row) => row.item.id === id)?.sides ?? []
   const ownersOf = (id: string) => {
     const has = new Set(sidesOf(id).map((side) => side.bot.id))
@@ -143,11 +151,6 @@ export function useMarketView(props: MarketViewProps) {
       value={query}
       onChange={props.onQuery}
       label={SEARCH_WORDS[tab]}
-      end={
-        props.tabs.length > 2 && (
-          <KindButton ref={kindButton} tab={tab} onClick={() => setChoosing(!choosing)} />
-        )
-      }
       className={
         phone
           ? "h-12 border-transparent bg-popover shadow-lg ring-1 ring-border dark:bg-popover"
@@ -156,6 +159,7 @@ export function useMarketView(props: MarketViewProps) {
     />
   )
   const ownServer = own && <OwnServer onClick={props.onOwn} />
+  const importer = props.imports && <ImportCanvas onClick={props.onImport} />
   const failure = props.failed && (
     <Banner action={<Retry onRetry={async () => props.failed?.again()} />}>
       {props.failed.said}
@@ -183,6 +187,7 @@ export function useMarketView(props: MarketViewProps) {
         <div className="flex flex-col gap-4">
           <p className="py-6 text-muted-foreground">Nothing matches “{words}”.</p>
           {(tab === "mcp" || tab === "discover") && ownServer}
+          {tab === "canvases" && importer}
         </div>
       )
     }
@@ -190,6 +195,8 @@ export function useMarketView(props: MarketViewProps) {
     const installed = tab === "discover" ? tiles() : []
     return (
       <>
+        {tab === "mcp" && ownServer}
+        {tab === "canvases" && importer}
         {installed.length > 0 && (
           <InstalledStrip tiles={installed} onOpen={props.onOpen} onAll={props.onYours} />
         )}
@@ -210,32 +217,27 @@ export function useMarketView(props: MarketViewProps) {
         ) : (
           (failure ?? reading)
         )}
-        {tab === "discover" && home && props.tabs.length > 2 && (
-          <KindRows tabs={props.tabs} onTab={props.onTab} />
-        )}
-        {tab === "mcp" && ownServer}
       </>
     )
   }
 
+  const kinds = (at: MarketTab, onTab: (tab: MarketTab) => void) =>
+    props.tabs.length > 2 && <KindTabs tabs={props.tabs} tab={at} onTab={onTab} />
+
   const home = () => {
     const { top } = props
-    const narrowed = tab !== "discover"
-    const title = <HomeTitle title={narrowed ? TAB_LOOK[tab].name : "Marketplace"} />
-    const all = narrowed && (
-      <RoundButton icon={XIcon} label="Show everything" onClick={() => props.onTab("discover")} />
-    )
+    const title = <HomeTitle title="Marketplace" />
     return (
       <>
         {top ? (
-          top(title, all || null)
+          top(title, null)
         ) : (
           <div className="flex items-center gap-3">
             {title}
-            {all}
             <div className="flex min-w-0 flex-1 justify-end">{search}</div>
           </div>
         )}
+        {kinds(tab, props.onTab)}
         <div key={tab} className="m-loaded flex flex-col gap-6">
           {browse()}
         </div>
@@ -244,11 +246,14 @@ export function useMarketView(props: MarketViewProps) {
   }
 
   /** A page past the home: its Back beside its title on a wide screen, over it on a phone. */
-  const titled = (title: string, children: ReactNode) => (
+  const titled = (title: string, children: ReactNode, end?: ReactNode) => (
     <>
-      <div className={phone ? "pt-3" : "-ml-3 flex items-center gap-1"}>
+      <div className={phone ? "flex items-center gap-3 pt-3" : "-ml-3 flex items-center gap-1"}>
         {!phone && <BackButton to="Marketplace" onClick={onBack} />}
-        <HomeTitle title={title} />
+        <div className="min-w-0 flex-1">
+          <HomeTitle title={title} />
+        </div>
+        {end}
       </div>
       {children}
     </>
@@ -283,23 +288,26 @@ export function useMarketView(props: MarketViewProps) {
       return titled(
         "Installed",
         <>
+          {kinds(kind, setKind)}
           {!added && !waiting.length ? (
-            (failure ?? <Skeleton count={4} label="Reading what is installed" />)
-          ) : added?.length || waiting.length ? (
+            <>
+              {failure ?? <Skeleton count={4} label="Reading what is installed" />}
+              {ownServer}
+            </>
+          ) : (
             <AddedList
               rows={added ?? []}
               waiting={waiting}
-              several={several}
+              tab={kind}
+              bots={bots}
+              only={only}
+              own={ownServer}
               onOpen={props.onOpen}
               onSwitch={props.onSwitch}
             />
-          ) : (
-            <p className="text-muted-foreground">
-              What you add {several ? "" : `for ${bots[0].name} `}shows here.
-            </p>
           )}
-          {ownServer}
         </>,
+        several && <BotFilter ref={botButton} bot={only} onClick={() => setChoosing(!choosing)} />,
       )
     return home()
   }
@@ -322,22 +330,23 @@ export function useMarketView(props: MarketViewProps) {
     ),
     over: (
       <Presence>
-        {choosing && page.on === "home" && (
+        {choosing && page.on === "yours" && (
           <OptionsMenu
-            label="Show"
-            title="Show"
-            anchor={kindButton}
+            label="Installed on"
+            title="Installed on"
+            anchor={botButton}
             onClose={() => setChoosing(false)}
           >
-            {props.tabs.map((one) => (
+            {[undefined, ...bots].map((bot) => (
               <SheetRow
-                key={one}
-                icon={TAB_LOOK[one].icon}
-                title={TAB_LOOK[one].name}
-                end={one === tab && <CheckIcon className="size-4.5" aria-label="Shown now" />}
+                key={bot?.id ?? ""}
+                {...(bot
+                  ? { lead: <CoinFace coin={bot} size={36} cue={false} />, title: bot.name }
+                  : { icon: UsersIcon, title: "All bots" })}
+                end={bot === only && <CheckIcon className="size-4.5" aria-label="Shown now" />}
                 onClick={() => {
                   setChoosing(false)
-                  if (one !== tab) props.onTab(one)
+                  setWho(bot?.id)
                 }}
               />
             ))}

@@ -4,6 +4,7 @@
  */
 import type { ReactNode } from "react"
 
+import { Skeleton } from "@/components/skeleton"
 import type { Bot } from "@/components/bots"
 import { Gather, InSlot, LineupWide, boardOf, type Gathered } from "@/components/lineup-gather"
 import { allAway, LineupSub, useFaceChoice, type LineupPlaceProps } from "@/components/lineup-parts"
@@ -120,8 +121,10 @@ function Page({
             pickKeyOf={(room) => picking.keyFor(room.id)}
           />
         </SelectionScope>
+      ) : allAway(bots) ? null : settled ? (
+        <RoomsEmpty faces={bots.slice(0, 4)} onNew={onNew} />
       ) : (
-        settled && !allAway(bots) && <RoomsEmpty faces={bots.slice(0, 4)} onNew={onNew} />
+        <Skeleton label="Reading rooms…" />
       )}
       <InSlot slot={slots.dock}>{picking.bar}</InSlot>
       <InSlot slot={slots.over}>{picking.over}</InSlot>

@@ -3,16 +3,17 @@
  * a key held in any app records a take, an overlay shows it at the bottom of the screen, and the words
  * are pasted where the person was typing. Local Transcription chooses who hears it, as on the phone:
  * on, the Mac's own model (the Model and Cleanup rows); off, a bot's host (the Bot row). Then the Key
- * row, the two overlay looks as pictures, and what macOS still has to allow; the line on when it
+ * row, the two overlay looks as pictures with Resize under them, and what macOS still has to allow; the line on when it
  * works sits under the card. Presentational: the screen wires the shell and this draws what
  * it says.
  */
 import { AudioWaveformIcon, ChevronRightIcon, ClipboardPasteIcon, KeyboardIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 
 import { BottomSheet } from "@/components/sheets"
 import { PickerCard } from "@/components/appearance-settings"
 import { CardDisc, CardNote, CardSwitch } from "@/components/bubble-card"
+import { ResizeToggle } from "@/components/resize-corners"
 import {
   HOLD_LOOKS,
   type HoldLook,
@@ -28,11 +29,18 @@ import {
   shortcutName,
   shortcutProblem,
 } from "@/lib/hold-shortcut"
+import type { HoldFrame, HoldFrames } from "@/lib/hold-frame"
 import { cn } from "@/lib/utils"
 
+/** It draws the overlay itself, the Dune canvas included, so it loads when Resize is pressed. */
+const HoldResize = lazy(() =>
+  import("@/components/hold-resize").then((module) => ({ default: module.HoldResize })),
+)
+
 const PERMISSIONS: { id: HoldPermission; title: string; icon: typeof KeyboardIcon }[] = [
-  { id: "inputMonitoring", title: "Hear the key in other apps", icon: KeyboardIcon },
+  // Accessibility first: it takes effect at once and hears the key too, so the second row goes.
   { id: "accessibility", title: "Paste where you type", icon: ClipboardPasteIcon },
+  { id: "inputMonitoring", title: "Hear the key in other apps", icon: KeyboardIcon },
 ]
 
 export interface HoldCardProps {
@@ -54,8 +62,19 @@ export interface HoldCardProps {
   busy?: boolean
   onToggle: (on: boolean) => void
   onAllow: (which: HoldPermission) => void
+  /**
+   * The permissions Allow was pressed for this visit. Input Monitoring still missing after that
+   * offers Restart, since macOS hands that grant only to a new launch; Accessibility is read live.
+   */
+  asked?: readonly HoldPermission[]
+  onRestart?: () => void
   onPickKey: () => void
   onLook: (look: HoldLook) => void
+  /** Each look's size and transparency; none until the shell answers, and then no Resize. */
+  frames?: HoldFrames
+  onFrame?: (look: HoldLook, frame: HoldFrame) => void
+  /** Starts with Resize open, for its story. */
+  resizing?: boolean
   onPickModel: () => void
   onPickCleanup: () => void
   onLocalTranscription?: (on: boolean) => void
@@ -109,13 +128,19 @@ export function HoldCard({
   busy = false,
   onToggle,
   onAllow,
+  asked = [],
+  onRestart,
   onPickKey,
   onLook,
+  frames,
+  onFrame,
+  resizing = false,
   onPickModel,
   onPickCleanup,
   onLocalTranscription,
   onPickBot,
 }: HoldCardProps) {
+  const [resize, setResize] = useState(resizing)
   const on = settings.enabled
   const local = localTranscription && !problem
   const missing = PERMISSIONS.filter((one) => permissions && !permissions[one.id])
@@ -197,7 +222,7 @@ export function HoldCard({
             <div
               role="group"
               aria-label="Overlay"
-              className="flex flex-col gap-2 border-t border-border pt-3 pb-1"
+              className="flex flex-col gap-2 border-t border-border pt-3 pb-4"
             >
               <span className="text-[15px]">Overlay</span>
               <div className="grid grid-cols-2 gap-3">
@@ -212,11 +237,24 @@ export function HoldCard({
                   </PickerCard>
                 ))}
               </div>
+              {frames && <ResizeToggle open={resize} onOpen={setResize} />}
+              {frames && resize && (
+                <Suspense fallback={null}>
+                  <HoldResize
+                    key={settings.look}
+                    look={settings.look}
+                    frame={frames[settings.look]}
+                    onFrame={(frame) => onFrame?.(settings.look, frame)}
+                  />
+                </Suspense>
+              )}
             </div>
           )}
           {on &&
             missing.map((one) => {
               const Icon = one.icon
+              const restart =
+                Boolean(onRestart) && one.id === "inputMonitoring" && asked.includes(one.id)
               return (
                 <div
                   key={one.id}
@@ -231,10 +269,10 @@ export function HoldCard({
                   <span className="flex-1 text-[15px]">{one.title}</span>
                   <button
                     type="button"
-                    onClick={() => onAllow(one.id)}
+                    onClick={() => (restart ? onRestart?.() : onAllow(one.id))}
                     className="h-11 rounded-full bg-success-ink px-4 text-sm font-semibold whitespace-nowrap text-background"
                   >
-                    Allow
+                    {restart ? "Restart" : "Allow"}
                   </button>
                 </div>
               )

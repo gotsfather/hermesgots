@@ -4,6 +4,7 @@
  * start and the to-do pill on the composer's edge.
  */
 import {
+  startTransition,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -11,6 +12,8 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
+  type ComponentProps,
 } from "react"
 import { ChevronRightIcon, LayersIcon, ListChecksIcon } from "lucide-react"
 
@@ -33,18 +36,21 @@ import { ActivityReveal, type ActivityWork } from "@/components/activity-rail"
 import { AskedCard } from "@/components/asked-card"
 import { StuckCard } from "@/components/browse-parts"
 import { receiptOf } from "@/lib/clarify-receipt"
+import { lightWords } from "@/components/lit-words"
 import { StartEmpty } from "@/components/start-empty"
 import { ChatSkeleton } from "@/components/chat-skeleton"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cardsOf } from "@/chat-next/agents"
-import type { ChatSnapshot } from "@/chat-next/driver"
+import type { ChatDriver, ChatSnapshot } from "@/chat-next/driver"
 import type { SentFile } from "@/chat-next/fold"
 import { loaderLook } from "@/chat-next/loader"
 import { chatRows, heldIn, withWork, type ChatRow, type HeldRow } from "@/chat-next/rows"
 import { progressOf, type SessionTodos } from "@/chat-next/todos"
+import { afterPageMoves } from "@/lib/motion"
 import type { HostConnection } from "@/lib/plugin-info"
 import type { PickNames } from "@/lib/remark-picks"
+import { matches } from "@/lib/search"
 import { useSkillNames } from "@/lib/skill-list"
 import { cn } from "@/lib/utils"
 import { useRoutineRuns } from "./use-routine-runs"
@@ -59,16 +65,42 @@ const SCROLL_TO_END_SHARE = 0.25
 /** How many rows down from the top of the view are looked for when the archive lands. */
 const ANCHORS = 8
 
+/** The rows a chat opens on, the fewest drawn at a time after them, and the beat before each. */
+const FIRST_ROWS = 12
+const MORE_ROWS = 12
+const REST_MS = 50
+
 /** Whether more than a quarter of the visible chat sits below the log's end. */
 const offEnd = (scroller: HTMLElement) =>
   scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >
   scroller.clientHeight * SCROLL_TO_END_SHARE
 
+/** The log with the reply's words as they arrive: the one part of the page that draws for each. */
+export function LiveChatLog({
+  driver,
+  ...log
+}: { driver: ChatDriver } & Omit<ComponentProps<typeof ChatLog>, "snap" | "chat">) {
+  const snap = useSyncExternalStore(driver.subscribe, driver.get)
+  return <ChatLog {...log} chat={driver} snap={snap} />
+}
+
 /** A `/` that begins a word and is followed by one: a skill a message may name. */
 const SLASH_WORD = /(^|\s)\/[^\s/@]/
 
+/** Words looked for in the log: the messages that hold them are lit, and one is stood on. */
+export interface Finding {
+  words: readonly string[]
+  /** Which of them, counted back from the newest, so older ones read in above don't move it. */
+  back: number
+  /** How many there are, and whether older messages are still being read. */
+  onFound: (found: { of: number; looking: boolean }) => void
+}
+
+const NO_PLACES: string[] = []
+
 export function ChatLog({
   bot,
+  chat,
   snap,
   onOlder,
   onEarlier,
@@ -91,8 +123,11 @@ export function ChatLog({
   seams = true,
   onOpenActivity,
   onWorking,
+  finding,
 }: {
   bot: Bot
+  /** What tells one chat from the next where the log stays up between them. */
+  chat?: object
   snap: ChatSnapshot
   onOlder: () => void
   /** Reads the rows a compaction archived: on its own at the top of the log, or a retry's press. */
@@ -131,6 +166,8 @@ export function ChatLog({
   onOpenActivity?: (work: ActivityWork) => void
   /** What the bot is doing now, for the pill and the live activity; undefined once it stops. */
   onWorking?: (work: ActivityWork | undefined) => void
+  /** The words Search opened this chat at. */
+  finding?: Finding
 }) {
   const { thread, turns, busy, working, stopped, origin } = snap
   const openMediaRef = useRef(onOpenMedia)
@@ -202,9 +239,21 @@ export function ChatLog({
   )
   const picksOf = (names?: string[]): PickNames | undefined =>
     skills.length || names?.length ? { skills, mentions: names ?? [] } : undefined
-  const shown: { row: ChatRow; work?: ActivityWork }[] = calm
+  const all: { row: ChatRow; work?: ActivityWork }[] = calm
     ? withWork(rows)
     : rows.map((row) => ({ row }))
+  // Opens on its newest rows, which are what the screen shows, and draws the older ones above them a
+  // few at a time once the page has landed: a long chat drawn whole held its own opening for a second.
+  const [room, setRoom] = useState(FIRST_ROWS)
+  // A side thread opens in the log its parent was in: it starts on its own newest rows, not on as
+  // many as the parent had grown to.
+  const [roomFor, setRoomFor] = useState(chat)
+  if (roomFor !== chat) {
+    setRoomFor(chat)
+    setRoom(FIRST_ROWS)
+  }
+  const whole = all.length <= room
+  const shown = whole ? all : all.slice(-room)
   const waiting = thread.waiting
   const writes = writing(turns)
   const look = loaderLook({ working, busy, turns, agents: thread.agents })
@@ -270,6 +319,21 @@ export function ChatLog({
     anchors.current = [...held.filter(starts), ...held.filter((one) => !starts(one))]
   })
   const drawn = rows.length > 0
+  useEffect(() => {
+    if (whole) return
+    let timer: number | undefined
+    const stop = afterPageMoves(() => {
+      timer = window.setTimeout(
+        // Half as many again each time, so a chat of thousands is whole in a dozen draws.
+        () => startTransition(() => setRoom((had) => had + Math.max(MORE_ROWS, had >> 1))),
+        REST_MS,
+      )
+    })
+    return () => {
+      stop()
+      window.clearTimeout(timer)
+    }
+  }, [whole, room])
   // Settled a beat after the host's first read: the render that brings the device's copy up to date
   // is still "opening", so a work row it finds over folds in place rather than on screen.
   const read = Boolean(snap.read)
@@ -358,7 +422,7 @@ export function ChatLog({
     const scroller = end.current?.closest<HTMLElement>("main")
     if (!drawn || !scroller || !pinned.current) return
     follow(scroller)
-  }, [drawn, rows, working, waiting])
+  }, [drawn, rows, room, working, waiting])
 
   /** Returns a chat scrolled away to its newest message, and follows it again. */
   const jumpToEnd = () => {
@@ -391,7 +455,7 @@ export function ChatLog({
   // Older rows read in above keep what you were looking at where it was: the page doesn't jump to
   // them, so reaching the top reads more without the log seeming to load afresh.
   const firstSeen = useRef<string>(undefined)
-  const firstRow = rows.find((row) => row.k !== "day")?.id
+  const firstRow = shown.find(({ row }) => row.k !== "day")?.row.id
   useLayoutEffect(() => {
     const before = firstSeen.current
     firstSeen.current = firstRow
@@ -424,7 +488,7 @@ export function ChatLog({
   // A compacted chat's archived rows come in once the reader reaches the top of what is held, as the
   // older pages do, rather than behind a button; only a read that failed asks for a press.
   const earlier = useEffectEvent(onEarlier)
-  const archive = snap.earlier === "idle" && !partial && !snap.older
+  const archive = snap.earlier === "idle" && !partial && !snap.older && whole
   useEffect(() => {
     const mark = top.current
     if (!drawn || !mark || !archive || typeof IntersectionObserver === "undefined") return
@@ -449,6 +513,46 @@ export function ChatLog({
     asked.current = held
     older()
   }, [drawn, partial, snap.older, held])
+
+  // Search opened this chat at some words: the messages that hold them are lit and one is brought to
+  // the middle, once its row is drawn. Nothing newer holding them, the archive is read for them too.
+  const words = finding?.words
+  const places = useMemo(
+    () =>
+      words?.length
+        ? rows.flatMap((row) =>
+            (row.k === "me" || row.k === "bot") && matches(row.t, words) ? [row.id] : [],
+          )
+        : NO_PLACES,
+    [rows, words],
+  )
+  const looking = partial || snap.older || snap.earlier === "reading"
+  const tellFound = useEffectEvent(finding?.onFound ?? (() => undefined))
+  const finds = Boolean(words?.length)
+  useEffect(() => {
+    if (finds) tellFound({ of: places.length, looking })
+  }, [finds, places.length, looking])
+  const archiveAsked = useRef<readonly string[]>(undefined)
+  useEffect(() => {
+    if (!words?.length || places.length || !archive || archiveAsked.current === words) return
+    archiveAsked.current = words
+    earlier()
+  }, [words, places.length, archive])
+  const place = finding && places[places.length - 1 - finding.back]
+  const stood = useRef<{ words: readonly string[]; back: number }>(undefined)
+  useEffect(() => {
+    const box = log.current
+    if (!box || !words?.length || !finding) return
+    const now = drawnRows().find((row) => row.getAttribute("data-row") === place)
+    const { back } = finding
+    if (now?.firstElementChild && (stood.current?.words !== words || stood.current.back !== back)) {
+      stood.current = { words, back }
+      pinned.current = false
+      now.firstElementChild.scrollIntoView?.({ block: "center" })
+      fromBottom.current = logEnd() ?? fromBottom.current
+    }
+    return lightWords(box, words, now)
+  }, [words, finding, place, rows, room])
 
   // What the bot is doing now: the stretch of work still at it, in its own words. A simple chat
   // wears it on the pill under its coin, so a reader can see it without the stream filling up.

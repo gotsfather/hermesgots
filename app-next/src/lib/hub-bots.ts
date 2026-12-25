@@ -3,23 +3,23 @@
  * whether its host answers. Which bot opens first, and the order Roster lists recent bots in, is this
  * device's own memory, so two devices can sit in two different bots.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { useMemo, useSyncExternalStore } from "react"
 
 import type { Bot } from "@/components/bots"
 import { hostLabel, useHostAnswers } from "@/lib/bots"
-import { db, type Profile } from "@/lib/db"
+import type { Profile } from "@/lib/db"
 import { faceOf } from "@/lib/face"
 import { hostOriginUrl } from "@/lib/host-url"
 import { readLocal, writeLocal } from "@/lib/local"
 import { afterVisit, openingBot as pickOpening } from "@/lib/opening"
+import { useAllProfiles } from "@/lib/shared-records"
 
 /** How many bots Roster remembers as recent. */
 const RECENT_MOST = 9
 
 /** The bots this device shows, oldest first, their profiles, and whether the list has been read yet. */
 export function useHubBots(): { bots: Bot[]; loaded: boolean; profiles: Profile[] } {
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const shown = useMemo(
     () => (profiles ?? []).filter((p) => !p.disabled).sort((a, b) => a.createdAt - b.createdAt),
     [profiles],

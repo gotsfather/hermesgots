@@ -139,7 +139,8 @@ export async function readPage(
 ): Promise<Row[]> {
   let response: Response
   try {
-    response = await callHost(connection, 
+    response = await callHost(
+      connection,
       `${root(connection)}/api/sessions/${encodeURIComponent(session)}/messages?order=latest&limit=${limit}&offset=${offset}&inline_images=false${archived ? "&include_compacted=true" : ""}`,
       { headers: headers(connection), signal: within(signal) },
     )
@@ -223,6 +224,7 @@ export async function readNewest(
   session: string,
   signal?: AbortSignal,
   held?: Row[],
+  { opening = false } = {},
 ): Promise<{ rows: Row[]; more: boolean | undefined; joined: boolean }> {
   // The page a run's push read while the phone was still in a tray (`push-prefetch.ts`) answers this
   // open — if the host's newest row is still the page's newest. A row written since makes the page
@@ -255,6 +257,7 @@ export async function readNewest(
     pages.unshift(page)
     const read = newestRead(pages, held)
     if (read) return read
+    if (opening) return { rows: page, more: true, joined: false }
   }
 }
 
@@ -296,11 +299,15 @@ export async function postRun(
 
 /** Stops a run; the plugin stops the subagents it started (`delegation.sweep_stops`). */
 export async function stopRun(connection: Connection, runId: string) {
-  const response = await callHost(connection, `${root(connection)}/v1/runs/${encodeURIComponent(runId)}/stop`, {
-    method: "POST",
-    headers: headers(connection),
-    signal: within(),
-  })
+  const response = await callHost(
+    connection,
+    `${root(connection)}/v1/runs/${encodeURIComponent(runId)}/stop`,
+    {
+      method: "POST",
+      headers: headers(connection),
+      signal: within(),
+    },
+  )
   await goneRun(response, runId)
   ensure(response)
 }
@@ -379,7 +386,8 @@ export async function readSessionFailure(
   signal?: AbortSignal,
 ): Promise<(FailureDetail & { at?: number }) | undefined> {
   try {
-    const response = await callHost(connection, 
+    const response = await callHost(
+      connection,
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/failure`,
       { headers: headers(connection), signal: within(signal) },
     )
@@ -394,7 +402,8 @@ export async function readSessionFailure(
     // The host's clock, in ms: a reason or reset older than the moment it is read is another
     // failure's or already past, which the card's own rule leaves out.
     const at = typeof said.at === "number" && said.at > 0 ? said.at * 1000 : undefined
-    const retryable = typeof said.failure_retryable === "boolean" ? said.failure_retryable : undefined
+    const retryable =
+      typeof said.failure_retryable === "boolean" ? said.failure_retryable : undefined
     const resetsAt =
       typeof said.failure_resets_at === "number" && said.failure_resets_at > 0
         ? said.failure_resets_at * 1000
@@ -437,7 +446,8 @@ export async function readSessionCompactions(
   signal?: AbortSignal,
 ): Promise<SessionCompaction[] | undefined> {
   try {
-    const response = await callHost(connection, 
+    const response = await callHost(
+      connection,
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/context`,
       { headers: headers(connection), signal: within(signal) },
     )
@@ -497,7 +507,8 @@ export async function readAgents(
   signal?: AbortSignal,
 ): Promise<Agent[] | undefined> {
   try {
-    const response = await callHost(connection, 
+    const response = await callHost(
+      connection,
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/agents`,
       { headers: headers(connection), signal: within(signal) },
     )
@@ -573,7 +584,8 @@ export async function readQueue(
   signal?: AbortSignal,
 ): Promise<{ items: Queued[]; paused: boolean; started: Started[] } | undefined> {
   try {
-    const response = await callHost(connection, 
+    const response = await callHost(
+      connection,
       `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue`,
       {
         headers: headers(connection),
@@ -613,7 +625,8 @@ export async function actOnQueued(
   id: string,
   action: "remove" | "send",
 ) {
-  const response = await callHost(connection, 
+  const response = await callHost(
+    connection,
     `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue/${encodeURIComponent(id)}/${action}`,
     { method: "POST", headers: headers(connection), signal: within() },
   )
@@ -631,7 +644,8 @@ export async function queueMessage(
   text: string,
   body: Record<string, unknown>,
 ): Promise<Queued> {
-  const response = await callHost(connection, 
+  const response = await callHost(
+    connection,
     `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue`,
     {
       method: "POST",
@@ -652,7 +666,8 @@ export async function queueMessage(
  * Hermes hands back a steer the agent never read, and the plugin puts it first in the queue.
  */
 export async function steerQueued(connection: Connection, session: string, id: string) {
-  const response = await callHost(connection, 
+  const response = await callHost(
+    connection,
     `${plugin(connection)}/sessions/${encodeURIComponent(session)}/queue/${encodeURIComponent(id)}/steer`,
     { method: "POST", headers: headers(connection), signal: within() },
   )
@@ -724,12 +739,16 @@ export async function holdAnswers(
   runId: string,
   answers: HeldAnswer[],
 ): Promise<string> {
-  const response = await callHost(connection, `${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`, {
-    method: "POST",
-    headers: { ...headers(connection), "Content-Type": "application/json" },
-    body: JSON.stringify({ answers }),
-    signal: within(),
-  })
+  const response = await callHost(
+    connection,
+    `${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`,
+    {
+      method: "POST",
+      headers: { ...headers(connection), "Content-Type": "application/json" },
+      body: JSON.stringify({ answers }),
+      signal: within(),
+    },
+  )
   if (!response.ok) throw new Error((await refusal(response)) ?? answered(response))
   const body = (await response.json().catch(() => undefined)) as { hold?: unknown } | undefined
   if (typeof body?.hold !== "string" || !body.hold)
@@ -744,10 +763,14 @@ export async function readHeldAnswers(
   signal?: AbortSignal,
 ): Promise<HeldAnswers | undefined> {
   try {
-    const response = await callHost(connection, `${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`, {
-      headers: headers(connection),
-      signal: within(signal),
-    })
+    const response = await callHost(
+      connection,
+      `${plugin(connection)}/runs/${encodeURIComponent(runId)}/answers`,
+      {
+        headers: headers(connection),
+        signal: within(signal),
+      },
+    )
     if (!response.ok) return undefined
     const body = (await response.json()) as Partial<Record<keyof HeldAnswers, unknown>>
     const state = body.state
@@ -793,7 +816,8 @@ export async function respond(connection: Connection, waiting: Waiting, value: s
   // Hermes takes an empty answer as no answer at all and ends the whole call on it; its own skip
   // value is recorded as the question skipped, after which it asks the call's next one.
   const sent = kind === "clarify" && !value.trim() ? SKIPPED : value
-  const response = await callHost(connection, 
+  const response = await callHost(
+    connection,
     `${root(connection)}/v1/runs/${encodeURIComponent(waiting.run)}/${kind}`,
     {
       method: "POST",
@@ -807,9 +831,7 @@ export async function respond(connection: Connection, waiting: Waiting, value: s
     },
   )
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as
-      | { error?: { code?: unknown } }
-      | null
+    const body = (await response.json().catch(() => null)) as { error?: { code?: unknown } } | null
     const code = typeof body?.error?.code === "string" ? body.error.code : undefined
     if (code && ANSWER_GONE.has(code)) {
       const fallback = await callHost(
@@ -853,7 +875,8 @@ export async function followRun(
   lastSeq?: number,
 ) {
   const query = lastSeq === undefined ? "" : `?last_seq=${lastSeq}`
-  const response = await callHost(connection, 
+  const response = await callHost(
+    connection,
     `${root(connection)}/v1/runs/${encodeURIComponent(runId)}/events${query}`,
     {
       headers: headers(connection),
@@ -936,7 +959,8 @@ export async function readModels(
   connection: Connection,
   { refresh = false, signal }: { refresh?: boolean; signal?: AbortSignal } = {},
 ): Promise<ModelMenu> {
-  const response = await callHost(connection, 
+  const response = await callHost(
+    connection,
     `${root(connection)}/api/model/options${refresh ? "?refresh=true" : ""}`,
     {
       headers: headers(connection),

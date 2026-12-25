@@ -1,8 +1,7 @@
 /**
  * The hub with real bots: it opens on the bot in the address, a hold on the face (or the menu key)
  * opens Roster, a pick there switches bots, and a tap on the face opens the bot's profile. Chat,
- * Threads and the whole shell are there: Places, More and Search each open a
- * page that says it isn't built yet.
+ * Threads and the whole shell are there: Places, More and Search.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -27,6 +26,7 @@ import { hubBot, visitBot } from "@/lib/hub-bots"
 import { DEFAULT_PLACE_ORDER, type HubPlaceId } from "@/lib/place-order"
 import { moveNavigationPlace } from "@/lib/places-navigation"
 import { answerBackPress } from "@/lib/native"
+import { closeSearch, searchNow } from "@/lib/search-open"
 import { BotHubScreen } from "@/screens/bot-hub"
 import {
   absent,
@@ -199,7 +199,7 @@ test("a switch replaces the address, so back leaves the app rather than stepping
   await db.profiles.clear()
 })
 
-test("each sidebar place opens a fresh branch over Chat, and Chat is back where it was", async () => {
+test("each sidebar place goes on top of the page it was tapped on, Chat too", async () => {
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await mount(
     <MemoryRouter initialEntries={["/bot/p1/chat"]}>
@@ -221,7 +221,7 @@ test("each sidebar place opens a fresh branch over Chat, and Chat is back where 
       await click(find('nav[aria-label="Places"] button[aria-label="Chat"]'))
       await settle()
       assert.ok(find('textarea[aria-label="Message Hermes"]'), "back on Hermes's chat")
-      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "POP", "by going back")
+      assert.equal(find("[data-nav]")?.getAttribute("data-nav"), "PUSH", "as a visit, so Back is Research")
     },
   )
   await db.profiles.clear()
@@ -411,6 +411,7 @@ const chat = (id: string, fields: Record<string, unknown>) => ({
 })
 
 test("a nav destination fades through and a drill-down keeps its slide", async () => {
+  await saveSettings({ todayUnfolded: true })
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
   const root = document.documentElement
@@ -713,6 +714,7 @@ test("a canvas card opens with forward motion", async () => {
 
 
 test("a sidebar thread steps straight back to Main chat, with no unvisited list", async () => {
+  await saveSettings({ todayUnfolded: true })
   await db.profiles.bulkPut([profile("p1", "Hermes", 1)])
   await db.conversations.bulkPut([chat("car", { title: "Car insurance renewal" })])
   await mount(
@@ -1182,8 +1184,94 @@ test("the Threads page lists side chats only: no Code or Rooms pills, sessions o
   }
 })
 
-test("the Threads page's sidebar lists side chats only until a thread opens", async () => {
+/** Gives a page a scroll it can't measure without layout, and scrolls it to `top`. */
+async function scrollPage(page: HTMLElement, top: number) {
+  Object.defineProperty(page, "scrollHeight", { configurable: true, value: 2000 })
+  Object.defineProperty(page, "clientHeight", { configurable: true, value: 800 })
+  await act(async () => {
+    page.scrollTop = top
+    page.dispatchEvent(new Event("scroll"))
+  })
+}
+
+test("a list's box goes on a scroll down and comes back on a little scroll up; Main's never goes", async () => {
+  await db.profiles.put(profile("p1", "Hermes", 1))
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/threads"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const page = find("main.m-page") as HTMLElement
+        assert.ok(find("[data-start-box]"), "the Threads box is a start box")
+        for (const top of [10, 60, 200]) await scrollPage(page, top)
+        assert.ok(find("[data-foot-hidden]"), "scrolling down hides the box")
+        await scrollPage(page, 185)
+        absent("[data-foot-hidden]", "a little scroll up brings it back")
+        for (const top of [200, 400]) await scrollPage(page, top)
+        assert.ok(find("[data-foot-hidden]"))
+        await scrollPage(page, 0)
+        absent("[data-foot-hidden]", "the top shows it")
+        // A layout that fills the page scrolls a box of its own inside it.
+        const inner = page.appendChild(document.createElement("div"))
+        await scrollPage(inner, 500)
+        absent("[data-foot-hidden]", "a box first seen mid-list only says where it stands")
+        await scrollPage(inner, 530)
+        assert.ok(find("[data-foot-hidden]"), "scrolling the inner list down hides the box")
+        await scrollPage(inner, 515)
+        absent("[data-foot-hidden]", "a little scroll up in it brings the box back")
+        // Coming into the box shows it, and leaving it starts the count again.
+        await scrollPage(inner, 560)
+        assert.ok(find("[data-foot-hidden]"))
+        await act(async () => {
+          find("[data-start-box] textarea")?.dispatchEvent(new Event("focusin", { bubbles: true }))
+        })
+        absent("[data-foot-hidden]", "focus brings the box back")
+        await scrollPage(inner, 565)
+        absent("[data-foot-hidden]", "and the next scroll down counts from there")
+        inner.remove()
+      },
+    )
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        const page = find("main.m-page") as HTMLElement
+        for (const top of [10, 60, 200]) await scrollPage(page, top)
+        absent("[data-foot-hidden]", "a chat's composer stays")
+      },
+    )
+  } finally {
+    await db.profiles.clear()
+  }
+})
+
+test("the Threads page leaves the sidebar's day whole, before and after a thread opens", async () => {
+  await saveSettings({ todayUnfolded: true })
   const realFetch = globalThis.fetch
+  const midnight = new Date()
+  midnight.setHours(24, 0, 0, 0)
+  const job = {
+    id: "brief",
+    name: "Morning brief",
+    enabled: true,
+    schedule: { kind: "cron", expr: "0 8 * * *", display: "0 8 * * *" },
+    next_run_at: new Date(Math.min(Date.now() + 60_000, midnight.getTime() - 1000)).toISOString(),
+  }
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith("/api/plugins/gots/info"))
+      return new Response(JSON.stringify({ features: ["cron_runs"] }))
+    if (url.includes("/api/jobs")) return new Response(JSON.stringify({ jobs: [job] }))
+    return new Promise(() => undefined)
+  }) as typeof fetch
   const wasRect = HTMLElement.prototype.getBoundingClientRect
   HTMLElement.prototype.getBoundingClientRect = () =>
     ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
@@ -1210,8 +1298,12 @@ test("the Threads page's sidebar lists side chats only until a thread opens", as
       assert.ok(find('aside[aria-label="Sidebar"]'), "a desktop draws the sidebar")
       const side = find('aside[aria-label="Sidebar"]')?.textContent ?? ""
       assert.match(side, /Car insurance renewal/, "the list's side chat is there")
-      assert.doesNotMatch(side, /Saturday plans/, "no room on the Threads page")
-      assert.doesNotMatch(side, /Fix the login bug/, "no code session on the Threads page")
+      assert.match(side, /Saturday plans/, "Threads doesn't narrow the sidebar to side chats")
+      assert.match(side, /Fix the login bug/, "and the code session stays too")
+      await until(
+        () => /Morning brief/.test(find('aside[aria-label="Sidebar"]')?.textContent ?? ""),
+        "and Later's routine",
+      )
     })
     await mount(render("/bot/p1/threads/sess1"), async () => {
       await settle()
@@ -1219,7 +1311,7 @@ test("the Threads page's sidebar lists side chats only until a thread opens", as
       await settle()
       const side = find('aside[aria-label="Sidebar"]')?.textContent ?? ""
       assert.match(side, /Car insurance renewal/, "side chats stay")
-      assert.match(side, /Saturday plans/, "a room is back with a thread open")
+      assert.match(side, /Saturday plans/, "the room stays with a thread open")
       assert.match(side, /Fix the login bug/, "and so is the open code session")
       const current = [...document.querySelectorAll('aside[aria-label="Sidebar"] button[aria-current="page"]')]
       assert.ok(current.some((button) => !button.closest('nav[aria-label="Places"]') && button.textContent?.includes("Fix the login bug")), "the open session is marked as current")
@@ -1248,8 +1340,8 @@ test("overflow homes keep the hub header, Search, and the same Places dock", asy
           assert.ok(find('nav[aria-label="Places"] button[aria-label^="More"]'))
           assert.equal(document.querySelectorAll("main h1").length, 1)
           await click(find('button[aria-label^="Search "]'))
-          await settle()
-          assert.match(find("main")?.textContent ?? "", /SearchNot in this build yet\./)
+          assert.ok(searchNow().shown, `${page}: Search opens over it`)
+          closeSearch()
         },
       )
     }
@@ -2207,7 +2299,7 @@ test("Providers shows the keys it holds on the profile, and its page replaces an
   await db.profiles.clear()
 })
 
-test("Use Dictation on the profile is the host's own stt.enabled", async () => {
+test("Host STT on the profile is the host's own stt.enabled", async () => {
   await db.profiles.bulkPut([
     { ...profile("p1", "Hermes", 1), baseUrl: "https://hear.invalid/v1", apiKey: "own" },
   ])
@@ -2242,7 +2334,7 @@ test("Use Dictation on the profile is the host's own stt.enabled", async () => {
     </MemoryRouter>,
     async () => {
       await settle()
-      const toggle = () => find('[role="switch"][aria-label="Use Dictation"]')
+      const toggle = () => find('[role="switch"][aria-label="Host STT"]')
       assert.equal(toggle()?.getAttribute("aria-checked"), "true")
       await click(toggle())
       await settle()

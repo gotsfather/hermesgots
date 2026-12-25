@@ -10,7 +10,6 @@
  * The pages are `components/market-view.tsx`'s and the sheets `components/market-sheets.tsx`'s, the
  * same ones Storybook draws. The hub loads this only when the marketplace is opened.
  */
-import { useLiveQuery } from "dexie-react-hooks"
 import { KeyRoundIcon, ShieldAlertIcon } from "lucide-react"
 import {
   useCallback,
@@ -26,7 +25,7 @@ import {
 import type { Bot } from "@/components/bots"
 import { InSlot, type Slots } from "@/components/lineup-gather"
 import type { MarketItem, MarketTab, Need } from "@/components/market-item"
-import { MarketPictures, type PictureOf } from "@/components/market-picture"
+import { MarketPictures, type PictureOf, type ScreenOf } from "@/components/market-picture"
 import type { AddedRow, Side, Step, WaitingRow } from "@/components/market-pages"
 import {
   AsksSheet,
@@ -42,7 +41,6 @@ import { MarketNote, useMarketView, type MarketPage } from "@/components/market-
 import { HomeTitle } from "@/components/page-frame"
 import { Presence } from "@/components/presence"
 import { AskOnce, BottomSheet } from "@/components/sheets"
-import { db } from "@/lib/db"
 import { MARKET_JOB_MS, MARKET_TYPING_MS } from "@/lib/freshness"
 import { MARKET_FEATURES, marketTabs, type MarketAt } from "@/lib/market-features"
 import {
@@ -50,6 +48,7 @@ import {
   addOwnServer,
   allowInMarket,
   marketPicture,
+  marketScreen,
   readMarketAdded,
   readMarketHome,
   readMarketItem,
@@ -63,10 +62,13 @@ import {
   type MarketJob,
 } from "@/lib/market-host"
 import { keepMarket, listingIn, useAsk, useMarkets, type MarketHeld } from "@/lib/market-store"
+import { importCanvas } from "@/lib/canvas-host"
+import { IMPORT_MAX_BYTES } from "@/lib/canvas-file"
 import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { words } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
 import { onWake } from "@/lib/wake"
+import { useAllProfiles } from "@/lib/shared-records"
 
 interface MarketPlaceProps {
   /** The bots things are added to: one in Spotlight, every one in Lineup. */
@@ -93,8 +95,8 @@ type Values = Record<string, string>
 
 /** The sheets; `for` is the bots one is about, and a bot of its own where it can only be one. */
 type Sheet =
-  | { on: "bots"; item: MarketItem }
-  | { on: "bots"; item?: undefined }
+  /** Which bots get a listing, a server of the reader's own (no item), or a canvas file. */
+  | { on: "bots"; item?: MarketItem; file?: boolean }
   | { on: "needs"; item: MarketItem; for: Bot[]; asked: Record<string, Need[]> }
   | { on: "asks"; item: MarketItem; for: Bot[]; asks: string[] }
   | { on: "scan"; item: MarketItem; for: Bot[]; job: MarketJob }
@@ -105,7 +107,7 @@ type Sheet =
 /** What a server that waits for a sign-in is asking for, said the same on its row and its page. */
 const WAITS = "Waiting for you to sign in"
 const PICTURES_AT_ONCE = 4
-const TAB_OF = { skill: "skills", mcp: "mcp", plugin: "plugins" } as const
+const TAB_OF = { skill: "skills", mcp: "mcp", plugin: "plugins", canvas: "canvases" } as const
 
 const named = (bots: Bot[]) =>
   new Intl.ListFormat("en", { type: "conjunction" }).format(bots.map((bot) => bot.name))
@@ -125,7 +127,7 @@ async function readAdded(host: HostConnection) {
 
 export function MarketPlace(props: MarketPlaceProps) {
   const { bots, top } = props
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const heldOf = useMarkets()
   // The connections keep their identity while what they say is the same, so nothing reads twice.
   const said = JSON.stringify(
@@ -227,7 +229,7 @@ function Market({
     })
 
   // --- reading ---------------------------------------------------------------------------------
-  const tabs = (["discover", "skills", "mcp", "plugins"] as const).filter((tab) =>
+  const tabs = (["discover", "skills", "mcp", "plugins", "canvases"] as const).filter((tab) =>
     ready.some((mate) => canFill(mate, tab)),
   )
   /** The host asked for a tab's listings: one that already answered, else the one that fills most. */
@@ -293,7 +295,7 @@ function Market({
     }
     return undefined
   }
-  const pictureOf = usePictures((id) =>
+  const { pictureOf, screenOf } = usePictures((id) =>
     isOwn(id)
       ? ready.find((mate) => mate.held.added?.items.some((item) => item.id === id))?.host
       : readerOf(tabOfId(id), () => false).host,
@@ -326,7 +328,9 @@ function Market({
       tell(
         batch.restart
           ? `Added. ${named(batch.done)} can use it once Hermes restarts.`
-          : `Added to ${named(batch.done)}`,
+          : item.kind === "canvas"
+            ? `Added to ${named(batch.done)}. It runs locked down until you trust it.`
+            : `Added to ${named(batch.done)}`,
       )
     return true
   }
@@ -389,6 +393,7 @@ function Market({
           const job = await addFromMarket(mate.host, item.id, {
             values: how.values?.(bot),
             anyway: how.anyway,
+            bot: bot.id,
           })
           putJob(mate, job)
           settle(mate, job)
@@ -412,9 +417,9 @@ function Market({
     })
     const going = to.filter((bot) => !stopped.includes(bot))
     if (!going.length) return
-    // A skill asks for nothing. What a server or a plugin asks for is on its page, read or not, and
-    // a plugin asks only for what that bot hasn't got already.
-    if (item.kind === "skill") return start(item, going)
+    // A skill or a canvas asks for nothing. What a server or a plugin asks for is on its page, read
+    // or not, and a plugin asks only for what that bot hasn't got already.
+    if (item.kind === "skill" || item.kind === "canvas") return start(item, going)
     const asked: Record<string, Need[]> = {}
     const free: Bot[] = []
     await Promise.all(
@@ -445,8 +450,8 @@ function Market({
     if (several) show({ on: "bots", item })
     else void begin(item, bots)
   }
-  /** Who a listing, or a server of the reader's own, can go to, and why the others can't have it. */
-  const choicesFor = (item?: MarketItem): Choice[] =>
+  /** Who a listing, a server or a canvas file of the reader's own, can go to, and why not. */
+  const choicesFor = (item?: MarketItem, file?: boolean): Choice[] =>
     bots.map((bot) => {
       const mate = mates.find((one) => one.bot.id === bot.id)
       const can = mate?.held.can
@@ -455,7 +460,7 @@ function Market({
           ? `Couldn’t reach ${bot.host}`
           : can === undefined || !(mate.held.added || mate.held.missed)
             ? "Checking what it has"
-            : !canFill(mate, item ? TAB_OF[item.kind] : "mcp")
+            : !canFill(mate, item ? TAB_OF[item.kind] : file ? "canvases" : "mcp")
               ? "Its host can’t add this yet"
               : item && has(mate, item.id)
                 ? "Has it"
@@ -529,6 +534,46 @@ function Market({
       }
       for (const bot of done) show({ on: "signin", item, bot, server: server.name })
     } else tell(`Added to ${named(done)}`)
+  }
+
+  /** A canvas file brought in on each of these bots, read once. */
+  const importer = useRef<HTMLInputElement>(null)
+  const [importTo, setImportTo] = useState<Bot[]>([])
+  const importFile = async (file: File, to: Bot[]) => {
+    if (file.size > IMPORT_MAX_BYTES) return tell.error("A canvas file can be at most 9 MB.")
+    let pkg: unknown
+    try {
+      pkg = JSON.parse(await file.text())
+    } catch {
+      return tell.error("This file isn’t a Gots canvas.")
+    }
+    setBusy(true)
+    const done: Bot[] = []
+    const lacks: string[] = []
+    await Promise.all(
+      to.map(async (bot) => {
+        const host = mateOf(bot)?.host
+        if (!host) return
+        try {
+          const { unmet } = await importCanvas(host, bot.id, pkg)
+          done.push(bot)
+          if (unmet?.length) lacks.push(`${bot.name} has no server for ${unmet.join(", ")}.`)
+        } catch (error) {
+          refused(bot, error, "Couldn’t import it.")
+        }
+      }),
+    )
+    setBusy(false)
+    if (!done.length) return
+    tell(
+      lacks.length
+        ? `Imported. ${lacks.join(" ")}`
+        : `Imported${several ? ` to ${named(done)}` : ""}. It runs locked down until you trust it.`,
+    )
+  }
+  const pickFile = (to: Bot[]) => {
+    setImportTo(to)
+    importer.current?.click()
   }
 
   // --- the page ------------------------------------------------------------------------------------
@@ -623,10 +668,7 @@ function Market({
     page,
     tabs,
     tab,
-    onTab: (next) => {
-      setQuery("")
-      onTab(next)
-    },
+    onTab,
     query,
     onQuery: setQuery,
     home: homeAt.held.homes[tab],
@@ -636,6 +678,8 @@ function Market({
     added: rows.size || heardAll ? [...rows.values()] : undefined,
     waiting,
     own: tabs.includes("mcp"),
+    imports: tabs.includes("canvases"),
+    onImport: () => (several ? show({ on: "bots", file: true }) : pickFile(bots)),
     stateOf,
     onOpen: (item) => onVisit(`item?${new URLSearchParams({ id: item.id })}`),
     onAdd: add,
@@ -665,7 +709,7 @@ function Market({
   const who = (to: Bot[]) => (several ? `For ${named(to)}` : undefined)
 
   return (
-    <MarketPictures value={pictureOf}>
+    <MarketPictures value={pictureOf} screens={screenOf}>
       <span ref={mark} hidden />
       {ready
         .filter((mate) => mate.held.added?.jobs.some((job) => job.state === "adding"))
@@ -673,6 +717,17 @@ function Market({
           <JobWatch key={mate.bot.id} host={mate.host} onHeard={(now) => heard(mate, now)} />
         ))}
       {view.body}
+      <input
+        ref={importer}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ""
+          if (file) void importFile(file, importTo)
+        }}
+      />
       <InSlot slot={slots.dock}>{view.dock}</InSlot>
       <InSlot slot={slots.over}>
         {view.over}
@@ -680,17 +735,30 @@ function Market({
           {sheet && sheet.on !== "remove" && (
             <BottomSheet
               key={`${sheet.on} ${sheet.on === "signin" ? sheet.bot.id : ""} ${"item" in sheet ? sheet.item?.id : ""}`}
-              label={"item" in sheet && sheet.item ? sheet.item.name : "Your own server"}
+              label={
+                "item" in sheet && sheet.item
+                  ? sheet.item.name
+                  : sheet.on === "bots" && sheet.file
+                    ? "Import a canvas file"
+                    : "Your own server"
+              }
               onClose={close}
             >
               {sheet.on === "bots" ? (
                 <BotsSheet
-                  title={sheet.item ? `Add ${sheet.item.name}` : "Your own server"}
-                  choices={choicesFor(sheet.item)}
+                  title={
+                    sheet.item
+                      ? `Add ${sheet.item.name}`
+                      : sheet.file
+                        ? "Import a canvas file"
+                        : "Your own server"
+                  }
+                  choices={choicesFor(sheet.item, sheet.file)}
                   onClose={close}
                   onPick={(to) => {
                     close()
                     if (sheet.item) void begin(sheet.item, to)
+                    else if (sheet.file) pickFile(to)
                     else show({ on: "own", for: to })
                   }}
                 />
@@ -851,7 +919,9 @@ function SignIn({
 /** The tab a listing's id belongs under, which says which hosts know it. */
 function tabOfId(id: string): MarketTab {
   const kind = id.split(":")[0]
-  return kind === "skill" || kind === "mcp" || kind === "plugin" ? TAB_OF[kind] : "discover"
+  return kind === "skill" || kind === "mcp" || kind === "plugin" || kind === "canvas"
+    ? TAB_OF[kind]
+    : "discover"
 }
 
 /** What several bots are asked for, each value once; one any of them must have is needed. */
@@ -882,10 +952,13 @@ function useSettled(typed: string) {
 }
 
 /**
- * The listings' pictures, a few at a time so a shelf of them never holds up what is being read, each
- * asked for once and let go with the place.
+ * The listings' pictures and a canvas's screenshots, a few at a time so a shelf of them never holds
+ * up what is being read, each asked for once and let go with the place.
  */
-function usePictures(hostFor: (id: string) => HostConnection | undefined): PictureOf {
+function usePictures(hostFor: (id: string) => HostConnection | undefined): {
+  pictureOf: PictureOf
+  screenOf: ScreenOf
+} {
   const askedOf = useRef(hostFor)
   useLayoutEffect(() => {
     askedOf.current = hostFor
@@ -899,29 +972,43 @@ function usePictures(hostFor: (id: string) => HostConnection | undefined): Pictu
     }
   }, [])
   const queueRef = useRef({ running: 0, waiting: [] as (() => void)[] })
-  return useCallback((id, cover) => {
-    const key = `${cover ? "cover" : "icon"} ${id}`
-    const before = kept.current.get(key)
-    if (before) return before
-    const queue = queueRef.current
-    const read = async () => {
-      if (queue.running >= PICTURES_AT_ONCE) await new Promise<void>((go) => queue.waiting.push(go))
-      queue.running += 1
-      try {
-        const host = askedOf.current(id)
-        return host && URL.createObjectURL(await marketPicture(host, id, cover))
-      } catch {
-        // No picture, or a host that couldn't get it: the listing keeps its glyph.
-        return undefined
-      } finally {
-        queue.running -= 1
-        queue.waiting.shift()?.()
+  const held = useCallback(
+    (key: string, id: string, load: (host: HostConnection) => Promise<Blob>) => {
+      const before = kept.current.get(key)
+      if (before) return before
+      const queue = queueRef.current
+      const read = async () => {
+        if (queue.running >= PICTURES_AT_ONCE)
+          await new Promise<void>((go) => queue.waiting.push(go))
+        queue.running += 1
+        try {
+          const host = askedOf.current(id)
+          return host && URL.createObjectURL(await load(host))
+        } catch {
+          // No picture, or a host that couldn't get it: the listing keeps its glyph.
+          return undefined
+        } finally {
+          queue.running -= 1
+          queue.waiting.shift()?.()
+        }
       }
-    }
-    const picture = read()
-    kept.current.set(key, picture)
-    return picture
-  }, [])
+      const picture = read()
+      kept.current.set(key, picture)
+      return picture
+    },
+    [],
+  )
+  return useMemo(
+    () => ({
+      pictureOf: (id, cover) =>
+        held(`${cover ? "cover" : "icon"} ${id}`, id, (host) => marketPicture(host, id, cover)),
+      screenOf: (id, number, theme) =>
+        held(`screen ${number} ${theme} ${id}`, id, (host) =>
+          marketScreen(host, id, number, theme),
+        ),
+    }),
+    [held],
+  )
 }
 
 /**

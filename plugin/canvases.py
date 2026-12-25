@@ -822,6 +822,30 @@ def source(path: Path, canvas_id: str) -> Optional[GallerySource]:
     return json.loads(row[0]) if row[0] else None
 
 
+def gallery_sources(path: Path) -> List[Tuple[str, GallerySource]]:
+    """Every canvas installed from a Gallery, by its id, with where it came from, and nothing else of
+    its record: the marketplace asks which listings a bot has, and a record's picture says nothing."""
+    if not path.exists():
+        return []
+    conn = connect(path)
+    try:
+        rows = conn.execute(
+            "SELECT id, source FROM canvases WHERE source IS NOT NULL AND source != ''"
+            " ORDER BY at DESC, rowid DESC"
+        ).fetchall()
+    finally:
+        conn.close()
+    found = []
+    for canvas_id, raw in rows:
+        try:
+            source = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(source, dict) and isinstance(source.get("slug"), str):
+            found.append((canvas_id, source))
+    return found
+
+
 def open_build(path: Path, canvas_id: str) -> bool:
     """Whether a build is working on this canvas, read outside the write lock.
 
@@ -2361,8 +2385,12 @@ def data_page(
     collection: Any,
     after: Any = None,
     limit: Any = None,
+    doc_id: Any = None,
 ) -> Dict[str, Any]:
     """One page of one collection, the key the next page starts after, and the collection's size.
+
+    ``doc_id`` asks for that one document instead, in the same shape: how a device reads a document
+    of a collection it didn't read ahead because of its weight.
 
     The page is a keyset on ``(collection, id)`` — the order every read here uses — so ``after``,
     the last id the caller holds, starts the page past it whether or not that document is still
@@ -2377,11 +2405,14 @@ def data_page(
         raise CanvasError("There is no such canvas.", 404)
     collection = _name(collection, "collection")
     after = _name(after, "id") if after else None
+    doc_id = _name(doc_id, "id") if doc_id else None
     size = _limit(limit)
     conn = connect(path)
     try:
         if not _exists(conn, canvas_id):
             raise CanvasError("There is no such canvas.", 404)
+        if doc_id is not None:
+            return canvas_docs.one(conn, canvas_id, collection, doc_id)
         return canvas_docs.page(conn, canvas_id, collection, after, size)
     finally:
         conn.close()
@@ -3245,7 +3276,8 @@ PLAN_SCHEMA = {
                 "type": "array",
                 "description": (
                     "The tests that check the draft, each a named script the host runs in the "
-                    "harness page. Leave it out where the change needs no test."
+                    "harness page. Leave it out where the change needs no test. A change to a "
+                    "published page goes live as soon as they all pass, so test what it changed."
                 ),
                 "items": {
                     "type": "object",

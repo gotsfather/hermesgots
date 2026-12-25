@@ -5,7 +5,11 @@ import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } 
 
 import { setLayout } from "@/lib/layout-choice"
 import { db, type Profile } from "@/lib/db"
+import { saveSettings } from "@/lib/device-settings"
+import { DEFAULT_PLACE_ORDER, canvasPlaceId } from "@/lib/place-order"
+import { notePlaceCanvases } from "@/lib/place-canvases"
 import { BotHubScreen } from "@/screens/bot-hub"
+import { closeSearch, searchNow } from "@/lib/search-open"
 import { click, find, mount, settle, until } from "./component-kit"
 
 // One bot at a time is what these screens show; Lineup, the default, has tests of its own.
@@ -80,7 +84,7 @@ test("page Back and browser Back both return to the page that opened the profile
   }
 })
 
-test("a sidebar selection discards the old drill-down above Chat", async () => {
+test("a sidebar selection goes on top of the page it was made on, so Back returns there", async () => {
   const wasRect = HTMLElement.prototype.getBoundingClientRect
   HTMLElement.prototype.getBoundingClientRect = () =>
     ({ width: 1400, height: 900, top: 0, left: 0, right: 1400, bottom: 900, x: 0, y: 0 }) as DOMRect
@@ -102,11 +106,7 @@ test("a sidebar selection discards the old drill-down above Chat", async () => {
       await click(find(`${side} [data-more-place="threads"]`))
       await at("threads")
       await click(find("[data-browser-back]"))
-      assert.equal(
-        address(),
-        route("chat"),
-        "the sidebar opens Threads directly over Chat, not over Settings",
-      )
+      await at("settings/appearance")
       await click(find(`${side} button[aria-label="Settings"]`))
       await at("settings")
       await click(
@@ -120,9 +120,9 @@ test("a sidebar selection discards the old drill-down above Chat", async () => {
           (b) => b.textContent?.trim() === "Search",
         ) ?? null,
       )
-      await at("search")
-      await click(find("[data-browser-back]"))
-      assert.equal(address(), route("chat"), "sidebar Search also opens over Chat")
+      assert.ok(searchNow().shown, "Search lies over the page")
+      await at("settings/appearance")
+      closeSearch()
     })
   } finally {
     HTMLElement.prototype.getBoundingClientRect = wasRect
@@ -367,5 +367,73 @@ test("a Shelf answer is addressable and browser Back and Forward restore it", as
     globalThis.fetch = realFetch
     await db.profiles.clear()
     localStorage.clear()
+  }
+})
+
+test("Back from a canvas opened from the sidebar returns to the page it was opened on", async () => {
+  const canvas = {
+    id: "budget",
+    title: "AI usage",
+    session_id: "s1",
+    chat_id: "",
+    version: 3,
+    pinned: false,
+    archived: false,
+    vault: false,
+    mark: "wallet",
+    builds: true,
+    foreign: false,
+    at: Date.now(),
+    docs_at: 0,
+    has_widget: false,
+    widget: null,
+  }
+  const place = canvasPlaceId("history", "budget")
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input)
+    const i = url.indexOf("/api/plugins/gots")
+    const path = i >= 0 ? url.slice(i + "/api/plugins/gots".length) : new URL(url).pathname
+    if (path === "/info") return new Response(JSON.stringify({ features: ["canvas"] }))
+    if (path === "/canvases") return new Response(JSON.stringify({ canvases: [canvas] }))
+    if (path.startsWith("/canvases/"))
+      return new Response(
+        JSON.stringify({ canvas: { ...canvas, html: "<p>Ok</p>", tools: [], grants: [] } }),
+      )
+    return new Promise(() => undefined)
+  }) as typeof fetch
+  await db.profiles.put({ ...profile, apiKey: "own" })
+  await saveSettings({
+    botPlaceOrders: { history: [...DEFAULT_PLACE_ORDER, place] },
+    botPlacePinCounts: { history: 4 },
+  })
+  notePlaceCanvases("history", [{ id: "budget", title: "AI usage", mark: "wallet" }])
+  try {
+    await mount(
+      <MemoryRouter initialEntries={[route("research")]}>
+        <HistoryControls />
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await settle()
+        await click(find('nav[aria-label="Places"] button[data-more-toggle]'))
+        await click(find(`[data-more-place="${place}"]`))
+        await at("canvas/budget")
+        await until(() => Boolean(find('main button[aria-label="Back to Research"]')), "its Back")
+        await click(find('main button[aria-label="Back to Research"]'))
+        await at("research")
+        await click(find("[data-browser-forward]"))
+        await at("canvas/budget")
+        await click(find("[data-browser-back]"))
+        await at("research")
+      },
+    )
+  } finally {
+    globalThis.fetch = realFetch
+    notePlaceCanvases("history", [])
+    await db.settings.clear()
+    await db.profiles.clear()
   }
 })

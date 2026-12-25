@@ -3,8 +3,8 @@
 // The shell asks its channel's feed a little after launch and then every few hours. A different build
 // is downloaded and put in place of the bundle on disk while the window stays open, and only then is
 // the user asked: restart now, or later, which is the next launch. There are two channels — Stable,
-// the dated releases, and Latest, every merge to main — and the page switches between them
-// through the two commands below.
+// the dated releases, and Latest, every merge to main — and the page switches between them, or
+// checks the picked one at once, through the commands below.
 //
 // A build made without the updater's public key (a local `tauri build`, a run before the repository
 // had a key) has no `plugins.updater` in its config, so it never checks: the plugin would refuse to
@@ -17,6 +17,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
 
+use tauri::async_runtime::Mutex as AsyncMutex;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_updater::UpdaterExt;
@@ -64,10 +65,47 @@ impl Channel {
     }
 }
 
-/// What the commands share with the checking thread: the chosen channel, and a way to wake it.
+/// What the commands share with the checking thread: the chosen channel, a way to wake it, the turn
+/// a check holds while it runs, and the build already put in place, if one is.
 pub struct Updates {
     channel: Mutex<Channel>,
     wake: Mutex<Option<Sender<()>>>,
+    /// One check at a time, whoever starts it, since two would download the same bundle over each
+    /// other. A second check waits its turn rather than failing, so a channel switched mid-check is
+    /// still checked at once, and the guard is dropped on every path out, a failed check included.
+    turn: AsyncMutex<()>,
+    installed: Mutex<Option<String>>,
+}
+
+/// What a check found.
+enum Checked {
+    /// This Mac runs the channel's build.
+    Current,
+    /// This check put the version in place.
+    Installed(String),
+    /// An earlier check did, and has asked to restart already.
+    Waiting(String),
+}
+
+/// Checks the picked channel now and installs what it names, for the thread and the button alike.
+async fn check(app: &AppHandle) -> Result<Checked, String> {
+    let updates = app.state::<Updates>();
+    let _turn = updates.turn.lock().await;
+    // Read after the turn: the check this one waited for may have installed the build already.
+    if let Some(version) = updates.installed.lock().unwrap().clone() {
+        return Ok(Checked::Waiting(version));
+    }
+    let channel = *updates.channel.lock().unwrap();
+    let found = install(app, channel)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(match found {
+        Some(version) => {
+            *updates.installed.lock().unwrap() = Some(version.clone());
+            Checked::Installed(version)
+        }
+        None => Checked::Current,
+    })
 }
 
 /// The file the choice is kept in, beside the app's other data; Stable when it is missing.
@@ -117,6 +155,23 @@ pub fn set_update_channel(
     Ok(())
 }
 
+/// Checks for an update now, from Settings: the version installed, which the restart question
+/// follows, or nothing when this is already the channel's build.
+#[tauri::command]
+pub async fn check_for_update(app: AppHandle) -> Result<Option<String>, String> {
+    if !configured(&app) {
+        return Err("this build doesn't update itself".into());
+    }
+    // Asked again for a build already waiting: the press is the user wanting the question back.
+    match check(&app).await? {
+        Checked::Current => Ok(None),
+        Checked::Installed(version) | Checked::Waiting(version) => {
+            ask_to_restart(&app, &version);
+            Ok(Some(version))
+        }
+    }
+}
+
 /// Starts the checks, once, at boot.
 pub fn start(app: &AppHandle) -> tauri::Result<()> {
     let (wake, woken) = mpsc::channel();
@@ -124,6 +179,8 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
     app.manage(Updates {
         channel: Mutex::new(stored_channel(app)),
         wake: Mutex::new(configured.then_some(wake)),
+        turn: AsyncMutex::new(()),
+        installed: Mutex::new(None),
     });
     if !configured {
         log::info!("no updater config in this build: it does not update itself");
@@ -141,15 +198,16 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
                 Ok(()) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
-            let channel = *app.state::<Updates>().channel.lock().unwrap();
-            match tauri::async_runtime::block_on(install(&app, channel)) {
+            match tauri::async_runtime::block_on(check(&app)) {
                 // Installed: the bundle on disk is the new one, so a later check would only fetch it
                 // again. One question, and the next launch is the new build either way.
-                Ok(Some(version)) => {
+                Ok(Checked::Installed(version)) => {
                     ask_to_restart(&app, &version);
                     return;
                 }
-                Ok(None) => {}
+                // The button installed it while this check waited its turn, and asked.
+                Ok(Checked::Waiting(_)) => return,
+                Ok(Checked::Current) => {}
                 // Offline, the feed unreachable, a bundle the user can't write: the app keeps working
                 // and the next check tries again.
                 Err(error) => log::warn!("update check failed: {error}"),

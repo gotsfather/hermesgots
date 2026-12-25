@@ -24,7 +24,7 @@ named, tagged or started unlike its line here fails the tests.
 - **Canvas** · `home` · New in the app · phone
   Every canvas in one grid: most as their card, the ones you chose as their live widget, with the bottom box offering Page and Widget and a + sheet of ideas and files.
 - **No canvases yet** · `empty` · New in the app · phone
-  The home keeps its title and Gallery, with one line in place of the grid, and the start box at the foot.
+  The home keeps its title, with one line in place of the grid, and the start box at the foot.
 - **A canvas** · `page` · Works today · phone
   The page the bot wrote, full screen. Change it or open its widget.
 - **Standalone** · `standalone` · Works today · phone
@@ -41,18 +41,18 @@ named, tagged or started unlike its line here fails the tests.
 - **Point at a part** · `point` · Works today · phone
   Tap a part of the page, then say what to change.
 - **Options** · `options` · Works today · phone
-  The … menu: widget, show as widget or card, pin, settings, home screen, archive, delete.
+  The … menu: widget, show as widget or card, pin, Places, settings, home screen, archive, delete.
 - **Settings** · `settings` · Works today · phone
   Mark, wiki backup, tools it may use, export.
 
 ### Widgets
 
 - **A canvas without a widget** · `makewidget` · Works today · phone
-  One box. The bot adds it and checks it like any change.
+  Its … menu offers Add widget, which starts the ask in its box for you to finish; the header has no Widget button until there is one.
 - **Every canvas as its card** · `cards` · New in the app · phone
   Nothing chosen yet: every canvas wears its card, a widget or not.
 - **Arrange the board** · `arrange` · New in the app · phone
-  Hold any tile: they wiggle, a drag moves the one held, a widget's corner handle makes it bigger or smaller, a press outside ends it.
+  Hold a tile: on a phone it alone wiggles, wider every tile does; a drag moves the one held, a widget's corner handle makes it bigger or smaller, a tap outside ends it.
 - **Choose a widget** · `picker` · Works today · phone
   Android’s picker when you add a Gots Canvas widget.
 
@@ -84,6 +84,11 @@ named, tagged or started unlike its line here fails the tests.
 - **Every bot’s canvases** · `everyone` · New in the app · desktop
   Picked in the Roster. Coins show whose canvas it is, on cards and widgets alike.
 
+### In Places
+
+- **In Places** · `places` · New in the app · desktop
+  Added from its … menu, a canvas stands among the sidebar's places and the phone's dock under its title and mark, and opens from there.
+
 ## Rules
 
 The board's own measures and rules for this screen, as the canvas wrote them.
@@ -94,7 +99,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The widget sheet's grid: 4 × 4 cells of 77 px with 16 px gaps, so two cells are one 170 px step;
   it scales down to fit a phone sheet.
 - One grid of square cells, about the 170 px a widget step is drawn at: 2 across on a phone, 4 on a
-  tablet, 6 on a desktop, each cell as tall as it is wide.
+  tablet, 6 on a desktop, each cell as tall as it is wide. The phone's layout counts its columns by
+  the grid's width, so a 768 px tablet held upright draws 4 across rather than twice-size cells.
 - A card takes 4×2 cells. A face takes its widget's size: 2×2, 4×2 or 4×4.
 - The grid packs densely, so a 2×2 face fills a gap a card leaves.
 - Changes beside a page: 380 px. On a phone they cover the page.
@@ -102,19 +108,32 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Where Canvas lives
 
 - Stays one of the places, after Threads.
-- Opens on the canvases: the title, its lead line and Gallery in one row, then the grid. No
-  second heading and no filters; archived canvases stand faded at the end of the grid.
+- Opens on the canvases: the title and its lead line, then the grid. No second heading and no
+  filters; archived canvases stand faded at the end of the grid.
+- The Gallery's canvases, and importing a canvas file, are in the Marketplace under Canvases
+  (ADR 0329). Canvas keeps a Gallery canvas's newer version, export and Delete.
 - A canvas opens full size. Changes sit beside it, or full screen on a phone.
 - Opened from its home-screen shortcut, a canvas stands on its own: no head, no list lane, no
   Places dock, edge to edge, and a back press arms the exit rather than stepping into the app.
 - Its header on a phone is the floating pieces a thread and a room have, 48px each: back, the mark
   and title in a pill, History, and the … menu, which holds Widget. Wider, it is a page's row: back,
-  the mark and title, Widget, History and the … menu, with words on a desktop alone.
+  the mark and title, Widget, History and the … menu, with words on a desktop alone; the menu leaves
+  Widget to that button.
 - Under the title it says only when it was last updated, its page or its data, whichever is newer,
   and nothing before its first version.
   A build under way is the edit button's to show on a phone and History's on a wider screen; the
   version is History's.
 - Pinning a canvas puts it first in your order; it can be dragged elsewhere after.
+- **Add to sidebar** is a different thing from **Pin to the top**: it puts the canvas in the bot's Places, the
+  sidebar's and the phone dock's shortcuts, at their foot (the end of More once More is drawn), and
+  moves no pinned place. It is drawn as the places are, its own mark at their icon's size
+  and ink with no plate of its own, and named by its title; it can be moved, pinned and unpinned in Edit places like any place, and **Remove
+  from sidebar** takes it out. The words say sidebar on every screen, the
+  phone's dock included. In Lineup it goes in Lineup's Places.
+  The arrangement syncs with the rest of Places, up to 12 canvases: a 13th is refused with a note,
+  never swapped for one already in. A canvas this device saw and a later read no longer has, or one
+  whose bot is gone, leaves Places; one added on another device and not read here yet stays, drawn
+  with the frame and named Canvas. Its open page stays a nested screen: no dock under it on a phone.
 
 ### The widget sheet
 
@@ -144,8 +163,10 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### Arranging
 
 - Hold any tile for about half a second to start arranging; the press that starts it opens
-  nothing. Every tile wiggles, a tap on a tile opens nothing, and a press anywhere else ends it.
-  There is no Done button.
+  nothing. On a phone only the tile held is arranged, one at a time: it alone wiggles and shows its
+  handle, and the rest of the list still scrolls. Wider, every tile wiggles. A tap on a tile being
+  arranged opens nothing; a tap anywhere else ends it, and a tap on another tile opens nothing
+  either. A scroll doesn't end it. There is no Done button.
 - Drag the held tile over another to move it there; the grid packs around it.
 - A face's corner handle drags it bigger or smaller among the sizes its widget allows (a tap on
   the handle steps to the next size). A card stays 4×2: to make it small, show it as its widget.
@@ -182,7 +203,7 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 ### What this needs, honestly
 
 - Works today: making, its files on a new canvas, changing, the plan and its OK, pointing, versions, widgets and their
-  pictures, the libraries a page can ask for, tools a page may use, the Gallery, import and export,
+  pictures, the libraries a page can ask for, tools a page may use, export,
   wiki backup, pin and archive.
 - New in the app: faces in the list, the grid, the new page chrome and every bot’s canvases in
   one list.

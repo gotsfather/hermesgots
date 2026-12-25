@@ -36,6 +36,7 @@ export function LocalVoiceBar({
   onStop,
   onSend,
   end,
+  stopGuideAnchor,
 }: {
   state: Exclude<VoiceState, "failed">
   /** The recognised words so far, in order. */
@@ -50,6 +51,7 @@ export function LocalVoiceBar({
   onSend: () => void
   /** Takes Send's place, as Lineup's box does to say who it sends to. */
   end?: ReactNode
+  stopGuideAnchor?: string
 }) {
   // Escape cancels the take, read before anything else that listens for it.
   useEffect(() => {
@@ -163,6 +165,7 @@ export function LocalVoiceBar({
                   <button
                     type="button"
                     aria-label="Stop"
+                    data-setup-anchor={stopGuideAnchor}
                     disabled={hearing}
                     onClick={here(onStop)}
                     className={cn(

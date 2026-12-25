@@ -8,9 +8,24 @@
 import { useEffect, useRef, useState } from "react"
 import { FrameIcon, LayoutGridIcon, PlusIcon } from "lucide-react"
 
-import { WIDGET_DEFAULT_REFRESH_MINUTES, WIDGET_DEFAULT_SIZE } from "@/lib/canvas-widget"
+import {
+  ADD_WIDGET_ASK,
+  WIDGET_DEFAULT_REFRESH_MINUTES,
+  WIDGET_DEFAULT_SIZE,
+} from "@/lib/canvas-widget"
 import type { CanvasMode } from "@/lib/canvas-document"
 import { orderKey, setCanvasOrder, toFront, useCanvasOrder } from "@/lib/canvas-order"
+import { canvasLines, notePlaceCanvases, type PlaceCanvases } from "@/lib/place-canvases"
+import {
+  DEFAULT_PLACE_ORDER,
+  canvasOfPlace,
+  canvasPlaceId,
+  isCanvasPlace,
+  MAX_PLACE_CANVASES,
+  withCanvasPlace,
+  type PlaceId,
+} from "@/lib/place-order"
+import { QUICK_PLACES } from "@/lib/places-navigation"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { Toast } from "./hub"
@@ -18,7 +33,6 @@ import { PageTitle, PageFrame } from "./page-frame"
 import { useDevice } from "./responsive"
 import { StartBox, StartSend, useStartChoice } from "./start-box"
 import {
-  GALLERY,
   SEED,
   SEED_FACES,
   STARTERS,
@@ -51,7 +65,6 @@ import {
   CanvasHome,
   CanvasCachedBoard,
   CanvasStartSheet,
-  GallerySheet,
   HomeScreenMock,
   CanvasMenu,
   DeleteSheet,
@@ -82,6 +95,7 @@ export type CanvasStart =
   | "loading"
   | "foreign"
   | "everyone"
+  | "places"
 
 type Seeded = CanvasView & { drawn: Drawn }
 type Sheet = CanvasSheet
@@ -99,13 +113,14 @@ const OPEN: Partial<Record<CanvasStart, string>> = {
   changes: "energy",
   building: "energy",
   foreign: "tip",
+  places: "energy",
 }
 
 const SHEET: Partial<Record<CanvasStart, Sheet>> = {
   widget: "widget",
   options: "options",
   settings: "settings",
-  makewidget: "widget",
+  makewidget: "options",
 }
 
 /** The seed as a moment starts it: one canvas building a change while it builds or its changes show. */
@@ -202,6 +217,15 @@ export function CanvasScreen({
   const [pointing, setPointing] = useState(start === "point")
   const [pointAt, setPointAt] = useState("")
   const order = useCanvasOrder()
+  /** This screen's own Places, which a canvas joins from its menu; the sample keeps them in memory. */
+  const [places, setPlaces] = useState<{ order: PlaceId[]; pinCount: number }>(() =>
+    withCanvasPlace(
+      [...DEFAULT_PLACE_ORDER],
+      QUICK_PLACES,
+      canvasPlaceId("hermes", "energy"),
+      start === "places",
+    ),
+  )
   const [ask, setAsk] = useState("")
   const [startFiles, setStartFiles] = useState<string[]>([])
   const [startPlus, setStartPlus] = useState(false)
@@ -211,12 +235,10 @@ export function CanvasScreen({
   ]
   const [startChoice, setStartChoice] = useStartChoice("hermes", "canvas", startChoices)
   const [change, setChange] = useState("")
-  const [widgetAsk, setWidgetAsk] = useState("")
   const [size, setSize] = useState<WidgetSize | null>(null)
   const [mode, setMode] = useState<CanvasMode>(appearanceMode)
   const [withData, setWithData] = useState(true)
   const [vault, setVault] = useState<Record<string, boolean>>({})
-  const [installed, setInstalled] = useState<Record<string, "busy" | "done">>({})
   const [toast, setToast] = useState("")
   const say = setToast
   const count = useRef(0)
@@ -354,6 +376,20 @@ export function CanvasScreen({
 
   // the home
   const mine = everyone ? canvases : canvases.filter((c) => c.bot === bot.id)
+  /** What Places draws for each canvas, as the live place notes it when its list is read. */
+  const placeLabels: PlaceCanvases = {}
+  for (const c of canvases)
+    (placeLabels[c.bot] ??= {})[c.id] = c.mark
+      ? { title: c.title, mark: c.mark }
+      : { title: c.title }
+  const labelsKey = JSON.stringify(placeLabels)
+  useEffect(() => {
+    for (const [owner, list] of Object.entries(JSON.parse(labelsKey) as PlaceCanvases))
+      notePlaceCanvases(
+        owner,
+        Object.entries(list).map(([id, c]) => ({ id, ...c })),
+      )
+  }, [labelsKey])
   const building = mine.filter((c) => c.build && c.build.phase !== "waiting")
   const waiting = mine.filter((c) => c.build?.phase === "waiting")
   const shown = shownCanvases(mine, order)
@@ -417,7 +453,6 @@ export function CanvasScreen({
       lead={lead}
       cards={shown.map((c) => tileOf(c))}
       empty={!mine.length}
-      onGallery={() => setSheet("gallery")}
     />
   )
 
@@ -432,7 +467,7 @@ export function CanvasScreen({
             setOpen(null)
             setChanges(false)
           }}
-          onWidget={() => setSheet("widget")}
+          onWidget={current.widget ? () => setSheet("widget") : undefined}
           onHistory={() => setChanges((o) => !o)}
           onMore={(button) => {
             menuFrom.current = button
@@ -565,15 +600,6 @@ export function CanvasScreen({
             setSheet("")
             say("Removing the widget is a change. The plan waits for your OK.")
           }}
-          ask={widgetAsk}
-          onAsk={setWidgetAsk}
-          onMake={() => {
-            const words = widgetAsk.trim()
-            if (!words) return
-            askChange(sheetC.id, words, true)
-            setWidgetAsk("")
-            say(`${botName(sheetC)} is planning the widget`)
-          }}
           onClose={() => {
             setSheet("")
             setSize(null)
@@ -585,7 +611,12 @@ export function CanvasScreen({
           canvas={current}
           anchor={menuFrom}
           settings
-          onWidget={() => setSheet("widget")}
+          onWidget={phone ? () => setSheet("widget") : undefined}
+          onAddWidget={() => {
+            setSheet("")
+            setChange(ADD_WIDGET_ASK)
+            setChanges(true)
+          }}
           face={Boolean(faceOf(current.id))}
           onFace={(on) => {
             setSheet("")
@@ -599,6 +630,19 @@ export function CanvasScreen({
                 toFront(was, shownCanvases(mine, was).map(orderKey), orderKey(current)),
               )
             patch(current.id, { pinned: !current.pinned })
+          }}
+          inPlaces={places.order.includes(canvasPlaceId(current.bot, current.id))}
+          onPlaces={(on) => {
+            setSheet("")
+            const next = withCanvasPlace(
+              places.order,
+              places.pinCount,
+              canvasPlaceId(current.bot, current.id),
+              on,
+            )
+            if (next.full) return say(`The sidebar holds ${MAX_PLACE_CANVASES} canvases at most.`)
+            setPlaces(next)
+            say(on ? "Added to sidebar" : "Removed from sidebar")
           }}
           onSettings={() => setSheet("settings")}
           onArchive={() => {
@@ -643,21 +687,6 @@ export function CanvasScreen({
             say(`${current.title} deleted`)
           }}
           onKeep={() => setSheet("")}
-        />
-      )}
-      {sheet === "gallery" && (
-        <GallerySheet
-          items={GALLERY}
-          installed={installed}
-          onInstall={(slug) => {
-            setInstalled((i) => ({ ...i, [slug]: "busy" }))
-            later(() => {
-              setInstalled((i) => ({ ...i, [slug]: "done" }))
-              say("Installed. It runs locked down until you trust it.")
-            }, 900)
-          }}
-          onImport={() => say("Pick a .canvas file")}
-          onClose={() => setSheet("")}
         />
       )}
       {toast && <Toast>{toast}</Toast>}
@@ -717,9 +746,20 @@ export function CanvasScreen({
     )
   }
 
+  const openPlace = current ? canvasPlaceId(current.bot, current.id) : undefined
   return (
     <PageFrame
       place="canvas"
+      current={openPlace && places.order.includes(openPlace) ? openPlace : undefined}
+      order={places.order}
+      pinCount={places.pinCount}
+      onOrder={(next, pinCount) => setPlaces({ order: next, pinCount })}
+      onGo={(next) => {
+        const of = isCanvasPlace(next) ? canvasOfPlace(next) : undefined
+        if (of) setOpen(of.id)
+        else if (next === "canvas") setOpen(null)
+      }}
+      lines={canvasLines(places.order, placeLabels)}
       bot={bot}
       superAgent={everyone}
       placeLines={{

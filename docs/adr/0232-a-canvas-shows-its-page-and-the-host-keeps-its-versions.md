@@ -1,5 +1,10 @@
 # A canvas is its page and its chat, and its page is always the latest
 
+**Amended on one point:** a new version loads out of sight while the version drawn before it stays on
+screen, and takes its place once it has drawn, or after ten seconds however far it got (`CanvasPage`
+in `app-next/src/components/canvas-frame.tsx`). For that moment the page on screen is the one before
+the latest. The rest stands.
+
 A canvas is two things a reader uses: its page and its chat. The page is the canvas, the thing made,
 ticked and read; the chat is how it is changed. Everything else the host keeps about a canvas is the
 host's own record of how the page got there.

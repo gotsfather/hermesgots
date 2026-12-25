@@ -22,7 +22,10 @@ import contextvars
 import importlib.util
 import logging
 import re
+from pathlib import Path
 from typing import Any, Callable, Dict, Optional
+
+from .profile_scope import same_home
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +66,8 @@ _REPEAT_HALLUCINATION = re.compile(
 )
 
 _ctx: Any = None
+# The profile whose plugin context ``_ctx`` is. ``ctx.media`` belongs to that profile alone.
+_owner: Optional[Path] = None
 _hearing: contextvars.ContextVar[Optional[Dict[str, str]]] = contextvars.ContextVar(
     "gots_hearing", default=None
 )
@@ -79,8 +84,9 @@ class Refused(Exception):
 
 def register(plugin_ctx: Any) -> None:
     """Keeps the context and, where it carries ``media``, the Hearing hook that rides it."""
-    global _ctx
+    global _ctx, _owner
     _ctx = plugin_ctx
+    _owner = _home()
     if client() is None:
         return
     hook = getattr(plugin_ctx, "register_hook", None)
@@ -91,11 +97,32 @@ def register(plugin_ctx: Any) -> None:
             logger.debug("gots: this Hermes didn't take the pre_transcription hook", exc_info=True)
 
 
+def _home() -> Optional[Path]:
+    try:
+        from hermes_constants import get_hermes_home
+    except ImportError:
+        return None
+    try:
+        return Path(get_hermes_home())
+    except Exception:
+        return None
+
+
 def client() -> Any:
-    """The host's ``PluginMedia`` where the context carries one; feature-detected, never version-checked."""
+    """The host's ``PluginMedia`` where the context carries one; feature-detected, never version-checked.
+
+    None for a request scoped to another profile than the one that registered Gots. A host serving
+    several profiles runs Gots's routes for all of them from the launch profile's plugin (ADR 0289),
+    and that profile's ``ctx.media`` refuses every other profile ("Media belongs to another
+    profile"). The internals path reads the scoped profile's own config, so it answers there.
+    """
     ctx = _ctx
     if ctx is None:
         return None
+    if _owner is not None:
+        here = _home()
+        if here is not None and not same_home(here, _owner):
+            return None
     try:
         media = getattr(ctx, "media", None)
     except Exception:

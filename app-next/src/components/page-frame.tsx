@@ -17,7 +17,7 @@ import { FloatButton } from "./float-button"
 import { FloatingFoot, useHeight } from "./floating-foot"
 import { HubScope } from "./hub-scope"
 import { PLACE_LINES, type PlaceLine } from "./menu-data"
-import type { HubPlaceId } from "./places"
+import type { PlaceId } from "./places"
 import { usePlacesChrome } from "./use-places-chrome"
 import { GotsHead, RAIL_NAME } from "./mark"
 import { PlacesPushFrame } from "./places-push-frame"
@@ -28,17 +28,22 @@ import { toneText, type Tone } from "./work-marks"
 
 interface FrameProps {
   /** The destination whose shortcut or More item is current. */
-  current?: HubPlaceId
+  current?: PlaceId
   /** The place this is, for Meetings and Research. */
-  place?: HubPlaceId
+  place?: PlaceId
   /** A place's own live line over the sidebar's usual ones. */
-  placeLines?: Partial<Record<HubPlaceId, PlaceLine>>
+  placeLines?: Partial<Record<PlaceId, PlaceLine>>
   /** The bot whose screen this is. */
   bot?: Bot
   /** Every bot's work in one, with no bot to switch: the sidebar and rail start at the places. */
   superAgent?: boolean
   /** This screen's own live status lines. */
-  lines?: Partial<Record<HubPlaceId, PlaceLine>>
+  lines?: Partial<Record<PlaceId, PlaceLine>>
+  /** The Places this screen draws, where a story keeps its own; the sample catalog otherwise. */
+  order?: readonly PlaceId[]
+  pinCount?: number
+  onOrder?: (next: PlaceId[], pinCount: number) => void
+  onGo?: (next: PlaceId) => void
   /** The box at the screen's foot, under its scrolling content. */
   foot?: ReactNode
   /** Sheets, menus and toasts, drawn over the whole frame. */
@@ -53,6 +58,10 @@ export function PageFrame({
   bot = BOTS[0],
   superAgent,
   lines,
+  order,
+  pinCount,
+  onOrder,
+  onGo,
   foot,
   over,
   children,
@@ -62,6 +71,10 @@ export function PageFrame({
   const chrome = usePlacesChrome({
     current: current ?? place ?? null,
     lines: superAgent ? { ...shown, chat: { ...shown.chat, name: "Bots" } } : shown,
+    order,
+    pinCount,
+    onOrder,
+    onGo,
     scope: bot.id,
   })
   const [footRef, footHeight] = useHeight()
@@ -222,11 +235,20 @@ export function PageTitle({
  * The way back from one project, session or routine to its home: the arrow alone, everywhere. Its
  * name says where it goes, or just "Back" where there is no page to name.
  */
-export function BackButton({ to, onClick }: { to?: string; onClick?: () => void }) {
+export function BackButton({
+  to,
+  onClick,
+  setupAnchor,
+}: {
+  to?: string
+  onClick?: () => void
+  setupAnchor?: string
+}) {
   return (
     <button
       type="button"
       aria-label={to ? `Back to ${to}` : "Back"}
+      data-setup-anchor={setupAnchor}
       onClick={onClick}
       className="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent"
     >

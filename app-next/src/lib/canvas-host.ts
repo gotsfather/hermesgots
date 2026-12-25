@@ -10,6 +10,7 @@
 import { widgetMetaOf, type CanvasWidgetMeta } from "@/lib/canvas-widget"
 import type { CanvasDoc, CanvasGrant } from "@/lib/canvas-bridge"
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from "@/lib/freshness"
+import { readAnswer } from "@/lib/host-answers"
 import { PluginRefused, pluginBlob, pluginCall, type HostConnection } from "@/lib/plugin-info"
 import { saveFile, type Staged } from "@/chat-next/attach"
 import { attachmentsText } from "@/lib/attachment-text"
@@ -30,8 +31,6 @@ export const CANVAS_FEATURES = {
   versions: "canvas_versions",
   /** Export and import as one file. */
   transfer: "canvas_transfer",
-  /** The Gallery. */
-  gallery: "canvas_gallery",
   /** A newer Gallery version of an installed canvas, offered and taken. */
   galleryUpdates: "canvas_gallery_updates",
   /** Widgets, whose source a device reads and draws. */
@@ -71,6 +70,8 @@ export interface HostBuild {
   requests: string[]
   /** The build's own session on the host: its run, read as a chat is. */
   session?: string
+  /** When it entered the step it is in, in ms. */
+  since?: number
 }
 
 /** A canvas's record, as the list carries it: no page. */
@@ -132,16 +133,6 @@ export interface HostLaneRow {
   session?: string
 }
 
-/** A canvas in the Gallery. */
-export interface GalleryEntry {
-  slug: string
-  title: string
-  summary: string
-  mark?: string
-  /** The plugin version it needs, where this host runs an older one. */
-  needs?: string
-}
-
 const text = (v: unknown) => (typeof v === "string" ? v : "")
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0)
 const strings = (v: unknown) =>
@@ -162,6 +153,7 @@ function buildOf(raw: unknown): HostBuild | undefined {
     ...(text(b.plan) ? { plan: text(b.plan) } : {}),
     requests: strings(b.requests),
     ...(text(b.session) ? { session: text(b.session) } : {}),
+    ...(typeof b.since === "number" && b.since > 0 ? { since: b.since } : {}),
   }
 }
 
@@ -255,20 +247,30 @@ export async function listCanvases(host: HostConnection, signal?: AbortSignal) {
   })
 }
 
-/** One canvas with the version its record points at, without its data. */
+/**
+ * One canvas with the version its record points at, without its data. The page last read stands
+ * in where the host doesn't answer — busy checking a build, or away — so a page once drawn is never
+ * taken off the screen by a read that didn't land (ADR 0292).
+ */
 export async function readCanvas(host: HostConnection, id: string, signal?: AbortSignal) {
-  return mustBe(pageOf(object(await pluginCall(host, root(id, "?docs=none"), { signal }))?.canvas))
+  const { value } = await readAnswer(host.baseUrl, "canvas-page", id, async () =>
+    mustBe(pageOf(object(await pluginCall(host, root(id, "?docs=none"), { signal }))?.canvas)),
+  )
+  return value
 }
 
-/** Every build this canvas has had, newest first. */
+/** Every build this canvas has had, newest first; the list last read where the host doesn't answer. */
 export async function readBuilds(host: HostConnection, id: string, signal?: AbortSignal) {
-  const body = object(await pluginCall(host, root(id, "/builds"), { signal }))
-  return Array.isArray(body?.builds)
-    ? body.builds.flatMap((b) => {
-        const row = laneRowOf(b)
-        return row ? [row] : []
-      })
-    : []
+  const { value } = await readAnswer(host.baseUrl, "canvas-builds", id, async () => {
+    const body = object(await pluginCall(host, root(id, "/builds"), { signal }))
+    return Array.isArray(body?.builds)
+      ? body.builds.flatMap((b) => {
+          const row = laneRowOf(b)
+          return row ? [row] : []
+        })
+      : []
+  })
+  return value
 }
 
 /**
@@ -414,12 +416,18 @@ export async function dataPage(
 ): Promise<{ docs: CanvasDoc[]; next: string | null; count: number }> {
   const query = new URLSearchParams({ limit: String(limit) })
   if (after) query.set("after", after)
-  const body = object(
+  return documentsOf(
     await pluginCall(host, root(id, `/data/${encodeURIComponent(collection)}?${query}`), {
       signal,
     }),
+    collection,
   )
-  const docs = Array.isArray(body?.documents)
+}
+
+/** The documents route's one answer: a page of a collection, or one document of it. */
+function documentsOf(raw: unknown, collection: string) {
+  const body = object(raw)
+  const docs: CanvasDoc[] = Array.isArray(body?.documents)
     ? body.documents.flatMap((d) => {
         const o = object(d)
         return o && text(o.id)
@@ -437,39 +445,22 @@ export async function dataPage(
   return { docs, next: text(body?.next) || null, count: num(body?.count) }
 }
 
-/** The Gallery's canvases. */
-export async function listGallery(
+/** One document of the canvas's own data, off a host whose catalogue weighs each collection. */
+export async function dataDoc(
   host: HostConnection,
+  id: string,
+  collection: string,
+  docId: string,
   signal?: AbortSignal,
-): Promise<GalleryEntry[]> {
-  const body = object(
-    await pluginCall(host, "/gallery", { signal: signal ?? AbortSignal.timeout(30_000) }),
+): Promise<CanvasDoc | undefined> {
+  const query = new URLSearchParams({ id: docId })
+  const { docs } = documentsOf(
+    await pluginCall(host, root(id, `/data/${encodeURIComponent(collection)}?${query}`), {
+      signal,
+    }),
+    collection,
   )
-  return Array.isArray(body?.canvases)
-    ? body.canvases.flatMap((c) => {
-        const o = object(c)
-        return o && text(o.slug)
-          ? [
-              {
-                slug: text(o.slug),
-                title: text(o.title) || text(o.slug),
-                summary: text(o.summary),
-                ...(text(o.mark) ? { mark: text(o.mark) } : {}),
-                ...(text(o.needs) ? { needs: text(o.needs) } : {}),
-              },
-            ]
-          : []
-      })
-    : []
-}
-
-/** A Gallery canvas installed, as a foreign canvas. */
-export async function installGallery(host: HostConnection, botId: string, slug: string) {
-  const answer = await pluginCall(host, "/gallery/install", {
-    body: { profile_id: botId, slug },
-    signal: AbortSignal.timeout(60_000),
-  })
-  return mustBe(canvasOf(object(answer)?.canvas))
+  return docs.find((d) => d.id === docId)
 }
 
 /** What the Gallery holds past an installed canvas: a newer version, the plugin it needs, or that the store no longer lists it. */

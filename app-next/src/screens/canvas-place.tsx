@@ -8,7 +8,7 @@
  * Which canvases show as their widget is kept on this device. The Android app pins a widget to the home screen
  * and hands the launcher's picker each bot's canvases (`lib/canvas-widget-native.ts`).
  */
-import { useLiveQuery } from "dexie-react-hooks"
+import { notePlaceCanvases } from "@/lib/place-canvases"
 import { FrameIcon, LayoutGridIcon, PlusIcon, RotateCcwIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
@@ -21,7 +21,6 @@ import {
   STARTERS,
   hasSettings,
   hueOf,
-  type GalleryView,
   type ToolView,
   type WidgetSize,
   leadParts,
@@ -29,7 +28,7 @@ import {
   type CanvasView,
   type CanvasSheet,
 } from "@/components/canvas-data"
-import { CanvasFrame } from "@/components/canvas-frame"
+import { CanvasPage } from "@/components/canvas-frame"
 import {
   BuildRun,
   EditMorph,
@@ -47,7 +46,6 @@ import {
   CanvasHome,
   CanvasCachedBoard,
   CanvasStartSheet,
-  GallerySheet,
   CanvasMenu,
   DeleteSheet,
   SettingsSheet,
@@ -83,7 +81,7 @@ import {
   type CanvasGrant,
 } from "@/lib/canvas-bridge"
 import type { CanvasMode } from "@/lib/canvas-document"
-import { IMPORT_MAX_BYTES, canvasFileName } from "@/lib/canvas-file"
+import { canvasFileName } from "@/lib/canvas-file"
 import { saveToDevice } from "@/lib/device-save"
 import {
   CANVAS_FEATURES as F,
@@ -94,11 +92,8 @@ import {
   exportCanvas,
   grantTool,
   checkGalleryUpdate,
-  importCanvas,
-  installGallery,
   updateFromGallery,
   listCanvases,
-  listGallery,
   makeCanvas,
   readBuilds,
   readCanvas,
@@ -112,8 +107,10 @@ import {
 } from "@/lib/canvas-host"
 import { canvasView, historyOf, isWorking, type HistoryRow } from "@/lib/canvas-view"
 import { forgetWidgetSource } from "@/lib/widget-source"
+import { forgetAnswer } from "@/lib/host-answers"
 import {
   WIDGET_CREATE_PROMPT,
+  ADD_WIDGET_ASK,
   WIDGET_DEFAULT_REFRESH_MINUTES,
   WIDGET_DEFAULT_SIZE,
   pictureStamp,
@@ -125,7 +122,6 @@ import {
   syncCanvasWidgetConfig,
   type WidgetBot,
 } from "@/lib/canvas-widget-native"
-import { db } from "@/lib/db"
 import { GALLERY_CHECK_MS, READ_TIMEOUT_MS } from "@/lib/freshness"
 
 /** How long after a change is sent the list is read at a build's pace, before the host names it. */
@@ -138,6 +134,7 @@ import { words as said } from "@/lib/profile-words"
 import { tell } from "@/lib/tell"
 import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
+import { useProfile } from "@/lib/shared-records"
 
 /** The canvas surface while its page version reads. */
 function CanvasPageSkeleton({ label }: { label: string }) {
@@ -182,6 +179,10 @@ export interface CanvasPlaceOptions {
   standalone?: boolean
   /** Lineup shows this bot's canvases among every bot's, so each card wears its bot's face. */
   lineup?: boolean
+  /** Whether a canvas stands in the hub's Places; left out where the hub has no Places to add to. */
+  inPlaces?: (id: string) => boolean
+  /** Adds a canvas to the hub's Places or takes it out. */
+  onPlaces?: (id: string, on: boolean) => void
 }
 
 /** This bot's canvases for Lineup's page, which draws every bot's together. */
@@ -190,7 +191,6 @@ export interface CanvasBoard {
   settled: boolean
   views: CanvasView[]
   cards: (Part & { canvas: CanvasView })[]
-  onGallery?: () => void
   make: (words: string, kind: string, files: Staged[], taken: () => void) => void
   over: ReactNode
 }
@@ -206,9 +206,10 @@ export const CANVAS_CHOICES = [
 
 export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const { onScreen, open, onOpen, backTo, onBack, onSearch, homeRow, standalone, lineup } = options
+  const { inPlaces, onPlaces } = options
   const device = useDevice()
   const phone = device === "phone"
-  const profile = useLiveQuery(() => db.profiles.get(bot.id), [bot.id])
+  const profile = useProfile(bot.id)
   const baseUrl = profile?.baseUrl
   const apiKey = profile?.apiKey
   const host = useMemo<HostConnection | undefined>(
@@ -257,26 +258,26 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const [change, setChange] = useState("")
   const [changeFiles, setChangeFiles] = useState<Staged[]>([])
   const changeFileInput = useRef<HTMLInputElement>(null)
-  const [widgetAsk, setWidgetAsk] = useState("")
+  /** Asks for the box's words to be focused, at their end: Add widget filled them in. */
+  const [boxFocus, setBoxFocus] = useState(0)
+  const boxAt = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<WidgetSize | null>(null)
   const [mode, setMode] = useState<CanvasMode>(theme)
   const [stamp, setStamp] = useState(0)
   const [withData, setWithData] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [gallery, setGallery] = useState<{ items?: GalleryView[]; note?: string }>({})
-  const [installed, setInstalled] = useState<Record<string, "busy" | "done">>({})
   // Asks wait their turn: a second tool asking while one is on screen is answered after it.
   const [asks, setAsks] = useState<{ tool: string; answer: (yes: boolean) => void }[]>([])
   const consent = asks[0]
-  const importer = useRef<HTMLInputElement>(null)
   const menuFrom = useRef<HTMLElement | null>(null)
 
   const list = read.list ?? []
   const record = open ? list.find((c) => c.id === open) : undefined
   const page: HostPage | undefined =
-    // The list's build is the fresh one: a page read before a build ended still carries it.
+    // The list's build is the fresh one: a page read before a build ended still carries it. The
+    // version stays the page's own: a newer one the list names is drawn once its page is read.
     record && read.page?.id === record.id
-      ? { ...read.page, ...record, build: record.build }
+      ? { ...read.page, ...record, version: read.page.version, build: record.build }
       : undefined
   const current = record ? canvasView(record, bot.id, now) : undefined
   const views = list.map((c) => canvasView(c, bot.id, now))
@@ -477,22 +478,39 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       read.put(back)
     })
 
-  const askWidget = (c: HostCanvas, words: string) =>
-    host &&
-    void write(async () => {
-      await askChange(host, c, `${WIDGET_CREATE_PROMPT} It shows: ${words}`)
-      setWidgetAsk("")
-      setSheet("")
-      setHurryUntil(Date.now() + HURRY_MS)
+  /** A canvas with no widget asks for one in its box, the words started for the reader to finish. */
+  const addWidget = () => {
+    setSheet("")
+    setChange((was) => (was.trim() ? `${was.trim()}\n\n${ADD_WIDGET_ASK}` : ADD_WIDGET_ASK))
+    if (phone) setComposing(true)
+    else {
+      setRunId("")
+      setPaneChoice(true)
+    }
+    setBoxFocus((n) => n + 1)
+  }
+  useEffect(() => {
+    if (!boxFocus) return
+    const next = requestAnimationFrame(() => {
+      const words = boxAt.current?.querySelector("textarea")
+      if (!words) return
+      words.focus()
+      words.setSelectionRange(words.value.length, words.value.length)
     })
+    return () => cancelAnimationFrame(next)
+  }, [boxFocus])
 
   const removeIt = (c: HostCanvas) =>
     host &&
     void write(async () => {
       await deleteCanvas(host, c.id)
       await forgetWidgetSource(host, c.id).catch(() => {})
+      await Promise.all(
+        ["canvas-page", "canvas-builds"].map((kind) => forgetAnswer(host.baseUrl, kind, c.id)),
+      ).catch(() => {})
       read.drop(c.id)
       setBoard((all) => all.filter((t) => !sameTile(t, { bot: bot.id, id: c.id })))
+      if (inPlaces?.(c.id)) onPlaces?.(c.id, false)
       setSheet("")
       onOpen(undefined)
     })
@@ -506,72 +524,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       const blob = await exportCanvas(host, c.id, withData)
       await saveToDevice(blob, canvasFileName(c.title))
     })
-
-  const importFile = (file: File) => {
-    if (!host) return
-    if (file.size > IMPORT_MAX_BYTES) return tell.error("A canvas file can be at most 9 MB.")
-    void write(async () => {
-      let pkg: unknown
-      try {
-        pkg = JSON.parse(await file.text())
-      } catch {
-        throw new Error("This file isn’t a Gots canvas.")
-      }
-      const { canvas, unmet } = await importCanvas(host, bot.id, pkg)
-      read.put(canvas)
-      setSheet("")
-      onOpen(canvas.id)
-      tell(
-        unmet?.length
-          ? `Imported. ${bot.name} has no server for ${unmet.join(", ")}.`
-          : "Imported. It runs locked down until you trust it.",
-      )
-    })
-  }
-
-  const openGallery = () => {
-    setSheet("gallery")
-    if (!host || gallery.items) return
-    setGallery({})
-    listGallery(host)
-      .then((all) => {
-        const ready = all.filter((g) => !g.needs)
-        const later = all.length - ready.length
-        setGallery({
-          items: ready.map((g) => ({
-            slug: g.slug,
-            title: g.title,
-            what: g.summary,
-            ...(g.mark ? { mark: g.mark } : {}),
-            hue: hueOf(g.slug),
-          })),
-          ...(later
-            ? {
-                note: `${later} more need a newer Gots plugin on ${bot.host}.`,
-              }
-            : !all.length
-              ? { note: "The Gallery is empty right now." }
-              : {}),
-        })
-      })
-      // No items kept, so opening it again tries again.
-      .catch((error: unknown) => setGallery({ note: said(error, "Couldn’t open the Gallery") }))
-  }
-  const install = (slug: string) => {
-    if (!host) return
-    setInstalled((i) => ({ ...i, [slug]: "busy" }))
-    installGallery(host, bot.id, slug).then(
-      (c) => {
-        read.put(c)
-        setInstalled((i) => ({ ...i, [slug]: "done" }))
-        tell("Installed. It runs locked down until you trust it.")
-      },
-      (error: unknown) => {
-        setInstalled((was) => Object.fromEntries(Object.entries(was).filter(([k]) => k !== slug)))
-        tell.error(said(error, "Couldn’t install it"))
-      },
-    )
-  }
 
   const faceOf = (id: string) => board.find((t) => sameTile(t, { bot: bot.id, id }))
   const toggleFace = (c: HostCanvas, on: boolean, at?: WidgetSize) => {
@@ -754,16 +706,14 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         lead={lead}
         cards={shown.map(canvasCard)}
         empty={!mine.length}
-        onGallery={has(F.gallery) ? openGallery : undefined}
       />
     )
 
   // --- one canvas ---------------------------------------------------------------------------
-  const history = page
-    ? historyOf(read.lane, record?.build, page.keptFrom, now, page.version)
-    : record
-      ? historyOf(read.lane, record.build, 0, now, 0)
-      : []
+  // History is drawn from what was last read of the builds, whether or not the page has landed.
+  const history = record
+    ? historyOf(read.lane, record.build, page?.keptFrom ?? 0, now, page?.version ?? record.version)
+    : []
   const working = isWorking(record?.build) ? record.build : undefined
   // A first version's run stands open in the pane while it builds, the way it does over a phone.
   const run = runId
@@ -839,30 +789,32 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const runSub = (row: HistoryRow) => (row.kind === "version" ? row.line : row.asks.at(-1))
 
   const box = record && (
-    <ChangeBox
-      value={change}
-      onChange={setChange}
-      onSend={sendChange}
-      planning={current?.build?.phase === "waiting"}
-      label={
-        current?.build?.phase === "waiting"
-          ? undefined
-          : working
-            ? record.version
-              ? "Add to this change…"
-              : "Add to the ask…"
-            : undefined
-      }
-      pointAt={point?.label}
-      onPoint={record.version ? () => setPointing(true) : undefined}
-      onUnpoint={() => setPoint(undefined)}
-      onAdd={() => changeFileInput.current?.click()}
-      onPasteFiles={addChangeFiles}
-      files={changeFiles.map(({ id, file }) => ({
-        name: file.name,
-        onRemove: () => setChangeFiles((all) => all.filter((one) => one.id !== id)),
-      }))}
-    />
+    <div ref={boxAt} className="contents">
+      <ChangeBox
+        value={change}
+        onChange={setChange}
+        onSend={sendChange}
+        planning={current?.build?.phase === "waiting"}
+        label={
+          current?.build?.phase === "waiting"
+            ? undefined
+            : working
+              ? record.version
+                ? "Add to this change…"
+                : "Add to the ask…"
+              : undefined
+        }
+        pointAt={point?.label}
+        onPoint={record.version ? () => setPointing(true) : undefined}
+        onUnpoint={() => setPoint(undefined)}
+        onAdd={() => changeFileInput.current?.click()}
+        onPasteFiles={addChangeFiles}
+        files={changeFiles.map(({ id, file }) => ({
+          name: file.name,
+          onRemove: () => setChangeFiles((all) => all.filter((one) => one.id !== id)),
+        }))}
+      />
+    </div>
   )
 
   // A first build on a phone: its run where the page will be, the phases over it.
@@ -904,7 +856,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             historyOpen={phone ? historySheet : paneOpen}
             backLabel={backTo}
             onBack={() => onOpen(undefined)}
-            onWidget={widgetsOffered ? () => setSheet("widget") : undefined}
+            onWidget={widgetsOffered && record.widget ? () => setSheet("widget") : undefined}
             onHistory={() => (phone ? setHistorySheet(true) : setPaneChoice(!paneOpen))}
             onMore={(button) => {
               menuFrom.current = button
@@ -930,8 +882,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         {!standalone && pointing && <PointBand onCancel={() => setPointing(false)} />}
         <div className="relative flex min-h-0 flex-1 flex-col">
           {page?.version ? (
-            <CanvasFrame
-              key={`${page.id}:${page.version}`}
+            <CanvasPage
               host={host}
               page={page}
               pointing={pointing}
@@ -949,7 +900,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
               }}
               className="m-loaded flex-1"
             />
-          ) : record.version && !page ? (
+          ) : record.version ? (
             <CanvasPageSkeleton label="Reading the canvas…" />
           ) : (
             (firstRun ??
@@ -1047,7 +998,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   const over = (
     <>
       <Presence>
-        {sheet === "widget" && record && current && host && (
+        {sheet === "widget" && record?.widget && current && host && (
           <WidgetSheet
             key="widget"
             canvas={current}
@@ -1085,9 +1036,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                 (ok) => ok && setSheet(""),
               )
             }
-            ask={widgetAsk}
-            onAsk={setWidgetAsk}
-            onMake={() => askWidget(record, widgetAsk.trim())}
             onClose={() => {
               setSheet("")
               setSize(null)
@@ -1140,7 +1088,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             canvas={current}
             anchor={menuFrom}
             settings={Boolean(settingsOf && hasSettings(settingsOf))}
-            onWidget={widgetsOffered ? () => setSheet("widget") : undefined}
+            // A wider screen's header has its own Widget button, so the menu doesn't say it twice.
+            onWidget={widgetsOffered && phone ? () => setSheet("widget") : undefined}
+            onAddWidget={widgetsOffered && !standalone ? addWidget : undefined}
             face={Boolean(faceOf(record.id))}
             onFace={(on) => {
               setSheet("")
@@ -1154,6 +1104,15 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
                 )
               patch(record, { pinned: !record.pinned })
             }}
+            inPlaces={inPlaces?.(record.id)}
+            onPlaces={
+              onPlaces
+                ? (on) => {
+                    setSheet("")
+                    onPlaces(record.id, on)
+                  }
+                : undefined
+            }
             onSettings={() => setSheet("settings")}
             onHomeShortcut={
               canPinCanvas()
@@ -1188,17 +1147,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             canvas={current}
             onDelete={() => removeIt(record)}
             onKeep={() => setSheet("")}
-          />
-        )}
-        {sheet === "gallery" && (
-          <GallerySheet
-            key="gallery"
-            items={gallery.items ?? []}
-            installed={installed}
-            onInstall={install}
-            onImport={has(F.transfer) ? () => importer.current?.click() : undefined}
-            note={gallery.note ?? (gallery.items ? undefined : "Opening the Gallery…")}
-            onClose={() => setSheet("")}
           />
         )}
         {consent && (
@@ -1255,17 +1203,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
           if (picked.length) addChangeFiles(picked)
         }}
       />
-      <input
-        ref={importer}
-        type="file"
-        accept=".json,application/json"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ""
-          if (file) importFile(file)
-        }}
-      />
     </>
   )
 
@@ -1285,7 +1222,6 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       node: canvasCard(c),
       canvas: c,
     })),
-    onGallery: has(F.gallery) ? openGallery : undefined,
     make: (words, kind, files, taken) =>
       makeIt(startAs(words, kind), files, taken, kind === "widget"),
     over,
@@ -1396,20 +1332,44 @@ function tellLauncher(owner: WidgetBot, list: HostCanvas[]) {
   }
 }
 
-/** The open canvas's page, read again only when its version or trust moved, and its builds. */
+/** How many canvases keep what was last read of them, so one opened again draws at once. */
+const OPENED_KEPT = 6
+
+/** What was read of a canvas, kept as the newest of the few held. */
+function keepOpened(details: Record<string, Opened>, id: string, opened: Opened) {
+  const rest = { ...details }
+  delete rest[id]
+  const ids = Object.keys(rest)
+  for (const old of ids.slice(0, Math.max(0, ids.length - OPENED_KEPT + 1))) delete rest[old]
+  return { ...rest, [id]: opened }
+}
+
+/**
+ * The open canvas's page, read again when its version or trust moved (or `again`, as it opens), and
+ * its builds. Each read stands on its own: one that doesn't land leaves what was last read of it, so
+ * a host slow to answer while it checks a build never takes the page or its History off the screen.
+ */
 async function readOpened(
   host: HostConnection,
   record: HostCanvas,
   had: Opened | undefined,
   signal: AbortSignal,
+  again = false,
 ): Promise<Opened> {
   const fresh =
-    had?.page && had.page.version === record.version && had.page.foreign === record.foreign
-  const [page, lane] = await Promise.all([
+    !again &&
+    had?.page &&
+    had.page.version === record.version &&
+    had.page.foreign === record.foreign
+  const [page, lane] = await Promise.allSettled([
     fresh ? had.page : readCanvas(host, record.id, signal),
-    readBuilds(host, record.id, signal).catch(() => had?.lane ?? []),
+    readBuilds(host, record.id, signal),
   ])
-  return { page, lane }
+  if (page.status === "rejected" && lane.status === "rejected" && !had) throw page.reason
+  return {
+    page: page.status === "fulfilled" ? page.value : had?.page,
+    lane: lane.status === "fulfilled" ? lane.value : (had?.lane ?? []),
+  }
 }
 
 /**
@@ -1436,26 +1396,40 @@ function useCanvases(
       const signal = AbortSignal.any([stop, AbortSignal.timeout(READ_TIMEOUT_MS)])
       const list = await listCanvases(h, signal)
       syncBoard(owner.id, list)
+      notePlaceCanvases(owner.id, list)
       tellLauncher(owner, list)
       const record = open ? list.find((c) => c.id === open) : undefined
+      // The open canvas's reads have their own time, not what the list's read left of it.
       const opened = record
-        ? await readOpened(h, record, was?.details[record.id], signal).catch(() => undefined)
+        ? await readOpened(
+            h,
+            record,
+            was?.details[record.id],
+            AbortSignal.any([stop, AbortSignal.timeout(READ_TIMEOUT_MS)]),
+          ).catch(() => undefined)
         : undefined
       return (now) => ({
         ...now,
         items: list,
         failed: false,
-        // Only the open canvas is held on its own; one closed is read afresh when it opens again.
-        details: record && opened ? { [record.id]: opened } : record ? now.details : {},
-        unread: record && !opened ? [record.id] : [],
+        // A few canvases keep what was read of them, so one opened again draws its last version
+        // while it is read afresh.
+        details: record && opened ? keepOpened(now.details, record.id, opened) : now.details,
+        unread: record && !opened && !now.details[record.id] ? [record.id] : [],
       })
     },
     readOne: async (h, id, signal) => {
       const was = heldByHost.get(`${h.baseUrl}\n${h.apiKey}`)
       const record = was?.items?.find((c) => c.id === id)
-      return record
-        ? readOpened(h, record, was?.details[id], signal)
-        : { page: await readCanvas(h, id, signal), lane: [] }
+      // Opened again, its page is read afresh, and what it last showed stands until that lands.
+      if (record) return readOpened(h, record, was?.details[id], signal, true)
+      // Side by side, so a slow page never eats its builds' time, and a page that fails is no
+      // reason to skip them.
+      const [page, lane] = await Promise.all([
+        readCanvas(h, id, signal),
+        readBuilds(h, id, signal).catch(() => []),
+      ])
+      return { page, lane }
     },
   })
   const opened = open ? held?.details[open] : undefined

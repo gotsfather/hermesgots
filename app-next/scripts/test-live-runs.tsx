@@ -59,3 +59,18 @@ test("an expected session counts running and leaves the host answer alone", () =
   assert.equal(host.running.has("s2"), false, "the host answer keeps its own running set")
   assert.equal(merged.runs.s1, "r1", "the host run id still stands")
 })
+
+test("a wait's end is told on this device's clock, and a poll's jitter changes nothing", () => {
+  const answer = (now: number) =>
+    parseLiveRuns({
+      waiting: { s1: { kind: "question", count: 1, ends_at: 1_000_000 }, s2: { kind: "plan" } },
+      ran_out: { s3: { kind: "approval", at: 5 }, s4: { kind: "sudo", at: 5 } },
+      now,
+    })
+  const near = answer(Date.now() + 800)
+  assert.equal(near.waiting.s1.endsAt, 1_000_000, "a second is travel, not a wrong clock")
+  assert.equal(near.waiting.s2.endsAt, undefined, "no limit, no time")
+  assert.equal(sameLiveRuns(near, answer(Date.now() - 900)), true)
+  assert.equal(answer(Date.now() + 3_600_000).waiting.s1.endsAt, 1_000_000 - 3_600_000)
+  assert.deepEqual(near.ranOut, { s3: { kind: "approval", at: 5 } }, "only kinds a row can say")
+})

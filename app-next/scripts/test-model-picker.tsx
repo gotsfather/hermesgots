@@ -361,3 +361,122 @@ test("a list BenchLM doesn't rank carries a detail line instead of a score", asy
     },
   )
 })
+
+test("speech guide's refresh anchor is the exact button; its model list is separate", async () => {
+  let refreshed = 0
+  await mount(
+    <ModelChooser
+      setupAnchor="host-stt-model-picker"
+      botName="Hermes"
+      menu={MENU}
+      recent={[]}
+      onPick={() => undefined}
+      onRefresh={() => refreshed++}
+      onClose={() => undefined}
+    />,
+    async () => {
+      const refresh = find('[data-setup-anchor="host-stt-model-picker"]')
+      const list = find('[data-setup-anchor="host-stt-model-list"]')
+      assert.equal(refresh?.tagName, "BUTTON")
+      assert.equal(refresh?.getAttribute("aria-label"), "Ask Hermes for its models again")
+      assert.ok(list?.contains(rowNamed("OpenAI")))
+      assert.ok(!list?.contains(refresh))
+      assert.equal(refresh?.parentElement?.hasAttribute("data-setup-anchor"), false)
+      await click(refresh)
+      assert.equal(refreshed, 1)
+    },
+  )
+})
+
+test("ordinary model picker exposes no speech guide anchors", async () => {
+  await mount(
+    <ModelChooser
+      botName="Hermes"
+      menu={MENU}
+      recent={[]}
+      onPick={() => undefined}
+      onRefresh={() => undefined}
+      onClose={() => undefined}
+    />,
+    async () => {
+      assert.equal(find("[data-setup-anchor]"), null)
+    },
+  )
+})
+
+test("speech guide list follows actual provider and model counts rather than growing with the viewport", async () => {
+  for (const count of [1, 2, 4]) {
+    const providers = Array.from({ length: count }, (_, n) => ({
+      slug: `provider-${n}`,
+      name: `Provider ${n}`,
+      models: Array.from({ length: count }, (_, m) => `model-${m}`),
+    }))
+    await mount(
+      <ModelChooser
+        setupAnchor="host-stt-model-refresh"
+        botName="Hermes"
+        menu={{ providers }}
+        none={null}
+        ranked={false}
+        recent={[]}
+        onPick={() => undefined}
+        onRefresh={() => undefined}
+        onClose={() => undefined}
+      />,
+      async () => {
+        const assertList = () => {
+          const content = find('[data-setup-anchor="host-stt-model-list"]')
+          const viewport = find('[data-setup-clip="host-stt-model-list"]')
+          assert.ok(content)
+          assert.equal(content.parentElement, viewport)
+          assert.ok(viewport?.classList.contains("overflow-y-auto"))
+          assert.ok(!viewport?.hasAttribute("data-setup-anchor"))
+          assert.ok(content.classList.contains("shrink-0"))
+          assert.ok(!content.classList.contains("flex-auto"))
+          assert.equal(content.querySelectorAll("button").length, count)
+          return content
+        }
+        const providersList = assertList()
+        assert.match(providersList.textContent ?? "", /Providers/)
+        await click(providersList.querySelector("button"))
+        const modelsList = assertList()
+        assert.equal(
+          modelsList.querySelector("button")?.getAttribute("aria-label"),
+          "model-0, Provider 0",
+        )
+        await click(find('[aria-label="All providers"]'))
+        assert.match(assertList().textContent ?? "", /Providers/)
+      },
+    )
+  }
+})
+
+test("loading, empty and failed speech lists anchor their real status content, not placeholder viewport", async () => {
+  for (const menu of [undefined, { providers: [] }, null]) {
+    await mount(
+      <ModelChooser
+        setupAnchor="host-stt-model-refresh"
+        botName="Hermes"
+        menu={menu}
+        none={null}
+        ranked={false}
+        recent={[]}
+        onPick={() => undefined}
+        onRefresh={() => undefined}
+        onClose={() => undefined}
+      />,
+      async () => {
+        const content = find('[data-setup-anchor="host-stt-model-list"]')
+        assert.ok(content)
+        assert.ok(content.classList.contains("shrink-0"))
+        assert.ok(!content.classList.contains("flex-auto"))
+        assert.equal(content.parentElement, find('[data-setup-clip="host-stt-model-list"]'))
+        assert.equal(content.querySelectorAll("button").length, 0)
+        if (menu === undefined) assert.equal(content.getAttribute("role"), "status")
+        else if (menu === null) assert.match(content.textContent ?? "", /Couldn’t read/)
+        else assert.match(content.textContent ?? "", /lists no other models/)
+        assert.equal(find('[data-setup-anchor="host-stt-model-refresh"]')?.tagName, "BUTTON")
+      },
+    )
+  }
+})

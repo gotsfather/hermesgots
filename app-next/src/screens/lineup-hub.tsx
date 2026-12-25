@@ -10,7 +10,7 @@ import { useLocation, useParams } from "react-router"
 
 import type { Bot } from "@/components/bots"
 import { FloatButton } from "@/components/float-button"
-import { Hub } from "@/components/hub"
+import { Hub, HubScreen } from "@/components/hub"
 import {
   LineupPage,
   LineupSub,
@@ -21,10 +21,13 @@ import {
 import { GotsHead, Mark, Redirect } from "@/components/mark"
 import { PageTitle, PhoneTop } from "@/components/page-frame"
 import { PhoneMenuDrawer } from "@/components/phone-drawer"
-import { HUB_PLACES, isHubPlace, type HubPlaceId } from "@/components/places"
+import { HUB_PLACES, isHubPlace, type HubPlaceId, type PlaceId } from "@/components/places"
+import { canvasOfPlace, isCanvasPlace } from "@/lib/place-order"
+import { canvasLines, shownPlaces, usePlaceCanvases } from "@/lib/place-canvases"
 import { Presence } from "@/components/presence"
-import { Responsive, useDevice } from "@/components/responsive"
-import { SidebarFoot, SidebarThreads } from "@/components/sidebar"
+import { useDevice } from "@/components/responsive"
+import { SidebarFoot } from "@/components/sidebar"
+import { SidebarThreads } from "@/components/sidebar-threads"
 import { ThreadRow } from "@/components/thread-row"
 import type { ThreadsSend } from "@/components/thread-start"
 import type { LaterRow, Thread } from "@/components/threads-data"
@@ -40,8 +43,10 @@ import { lineupLines } from "@/lib/lineup-lines"
 import { marketAt } from "@/lib/market-features"
 import { changePage, type PagePattern } from "@/lib/motion"
 import { leaveOverlays } from "@/lib/overlay-back"
+import { openSearch } from "@/lib/search-open"
 import { isSettingsSection, type SettingsSectionId } from "@/lib/settings-sections"
 import { tell } from "@/lib/tell"
+import { todayActions } from "@/lib/today-actions"
 import {
   archiveThreads,
   markRead,
@@ -68,7 +73,7 @@ const LineupMarket = lazy(() =>
   import("./lineup-market").then((m) => ({ default: m.LineupMarket })),
 )
 
-type Page = HubPlaceId | "search" | "settings"
+type Page = HubPlaceId | "settings"
 
 /** The places that gather every bot's own board (`components/lineup-gather.tsx`). */
 const GATHERED: Partial<Record<Page, ComponentType<LineupPlaceProps>>> = {
@@ -91,9 +96,9 @@ interface Opened {
 
 export function LineupScreen() {
   return (
-    <Responsive className="h-dvh">
+    <HubScreen>
       <Lineup />
-    </Responsive>
+    </HubScreen>
   )
 }
 
@@ -117,7 +122,7 @@ function Lineup() {
   const section = head === "settings" && isSettingsSection(sub) ? sub : undefined
   const inMarket = head === "market" && marketAt(sub, search) !== undefined
   if (
-    !(isHubPlace(head) || head === "search" || head === "settings") ||
+    !(isHubPlace(head) || head === "settings") ||
     (sub !== undefined && !section && !inMarket)
   )
     return <Redirect to={lineupPath()} replace />
@@ -156,12 +161,18 @@ function LineupFor({
   const name =
     page === "chat"
       ? "Bots"
-      : (HUB_PLACES.find((p) => p.id === page)?.name ??
-        (page === "settings" ? "Settings" : "Search"))
-  const { visit, back, fromRoot, backTo } = useHubNavigation(lineupPath(), name)
+      : (HUB_PLACES.find((p) => p.id === page)?.name ?? "Settings")
+  const { visit, back, backTo } = useHubNavigation(lineupPath(), name)
   useBubbleMirror()
   useBubbleTakeaways()
-  const [order, saveOrder, pinCount] = usePlaceOrder(LINEUP_ID)
+  const [savedOrder, saveOrder, pinCount] = usePlaceOrder(LINEUP_ID)
+  const placeCanvases = usePlaceCanvases()
+  /** The canvases added to Places, less any this device knows are gone. */
+  const order = shownPlaces(
+    savedOrder,
+    placeCanvases,
+    listed.map((b) => b.id),
+  )
   const [wideMoreOpen, saveWideMoreOpen] = useWidePlacesMore()
   const [drawer, setDrawer] = useState(false)
   const [newBot, setNewBot] = useState(false)
@@ -180,7 +191,8 @@ function LineupFor({
   }
   const go = (next: Page, state?: Opened) => {
     if (next === page && !state) return setDrawer(false)
-    turn(() => fromRoot(lineupPath(next), state), "top")
+    // A place from the sidebar goes on top of the page you were on, so Back returns to it.
+    turn(() => visit(lineupPath(next), state ? { state } : undefined), "top")
   }
   /** Something of one bot's, in that bot's own screens. */
   const openIn = (bot: string, path: string, state?: unknown) =>
@@ -220,7 +232,7 @@ function LineupFor({
         search="Search every bot"
         count={count}
         onMenu={() => setDrawer(true)}
-        onSearch={() => go("search")}
+        onSearch={openSearch}
         end={end}
       >
         {title}
@@ -287,8 +299,13 @@ function LineupFor({
     later: work.later,
     onOpen: openRow,
     onLater: openLater,
+    ...todayActions(work.ownerOf),
   }
-  const lines = useMemo(() => lineupLines(work.rows, work.mains, work.jobs), [work])
+  // Only the full sidebar has Today under its places: the rail and the phone's dock say the waits.
+  const lines = useMemo(
+    () => lineupLines(work.rows, work.mains, work.jobs, device === "desktop"),
+    [work, device],
+  )
 
   // The other places gather every bot's board into one page, which fills the hub's own slots.
   const Gathered = GATHERED[page]
@@ -308,6 +325,7 @@ function LineupFor({
                     section={section}
                     backTo={backTo}
                     hostUrl={hostKey}
+                    onHostStt={(id) => openIn(id, "profile", { replayGuide: "host-stt" })}
                     onOpen={(id) => turn(() => visit(lineupPath(`settings/${id}`)), "settings")}
                     onOpenHost={(url) =>
                       turn(
@@ -353,9 +371,13 @@ function LineupFor({
       wideMoreOpen={wideMoreOpen}
       onWideMoreOpen={saveWideMoreOpen}
       placesScope={phone ? `${LINEUP_ID}:${location.key}` : LINEUP_ID}
-      lines={lines}
-      onGo={go}
-      onSearch={() => go("search")}
+      lines={{ ...lines, ...canvasLines(order, placeCanvases) }}
+      onGo={(next: PlaceId) => {
+        if (!isCanvasPlace(next)) return go(next)
+        const of = canvasOfPlace(next)
+        if (of) openIn(of.bot, `canvas/${encodeURIComponent(of.id)}`)
+      }}
+      onSearch={openSearch}
       threads={side}
       onNewThread={newThread}
       onNewCode={newCode}

@@ -6,23 +6,22 @@
 import {
   BadgeCheckIcon,
   CheckIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
-  LayoutGridIcon,
-  ListFilterIcon,
-  PlugIcon,
   PlusIcon,
-  PuzzleIcon,
-  SparklesIcon,
   type LucideIcon,
 } from "lucide-react"
 import type { ReactNode, Ref } from "react"
 
 import { cn } from "@/lib/utils"
 import type { Bot } from "./bots"
+import { hueOf } from "./canvas-data"
+import { CanvasMark } from "./canvas-parts"
 import { CoinFace } from "./coin-face"
 import { KIND_NAME, type MarketItem, type MarketTab, type Shelf, type Tint } from "./market-item"
 import { MARKET_MARKS, type MarketMark } from "./market-marks"
-import { usePicture } from "./market-picture"
+import { usePicture, useScreen } from "./market-picture"
+import { PillTabs } from "./pill-tabs"
 import { Spinner } from "./ui/spinner"
 
 const TINTS: Record<Tint, string> = {
@@ -52,6 +51,16 @@ export function ItemIcon({
   const mark: MarketMark | undefined = item.mark && MARKET_MARKS[item.mark]
   const Glyph = item.glyph ?? PlusIcon
   const picture = usePicture(item)
+  // A canvas wears the mark it wears in Canvas, on the hue its slug gives it there.
+  if (item.kind === "canvas")
+    return (
+      <CanvasMark
+        mark={item.canvasMark}
+        hue={hueOf(item.id.slice("canvas:".length))}
+        size={size}
+        className={className}
+      />
+    )
   // Other people's artwork keeps its own colours in every theme: DESIGN.md's one exception to tokens.
   return (
     <span
@@ -101,7 +110,7 @@ export function Vouched({ item, className }: { item: MarketItem; className?: str
 
 export type AddState = "open" | "adding" | "added"
 
-/** The bots that have something, as their coins, overlapping. */
+/** The bots that have something, as their faces side by side. */
 export function Coins({
   bots,
   size = 24,
@@ -116,16 +125,14 @@ export function Coins({
     <span
       role="img"
       aria-label={`On ${bots.map((bot) => bot.name).join(", ")}`}
-      className="inline-flex shrink-0 items-center -space-x-2"
+      className="inline-flex shrink-0 items-center gap-0.5"
     >
       {bots.slice(0, over > 0 ? most - 1 : most).map((bot) => (
-        <span key={bot.id} className="inline-flex rounded-full ring-2 ring-background">
-          <CoinFace coin={bot} size={size} cue={false} />
-        </span>
+        <CoinFace key={bot.id} coin={bot} size={size} cue={false} />
       ))}
       {over > 0 && (
         <span
-          className="inline-flex items-center justify-center rounded-full bg-muted text-[11px] font-semibold ring-2 ring-background"
+          className="inline-flex items-center justify-center rounded-full bg-muted text-[11px] font-semibold"
           style={{ width: size, height: size }}
         >
           +{over + 1}
@@ -337,6 +344,35 @@ export function Cover({ item, className }: { item: MarketItem; className?: strin
   )
 }
 
+/** One phone screenshot of a canvas. It keeps a phone's shape while it loads or if it can't. */
+function Screen({ item, number }: { item: MarketItem; number: number }) {
+  const src = useScreen(item, number)
+  return (
+    <span className="relative block aspect-[390/844] w-44 shrink-0 snap-start overflow-hidden rounded-3xl border bg-muted @min-[640px]:w-52">
+      {src && (
+        <img
+          src={src}
+          alt={`${item.name}, screenshot ${number}`}
+          className="absolute inset-0 size-full object-cover"
+        />
+      )}
+    </span>
+  )
+}
+
+/** A Gallery canvas's screenshots in one line that scrolls sideways, in the app's light or dark. */
+export function Screens({ item }: { item: MarketItem }) {
+  const count = Array.isArray(item.screens) ? item.screens.length : (item.screens ?? 0)
+  if (!count) return null
+  return (
+    <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto px-4 @min-[640px]:mx-0 @min-[640px]:scroll-px-0 @min-[640px]:px-0">
+      {Array.from({ length: count }, (_, at) => (
+        <Screen key={at} item={item} number={at + 1} />
+      ))}
+    </div>
+  )
+}
+
 /** Hermes's picks: a phone shows one, a wider page two or three, each picture over its row. */
 export function CoverPicks({
   items,
@@ -367,88 +403,59 @@ export function CoverPicks({
   )
 }
 
-/** What the marketplace can be narrowed to, and what each is called and drawn as. */
-// oxlint-disable-next-line react/only-export-components
-export const TAB_LOOK: Record<MarketTab, { name: string; icon: LucideIcon; line: string }> = {
-  discover: { name: "Everything", icon: LayoutGridIcon, line: "" },
-  skills: { name: "Skills", icon: SparklesIcon, line: "Things a bot knows how to do" },
-  mcp: { name: "MCP servers", icon: PlugIcon, line: "Your apps, connected" },
-  plugins: { name: "Plugins", icon: PuzzleIcon, line: "New powers for Hermes itself" },
+/** What the marketplace, and what is installed, can be narrowed to. */
+const TAB_NAME: Record<MarketTab, string> = {
+  discover: "All",
+  skills: "Skills",
+  mcp: "MCP servers",
+  plugins: "Plugins",
+  canvases: "Canvases",
 }
 
-/** The search field's end: what the words are looked for in, and the way to change it. */
-export function KindButton({
+/** The switch between the kinds. */
+export function KindTabs({
+  tabs,
   tab,
+  onTab,
+}: {
+  tabs: readonly MarketTab[]
+  tab: MarketTab
+  onTab: (tab: MarketTab) => void
+}) {
+  return (
+    <PillTabs
+      label="Kind"
+      tabs={tabs.map((value) => ({ value, label: TAB_NAME[value] }))}
+      value={tab}
+      onChange={onTab}
+    />
+  )
+}
+
+/** Whose installed things are shown, and the way to change it. */
+export function BotFilter({
+  bot,
   ref,
   onClick,
 }: {
-  tab: MarketTab
+  /** The one bot they are narrowed to. */
+  bot?: Bot
   ref?: Ref<HTMLButtonElement>
   onClick: () => void
 }) {
-  const narrowed = tab !== "discover"
-  const Icon = narrowed ? TAB_LOOK[tab].icon : ListFilterIcon
   return (
     <button
       ref={ref}
       type="button"
       aria-haspopup="menu"
-      aria-label={`Show ${TAB_LOOK[tab].name.toLowerCase()}. Change`}
-      title="Show"
+      aria-label={`Installed on ${bot?.name ?? "all bots"}. Change`}
       onClick={onClick}
-      className="-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full"
+      className="inline-flex h-11 max-w-[50%] min-w-0 items-center gap-2 rounded-full bg-muted px-3.5 text-sm font-medium hover:bg-accent"
     >
-      <span
-        className={cn(
-          "inline-flex size-9 items-center justify-center rounded-full",
-          narrowed ? "bg-(--hub-soft) text-(--hub-fg)" : "text-muted-foreground",
-        )}
-      >
-        <Icon className="size-5" aria-hidden />
-      </span>
+      {bot && <CoinFace coin={bot} size={24} cue={false} />}
+      <span className="truncate">{bot?.name ?? "All bots"}</span>
+      <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
     </button>
-  )
-}
-
-/** The kinds, each the way to all of its own. */
-export function KindRows({
-  tabs,
-  onTab,
-}: {
-  tabs: readonly MarketTab[]
-  onTab: (tab: MarketTab) => void
-}) {
-  return (
-    <section className="flex flex-col gap-1">
-      <h2 className="flex min-h-11 items-center text-lg font-semibold">Browse</h2>
-      <RowGrid>
-        {tabs
-          .filter((tab) => tab !== "discover")
-          .map((tab) => {
-            const { name, icon: Icon, line } = TAB_LOOK[tab]
-            return (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => onTab(tab)}
-                className="-mx-2 flex min-h-15 min-w-0 items-center gap-3.5 rounded-2xl px-2 py-2 text-left hover:bg-accent"
-              >
-                <span
-                  aria-hidden
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-(--hub-soft) text-(--hub-fg)"
-                >
-                  <Icon className="size-5.5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{name}</span>
-                  <span className="block truncate text-sm text-muted-foreground">{line}</span>
-                </span>
-                <ChevronRightIcon className="size-4.5 text-muted-foreground" aria-hidden />
-              </button>
-            )
-          })}
-      </RowGrid>
-    </section>
   )
 }
 
@@ -503,15 +510,9 @@ export function InstalledStrip({
                 {waits && (
                   <span className="absolute -top-1 -right-1 size-3 rounded-full bg-info ring-2 ring-background" />
                 )}
-                {owners && (
-                  <span className="absolute -right-2 -bottom-1.5">
-                    <Coins bots={owners} size={20} />
-                  </span>
-                )}
               </span>
-              <span className={cn("w-full truncate text-center text-xs", owners && "pt-0.5")}>
-                {item.name}
-              </span>
+              <span className="w-full truncate text-center text-xs">{item.name}</span>
+              {owners && <Coins bots={owners} size={20} />}
             </button>
           </li>
         ))}

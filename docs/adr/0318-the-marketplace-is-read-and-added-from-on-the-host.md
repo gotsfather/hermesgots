@@ -1,5 +1,8 @@
 # The marketplace is read and added from on the host
 
+**Amended by [ADR 0329](0329-the-gallery-is-a-kind-in-the-marketplace.md)**: the Gallery's canvases
+are a fourth kind, `canvas:<slug>`, with Import a canvas file beside them.
+
 Add a server vanished from the app when Hermes dropped its own MCP catalogue (`hermes_cli.mcp_catalog`),
 and there had never been a way to add a skill or a Hermes plugin. All three now come from one place,
 the **Marketplace**, an eleventh place in the menu.
@@ -32,7 +35,8 @@ stops answering, its shelf and its search results go and nothing else does.
 **A server signs in through the app's own address**, `/mcp/callback/<server>`. The flow's `state` is
 kept on the device that started it, and an address with a state this device never made is turned away.
 On Android the browser hands the address to the app as `gots://mcp`. The Mac app can't be handed one,
-so it says to sign in from the web or a phone.
+so it says to sign in from the web or a phone. *Amended by ADR 0324:* the Mac app takes `gots://mcp`
+as well, and signs in where it is.
 
 **Lineup has no bot picker.** Its Marketplace is every bot's: what any of them has is shown once, with
 the bots that have it, and every add asks which bots it is for. Each bot's add is its own job on its own

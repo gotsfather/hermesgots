@@ -1031,8 +1031,11 @@ test("a missed question's Ask again sends through the thread's own send", async 
     })
     run.tool("clarify", "Tea or coffee?", missed)
     run.finish("No answer came.")
-    await until(() => Boolean(button("Ask again")), "the missed question offers Ask again")
-    await until(() => !find('button[aria-label="Stop"]'), "the first turn is over")
+    // The card holds its button until the turn is over, a moment after the composer drops its Stop.
+    await until(
+      () => (button("Ask again") as HTMLButtonElement | null)?.disabled === false,
+      "the missed question offers Ask again",
+    )
     await click(button("Ask again"))
     await until(() => host.asked.runs === 2, "the thread sent the message as a turn")
     assert.match(JSON.stringify(host.latest.body), /Ask me that again\./)

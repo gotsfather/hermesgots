@@ -10,6 +10,7 @@
  */
 import {
   BookOpenIcon,
+  BookmarkIcon,
   CalculatorIcon,
   CalendarIcon,
   FootprintsIcon,
@@ -19,6 +20,7 @@ import {
   HouseIcon,
   LeafIcon,
   PlaneIcon,
+  RepeatIcon,
   ShoppingCartIcon,
   Trash2Icon,
   WalletIcon,
@@ -163,6 +165,8 @@ export const MARKS: Record<string, LucideIcon> = {
   house: HouseIcon,
   heart: HeartIcon,
   "shopping-cart": ShoppingCartIcon,
+  bookmark: BookmarkIcon,
+  repeat: RepeatIcon,
 }
 
 /** The icon a mark names, or the frame for none, an emoji or a name the app doesn't carry. */
@@ -496,42 +500,6 @@ export interface SeedTile {
 /** What a new canvas can start from. */
 export const STARTERS = ["A habit tracker", "Split a bill", "A packing list", "My week at a glance"]
 
-/** What a widget on a canvas without one can show. */
-export const CANVAS_WIDGET_IDEAS = ["The main number, large", "This month’s total", "What’s next"]
-
-/** The Gallery's ready-made canvases, as the store lists them. */
-export interface GalleryView {
-  slug: string
-  title: string
-  what: string
-  mark?: string
-  hue: number
-}
-
-export const GALLERY: GalleryView[] = [
-  {
-    slug: "tip-splitter",
-    title: "Tip splitter",
-    what: "Split a bill, tip and all",
-    mark: "calculator",
-    hue: 300,
-  },
-  {
-    slug: "habit-grid",
-    title: "Habit grid",
-    what: "A year of ticks, one row a habit",
-    mark: "calendar",
-    hue: 150,
-  },
-  {
-    slug: "shopping",
-    title: "Shopping list",
-    what: "Shared aisles, ticked off as you go",
-    mark: "shopping-cart",
-    hue: 40,
-  },
-]
-
 /** The steps a build goes through, as the changes say them. */
 export function stepsOf(build: BuildView) {
   const at: Record<Phase, number> = {
@@ -569,8 +537,7 @@ export function cardLine(c: CanvasView): { t: string; tone?: "info" | "work" } {
 }
 
 /** The sheet a Canvas screen has open, or none. */
-export type CanvasSheet =
-  "" | "widget" | "newwidget" | "options" | "settings" | "delete" | "gallery"
+export type CanvasSheet = "" | "widget" | "newwidget" | "options" | "settings" | "delete"
 
 /** Whether a canvas's Settings has anything to hold on this host. */
 export function hasSettings(c: {

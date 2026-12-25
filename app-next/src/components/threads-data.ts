@@ -47,6 +47,10 @@ export interface Thread {
   state?: ThreadState
   /** The app's own wait text, shown in the line's place while the thread waits on you. */
   reason?: string
+  /** When the prompt it waits on runs out, in ms; absent where the host waits without limit. */
+  endsAt?: number
+  /** The prompt it waited on ran out unanswered: a command was blocked, or the bot chose for itself. */
+  ranOut?: "question" | "approval"
   project?: string
   pr?: string
   members?: string[]
@@ -317,6 +321,9 @@ export function todayCounts(rows: Thread[] = THREADS, later: LaterRow[] = LATER_
   }
 }
 
+/** How tall a `ThreadRow` stands, in px: a third line, its project or pull request, adds to it. */
+export const threadRowHeight = (t: Pick<Thread, "project" | "pr">) => (t.project || t.pr ? 76 : 64)
+
 /** The app's own date groups, Today to the month's name. */
 export function dateGroup(day: number): string {
   if (day === 0) return "Today"
@@ -342,6 +349,9 @@ export function pillFilter(pill: Pill) {
   }
 }
 
+/** Needs you's order: the soonest to run out, then what waits without limit, then what ran out. */
+const urgency = (r: Thread) => (r.ranOut ? Infinity : (r.endsAt ?? Number.MAX_SAFE_INTEGER))
+
 /**
  * Today's groups, as both the Threads list and the sidebar draw them: what waits on you, what is
  * working, today's live finished rows unread first, and what was resolved or archived today.
@@ -350,7 +360,9 @@ export function pillFilter(pill: Pill) {
 export function todayGroups(rows: Thread[]) {
   const closed = (r: Thread) => Boolean(r.archived) || r.state === "resolved"
   const live = rows.filter((r) => !closed(r))
-  const need = live.filter((r) => r.state === "waiting")
+  const need = live
+    .filter((r) => r.state === "waiting")
+    .sort((a, b) => (urgency(a) === urgency(b) ? 0 : urgency(a) - urgency(b)))
   const working = live.filter((r) => r.state === "working")
   const idle = live
     .filter((r) => r.day === 0 && r.state !== "waiting" && r.state !== "working")

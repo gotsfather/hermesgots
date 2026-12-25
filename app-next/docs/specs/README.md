@@ -20,9 +20,12 @@ is [lineup.md](../lineup.md).
 | Canvas | [canvas.md](canvas.md) | `Redesign/Screens/Canvas` |
 | Previewer | [previewer.md](previewer.md) | `Redesign/Screens/Previewer` |
 | Continuous Talk | [continuous-talk.md](continuous-talk.md) | `Redesign/Screens/Continuous Talk` |
+| Host STT setup | [speech-setup.md](speech-setup.md) | `Redesign/Screens/Host STT setup` |
+| Host STT practice | [host-stt-practice.md](host-stt-practice.md) | `Redesign/Screens/Host STT practice` |
 | Dictation | [dictation.md](dictation.md) | `Redesign/Screens/Dictation` |
 | Hosts and agents | [hosts.md](hosts.md) | `Redesign/Screens/Hosts and agents` |
 | Rooms | [rooms.md](rooms.md) | `Redesign/Screens/Rooms` |
+| Search | [search.md](search.md) | `Redesign/Screens/Search` |
 | Marketplace | [marketplace.md](marketplace.md) | `Redesign/Screens/Marketplace` |
 
 ## How a moment is written

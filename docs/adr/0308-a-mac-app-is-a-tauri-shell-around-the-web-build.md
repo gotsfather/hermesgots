@@ -84,6 +84,7 @@ breaking:
   and the push reply links open nothing, because the bundle declares no URL scheme and
   `onAppLink` is a no-op off Android. The manual link form covers the one flow that matters to a new
   install; a file opened from the shelf (`blob:` in a new tab) is the visible remainder.
+  *Amended by ADR 0324:* the bundle registers `gots`, and `onAppLink` hears it on the Mac too.
 - **Bluetooth (the Charm screen), the Android back button, the tray, a menu-bar item.** Android's
   back button has no Mac equivalent; a Mac app has a menu bar of its own, and nothing in the app
   needs one yet.

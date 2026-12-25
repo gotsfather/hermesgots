@@ -234,3 +234,13 @@ export const CachedAway: Story = {
     </Screen>
   ),
 }
+
+export const InPlaces: Story = {
+  name: "In Places",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <CanvasScreen start="places" />
+    </Screen>
+  ),
+}

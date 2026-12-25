@@ -74,12 +74,20 @@ test("first launch practices actual call controls with no host or microphone; on
         assert.equal(starts, 0)
         await click(button("First bot"))
         await until(active, "dismissal did not complete")
-        await click(button("Try it"))
+        assert.ok(
+          find('[role="alertdialog"][aria-label="Try Continuous Talk?"]'),
+          "same neutral start dialog as Host STT",
+        )
+        await click(button("Guide me"))
         await click(button("Try a request"))
+        assert.ok(
+          find('[data-setup-anchor="talk-guide-mute"]')?.getAttribute("aria-describedby"),
+          "coach describes the actual mute control",
+        )
         assert.match(document.body.textContent ?? "", /Try mute/)
         await click(control("Mute microphone"))
         await click(control("Unmute microphone"))
-        await click(control("Toggle captions"))
+        assert.equal(control("Toggle captions"), null, "current call shows captions automatically")
         assert.match(document.body.textContent ?? "", /clear morning/)
         await click(control("Show transcript"))
         assert.match(document.body.textContent ?? "", /agenda today/)
@@ -134,22 +142,26 @@ test("deliberate skip completes across bots; Settings replay does not erase the 
       <MemoryRouter>
         <ContinuousTalkProvider>
           <Launches />
-          <SettingsList onOpen={() => undefined} />
+          <SettingsList
+            onOpen={() => undefined}
+            onHostStt={() => assert.fail("Talk is not bot-scoped")}
+          />
         </ContinuousTalkProvider>
       </MemoryRouter>,
       async () => {
         await click(button("First bot"))
         await until(active, "tour opens")
+        await click(button("Guide me"))
         await click(button("Skip tour"))
         await until(() => !active(), "skip closes it")
         const entry = await talkOnboardingEntry()
         assert.ok(entry)
         const replay = [...document.querySelectorAll("button")].find((b) =>
-          b.textContent?.includes("Replay onboarding"),
+          b.textContent?.includes("Try a practice call"),
         )
         await click(replay ?? null)
         await until(active, "Settings opens the same tour")
-        await click(button("Try it"))
+        await click(button("Guide me"))
         await click(control("End call"))
         assert.equal(button("Start call"), null, "replay has no target for a real call")
         await click(button("Done"))
@@ -265,5 +277,56 @@ test("a fresh device's first launch reads the synced completion, with no setting
     TalkController.prototype.start = original
     writeSyncServer(null)
     await db.settings.delete(TALK_ONBOARDING_KEY)
+  }
+})
+
+test("a stale first-tap response cannot start a call after switching sync groups; offline newcomers can practice", async () => {
+  const request = globalThis.fetch
+  const start = TalkController.prototype.start
+  let release: ((response: Response) => void) | undefined
+  let starts = 0
+  TalkController.prototype.start = async function () {
+    starts++
+  }
+  globalThis.fetch = () =>
+    new Promise<Response>((resolve) => {
+      release = resolve
+    })
+  const server = (group: string) => ({ url: "https://sync.invalid", key: "fixture", group })
+  try {
+    await db.settings.delete(TALK_ONBOARDING_KEY)
+    writeSyncServer(server("old"))
+    await mount(
+      <MemoryRouter>
+        <ContinuousTalkProvider>
+          <Launches />
+        </ContinuousTalkProvider>
+      </MemoryRouter>,
+      async () => {
+        await click(button("First bot"))
+        await until(() => !!release, "first tap is reading the original group")
+        writeSyncServer(server("new"))
+        release!(
+          new Response(JSON.stringify({ data: { [TALK_ONBOARDING_KEY]: { at: 4, value: 1 } } })),
+        )
+        await until(() => !button("First bot")?.disabled, "stale launch released")
+        assert.equal(starts, 0)
+        assert.equal(active(), false)
+        assert.equal(await talkOnboardingEntry("new"), undefined)
+        globalThis.fetch = async () => {
+          throw new Error("offline")
+        }
+        await click(button("First bot"))
+        await until(active, "offline first-time launch offers local practice")
+        await click(button("Not now"))
+        assert.equal(starts, 0)
+        assert.equal(await talkOnboardingEntry("new"), undefined)
+      },
+    )
+  } finally {
+    writeSyncServer(null)
+    await db.settings.delete(TALK_ONBOARDING_KEY)
+    globalThis.fetch = request
+    TalkController.prototype.start = start
   }
 })

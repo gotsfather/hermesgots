@@ -116,6 +116,17 @@ const plugin = (name: string, does: string, by: string, rest: Rest = {}): Market
   by,
   ...rest,
 })
+const canvas = (slug: string, name: string, does: string, mark: string, about: string) =>
+  ({
+    id: `canvas:${slug}`,
+    kind: "canvas",
+    name,
+    does,
+    by: "Gots Gallery",
+    canvasMark: mark,
+    about,
+    version: "1.0.0",
+  }) satisfies MarketItem
 
 const PASSED: Audit[] = [
   { provider: "Gen Agent Trust Hub", status: "pass" },
@@ -436,6 +447,23 @@ export const M = {
     glyph: MonitorIcon,
     tint: "blue",
   }),
+  habits: {
+    ...canvas(
+      "habit-tracker",
+      "Habit tracker",
+      "Ticks off a habit a day and keeps the streak",
+      "repeat",
+      "Ticks off a habit a day and keeps the streak. Your bot sees the streaks when you ask it how you are doing.",
+    ),
+    screens: [1, 2, 3].map((n) => `/gallery-screens/habit-tracker-${n}.webp`),
+  },
+  pocket: canvas(
+    "pocket",
+    "Pocket",
+    "Saves links to read later",
+    "bookmark",
+    "Saves links to read later, with a line on each. Share a link to your bot and it lands here.",
+  ),
 } satisfies Record<string, MarketItem>
 
 export const COVER_PICKS: MarketItem[] = [M.homeassistant, M.spotify, M.blender]
@@ -462,6 +490,7 @@ export const SHELVES: Record<MarketTab, Shelf[]> = {
       title: "Build software",
       items: [M.sentry, M.react, M.context7, M.snyk, M.supabase, M.debugpy],
     },
+    { id: "canvases", title: "Canvases", items: [M.habits, M.pocket] },
   ],
   skills: [
     {
@@ -503,6 +532,10 @@ export const SHELVES: Record<MarketTab, Shelf[]> = {
     { id: "voice-and-calls", title: "Voice and calls", items: [M.fish, M.stream, M.meet] },
     { id: "desktop", title: "Desktop", items: [M.accent] },
   ],
+  canvases: [
+    { id: "category-health", title: "Health", items: [M.habits] },
+    { id: "category-reading", title: "Reading", items: [M.pocket] },
+  ],
 }
 
 /** The Creative shelf in full, as its own page lists it. */
@@ -527,7 +560,8 @@ export const REFUSED = [
 /** Every listing whose name or words hold the query. */
 export function searchMarket(query: string, tab: MarketTab): MarketItem[] {
   const q = query.trim().toLowerCase()
-  const kind = tab === "skills" ? "skill" : tab === "plugins" ? "plugin" : tab
+  const kind =
+    tab === "skills" ? "skill" : tab === "plugins" ? "plugin" : tab === "canvases" ? "canvas" : tab
   return Object.values(M as Record<string, MarketItem>).filter(
     (item) =>
       item !== M.scanned &&

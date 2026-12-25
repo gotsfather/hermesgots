@@ -22,7 +22,7 @@ import { Composer } from "./composer"
 import { WideColumn } from "./hub"
 import { HubScope } from "./hub-scope"
 import { PLACE_LINES, TODAY } from "./menu-data"
-import type { HubPlaceId } from "./places"
+import type { PlaceId } from "./places"
 import { DeviceProvider, type Device } from "./responsive"
 import { RosterRow } from "./roster"
 import { FLAT_MOST, rosterGroups, type RosterGroup } from "./roster-groups"
@@ -166,7 +166,7 @@ function SidebarFrameWith({
   onCard: () => void
   over?: ReactNode
 }) {
-  const [place, setPlace] = useState<HubPlaceId>("chat")
+  const [place, setPlace] = useState<PlaceId>("chat")
   const chrome = usePlacesChrome({
     current: place,
     lines: PLACE_LINES,
@@ -210,7 +210,7 @@ function RailFrame({
   onFace: () => void
   roster: ReactNode
 }) {
-  const [place, setPlace] = useState<HubPlaceId>("chat")
+  const [place, setPlace] = useState<PlaceId>("chat")
   const chrome = usePlacesChrome({
     current: place,
     lines: PLACE_LINES,

@@ -9,7 +9,8 @@ A canvas keeps documents of `{collection, id, doc, at}`. A page reaches them thr
   Before a sweep it throws an error with `code: "partial"`, since the device may not have read that
   document yet.
 - `page(collection, {after, limit})` answers `{rows, next, total, partial}`: one page after the
-  `after` id, 200 rows when `limit` is omitted and at most 500; `next` starts the next page or is
+  `after` id, 200 rows when `limit` is omitted and at most 500, fewer when the documents are heavy, so
+  go on until `next` is `null` rather than counting rows; `next` starts the next page or is
   `null` at the end, `total` is the collection's count.
 - `count(collection)` answers the collection's number of documents.
 - `partial(collection)` is true until the device has swept the canvas whole.
@@ -23,6 +24,11 @@ A canvas keeps documents of `{collection, id, doc, at}`. A page reaches them thr
 - `onChange(listener)` subscribes to changes other devices or a chat make, below.
 
 A canvas holds at most 64 MB of data; one document is at most 256 KB.
+
+The device reads a canvas's data ahead as the page opens, except a heavy collection: one past 4 MB
+whose documents average over 32 KB. That one is read from the bot as the page asks. So keep pictures
+in a collection of their own, one a document, `get` each as it comes into view, and never `list`
+them. Keep what a list draws (a title, a date, a small thumbnail) in another.
 
 ## Data that changes while the page is open
 

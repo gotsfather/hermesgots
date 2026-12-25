@@ -69,7 +69,7 @@ export function useContinuousTalk(bot: Bot, host: HostConnection | undefined) {
     : undefined
 }
 
-type Call = { controller: TalkController; bot: Bot; host: HostConnection }
+type Call = { controller: TalkController; bot: Bot; host: HostConnection; group?: string }
 type ActiveProps = { call: Call; onClose: () => void; onRetry: () => void }
 export function ContinuousTalkProvider({ children }: { children: ReactNode }) {
   const [call, setCall] = useState<Call>()
@@ -88,16 +88,19 @@ export function ContinuousTalkProvider({ children }: { children: ReactNode }) {
     held.current = undefined
     setCall(undefined)
   }, [])
-  const startReal = useCallback(async (bot: Bot, host: HostConnection) => {
-    const { ActiveTalk, makeTalkController } = await import("./continuous-talk-active")
-    if (!alive.current) return
-    const controller = makeTalkController(host, bot.id)
-    const next = { controller, bot, host }
-    held.current = next
-    setActive(() => ActiveTalk)
-    setCall(next)
-    void controller.start()
-  }, [])
+  const startReal = useCallback(
+    async (bot: Bot, host: HostConnection, group: string | undefined) => {
+      const { ActiveTalk, makeTalkController } = await import("./continuous-talk-active")
+      if (!alive.current || readSyncServer()?.group !== group) return
+      const controller = makeTalkController(host, bot.id)
+      const next = { controller, bot, host, group }
+      held.current = next
+      setActive(() => ActiveTalk)
+      setCall(next)
+      void controller.start()
+    },
+    [],
+  )
   const begin = useCallback(
     (target?: Target) => {
       if (held.current || opening.current || tourHeld.current) return
@@ -114,7 +117,7 @@ export function ContinuousTalkProvider({ children }: { children: ReactNode }) {
         }
         if (!alive.current || readSyncServer()?.group !== group) return
         if (target && (await talkOnboardingEntry(group))) {
-          await startReal(target.bot, target.host)
+          await startReal(target.bot, target.host, group)
           return
         }
         const { TalkOnboarding } = await import("./continuous-talk-onboarding")
@@ -160,7 +163,7 @@ export function ContinuousTalkProvider({ children }: { children: ReactNode }) {
         if (action === "call" && previous.target) {
           opening.current = true
           setLoading(true)
-          await startReal(previous.target.bot, previous.target.host)
+          await startReal(previous.target.bot, previous.target.host, previous.group)
         }
       })()
         .catch(() => tell.error("Couldn’t finish the tour. Try again."))
@@ -181,7 +184,7 @@ export function ContinuousTalkProvider({ children }: { children: ReactNode }) {
     close()
     opening.current = true
     setLoading(true)
-    void startReal(previous.bot, previous.host)
+    void startReal(previous.bot, previous.host, previous.group)
       .catch(() => tell.error("Couldn’t open Continuous Talk."))
       .finally(() => {
         opening.current = false

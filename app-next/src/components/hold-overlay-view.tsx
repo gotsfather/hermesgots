@@ -12,8 +12,12 @@ import { Spinner } from "@/components/ui/spinner"
 import { Elapsed, Meter } from "@/components/take-meter"
 import type { HoldLook } from "@/lib/desktop-dictation"
 import { DICTATION_FOOTER_INSET } from "@/lib/dune-layout"
+import { HOLD_CARD } from "@/lib/hold-frame"
 import { useDuneTokens } from "@/lib/dune-tokens"
 import { cn } from "@/lib/utils"
+
+/** The bars the compact pill has room for between where the words go and the clock. */
+const COMPACT_BARS = 22
 
 export type HoldPhase = "hidden" | "listening" | LocalTakeStage | "outcome"
 
@@ -64,6 +68,8 @@ export function HoldOverlayView({
   startedAt,
   note,
   target,
+  transparency = 0,
+  still = false,
 }: {
   look: HoldLook
   phase: HoldPhase
@@ -74,18 +80,25 @@ export function HoldOverlayView({
   note?: string
   /** The app the words will be pasted into; none where they'll stay on the clipboard. */
   target?: HoldTarget | null
+  /** How much of the app behind shows through the card, 0 to 1; its words stay solid. */
+  transparency?: number
+  /** A picture of a take, in Settings: no clock runs, which would read as one recording. */
+  still?: boolean
 }) {
   const tokens = useDuneTokens()
   const shown = phase !== "hidden"
   const hearing = phase === "writing" || phase === "cleaning"
   const level = levels?.length ? Math.min(1, Math.max(...levels.slice(-3))) : undefined
   const status = phase === "cleaning" ? "Tidying" : "Writing"
+  const surface = {
+    backgroundColor: `color-mix(in oklab, var(--card) ${Math.round((1 - transparency) * 100)}%, transparent)`,
+  }
   return (
     <div
       data-slot="hold-overlay"
       data-phase={phase}
       className={cn(
-        "pointer-events-none absolute inset-0 flex items-end justify-center p-3 transition-opacity duration-150 motion-reduce:transition-none",
+        "pointer-events-none absolute inset-0 flex items-end justify-center p-4 transition-opacity duration-150 motion-reduce:transition-none",
         shown ? "opacity-100" : "opacity-0",
       )}
       style={
@@ -97,12 +110,21 @@ export function HoldOverlayView({
       {phase === "outcome" ? (
         <div
           role="status"
-          className="rounded-full bg-card px-4 py-2.5 text-sm font-medium shadow-lg ring-1 ring-border"
+          data-hold-card
+          style={surface}
+          className="rounded-full px-4 py-2.5 text-sm font-medium shadow-lg ring-1 ring-border"
         >
           {note}
         </div>
       ) : look === "dune" && shown ? (
-        <div className="w-full max-w-[560px] overflow-hidden rounded-[26px] bg-card shadow-xl ring-1 ring-border">
+        <div
+          data-hold-card
+          style={{ ...surface, width: HOLD_CARD.dune.width, borderRadius: HOLD_CARD.dune.radius }}
+          className={cn(
+            "max-w-full overflow-hidden shadow-xl ring-1 ring-border",
+            still && "[&_[data-status=timer]]:invisible",
+          )}
+        >
           <DictationDune
             look="glyphs"
             words={words}
@@ -135,22 +157,35 @@ export function HoldOverlayView({
           />
         </div>
       ) : shown ? (
-        <div className="flex h-12 w-[320px] items-center gap-3 rounded-full bg-card pr-4 pl-3 shadow-lg ring-1 ring-border">
+        <div
+          data-hold-card
+          style={{
+            ...surface,
+            width: HOLD_CARD.compact.width,
+            height: HOLD_CARD.compact.height,
+            borderRadius: HOLD_CARD.compact.radius,
+          }}
+          className="relative flex items-center gap-3 pr-4 pl-3 shadow-lg ring-1 ring-border"
+        >
           <Destination target={target} />
           <div
             aria-live="polite"
             className="flex h-6 min-w-0 flex-1 items-center justify-center gap-[3px] overflow-hidden"
           >
             {hearing ? (
-              <span className="flex items-center gap-2 text-sm text-muted-foreground">
+              // Centred on the pill, not between the icon and the clock it no longer shows.
+              <span
+                data-slot="hold-status"
+                className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground"
+              >
                 <Spinner className="size-3.5" />
                 {status}
               </span>
             ) : (
-              <Meter levels={levels} />
+              <Meter levels={levels} bars={COMPACT_BARS} />
             )}
           </div>
-          {startedAt !== undefined && !hearing && <Elapsed since={startedAt} />}
+          {startedAt !== undefined && !hearing && <Elapsed since={startedAt} still={still} />}
         </div>
       ) : null}
     </div>

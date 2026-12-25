@@ -1,12 +1,14 @@
 /**
  * The Marketplace with a real bot, over a faked host: an add from its first press to its tick, what
  * an add stops on (a value, a scan's warning, a sign-in), removing, a server of the reader's own, and
- * the address a sign-in comes back to.
+ * the address a sign-in comes back to, and the Gallery's canvases, which came here from Canvas.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
 import { act } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
+import { ThemeProvider } from "next-themes"
+import { Toaster } from "sonner"
 
 import { BOTS } from "@/components/bots"
 import { Coins } from "@/components/market-parts"
@@ -41,7 +43,16 @@ const KEYED = {
   name: "GitHub",
   needs: [{ name: "GITHUB_TOKEN", label: "GitHub token", secret: true, optional: false }],
 }
-const LISTED = [SKILL, SERVER, KEYED]
+const CANVAS = {
+  id: "canvas:pocket",
+  kind: "canvas",
+  name: "Pocket",
+  does: "Saves links",
+  by: "Gots Gallery",
+  canvasMark: "bookmark",
+  screens: 2,
+}
+const LISTED = [SKILL, SERVER, KEYED, CANVAS]
 
 const profile = (base: string, id = "p1", name = "Hermes"): Profile => ({
   id,
@@ -66,7 +77,7 @@ function host(ends: Record<string, Raw>, features = ["market", "market_skills", 
     const mine = hosts.get(whose) ?? { added: [], jobs: [] }
     hosts.set(whose, mine)
     const json = (body: unknown, status = 200) => Response.json(body as object, { status })
-    if (route === "/info") return json({ version: "0.167.0", features })
+    if (route === "/info") return json({ version: "0.170.0", features })
     const body = init?.body ? (JSON.parse(String(init.body)) as Raw) : undefined
     if (body) writes.push({ at: url.host, route, body })
     const has = () => json({ items: mine.added, missing: [], jobs: mine.jobs })
@@ -95,7 +106,20 @@ function host(ends: Record<string, Raw>, features = ["market", "market_skills", 
       mine.jobs = []
       return has()
     }
+    if (route === "/market/screen") {
+      writes.push({ at: url.host, route, body: Object.fromEntries(url.searchParams) })
+      return new Response(new Blob(["RIFF"], { type: "image/webp" }))
+    }
     if (route === "/mcp/custom") return json({})
+    if (route === "/canvases/import" && body)
+      return json(
+        {
+          object: "gots.canvas",
+          canvas: { id: "c1", title: "Imported", version: 1, at: 1, foreign: true },
+          unmet_tools: [],
+        },
+        201,
+      )
     if (route === "/mcp/notion/access")
       return json({ object: { access: { url: "https://notion.example/authorize?state=s1" } } })
     if (route === "/mcp/notion/access/callback") return json({})
@@ -133,7 +157,12 @@ const type = async (field: Element | null, value: string) => {
 
 let round = 0
 /** The place at an address, over a bot of its own, since what a host answered is held by its name. */
-async function place(address: string, body: (base: string) => Promise<void>, bots = [BOT]) {
+async function place(
+  address: string,
+  body: (base: string) => Promise<void>,
+  bots = [BOT],
+  theme?: "light" | "dark",
+) {
   const base = `market${++round}`
   await db.profiles.clear()
   for (const { id, name } of bots)
@@ -143,22 +172,40 @@ async function place(address: string, body: (base: string) => Promise<void>, bot
   const slots = { dock: document.createElement("div"), over: document.createElement("div") }
   document.body.append(slots.dock, slots.over)
   try {
+    const screen = (
+      <>
+        <Toaster />
+        <MarketPlace
+          bots={bots}
+          at={marketAt(under || undefined, search)!}
+          onVisit={() => undefined}
+          onTab={() => undefined}
+          onBack={() => undefined}
+          slots={slots}
+        />
+      </>
+    )
     await mount(
-      <MarketPlace
-        bots={bots}
-        at={marketAt(under || undefined, search)!}
-        onVisit={() => undefined}
-        onTab={() => undefined}
-        onBack={() => undefined}
-        slots={slots}
-      />,
+      theme ? (
+        <ThemeProvider
+          attribute="class"
+          defaultTheme={theme}
+          enableSystem={false}
+          storageKey={`gots-next:test-market-${base}`}
+          scriptProps={{ type: "application/json" }}
+        >
+          {screen}
+        </ThemeProvider>
+      ) : (
+        screen
+      ),
       async () => {
         await until(
           () =>
             says("Pixel art") ||
             says("Notion") ||
             says("pinned") ||
-            says("pinned") ||
+            says("Pocket") ||
             says("can’t add"),
           "the place is read",
         )
@@ -182,7 +229,9 @@ test("a listing is added on the host, and its row ends on a tick", async () => {
   const at = host({})
   await place("", async () => {
     await click(button("Add Pixel art"))
-    assert.deepEqual(at.of("/market/add"), [{ id: SKILL.id, values: {}, anyway: false }])
+    assert.deepEqual(at.of("/market/add"), [
+      { id: SKILL.id, values: {}, anyway: false, profile_id: "p1" },
+    ])
     await ended(() => !button("Add Pixel art") && !button("Adding Pixel art"), "the add lands")
     assert.ok(button("Pixel art"), "it stands under Installed")
     assert.ok(button("Add Notion"), "nothing else was added")
@@ -201,7 +250,7 @@ test("a value a listing needs is asked for before anything is sent", async () =>
     await type(field, "ghp_x")
     await click(button("Add"))
     assert.deepEqual(at.of("/market/add"), [
-      { id: KEYED.id, values: { GITHUB_TOKEN: "ghp_x" }, anyway: false },
+      { id: KEYED.id, values: { GITHUB_TOKEN: "ghp_x" }, anyway: false, profile_id: "p1" },
     ])
   })
 })
@@ -359,6 +408,46 @@ test("a sign-in is offered only where the host can start it", async () => {
   })
 })
 
+test("what is installed is narrowed by kind and by bot, and a server of your own is among the servers", async () => {
+  const at = host({})
+  at.give({ ...SKILL, local: "pixel", on: true })
+  at.give({ ...SERVER, local: "notion", on: true, state: "failed", reason: "502 from its host" })
+  await place(
+    "added",
+    async () => {
+      await until(() => says("Pixel art") && says("Notion"), "both are listed")
+      const tab = (name: string) =>
+        [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+          (one) => one.textContent === name,
+        ) ?? null
+      await click(tab("Skills"))
+      assert.ok(says("Pixel art") && !says("Notion") && !says("Add your own server"))
+      await click(tab("MCP servers"))
+      assert.ok(!says("Pixel art") && says("Notion") && says("Add your own server"))
+      await click(tab("All"))
+      await click(button("Installed on all bots. Change"))
+      const pick = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      await click(pick.find((one) => one.textContent === "Scout") ?? null)
+      assert.ok(says("Nothing installed on Scout yet."))
+      assert.ok(!says("Pixel art"))
+    },
+    [BOT, SCOUT],
+  )
+})
+
+test("what went wrong on a bot is read in full from its row", async () => {
+  const at = host({})
+  at.give({ ...SERVER, local: "notion", on: true, state: "failed", reason: "502 from its host" })
+  await place(`item?id=${encodeURIComponent(SERVER.id)}`, async () => {
+    await until(() => Boolean(button("What went wrong on Hermes")), "the row has the mark")
+    await click(button("What went wrong on Hermes"))
+    await until(
+      () => document.querySelector('[role="dialog"]')?.textContent === "502 from its host",
+      "the whole of it opens",
+    )
+  })
+})
+
 test("a fourth bot's coin is counted when the stack has no room for it", async () => {
   await mount(<Coins bots={BOTS.slice(0, 4)} />, async () => {
     assert.equal(document.querySelectorAll('[role="img"] svg').length, 2)
@@ -430,4 +519,93 @@ test("a sign-in comes back to the bot and server it was started for, and nowhere
   } finally {
     await db.profiles.clear()
   }
+})
+
+const CANVAS_HOST = ["market", "market_skills", "market_canvases"]
+
+test("a canvas's page shows its screenshots, each asked of the host in the app's theme", async () => {
+  const at = host({}, CANVAS_HOST)
+  const make = URL.createObjectURL
+  URL.createObjectURL = (() => "blob:screen") as typeof URL.createObjectURL
+  try {
+    for (const theme of ["light", "dark"] as const) {
+      const before = at.of("/market/screen").length
+      await place(
+        `item?id=${encodeURIComponent(CANVAS.id)}`,
+        async () => {
+          await until(
+            () => document.querySelectorAll('img[alt^="Pocket, screenshot"]').length === 2,
+            "both screenshots are drawn",
+          )
+          const asked = at.of("/market/screen").slice(before)
+          assert.deepEqual(
+            asked.map((one) => [one.id, one.n, one.theme]),
+            [
+              [CANVAS.id, "1", theme],
+              [CANVAS.id, "2", theme],
+            ],
+          )
+        },
+        [BOT],
+        theme,
+      )
+    }
+  } finally {
+    URL.createObjectURL = make
+  }
+})
+
+test("a Gallery canvas is added like any listing, for the bot the app names", async () => {
+  const at = host({}, CANVAS_HOST)
+  await place("", async () => {
+    await click(button("Add Pocket"))
+    assert.deepEqual(at.of("/market/add"), [
+      { id: CANVAS.id, values: {}, anyway: false, profile_id: "p1" },
+    ])
+    await ended(() => !button("Add Pocket") && !button("Adding Pocket"), "the add lands")
+    await until(() => says("It runs locked down until you trust it."), "it says it is locked down")
+  })
+  await place(`item?id=${encodeURIComponent(CANVAS.id)}`, async () => {
+    await until(() => says("Installed on"), "its page lists the bot that has it")
+    assert.equal(button("Remove from Hermes"), null, "a canvas is deleted from Canvas, not here")
+    assert.equal(document.querySelector('[role="switch"]'), null, "a canvas has no switch")
+  })
+})
+
+test("Canvases has its own pill and a canvas file is imported to the bot from it", async () => {
+  const at = host({}, CANVAS_HOST)
+  await place("?tab=canvases", async () => {
+    const pills = [...document.querySelectorAll('[role="tab"]')].map((one) => one.textContent)
+    assert.deepEqual(pills, ["All", "Skills", "Canvases"])
+    const importer = () =>
+      [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.startsWith("Import a canvas file"),
+      ) ?? null
+    await until(() => Boolean(importer()), "a file no store lists comes in here")
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')
+    assert.ok(input, "the file picker is on the page")
+    const file = new File([JSON.stringify({ format: 1, page: {} })], "pocket.json", {
+      type: "application/json",
+    })
+    await click(importer())
+    await act(async () => {
+      Object.defineProperty(input, "files", { value: [file], configurable: true })
+      input.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    await until(() => at.of("/canvases/import").length === 1, "the file is sent")
+    assert.deepEqual(at.of("/canvases/import")[0], {
+      profile_id: "p1",
+      package: { format: 1, page: {} },
+    })
+    await until(() => says("Imported. It runs locked down"), "it says it came in")
+  })
+})
+
+test("a host that can't hold canvases shows no Canvases pill", async () => {
+  host({})
+  await place("", async () => {
+    const pills = [...document.querySelectorAll('[role="tab"]')].map((one) => one.textContent)
+    assert.ok(!pills.includes("Canvases"))
+    assert.ok(!says("Import a canvas file"))
+  })
 })

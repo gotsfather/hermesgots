@@ -26,6 +26,8 @@ import { chatSeed } from "@/components/chat-seed"
 import { ContinuousTalkPreview } from "@/components/continuous-talk-preview"
 import { CodeScreen } from "@/components/code-screen"
 import { FACT_TAG } from "@/components/facts"
+import { HostSttPracticePreview } from "@/components/host-stt-practice-preview"
+import { SpeechSetupPreview } from "@/components/speech-setup-preview"
 import { DictationScreen } from "@/components/dictation-screen"
 import { HeaderRosterScreen } from "@/components/header-roster-screen"
 import { HostsScreen } from "@/components/hosts-screen"
@@ -39,6 +41,7 @@ import { LearnWorkspace } from "@/components/research-learn-workspace"
 import { ResearchSegments, ResearchSources, ResearchVersions } from "@/components/research-parts"
 import { CONTENT, MISSIONS, contentOf } from "@/components/research-data"
 import { CanvasScreen } from "@/components/canvas-screen"
+import { phoneCols } from "@/components/canvas-parts"
 import { CanvasBuildBoard } from "@/components/canvas-build-board"
 import { PreviewerScreen } from "@/components/previewer-screen"
 import { ShelfScreen } from "@/components/shelf-screen"
@@ -46,6 +49,7 @@ import { deviceFor, DeviceProvider, type Device } from "@/components/responsive"
 import { RoutinesScreen } from "@/components/routines-screen"
 import { RoomsScreen } from "@/components/rooms-screen"
 import { MarketScreen } from "@/components/market-screen"
+import { SearchScreen } from "@/components/search-screen"
 import { Screen } from "@/components/screen-story"
 import { ThreadsScreen } from "@/components/threads-screen"
 import { BOTS } from "@/components/bots"
@@ -55,6 +59,8 @@ import { HOLD_MS } from "@/lib/press-hold"
 import { act, isValidElement, useState } from "react"
 
 import * as chatStories from "@/components/redesign-screen-chat.stories"
+import * as hostSttPracticeStories from "@/components/redesign-screen-host-stt-practice.stories"
+import * as speechSetupStories from "@/components/redesign-screen-speech-setup.stories"
 import * as dictationStories from "@/components/redesign-screen-dictation.stories"
 import * as talkStories from "@/components/redesign-screen-continuous-talk.stories"
 import * as codeStories from "@/components/redesign-screen-code.stories"
@@ -72,6 +78,7 @@ import * as shelfStories from "@/components/redesign-screen-shelf.stories"
 import * as routinesStories from "@/components/redesign-screen-routines.stories"
 import * as roomsStories from "@/components/redesign-screen-rooms.stories"
 import * as marketStories from "@/components/redesign-screen-marketplace.stories"
+import * as searchStories from "@/components/redesign-screen-search.stories"
 import * as threadsStories from "@/components/redesign-screen-threads.stories"
 
 import { absent, click, leave as playedOut, missing, mount, pressDown } from "./component-kit.tsx"
@@ -114,9 +121,16 @@ const BOARDS: Board[] = [
   board("canvas-build", (start) => <CanvasBuildBoard start={start} />, canvasBuildStories),
   board("previewer", (start) => <PreviewerScreen start={start} />, previewerStories),
   board("shelf", (start) => <ShelfScreen start={start} />, shelfStories),
+  board("speech-setup", (start) => <SpeechSetupPreview start={start} />, speechSetupStories),
+  board(
+    "host-stt-practice",
+    (start) => <HostSttPracticePreview start={start} />,
+    hostSttPracticeStories,
+  ),
   board("dictation", (start) => <DictationScreen start={start} />, dictationStories),
   board("hosts", (start) => <HostsScreen start={start} />, hostsStories),
   board("rooms", (start) => <RoomsScreen start={start} />, roomsStories),
+  board("search", (start) => <SearchScreen start={start} />, searchStories),
   board("marketplace", (start) => <MarketScreen start={start} />, marketStories),
 ]
 
@@ -165,6 +179,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "projects",
     {
+      loading: "Reading projects…",
       empty: "Give Hermes something to build",
       cloning: "Cloning 1 of 2 repositories",
     },
@@ -184,6 +199,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "routines",
     {
+      loading: "Reading routines…",
       failing: "Connection refused",
       empty: "Nothing runs on its own yet",
       home: "Next up: Watch Lisbon fares.",
@@ -194,6 +210,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "meetings",
     {
+      loading: "Reading meetings…",
       home: "7 to-dos from your meetings. 1 stopped, 1 being written up.",
       failed: "the speech model ran out of memory",
       ending: "Stop recording?",
@@ -205,6 +222,7 @@ const SAYS = new Map<string, Record<string, string>>([
   [
     "research",
     {
+      loading: "Reading research…",
       empty: "No finished research yet",
       brief: "Nothing is read until you confirm it.",
       scope: "Start reading",
@@ -221,7 +239,7 @@ const SAYS = new Map<string, Record<string, string>>([
       empty: "No canvases yet.",
       plan: "Waiting for your OK",
       point: "Tap a part of the page",
-      makewidget: "No widget yet. Say what it should show.",
+      makewidget: "Add widget",
       cards: "Spending",
       arrange: "Energy use",
       picker: "Choose a widget",
@@ -255,6 +273,20 @@ const SAYS = new Map<string, Record<string, string>>([
       reading: "It shows up on your shelf when it’s ready.",
       failed: "Use your Chrome",
       empty: "Save it once. Your bots read it and can answer from it.",
+    },
+  ],
+  [
+    "search",
+    {
+      before: "Last open",
+      found: "away from the neighbour’s window",
+      go: "Place",
+      opened: "4 of 4",
+      none: "Nothing for “solar tiles”",
+      "none-narrowed": "Search everything",
+      "host-away": "Laptop is offline. Only what this device kept from Scout and Courier.",
+      "all-away": "You’re offline.",
+      "old-plugin": "Laptop needs a newer Gots plugin.",
     },
   ],
   [
@@ -456,8 +488,8 @@ test("Canvas shows a canvas as its widget where chosen, and its card elsewhere",
   })
 })
 
-test("arranging the board: tiles open nothing, a face's handle steps its size, a press outside ends it", async () => {
-  await mount(at("phone", <CanvasScreen start="arrange" />), async () => {
+test("arranging the board: tiles open nothing, a face's handle steps its size, a tap outside ends it", async () => {
+  await mount(at("tablet", <CanvasScreen start="arrange" />), async () => {
     assert.equal(button("Done"), null, "no Done button")
     const handle = button("Make Plant care another size")
     assert.ok(handle)
@@ -471,15 +503,49 @@ test("arranging the board: tiles open nothing, a face's handle steps its size, a
       "a tap while arranging opens no canvas",
     )
     await act(async () => {
-      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+      document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }))
     })
-    assert.equal(button("Make Plant care another size"), null, "a press outside ends it")
+    assert.equal(button("Make Plant care another size"), null, "a tap outside ends it")
   })
+})
+
+test("on a phone only the held tile is arranged, and a tap on another ends it and opens nothing", async () => {
+  await mount(at("phone", <CanvasScreen start="arrange" />), async () => {
+    const wiggling = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-tile]")].filter((t) =>
+        t.className.includes("wiggle"),
+      )
+    assert.deepEqual(
+      wiggling().map((t) => t.dataset.tile),
+      ["hermes/energy"],
+      "one tile wiggles: the first face",
+    )
+    assert.equal(document.querySelectorAll("[data-resize]").length, 1, "one handle")
+    const other = document.querySelector<HTMLElement>('[data-tile="hermes/spend"]')
+    assert.ok(other)
+    await click(other)
+    assert.equal(wiggling().length, 0, "a tap on another tile ends arranging")
+    assert.ok(document.querySelector('[data-tile="hermes/spend"]'), "and opens no canvas")
+  })
+  await mount(at("tablet", <CanvasScreen start="arrange" />), async () => {
+    assert.ok(
+      document.querySelectorAll("[data-resize]").length > 1,
+      "wider, every face is arranged together",
+    )
+  })
+})
+
+test("a phone's layout draws four cells across once three 170 px cells would fit", () => {
+  assert.equal(phoneCols(0, 12), 2, "unmeasured")
+  assert.equal(phoneCols(358, 12), 2, "a 390 px phone")
+  assert.equal(phoneCols(533, 12), 2, "just short of three cells")
+  assert.equal(phoneCols(534, 12), 4, "three cells fit")
+  assert.equal(phoneCols(736, 12), 4, "a 768 px tablet held upright")
 })
 
 test("dragging a held tile moves it once over the tile it lands on, and hovering on keeps it there", async () => {
   localStorage.clear()
-  await mount(at("phone", <CanvasScreen start="arrange" />), async () => {
+  await mount(at("tablet", <CanvasScreen start="arrange" />), async () => {
     const tiles = () =>
       [...document.querySelectorAll<HTMLElement>("[data-tile]")].map((t) => t.dataset.tile)
     const tile = (key: string) => document.querySelector<HTMLElement>(`[data-tile="${key}"]`)!
@@ -501,6 +567,42 @@ test("dragging a held tile moves it once over the tile it lands on, and hovering
       await fire(tile("hermes/run"), "pointermove")
       assert.deepEqual(tiles(), moved, "hovering on over the same tile keeps the order")
       await fire(tile("hermes/run"), "pointerup")
+    } finally {
+      document.elementFromPoint = was
+      localStorage.clear()
+    }
+  })
+})
+
+test("on a phone only the arranged tile drags, its lift keeps arranging, and a tap in a gap ends it", async () => {
+  localStorage.clear()
+  await mount(at("phone", <CanvasScreen start="arrange" />), async () => {
+    const tiles = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-tile]")].map((t) => t.dataset.tile)
+    const tile = (key: string) => document.querySelector<HTMLElement>(`[data-tile="${key}"]`)!
+    const grid = tile("hermes/energy").parentElement!
+    const fire = async (el: Element, type: string) =>
+      act(async () => {
+        el.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: 1, clientY: 1 }))
+      })
+    const before = tiles()
+    const was = document.elementFromPoint
+    document.elementFromPoint = () => tile("hermes/spend")
+    try {
+      await fire(tile("hermes/run").querySelector("button")!, "pointerdown")
+      await fire(tile("hermes/run"), "pointermove")
+      await fire(tile("hermes/run"), "pointerup")
+      assert.deepEqual(tiles(), before, "a tile not arranged stays put")
+      await fire(tile("hermes/energy").querySelector("button")!, "pointerdown")
+      await fire(tile("hermes/energy"), "pointermove")
+      await fire(tile("hermes/energy"), "pointerup")
+      assert.notDeepEqual(tiles(), before, "the arranged tile moved")
+      await fire(grid, "click")
+      assert.ok(document.querySelector("[data-resize]"), "the drag's own click keeps arranging")
+      await fire(grid, "pointerdown")
+      await fire(grid, "pointerup")
+      await fire(grid, "click")
+      assert.equal(document.querySelector("[data-resize]"), null, "a tap in a gap ends it")
     } finally {
       document.elementFromPoint = was
       localStorage.clear()
@@ -1214,13 +1316,35 @@ test("Continuous Talk keeps the call when browsing and ends only the call", asyn
       await click(research)
       assert.ok(document.querySelector("[data-talk-compact]"))
       await click(control("End call"))
-      assert.ok(says("3 sessions are still working."))
-      await click(control("Back to app"))
-      assert.ok(!document.querySelector("[data-talk-panel]"))
+      assert.ok(!document.querySelector("[data-talk-panel], [data-talk-compact]"))
     })
   } finally {
     if (previous) Object.defineProperty(window, "innerWidth", previous)
   }
+})
+test("Continuous Talk shows the latest line and stops the bot from its face", async () => {
+  await mount(at("phone", <ContinuousTalkPreview start="speaking" />), async () => {
+    const panel = document.querySelector("[data-talk-panel]")!
+    assert.ok(!panel.querySelector('[aria-label="Toggle captions"]'))
+    assert.match(
+      panel.querySelector("[data-talk-caption]")?.textContent ?? "",
+      /writing the Atoms stories/,
+    )
+    const stop = panel.querySelector<HTMLElement>('[aria-label="Stop Hermes"]')
+    assert.ok(stop)
+    await click(stop)
+    assert.ok(says("Listening"))
+    assert.ok(!document.querySelector('[data-talk-panel] [aria-label="Stop Hermes"]'))
+  })
+})
+test("Continuous Talk's Speaker is on out loud and off at the ear", async () => {
+  await mount(at("phone", <ContinuousTalkPreview start="earpiece" />), async () => {
+    const speaker = () =>
+      document.querySelector<HTMLElement>('[data-talk-panel] [aria-label="Speaker"]')!
+    assert.equal(speaker().getAttribute("aria-pressed"), "false")
+    await click(speaker())
+    assert.equal(speaker().getAttribute("aria-pressed"), "true")
+  })
 })
 test("Continuous Talk has exactly two width-appropriate presentations", async () => {
   const previous = Object.getOwnPropertyDescriptor(window, "innerWidth")

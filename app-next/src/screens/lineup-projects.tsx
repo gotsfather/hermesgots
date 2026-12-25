@@ -5,6 +5,7 @@
 import { FolderGit2Icon, PlusIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
+import { Skeleton } from "@/components/skeleton"
 import type { Bot } from "@/components/bots"
 import {
   Gather,
@@ -107,6 +108,7 @@ function Page({
         />,
       )}
     >
+      {!settled && !all.length && !allAway(bots) && <Skeleton label="Reading projects…" />}
       {archived.length > 0 && (
         <FilterChips
           label="Which projects"

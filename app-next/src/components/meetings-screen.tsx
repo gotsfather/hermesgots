@@ -62,6 +62,7 @@ import {
   type Step,
 } from "./meeting-parts"
 import { COMPOSER_SINGLE_ROW } from "./composer"
+import { Skeleton } from "./skeleton"
 import { StartBox, StartButton, useStartChoice } from "./start-box"
 import {
   AUDIO,
@@ -101,6 +102,7 @@ export type MeetingsStart =
   | "failed"
   | "upload"
   | "empty"
+  | "loading"
   | "super"
   | "super-who"
   | "select"
@@ -238,10 +240,11 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   const phone = device === "phone"
   const wide = !phone
   const superAgent = start === "super" || start === "super-who"
+  const loading = start === "loading"
   const [meetings, setMeetings] = useState<Meeting[]>(() =>
-    start === "empty" ? [] : [...(superAgent ? OTHERS_MEETINGS : []), ...MEETINGS_SEED],
+    start === "empty" || loading ? [] : [...(superAgent ? OTHERS_MEETINGS : []), ...MEETINGS_SEED],
   )
-  const [work, setWork] = useState<Work[]>(() => (start === "empty" ? [] : WORK_SEED))
+  const [work, setWork] = useState<Work[]>(() => (start === "empty" || loading ? [] : WORK_SEED))
   const [open, setOpen] = useState<string | null>(PAGE[start] ?? null)
   const [sheet, setSheet] = useState<Sheet>(SHEET[start] ?? "")
   const menuFrom = useRef<HTMLElement | null>(null)
@@ -399,8 +402,9 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
   const nFail = work.filter((w) => w.failed).length
   const nTodo = allTodos.length
   const lead: { t: string; tone?: "info" | "green" | "danger" }[] = []
-  if (empty && !work.length) lead.push({ t: "Nothing recorded yet" })
-  else {
+  if (empty && !work.length) {
+    if (!loading) lead.push({ t: "Nothing recorded yet" })
+  } else {
     if (nTodo)
       lead.push(
         { t: `${nTodo} ${nTodo === 1 ? "to-do" : "to-dos"}`, tone: "info" },
@@ -538,7 +542,8 @@ export function MeetingsScreen({ start = "home" }: { start?: MeetingsStart }) {
           </div>
         </section>
       ))}
-      {!groups.length && (
+      {loading && <Skeleton label="Reading meetings…" />}
+      {!groups.length && !loading && (
         <div className="mx-auto flex max-w-md flex-col items-center gap-3 pt-10 text-center">
           <h2 className="text-xl font-semibold">
             {empty ? "No meetings yet" : "No meetings in this project"}

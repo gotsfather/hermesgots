@@ -39,6 +39,7 @@ export type MarketStart =
   | "skills"
   | "mcp"
   | "plugins"
+  | "canvases"
   | "shelf"
   | "search"
   | "nomatch"
@@ -47,6 +48,7 @@ export type MarketStart =
   | "skill"
   | "server"
   | "plugin"
+  | "canvas"
   | "adding"
   | "added"
   | "key"
@@ -62,6 +64,7 @@ export type MarketStart =
   | "bots"
   | "everywhere"
   | "installed"
+  | "failed"
 
 type Sheet =
   | { on: "bots"; item?: MarketItem }
@@ -71,14 +74,15 @@ type Sheet =
 const hermes = botById("hermes")
 const scout = botById("scout")
 const courier = botById("courier")
-const LINEUP: readonly MarketStart[] = ["lineup", "bots", "everywhere", "installed"]
+const LINEUP: readonly MarketStart[] = ["lineup", "bots", "everywhere", "installed", "failed"]
 const HOME: MarketPage = { on: "home" }
-const TABS: MarketTab[] = ["discover", "skills", "mcp", "plugins"]
+const TABS: MarketTab[] = ["discover", "skills", "mcp", "plugins", "canvases"]
 
 const FIRST_TAB: Partial<Record<MarketStart, MarketTab>> = {
   skills: "skills",
   mcp: "mcp",
   plugins: "plugins",
+  canvases: "canvases",
   nomatch: "mcp",
   custom: "mcp",
   command: "mcp",
@@ -90,6 +94,7 @@ const FIRST_PAGE: Partial<Record<MarketStart, MarketPage>> = {
   skill: listing(M.brainstorming),
   server: listing(M.linear),
   plugin: listing(M.homeassistant),
+  canvas: listing(M.habits),
   adding: listing(M.flashcards),
   added: listing(M.flashcards),
   key: listing(M.homeassistant),
@@ -101,6 +106,7 @@ const FIRST_PAGE: Partial<Record<MarketStart, MarketPage>> = {
   empty: { on: "yours" },
   everywhere: listing(M.todoist),
   installed: { on: "yours" },
+  failed: listing(M.todoist),
 }
 
 const FIRST_SHEET: Partial<Record<MarketStart, Sheet>> = {
@@ -118,6 +124,10 @@ interface Has {
   item: MarketItem
   bot: Bot
 }
+
+/** A server's failure, as long as Hermes gives them. */
+const DIDNT_START =
+  "Couldn’t connect: 502 Bad Gateway from https://mcp.todoist.example/mcp after 3 tries. The server closed the connection before it answered."
 
 /** How long the mock's host takes to add something. */
 const ADDING_MS = 1200
@@ -177,17 +187,19 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
     item,
     sides: has
       .filter((one) => one.item === item)
-      .map((one) => ({ key: item.id, bot: one.bot, on: !off.includes(item.id) })),
+      .map((one) => ({
+        key: item.id,
+        bot: one.bot,
+        on: !off.includes(item.id),
+        ...(start === "failed" && item === M.todoist ? { trouble: DIDNT_START } : {}),
+      })),
   }))
   const view = useMarketView({
     bots,
     page,
     tabs: TABS,
     tab,
-    onTab: (next) => {
-      setTab(next)
-      setQuery("")
-    },
+    onTab: setTab,
     query,
     onQuery: setQuery,
     home:
@@ -210,6 +222,8 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
         ]
       : [],
     own: true,
+    imports: true,
+    onImport: () => setToast("Imported. It runs locked down until you trust it."),
     stateOf: (item) =>
       adding === item.id
         ? "adding"

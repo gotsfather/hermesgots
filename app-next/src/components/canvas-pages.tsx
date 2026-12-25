@@ -1,15 +1,16 @@
 /**
  * Canvas's home and sheets, as the board draws them and the live place reuses them: the home with
- * every canvas, each as its card or its widget, a widget's own sheet, a canvas's options and the
- * Gallery, and the Android home screen and picker the stories show.
+ * every canvas, each as its card or its widget, a widget's own sheet, a canvas's options, and the
+ * Android home screen and picker the stories show.
  */
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  BookmarkMinusIcon,
+  BookmarkPlusIcon,
   DownloadIcon,
   FrameIcon,
   HousePlusIcon,
-  ImportIcon,
   MoonIcon,
   LayoutGridIcon,
   PanelTopIcon,
@@ -19,24 +20,20 @@ import {
   RefreshCwIcon,
   SlidersHorizontalIcon,
   SmartphoneIcon,
-  StoreIcon,
   SunIcon,
   Trash2Icon,
 } from "lucide-react"
-import { useState, type ClipboardEvent, type ReactNode, type RefObject } from "react"
+import { useState, type ReactNode, type RefObject } from "react"
 
 import { cn } from "@/lib/utils"
-import { pastedFiles } from "@/lib/attachment-caps"
 import { moveIn, setCanvasOrder } from "@/lib/canvas-order"
 import { Switch } from "@/components/ui/switch"
 import type { CanvasMode } from "@/lib/canvas-document"
 import {
   MARKS,
-  CANVAS_WIDGET_IDEAS,
   refreshWords,
   sizeWords,
   type CanvasView,
-  type GalleryView,
   type ToolView,
   type WidgetSize,
 } from "./canvas-data"
@@ -85,16 +82,16 @@ export function CanvasCachedBoard({
 }
 
 /**
- * Canvas's home: the title, what needs you and the Gallery, then every canvas in one grid, each as
+ * Canvas's home: the title and what needs you, then every canvas in one grid, each as
  * its card or, where you chose, its widget, archived ones faded at the end. Holding a tile arranges
- * the grid until a press outside it. With nothing made yet the grid's place holds one line.
+ * it on a phone, and every tile wider, until a tap elsewhere. With nothing made yet the grid's place
+ * holds one line.
  */
 export function CanvasHome({
   title,
   lead,
   cards,
   empty,
-  onGallery,
   botName = "Hermes",
   inHub,
   loading,
@@ -112,8 +109,6 @@ export function CanvasHome({
   cards: ReactNode[]
   /** Nothing made at all. */
   empty: boolean
-  /** Opens the Gallery, where the host has one. */
-  onGallery?: () => void
   botName?: string
   /** Drawn in the app's hub, which brings its own phone header and gutters. */
   inHub?: boolean
@@ -134,17 +129,7 @@ export function CanvasHome({
   const arrange = (from: string, to: string, shown: string[]) =>
     setCanvasOrder((was) => moveIn(was, shown, from, to))
   const heading = (
-    <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1">
-        <PageTitle title={title} sub={loading || !empty ? <LeadParts parts={lead} /> : undefined} />
-      </div>
-      {onGallery && (
-        <PillButton size={44} onClick={onGallery} disabled={loading}>
-          <StoreIcon aria-hidden className="size-4" />
-          Gallery
-        </PillButton>
-      )}
-    </div>
+    <PageTitle title={title} sub={loading || !empty ? <LeadParts parts={lead} /> : undefined} />
   )
   return (
     <div
@@ -169,10 +154,7 @@ export function CanvasHome({
         <>
           <section aria-label="Canvases" className="flex flex-col gap-3">
             {empty ? (
-              <EmptySlot tall>
-                No canvases yet. Ask {botName} for a page below
-                {onGallery ? ", or pick one from the Gallery." : "."}
-              </EmptySlot>
+              <EmptySlot tall>No canvases yet. Ask {botName} for a page below.</EmptySlot>
             ) : (
               <CanvasGrid editing={editing} onEditing={setEditing} onMove={arrange}>
                 {cards}
@@ -252,60 +234,6 @@ export function SwitchRow({
   )
 }
 
-/** Words to ask with, and ideas to tap that fill them in. */
-function AskField({
-  label,
-  value,
-  onChange,
-  ideas,
-  onPasteFiles,
-  rows = 3,
-}: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  ideas: string[]
-  /** Files a paste carried into the field; text pastes never call it. */
-  onPasteFiles?: (files: File[]) => void
-  rows?: number
-}) {
-  const pasted = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    if (!onPasteFiles) return
-    const files = pastedFiles(event.clipboardData)
-    if (!files.length) return
-    event.preventDefault()
-    onPasteFiles(files)
-  }
-  return (
-    <div className="flex flex-col gap-2">
-      <textarea
-        aria-label={label}
-        placeholder={label}
-        value={value}
-        rows={rows}
-        onChange={(e) => onChange(e.target.value)}
-        onPaste={pasted}
-        className="w-full resize-none rounded-2xl bg-muted p-4 text-base ring-1 ring-transparent outline-none focus:ring-ring"
-      />
-      <div className="flex flex-col gap-1.5">
-        {ideas.length > 0 && <span className="px-1 text-sm font-medium">Ideas</span>}
-        <div className="flex flex-col gap-1">
-          {ideas.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => onChange(s)}
-              className="flex min-h-11 items-center rounded-2xl bg-muted px-3 text-left text-sm font-medium hover:bg-accent"
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 /** The Canvas + sheet: add files, or pick an idea to put in the box. */
 export function CanvasStartSheet({
   ideas,
@@ -335,9 +263,9 @@ export function CanvasStartSheet({
 }
 
 /**
- * A canvas's widget. With one: the widget on a home screen's grid, sized by dragging its corner, a
- * light or dark switch over it, then how often it's drawn on a stepper, and its actions as list rows. Without one: say what it
- * should show, and the bot adds it like any change.
+ * A canvas's widget: the widget on a home screen's grid, sized by dragging its corner, a light or
+ * dark switch over it, then how often it's drawn on a stepper, and its actions as list rows. A canvas
+ * with no widget asks for one from its … menu instead (`CanvasMenu`).
  */
 export function WidgetSheet({
   canvas,
@@ -351,9 +279,6 @@ export function WidgetSheet({
   onHome,
   onRefreshNow,
   onRemove,
-  ask,
-  onAsk,
-  onMake,
   onClose,
 }: {
   canvas: CanvasView
@@ -369,35 +294,10 @@ export function WidgetSheet({
   onHome?: () => void
   onRefreshNow: () => void
   onRemove: () => void
-  ask: string
-  onAsk: (v: string) => void
-  onMake: () => void
   onClose: () => void
 }) {
   const w = canvas.widget
-  const building = Boolean(canvas.build?.widget)
-  if (!w)
-    return (
-      <PageSheet title="Widget" sub={canvas.title} onClose={onClose}>
-        {building ? (
-          <p className="text-[15px]">The widget is being made. You can close this.</p>
-        ) : (
-          <>
-            <p className="text-[15px]">No widget yet. Say what it should show.</p>
-            <AskField
-              label="What should it show?"
-              value={ask}
-              onChange={onAsk}
-              ideas={CANVAS_WIDGET_IDEAS}
-              rows={2}
-            />
-            <PillButton size={48} dark wide disabled={!ask.trim()} onClick={onMake}>
-              Make the widget
-            </PillButton>
-          </>
-        )}
-      </PageSheet>
-    )
+  if (!w) return null
   const missing = !w.sizes.includes(size)
   const dark = mode === "dark"
   return (
@@ -444,17 +344,20 @@ export function WidgetSheet({
 }
 
 /**
- * A canvas's … menu: its widget, pin, its settings, the home screen, archive and delete. Each row
- * shows only where the host can do it.
+ * A canvas's … menu: its widget, pin, Places, its settings, the home screen, archive and delete. Each
+ * row shows only where the host can do it.
  */
 export function CanvasMenu({
   canvas,
   anchor,
   settings,
   onWidget,
+  onAddWidget,
   face,
   onFace,
   onPin,
+  inPlaces,
+  onPlaces,
   onSettings,
   onHome,
   onHomeShortcut,
@@ -469,10 +372,16 @@ export function CanvasMenu({
   settings: boolean
   /** Each is left out where the host doesn't offer it, and its row goes with it. */
   onWidget?: () => void
+  /** Where the canvas has no widget: starts the ask for one in its box. */
+  onAddWidget?: () => void
   /** Whether Canvas's list shows its widget in place of its card; the row needs a widget. */
   face?: boolean
   onFace?: (on: boolean) => void
   onPin: () => void
+  /** Whether it stands in Places, the sidebar's and the dock's shortcuts. */
+  inPlaces?: boolean
+  /** Left out where there are no Places to add it to, and its row goes with it. */
+  onPlaces?: (on: boolean) => void
   onSettings: () => void
   onHome?: () => void
   onHomeShortcut?: () => void
@@ -483,14 +392,16 @@ export function CanvasMenu({
   const w = canvas.widget
   return (
     <OptionsMenu label="Canvas options" title={canvas.title} anchor={anchor} onClose={onClose}>
-      {onWidget && (
-        <SheetRow
-          icon={FrameIcon}
-          title="Widget"
-          sub={w ? `${sizeWords(w.size)} · ${refreshWords(w.refresh)}` : "None yet"}
-          onClick={onWidget}
-        />
-      )}
+      {w
+        ? onWidget && (
+            <SheetRow
+              icon={FrameIcon}
+              title="Widget"
+              sub={`${sizeWords(w.size)} · ${refreshWords(w.refresh)}`}
+              onClick={onWidget}
+            />
+          )
+        : onAddWidget && <SheetRow icon={FrameIcon} title="Add widget" onClick={onAddWidget} />}
       {w && onFace && (
         <SheetRow
           icon={face ? PanelTopIcon : LayoutGridIcon}
@@ -500,9 +411,16 @@ export function CanvasMenu({
       )}
       <SheetRow
         icon={canvas.pinned ? PinOffIcon : PinIcon}
-        title={canvas.pinned ? "Unpin" : "Pin to the top"}
+        title={canvas.pinned ? "Unpin from top" : "Pin to the top"}
         onClick={onPin}
       />
+      {onPlaces && (
+        <SheetRow
+          icon={inPlaces ? BookmarkMinusIcon : BookmarkPlusIcon}
+          title={inPlaces ? "Remove from sidebar" : "Add to sidebar"}
+          onClick={() => onPlaces(!inPlaces)}
+        />
+      )}
       {settings && <SheetRow icon={SlidersHorizontalIcon} title="Settings" onClick={onSettings} />}
       {onHomeShortcut && (
         <SheetRow icon={HousePlusIcon} title="Add to Home" onClick={onHomeShortcut} />
@@ -645,58 +563,6 @@ export function DeleteSheet({
           Keep it
         </PillButton>
       </div>
-    </PageSheet>
-  )
-}
-
-/** The Gallery: ready-made canvases to install, and a canvas file to import. */
-export function GallerySheet({
-  items,
-  installed,
-  onInstall,
-  onImport,
-  note,
-  onClose,
-}: {
-  items: GalleryView[]
-  /** Slugs installed, or being installed. */
-  installed: Record<string, "busy" | "done">
-  onInstall: (slug: string) => void
-  onImport?: () => void
-  /** What the host said, where it couldn't list them. */
-  note?: string
-  onClose: () => void
-}) {
-  return (
-    <PageSheet title="Gallery" sub="Ready-made canvases" onClose={onClose}>
-      {note && <p className="text-sm text-muted-foreground">{note}</p>}
-      <ul className="flex flex-col divide-y divide-border">
-        {items.map((g) => (
-          <li key={g.slug} className="flex items-center gap-3 py-2.5">
-            <CanvasMark mark={g.mark} hue={g.hue} size={40} />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-medium">{g.title}</span>
-              <span className="block text-sm text-muted-foreground">{g.what}</span>
-            </span>
-            <PillButton
-              size={44}
-              dark={!installed[g.slug]}
-              disabled={Boolean(installed[g.slug])}
-              onClick={() => onInstall(g.slug)}
-            >
-              {installed[g.slug] === "done"
-                ? "Installed"
-                : installed[g.slug]
-                  ? "Installing…"
-                  : "Install"}
-            </PillButton>
-          </li>
-        ))}
-      </ul>
-      {onImport && <SheetRow icon={ImportIcon} title="Import a canvas file" onClick={onImport} />}
-      <p className="text-center text-[13px] text-muted-foreground">
-        Runs locked down until you trust it.
-      </p>
     </PageSheet>
   )
 }

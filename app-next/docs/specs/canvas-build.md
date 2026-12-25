@@ -101,7 +101,9 @@ Each moment is one Screens story, in the order a reader meets them.
 ### History
 
 - One row a build, newest first: the version and its line, or Not changed and why, or the phase it
-  is in. A row opens its run.
+  is in, in the host's words, and from a minute on how long it has been there (`Checking the fixes ·
+  4 min`). After a check the host says Fixing what the check found, then Checking the fixes, and a
+  build it picked up again Picking up where it stopped. A row opens its run.
 - A version with no run behind it (a Gallery update, a going back, one kept from before builds) has
   no run to open, and its row says what made it.
 - It is the History pane beside the page from a tablet up, and a sheet on a phone.

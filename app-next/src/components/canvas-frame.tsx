@@ -1,13 +1,14 @@
 /**
  * A canvas's page, live: the version's document drawn in a locked-down frame with the app's theme
  * and its own classes compiled, and the bridge that answers its calls. Its data is read from the host
- * into memory as it opens (`lib/canvas-copy.ts`); a write goes to the host; a host read or a tool
- * waits on the reader's OK where the host asks for one. A library the page asks for is loaded from
+ * into memory as it opens, but for a collection too big or too heavy, read as the page asks
+ * (`lib/canvas-copy.ts`); a write goes to the host; a host read or a tool waits on the reader's OK
+ * where the host asks for one. A library the page asks for is loaded from
  * the app's own sources and inlined where the ask stood; a name this build doesn't carry is left
  * absent so the rest of the page still draws.
  */
 import { useTheme } from "next-themes"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import {
   answerRead,
@@ -66,6 +67,8 @@ export function CanvasFrame({
   onPoint,
   onConsent,
   onScroll,
+  onDrawn,
+  away,
   className,
 }: {
   host: HostConnection
@@ -77,6 +80,10 @@ export function CanvasFrame({
   onConsent: (tool: string) => Promise<boolean>
   /** Where the page has scrolled to, as it reports it. */
   onScroll?: (at: number) => void
+  /** The page has loaded in its frame, or can't be drawn at all. */
+  onDrawn?: () => void
+  /** Loading out of sight, so out of reach of a tap, Tab and a screen reader too. */
+  away?: boolean
   className?: string
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -207,6 +214,11 @@ export function CanvasFrame({
     frame.current?.contentWindow?.postMessage(pointWatch(pointing), "*")
   }, [pointing, ready])
 
+  const told = useEffectEvent(() => onDrawn?.())
+  useEffect(() => {
+    if (drawn === null) told()
+  }, [drawn])
+
   if (drawn === null)
     return (
       <p className="p-6 text-sm text-muted-foreground">
@@ -220,7 +232,59 @@ export function CanvasFrame({
       sandbox="allow-scripts"
       doc={drawn}
       className={cn("size-full min-h-0 bg-background", className)}
+      onLoad={() => onDrawn?.()}
+      inert={away}
+      aria-hidden={away || undefined}
       data-canvas-frame
     />
   )
+}
+
+/** How long a new version may take to draw before it is shown however far it got. */
+const SWAP_MS = 10_000
+
+/**
+ * A canvas's page that stays on screen through a new version: the version drawn now holds while the
+ * next one loads out of sight, then gives way to it, so a new version never blanks the page.
+ */
+export function CanvasPage({
+  page,
+  pointing,
+  onPoint,
+  onScroll,
+  className,
+  ...rest
+}: Parameters<typeof CanvasFrame>[0]) {
+  const key = `${page.id}:${page.version}`
+  const [last, setLast] = useState(page)
+  /** The version still on screen while the newer one loads; only ever this canvas's own. */
+  const [held, setHeld] = useState<HostPage>()
+  if (`${last.id}:${last.version}` !== key) {
+    setLast(page)
+    const before = held ?? last
+    setHeld(before.id === page.id ? before : undefined)
+  }
+  useEffect(() => {
+    if (!held) return
+    const late = window.setTimeout(() => setHeld(undefined), SWAP_MS)
+    return () => window.clearTimeout(late)
+  }, [held])
+  // Keyed in one list, so the frame on screen is the same frame before, during and after a swap.
+  return [held, page].flatMap((one) => {
+    if (!one) return []
+    const next = held !== undefined && one === page
+    return [
+      <CanvasFrame
+        key={`${one.id}:${one.version}`}
+        {...rest}
+        page={one}
+        pointing={next ? false : pointing}
+        onPoint={onPoint}
+        onScroll={next ? undefined : onScroll}
+        onDrawn={next ? () => setHeld(undefined) : undefined}
+        away={next}
+        className={cn(className, next && "pointer-events-none absolute inset-0 opacity-0")}
+      />,
+    ]
+  })
 }

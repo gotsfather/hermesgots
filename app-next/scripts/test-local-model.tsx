@@ -36,6 +36,8 @@ function fakeBubble(initial: BubbleState = ON) {
   const bridge: BubbleBridge = {
     available: () => true,
     state: async () => ({ ...state }),
+    frame: async () => undefined,
+    setFrame: async () => undefined,
     setLocalTranscription: async (on: boolean) => {
       state.localTranscription = on
     },

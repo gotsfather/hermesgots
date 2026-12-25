@@ -19,11 +19,12 @@ import { useLocalModels } from "@/lib/use-local-models"
 import { useSmartCleanupShown } from "@/lib/use-developer-settings"
 import { liveBubbleBridge, type BubbleBridge } from "@/lib/bubble-bridge"
 import { hasBubbleHost } from "@/lib/bubble-config"
+import type { BubbleFrame } from "@/lib/bubble-frame"
 import { firstMissing, type BubbleGrant, type BubbleState } from "@/lib/bubble-setup"
-import { db } from "@/lib/db"
 import { getBubbleProfile } from "@/lib/device-settings"
 import { faceOf } from "@/lib/face"
 import { tell } from "@/lib/tell"
+import { useAllProfiles } from "@/lib/shared-records"
 
 /** What the phone said when it would not start, in the words the setup showed why for. */
 const REFUSED: Record<BubbleGrant, string> = {
@@ -65,6 +66,7 @@ export function BubbleSettings({
   modelBridge?: LocalModelBridge
 }) {
   const [state, setState] = useState<BubbleState>()
+  const [frame, setFrame] = useState<BubbleFrame>()
   const [asking, setAsking] = useState<BubbleGrant | null>(null)
   const [waiting, setWaiting] = useState<BubbleGrant | null>(null)
   const [busy, setBusy] = useState(false)
@@ -72,7 +74,7 @@ export function BubbleSettings({
   const [picking, setPicking] = useState(false)
   const models = useLocalModels(modelBridge)
   const smartOn = useSmartCleanupShown() === true
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const bubbleBot = useLiveQuery(getBubbleProfile, [])
   const bots = (profiles ?? []).filter((bot) => !bot.disabled && hasBubbleHost(bot))
   const lines = useSpeechLines(bots, picking)
@@ -88,6 +90,26 @@ export function BubbleSettings({
     // oxlint-disable-next-line react/set-state-in-effect -- refresh awaits bridge.state() before setState
     if (available) void refresh()
   }, [available, refresh])
+
+  useEffect(() => {
+    if (!available) return
+    let live = true
+    void bridge.frame().then((now) => live && setFrame(now))
+    return () => {
+      live = false
+    }
+  }, [available, bridge])
+
+  const saveFrame = async (next: BubbleFrame) => {
+    setFrame(next)
+    try {
+      await bridge.setFrame(next)
+    } catch (error) {
+      console.debug("[gots] sizing the Bubble", error)
+      tell.error("Couldn’t resize the Bubble.")
+      setFrame(await bridge.frame())
+    }
+  }
 
   const start = useCallback(async () => {
     setBusy(true)
@@ -229,6 +251,8 @@ export function BubbleSettings({
           setAsking(null)
         }}
         onPickBot={() => setPicking(true)}
+        frame={frame}
+        onFrame={(next) => void saveFrame(next)}
       />
       <Presence>
         {picking && (

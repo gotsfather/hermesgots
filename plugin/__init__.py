@@ -105,8 +105,10 @@ from . import (
     rooms,
     routines,
     routine_row,
+    search,
     speech,
     speech_probe,
+    speed_test,
     sessions,
     skill_catalog,
     ntfy,
@@ -121,6 +123,7 @@ from . import (
     todos,
     usage,
     vault,
+    waits,
     webbridge,
     webbridge_tools,
     webbridge_view,
@@ -698,6 +701,12 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             # A canvas whose backup switch is on is copied into this bot's OKF vault, a tick at a
             # time; a data write wakes it. See canvas_vault.py.
             asyncio.ensure_future(canvas_vault.run(home)),
+            # A canvas build whose run ended without its end reaching the plugin is ended, so a
+            # canvas never says it is building or checking for good; see builds.sweep.
+            *[
+                asyncio.ensure_future(builds.run(adapter, served))
+                for served in (link.served_homes(adapter) or [home])
+            ],
             asyncio.ensure_future(alerts.run(home)),
             # Research missions write up once their researcher stops; see research.py.
             asyncio.ensure_future(research.run(home)),
@@ -966,6 +975,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     "talk",
                     # How long a Research or Meetings model call may take, per bot (model_timeout.py).
                     "model_timeout",
+                    # The same job given to one model on several providers, timed and checked on
+                    # the host (`speed-tests`, speed_test.py): Settings › Developer › Speed test.
+                    speed_test.FEATURE,
                     # The user's own signed-in Chrome through Kimi WebBridge, a bot's second browser
                     # (`GET` and `POST webbridge`, webbridge.py): the setting and how the daemon is.
                     webbridge.FEATURE,
@@ -1100,6 +1112,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                     # (captions.py, ADR 0290).
                     "shelf",
                     "shelf_ask",
+                    # What was said inside a bot's chats, meetings, research and shelf, by the words in
+                    # it (`GET search`, search.py). An app on a plugin from before it finds names only.
+                    search.FEATURE,
                     *(["shelf_pdf"] if shelf.reads_pdf() else []),
                     *(["shelf_transcript"] if transcript_ready else []),
                     # A take spoken into the charm is filed on this host (takes.py), which must
@@ -1465,7 +1480,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         Optional, because a bot that is linked has that address on its own record, which is where the
         user really reaches it. An app that names a site is the one an unlinked bot has in front of
         it, and what it names is used only where the request's own origin bears it out — so a caller
-        can't register a redirect for a site it isn't. Anything else, a value that isn't an address
+        can't register a redirect for a site it isn't — or where that origin is the Android or Mac
+        app's own (``link.SHELL_ORIGINS``) and the site is https (ADR 0324). Anything else, a value that isn't an address
         included, is no claim at all: it falls through to the link record, and a bot with neither is
         refused rather than minting a flow with nowhere to return to.
         """
@@ -1572,7 +1588,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         )
 
     def market_add_body(body: Any) -> Any:
-        """The listing, the values it asked for, and whether a scan's warning was read and passed."""
+        """The listing, the values it asked for, whether a scan's warning was read and passed, and
+        the app's name for the bot, which a canvas keeps."""
         values = body.get("values", {}) if body is not None else None
         if (
             body is None
@@ -1581,7 +1598,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             or not all(isinstance(k, str) and isinstance(v, str) for k, v in values.items())
         ):
             raise ValueError('Body must be {"id": "<listing>", "values": {"NAME": "value"}}')
-        return body["id"], values, body.get("anyway") is True
+        bot = body.get("profile_id")
+        return body["id"], values, body.get("anyway") is True, bot if isinstance(bot, str) else None
 
     def market_held_body(body: Any) -> Any:
         """Something the bot has: the listing it is, and the name the bot has it under."""
@@ -1631,6 +1649,28 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "Cache-Control": "private, max-age=604800",
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            },
+        )
+
+    async def market_screen(request: "web.Request") -> "web.Response":
+        """A Gallery canvas's screenshot, as WebP bytes the store's index pinned by their hash."""
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        query = request.query
+        try:
+            body = await asyncio.to_thread(
+                market.screen, _request_profile(), query.get("id"), query.get("n"), query.get("theme")
+            )
+        except market.MarketError as refused:
+            return _error(web, str(refused), refused.status)
+        return web.Response(
+            body=body,
+            content_type="image/webp",
+            headers={
+                "Cache-Control": "private, max-age=604800",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
             },
         )
 
@@ -1759,6 +1799,49 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         except webbridge.Refused as refused:
             return _error(web, str(refused), 400, refused.code)
         return web.json_response({"object": "gots.webbridge.control", **answer})
+
+    def speed_route(work: Callable[..., Any], status: int = 200, starts: bool = False):
+        """One of the speed test's routes: the key, this bot's store, the work off the loop, and a
+        refusal in the module's own words. ``starts`` hands the test it made to its engine."""
+
+        async def handler(request: "web.Request") -> "web.Response":
+            denied = unauthorized(request)
+            if denied is not None:
+                return denied
+            path = store_path()
+            args: List[Any] = [path]
+            if "test_id" in request.match_info:
+                args.append(request.match_info["test_id"])
+            if starts:
+                body = await json_body(request)
+                if body is None:
+                    return _error(web, "Body must be a JSON object", 400)
+                args.append(body)
+            try:
+                answer = await asyncio.to_thread(work, *args)
+            except speed_test.Refused as refused:
+                return _error(web, str(refused), refused.status)
+            except Exception:
+                logger.warning("gots: a speed-test route failed", exc_info=True)
+                return _error(web, "Couldn't read this bot's speed tests.", 503)
+            if starts:
+                speed_test.spawn(
+                    adapter,
+                    path,
+                    answer["id"],
+                    _request_profile(),
+                    request.headers.get("Authorization"),
+                )
+                answer = speed_test.view(path, answer)
+            if isinstance(answer, list):
+                answer = {"object": f"{speed_test.OBJECT}.list", "tests": answer}
+            elif answer is None:
+                answer = {"object": f"{speed_test.OBJECT}.removed"}
+            else:
+                answer = {"object": speed_test.OBJECT, "test": answer}
+            return web.json_response(answer, status=status)
+
+        return handler
 
     async def get_model_timeout(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
@@ -3707,6 +3790,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 # When each chat's run last really finished: the dot the app's unread marker wears
                 # for a run's end, answered here so a gap in this route's answers can't fake one.
                 "ended": alerts.ended_runs(),
+                # The prompts nobody answered in time, and this host's clock, which a wait's
+                # `ends_at` is read against.
+                "ran_out": waits.ran_out(),
+                "now": int(time.time() * 1000),
             }
         )
 
@@ -4366,6 +4453,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/openui", get_openui)
     app.router.add_get(f"{PREFIX}/reminders", get_reminders)
     app.router.add_get(f"{PREFIX}/model-timeout", get_model_timeout)
+    app.router.add_get(f"{PREFIX}/speed-tests", speed_route(speed_test.tests))
+    app.router.add_get(f"{PREFIX}/speed-tests/{{test_id}}", speed_route(speed_test.test))
     app.router.add_get(f"{PREFIX}/webbridge", get_webbridge)
     app.router.add_get(f"{PREFIX}/vault", get_vault)
     app.router.add_post(f"{PREFIX}/vault/unlock", unlock_vault)
@@ -4383,6 +4472,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_get(f"{PREFIX}/market/search", market_search)
     app.router.add_get(f"{PREFIX}/market/item", market_item)
     app.router.add_get(f"{PREFIX}/market/picture", market_picture)
+    app.router.add_get(f"{PREFIX}/market/screen", market_screen)
     app.router.add_get(f"{PREFIX}/market/added", market_added)
     app.router.add_get(f"{PREFIX}/market/jobs", market_jobs)
     app.router.add_post(f"{PREFIX}/market/add", market_add)
@@ -4409,6 +4499,9 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/openui", set_openui)
     app.router.add_post(f"{PREFIX}/reminders", set_reminders)
     app.router.add_post(f"{PREFIX}/model-timeout", set_model_timeout)
+    app.router.add_post(f"{PREFIX}/speed-tests", speed_route(speed_test.create, 202, starts=True))
+    app.router.add_post(f"{PREFIX}/speed-tests/{{test_id}}/stop", speed_route(speed_test.stop))
+    app.router.add_post(f"{PREFIX}/speed-tests/{{test_id}}/remove", speed_route(speed_test.remove))
     app.router.add_post(f"{PREFIX}/webbridge", set_webbridge)
     app.router.add_post(f"{PREFIX}/webbridge/control", control_webbridge)
     app.router.add_get(f"{PREFIX}/github", github_status)
@@ -4421,12 +4514,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     # fact spelled once, so a bump cannot move one and leave the other behind.
     app.router.add_get(f"{PREFIX}/talk", get_talk)
     app.router.add_post(f"{PREFIX}/talk/v{talk.VERSION}/turn", talk_turn)
-    async def continuous_talk_bot(request):
-        ids = await asyncio.to_thread(_talk_bot_ids, profile_home())
-        return _talk_bot(web, request, ids)
-
     continuous_talk.register_routes(
-        app, PREFIX, adapter, unauthorized, store_path, continuous_talk_bot, _request_profile, _error
+        app, PREFIX, adapter, unauthorized, store_path, _request_profile, _error
     )
     app.router.add_post(f"{PREFIX}/speak", speak_block)
     app.router.add_post(f"{PREFIX}/sessions/{{session_id}}/label", label_session)
@@ -5590,7 +5679,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         ``after`` is the last id the caller holds — the keyset every page here is cut on — and
         ``limit`` the page's size: ``PAGE_ROWS`` documents when the caller names none, clamped to
         ``PAGE_MAX`` past it, and refused where it is not a whole number of documents (``_limit``,
-        canvases.py). A page past the collection's end is an empty one with ``next`` null.
+        canvases.py). A page past the collection's end is an empty one with ``next`` null. ``id``
+        asks for that one document instead, in the same shape.
         """
         return await canvas_answer(
             request,
@@ -5598,6 +5688,7 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             request.match_info["collection"],
             request.query.get("after") or None,
             request.query.get("limit") or None,
+            request.query.get("id") or None,
             kind="gots.canvas.documents",
             key=None,
         )
@@ -6465,6 +6556,19 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
             return _error(web, str(error), error.status)
         return web.json_response({"object": "gots.shelf.search", **found})
 
+    async def find_inside(request: "web.Request") -> "web.Response":
+        denied = unauthorized(request)
+        if denied is not None:
+            return denied
+        path, home, shelved = store_path(), profile_home(), shelf_here()[0]
+        try:
+            found = await asyncio.to_thread(
+                search.search, path, home, shelved, request.query.get("q"), _request_profile()
+            )
+        except search.SearchError as error:
+            return _error(web, str(error), error.status)
+        return web.json_response({"object": "gots.search", **found})
+
     async def shelf_ask(request: "web.Request") -> "web.Response":
         denied = unauthorized(request)
         if denied is not None:
@@ -6670,6 +6774,8 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
     app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/remove", remove_meeting)
     app.router.add_post(f"{PREFIX}/meetings/{{meeting_id}}/done", mark_meeting_item)
     app.router.add_get(f"{PREFIX}/meetings/{{meeting_id}}/audio", meeting_audio)
+    # The words typed, found inside everything this bot holds; see search.py.
+    app.router.add_get(f"{PREFIX}/search", find_inside)
     # The host's shelf; see shelf.py. The fixed paths come before {item_id}.
     app.router.add_get(f"{PREFIX}/shelf", shelf_list)
     app.router.add_post(f"{PREFIX}/shelf", shelf_save)
@@ -7063,6 +7169,7 @@ def register(ctx) -> None:
         register_hook("post_api_request", context.record)
         register_hook("post_api_request", model_changes.record)
         register_hook("post_api_request", community.record)
+        register_hook("post_api_request", speed_test.record)
         # A run with a todo list is asked to bring it up to date, and to say what has landed, at a
         # fixed interval; see progress.py. Registered before the policy hooks below because the first
         # block wins, and a reminder swallowed by plan mode's own block would never reach the model.
@@ -7108,11 +7215,20 @@ def register(ctx) -> None:
             logger.debug("gots: this Hermes has no on_session_prompt hook", exc_info=True)
         # A prompt of a turn the Bot Chat's owner runs is published onto the run the app follows, so
         # a Main shows what it waits on; see bot_chat.py. Its own hook only makes that a tick faster.
+        # A turn's start is swept too, so the turn has its answering viewer before it can ask.
+        register_hook("pre_llm_call", bot_chat.on_turn)
         try:
             register_hook("on_session_prompt", bot_chat.on_prompt)
             register_hook("on_session_prompt_settled", bot_chat.on_prompt)
         except Exception:
             logger.debug("gots: this Hermes has no session-prompt hooks", exc_info=True)
+        # How long a prompt has left and whether it ran out unanswered, for the lists; see waits.py.
+        try:
+            register_hook("on_session_prompt", waits.opened)
+            register_hook("on_session_prompt_settled", waits.closed)
+            register_hook("on_human_input_resolved", waits.resolved)
+        except Exception:
+            logger.debug("gots: this Hermes doesn't say how a prompt ended", exc_info=True)
         register_hook("on_session_end", events.on_turn_end)
         # The run is over, so a queued message can go now rather than at the next tick.
         register_hook("on_session_end", lambda **_kwargs: outbox.wake())

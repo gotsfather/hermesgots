@@ -1,7 +1,6 @@
 /** Menu and sidebar moments, using the same Places controls as the live hub. */
 import {
   ArrowLeftIcon,
-  AudioLinesIcon,
   BellIcon,
   ChevronDownIcon,
   LinkIcon,
@@ -16,6 +15,7 @@ import { useState } from "react"
 import { GitHubMark, GoogleMark } from "./brand-marks"
 import { LEADERBOARD_URL } from "@/lib/community"
 import { BOTS, THREE, botById, needYou, type Bot } from "./bots"
+import { GuidesCard } from "./settings-guides"
 import { TalkOnboarding } from "./continuous-talk-onboarding"
 import { CoinFace } from "./coin-face"
 import { chatSeed } from "./chat-seed"
@@ -25,7 +25,7 @@ import { FloatButton } from "./float-button"
 import { HubScope } from "./hub-scope"
 import { AWAY_LINES, PLACE_LINES, TODAY } from "./menu-data"
 import { Hub, WideColumn } from "./hub"
-import type { HubPlaceId } from "./places"
+import type { PlaceId } from "./places"
 import { PhoneMenuDrawer } from "./phone-drawer"
 import { Presence } from "./presence"
 import { SettingsRow, SettingsSection } from "./profile-parts"
@@ -163,6 +163,7 @@ function PhoneMenu({ start }: { start: MenuStart }) {
 /** The Mac shell's answers, for the Updates row the Mac app adds (ADR 0311). */
 const readStable = async () => "stable" as const
 const writeNothing = async () => undefined
+const upToDate = async () => undefined
 
 function PhoneSettings({ mac = false }: { mac?: boolean }) {
   const [tour, setTour] = useState(false)
@@ -199,17 +200,10 @@ function PhoneSettings({ mac = false }: { mac?: boolean }) {
         </div>
         <SettingsSection title="This device">
           {rows(device)}
-          {mac && <UpdateChannelRow read={readStable} write={writeNothing} />}
+          {mac && <UpdateChannelRow read={readStable} write={writeNothing} check={upToDate} />}
         </SettingsSection>
+        <GuidesCard onHostStt={() => undefined} onTalk={() => setTour(true)} />
         <SettingsSection title="Account">{rows(account)}</SettingsSection>
-        <SettingsSection title="Learn Gots">
-          <SettingsRow
-            icon={AudioLinesIcon}
-            title="Continuous Talk"
-            sub="Replay onboarding"
-            onClick={() => setTour(true)}
-          />
-        </SettingsSection>
         {tour && <TalkOnboarding inline onAction={() => setTour(false)} />}
       </div>
     </Hub>
@@ -247,14 +241,7 @@ function PhoneSignIn() {
             />
           ))}
         </SettingsSection>
-        <SettingsSection title="Learn Gots">
-          <SettingsRow
-            icon={AudioLinesIcon}
-            title="Continuous Talk"
-            sub="Replay onboarding"
-            onClick={() => setTour(true)}
-          />
-        </SettingsSection>
+        <GuidesCard onHostStt={() => undefined} onTalk={() => setTour(true)} />
         {tour && <TalkOnboarding inline onAction={() => setTour(false)} />}
         <SettingsSection title="Sign in">
           <div className="flex flex-col gap-4 px-4 py-4">
@@ -320,7 +307,7 @@ function DesktopSidebar({ start }: { start: MenuStart }) {
   const offline = start === "offline"
   const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
   const superAgent = start === "desktop-super"
-  const [place, setPlace] = useState<HubPlaceId>("chat")
+  const [place, setPlace] = useState<PlaceId>("chat")
   const [roster, setRoster] = useState(start === "roster")
   const others = start === "others" ? needYou(BOTS, bot.id).length : 0
   return (
@@ -382,7 +369,7 @@ function TabletRail({ start }: { start: MenuStart }) {
   const offline = start === "offline"
   const bot: Bot = offline ? { ...hermes, presence: "offline" } : hermes
   const superAgent = start === "desktop-super" || start === "phone-super"
-  const [place, setPlace] = useState<HubPlaceId>("chat")
+  const [place, setPlace] = useState<PlaceId>("chat")
   const chrome = usePlacesChrome({
     current: place,
     onGo: setPlace,

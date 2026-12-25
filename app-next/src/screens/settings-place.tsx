@@ -7,7 +7,6 @@
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   ArrowLeftIcon,
-  AudioLinesIcon,
   BellIcon,
   BellRingIcon,
   CheckIcon,
@@ -37,11 +36,12 @@ import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { AppearanceSettings } from "@/components/appearance-settings"
 import { AccountSettings, SignInSettings } from "@/components/account-settings"
-import { useTalkContext } from "@/components/continuous-talk-provider"
 import { CommunitySettings } from "@/components/community-settings"
 import { DictationSection } from "@/components/bubble-settings"
 import { DeveloperSettings as DeveloperPanel } from "@/components/developer-settings"
+import { SpeedTestSettings } from "@/components/speed-test-settings"
 import { FloatButton } from "@/components/float-button"
+import { SettingsGuides } from "@/components/settings-guides"
 import { LayoutPicker } from "@/components/layout-picker"
 import { LinkHostForm } from "@/components/link-host-form"
 import { BackButton } from "@/components/page-frame"
@@ -86,6 +86,7 @@ import { currentTheme, subscribeTheme, themeLabel } from "@/lib/theme"
 import { useDeveloperShown } from "@/lib/use-developer-settings"
 import { normalizeWebAddress } from "@/lib/host-url"
 import { momentWords } from "@/lib/format"
+import { useAllProfiles } from "@/lib/shared-records"
 
 /** Appearance's Layout, once there is more than one bot to line up. */
 function LayoutSettings() {
@@ -103,6 +104,7 @@ const TITLES: Record<SettingsSectionId, string> = {
   hosts: "Hosts",
   "notification-categories": "Notification Categories",
   notifications: "Notifications",
+  "speed-test": "Speed test",
 }
 
 /** What a withheld permission is called, by whose it is; ntfy's is the ntfy app's, not this one's. */
@@ -121,17 +123,20 @@ function hostsLine(hosts: LinkedHostSummary[] | undefined): string {
   return `${plural(hosts.length, "host", "hosts")} · ${plural(bots, "bot", "bots")}`
 }
 
+type GuideLaunch = { activeBotId?: string; onHostStt?: (botId: string) => void }
+
 /** The rows of Settings, each opening its page: a card on a page. */
 export function SettingsList({
   onOpen,
+  activeBotId,
+  onHostStt,
   bubble = bubbleAvailable() || isDesktop(),
-}: {
+}: GuideLaunch & {
   onOpen: (id: SettingsSectionId) => void
   /** Whether the Dictation row shows: Android's Bubble, or the Mac app's hold to dictate. */
   bubble?: boolean
 }) {
-  const talk = useTalkContext()
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const account = useAccountSession()
   const { permission, on } = usePush()
@@ -207,21 +212,18 @@ export function SettingsList({
           {deviceRows.map(row)}
           <UpdateChannelRow />
         </SettingsSection>
+        {onHostStt && (
+          <SettingsGuides
+            key={activeBotId ?? "lineup"}
+            profiles={profiles}
+            activeBotId={activeBotId}
+            onHostStt={onHostStt}
+          />
+        )}
         {accountRows.length > 0 && (
           <SettingsSection title="Account">{accountRows.map(row)}</SettingsSection>
         )}
         {account.status === "signed-out" && <SignInSettings />}
-        {talk && (
-          <SettingsSection title="Learn Gots">
-            <SettingsRow
-              icon={AudioLinesIcon}
-              title="Continuous Talk"
-              sub="Replay onboarding"
-              disabled={!talk.available}
-              onClick={talk.replay}
-            />
-          </SettingsSection>
-        )}
       </section>
       {developer && (
         <SettingsSection title="">
@@ -263,7 +265,9 @@ export function SettingsPage({
   onOpen,
   onOpenHost,
   onBack,
-}: {
+  activeBotId,
+  onHostStt,
+}: GuideLaunch & {
   section?: SettingsSectionId
   /** The page the Back control names, from the history entry that opened this one. */
   backTo?: string
@@ -276,28 +280,28 @@ export function SettingsPage({
   const wide = useDevice() !== "phone"
   const developer = useDeveloperShown()
   const account = useAccountSession()
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const selectedHost =
     section === "hosts" && hostUrl ? hosts?.find((h) => h.url === hostUrl) : undefined
 
   // A visit to Developer while the switch is off, or before the settings row has answered, is
   // the Settings list; nothing behind it is drawn or asked for.
-  if (section === "developer" && developer === undefined) return null
+  const developerPage = section === "developer" || section === "speed-test"
+  if (developerPage && developer === undefined) return null
   if (section === "account" && account.status === "loading") return null
   if (section === "hosts" && hostUrl) {
     if (!hosts) return null
     if (selectedHost) return <HostDetailPlace host={selectedHost} onBack={onBack} />
   }
   // Account is a signed-in page; signed out, its address is the Settings list with the Sign in card.
-  const current =
-    section === "developer"
-      ? developer
-        ? section
-        : undefined
-      : section === "account" && account.status !== "signed-in"
-        ? undefined
-        : section
+  const current = developerPage
+    ? developer
+      ? section
+      : undefined
+    : section === "account" && account.status !== "signed-in"
+      ? undefined
+      : section
   return (
     <div className="mx-auto flex w-full max-w-[600px] flex-col gap-6 pb-8">
       <div className="flex min-h-14 items-center gap-2">
@@ -341,20 +345,23 @@ export function SettingsPage({
           <LayoutSettings />
         </>
       ) : current === "developer" ? (
-        <DeveloperPage />
+        <DeveloperPage onOpen={onOpen} />
+      ) : current === "speed-test" ? (
+        <SpeedTestSettings />
       ) : (
-        <SettingsList onOpen={onOpen} />
+        <SettingsList onOpen={onOpen} activeBotId={activeBotId} onHostStt={onHostStt} />
       )}
     </div>
   )
 }
 
 /** The Developer page's stored settings, drawn by the presentational panel. */
-function DeveloperPage() {
+function DeveloperPage({ onOpen }: { onOpen: (id: SettingsSectionId) => void }) {
   const settings = useLiveQuery(getSettings, [])
   return (
     <DeveloperPanel
       settings={settings}
+      onSpeedTest={() => onOpen("speed-test")}
       onSmartCleanup={(on) => void saveSettings({ smartCleanup: on })}
       smartEngines={localModelAvailable() && !isDesktop()}
       onSmartEngine={(engine) => void saveSettings({ smartEngine: engine })}
@@ -368,7 +375,7 @@ function DeveloperPage() {
 function HostsSettings({ onSelectHost }: { onSelectHost?: (url: string) => void }) {
   const server = useSyncServer()
   const sync = useSyncState()
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const hosts = useMemo(() => (profiles ? linkedHostSummaries(profiles) : undefined), [profiles])
   const [adding, setAdding] = useState(false)
   const [ask, setAsk] = useState(false)

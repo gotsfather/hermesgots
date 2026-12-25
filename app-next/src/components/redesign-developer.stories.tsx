@@ -24,6 +24,7 @@ export const Off: Story = {
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
+        onSpeedTest={noop}
       />
     </HubScope>
   ),
@@ -46,6 +47,7 @@ export const On: Story = {
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
+        onSpeedTest={noop}
       />
     </HubScope>
   ),
@@ -60,6 +62,7 @@ export const ComposerOnly: Story = {
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
+        onSpeedTest={noop}
       />
     </HubScope>
   ),
@@ -77,6 +80,7 @@ export const SmartModel: Story = {
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
+        onSpeedTest={noop}
       />
       <SmartEngineSheet chosen="muesli" onPick={noop} onClose={noop} />
     </HubScope>
@@ -101,6 +105,7 @@ export const Wide: Story = {
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
+        onSpeedTest={noop}
       />
     </HubScope>
   ),

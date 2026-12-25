@@ -31,17 +31,28 @@ import { Hub, Toast } from "./hub"
 import { ChatScreen } from "./chat-screen"
 import { INPUT, PageTitle, PageTopBar, PillButton } from "./page-frame"
 import { OptionsMenu } from "./options-menu"
+import { PillTabs } from "./pill-tabs"
 import { BarButton as ActionButton, SelectionBar } from "./selection"
 import { AskOnce, BottomSheet, SheetRow } from "./sheets"
 import { useDevice, type Device } from "./responsive"
 import type { FaceChoice } from "./use-send-face"
 import { useThreadStart, type ThreadsSend } from "./thread-start"
+import { NearRows } from "./near-rows"
 import { ThreadRow } from "./thread-row"
-import { PILLS, THREADS, dateGroup, pillFilter, type Pill, type Thread } from "./threads-data"
+import {
+  PILLS,
+  THREADS,
+  dateGroup,
+  pillFilter,
+  threadRowHeight,
+  type Pill,
+  type Thread,
+} from "./threads-data"
 
 export type ThreadsStart =
   | "today"
   | "all"
+  | "scrolled"
   | "archived"
   | "select"
   | "menu"
@@ -225,16 +236,20 @@ export function useThreadsList({
         >
           <ThreadMenuRows
             row={menuRow}
-            code={menuCode && {
-              resolve: menuCode.resolve && (() => {
-                setMenu("")
-                menuCode.resolve?.()
-              }),
-              archive: () => {
-                setMenu("")
-                menuCode.archive()
-              },
-            }}
+            code={
+              menuCode && {
+                resolve:
+                  menuCode.resolve &&
+                  (() => {
+                    setMenu("")
+                    menuCode.resolve?.()
+                  }),
+                archive: () => {
+                  setMenu("")
+                  menuCode.archive()
+                },
+              }
+            }
             onPin={async () => {
               setMenu("")
               done()
@@ -319,15 +334,31 @@ export function useThreadsList({
         </PageTopBar>
       )}
       <div className="flex flex-col gap-3">
-        {chats.length > 0 && <PillTabs pill={pill} onPill={pickPill} />}
+        {chats.length > 0 && (
+          <PillTabs
+            label="Filter threads"
+            tabs={PILLS.map((p) => ({ value: p, label: p }))}
+            value={pill}
+            onChange={pickPill}
+          />
+        )}
         <div ref={tabBody} className="flex flex-col gap-3">
           {chats.length === 0 ? (
             // With every bot away, what this device keeps is all it knows, so none is not "no threads".
             faces && faces.bots.every((b) => b.presence === "offline") ? null : (
-              <p className="py-16 text-center text-muted-foreground">{faces ? "No threads yet" : `No threads with ${botName} yet`}</p>
+              <p className="py-16 text-center text-muted-foreground">
+                {faces ? "No threads yet" : `No threads with ${botName} yet`}
+              </p>
             )
           ) : (
-            <AllView rows={chats} pill={pill} picked={live} selecting={selecting} onOpen={tap} onHold={hold} />
+            <AllView
+              rows={chats}
+              pill={pill}
+              picked={live}
+              selecting={selecting}
+              onOpen={tap}
+              onHold={hold}
+            />
           )}
         </div>
       </div>
@@ -489,6 +520,7 @@ export function ThreadsScreen({ start = "today" }: { start?: ThreadsStart }) {
       bare
       noRow
       dock={list.dock}
+      dockAway={start === "scrolled"}
       over={list.over}
     >
       {list.body}
@@ -580,34 +612,6 @@ interface AllViewProps {
   onHold: (t: Thread) => void
 }
 
-function PillTabs({ pill, onPill }: { pill: Pill; onPill: (p: Pill) => void }) {
-  return (
-    <div
-      role="tablist"
-      aria-label="Filter threads"
-      className="-mx-4 flex gap-2 overflow-x-auto px-4"
-    >
-      {PILLS.map((p) => (
-        <button
-          key={p}
-          type="button"
-          role="tab"
-          aria-selected={pill === p}
-          onClick={() => onPill(p)}
-          className={cn(
-            "h-11 shrink-0 rounded-full px-3.5 text-sm",
-            pill === p
-              ? "bg-foreground font-semibold text-background"
-              : "bg-muted font-medium text-muted-foreground",
-          )}
-        >
-          {p}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 function AllView({ rows, pill, picked, selecting, onOpen, onHold }: AllViewProps) {
   const shown = rows.filter(pillFilter(pill))
   const pins = pill !== "All" ? [] : shown.filter((t) => t.pinned)
@@ -642,7 +646,13 @@ function AllView({ rows, pill, picked, selecting, onOpen, onHold }: AllViewProps
       )}
       {groups.map((g) => (
         <Group key={g} title={g}>
-          {rest.filter((t) => groupOf(t) === g).map(row)}
+          <NearRows
+            rows={rest.filter((t) => groupOf(t) === g)}
+            row={row}
+            height={threadRowHeight}
+            gap={4}
+            className="flex flex-col gap-1"
+          />
         </Group>
       ))}
     </>

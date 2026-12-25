@@ -46,6 +46,16 @@ export const On: Story = {
   ),
 }
 
+export const Resize: Story = {
+  name: "Bubble, Resize",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="resize" />
+    </Screen>
+  ),
+}
+
 export const Pick: Story = {
   name: "Bot for the Bubble",
   tags: ["works-today"],
@@ -156,6 +166,16 @@ export const HoldAllow: Story = {
   ),
 }
 
+export const HoldRestart: Story = {
+  name: "Hold to dictate, restart to hear the key",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-restart" />
+    </Screen>
+  ),
+}
+
 export const HoldKey: Story = {
   name: "Hold key",
   tags: ["new-in-the-app"],
@@ -182,6 +202,26 @@ export const HoldCompact: Story = {
   render: () => (
     <Screen>
       <DictationScreen start="hold-compact" />
+    </Screen>
+  ),
+}
+
+export const HoldResizeDune: Story = {
+  name: "Hold to dictate, Resize",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-resize" />
+    </Screen>
+  ),
+}
+
+export const HoldResizeCompact: Story = {
+  name: "Hold to dictate, Resize compact",
+  tags: ["new-in-the-app"],
+  render: () => (
+    <Screen>
+      <DictationScreen start="hold-resize-compact" />
     </Screen>
   ),
 }

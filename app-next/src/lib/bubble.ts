@@ -21,6 +21,7 @@ import {
   type BubbleBlock,
   type BubbleHostInfo,
 } from "@/lib/bubble-config"
+import { bubbleFrameOf, type BubbleFrame } from "@/lib/bubble-frame"
 import type { BubbleState } from "@/lib/bubble-setup"
 import { db, type Profile } from "@/lib/db"
 import { getBubbleProfile, getSettings, pinBubbleProfile } from "@/lib/device-settings"
@@ -34,6 +35,7 @@ import type { KeptTake } from "@/lib/dictation-take"
 import { readSyncServer, subscribeSyncServer } from "@/lib/link-host"
 import { isNative } from "@/lib/platform"
 import { pluginCall, pluginInfo } from "@/lib/plugin-info"
+import { useAllProfiles } from "@/lib/shared-records"
 
 const PLUGIN = "Bubble"
 
@@ -47,6 +49,8 @@ interface BubblePlugin {
   state(): Promise<Partial<BubbleState>>
   setLocalTranscription(options: { on: boolean }): Promise<void>
   setSmartCleanup(options: { on: boolean }): Promise<void>
+  frame(): Promise<Partial<BubbleFrame>>
+  setFrame(options: BubbleFrame): Promise<void>
   takeaways(): Promise<{ kept?: KeptTake[] }>
   took(options: { ids: string[] }): Promise<void>
   openOverlay(): Promise<void>
@@ -146,6 +150,23 @@ export async function setBubbleLocalTranscription(on: boolean) {
   // Mirroring reads the bot's host, so it runs behind the answer: the switch turns at once and the
   // block catches up.
   void mirrorBubble().catch(() => undefined)
+}
+
+/** How big the Bubble floats and how see-through its disc is; none where the phone can't say. */
+export async function bubbleFrame(): Promise<BubbleFrame | undefined> {
+  if (!bubbleAvailable()) return
+  try {
+    return bubbleFrameOf(await Bubble.frame())
+  } catch (error) {
+    console.debug("[gots] reading the Bubble's size", error)
+    return
+  }
+}
+
+/** Saves the Bubble's size and transparency; a mark on screen is drawn again by them. */
+export async function setBubbleFrame(frame: BubbleFrame) {
+  if (!bubbleAvailable()) return
+  await Bubble.setFrame(frame)
 }
 
 /** Mirrors Developer's Smart Cleanup switch so Bubble takes honour it with Gots closed. */
@@ -303,7 +324,7 @@ export function useBubbleMirror() {
   useEffect(() => {
     if (engine) void setPhoneSmartEngine(engine)
   }, [engine])
-  const bots = useLiveQuery(() => db.profiles.toArray(), [])
+  const bots = useAllProfiles()
   const server = useSyncExternalStore(subscribeSyncServer, readSyncServer)
   // The block is written for the bot it dictates with and for the log a local take's row goes to, which
   // moves with the bots and the sync server rather than with the picked bot alone (ADR 0288).
@@ -323,7 +344,7 @@ export function useBubbleMirror() {
  * it: a take kept while Gots was warm is written before the next cold start, not at it.
  */
 export function useBubbleTakeaways() {
-  const profiles = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useAllProfiles()
   const ids = (profiles ?? []).map((one) => one.id).join(",")
   useEffect(() => {
     if (!ids) return

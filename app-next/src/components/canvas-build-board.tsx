@@ -14,7 +14,6 @@ import {
   LayoutGridIcon,
   OctagonXIcon,
   PlusIcon,
-  StoreIcon,
   PencilIcon,
   RotateCcwIcon,
   SquareIcon,
@@ -355,7 +354,7 @@ interface Built {
   end:
     | { version: number; line: string; when: string; live?: boolean }
     | { failed: string; when: string }
-    | { working: Phase }
+    | { working: Phase; for?: string }
 }
 
 const ENERGY_BUILT: Built[] = [
@@ -435,7 +434,7 @@ function HistoryList({ built }: { built: Built[] }) {
                     ? [e.when, e.live ? "Live" : undefined].filter(Boolean).join(" · ")
                     : "failed" in e
                       ? `Not changed · ${e.failed}`
-                      : PHASES[at(e.working)]!.t}
+                      : [PHASES[at(e.working)]!.t, e.for].filter(Boolean).join(" · ")}
                 </span>
               </span>
             </button>
@@ -535,8 +534,8 @@ function GhostPage({ phase }: { phase: Phase }) {
 }
 
 /**
- * Canvas's home with nothing made yet: the same title and Gallery a full home draws, with one line
- * in place of its grid.
+ * Canvas's home with nothing made yet: the same title a full home draws, with one line in place of
+ * its grid.
  */
 function EmptyHome() {
   const device = useDevice()
@@ -549,19 +548,9 @@ function EmptyHome() {
       )}
     >
       {phone && <PhoneTop search="Search canvases" />}
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <PageTitle title="Canvas" sub="Nothing made yet" />
-        </div>
-        <PillButton size={44}>
-          <StoreIcon aria-hidden className="size-4" />
-          Gallery
-        </PillButton>
-      </div>
+      <PageTitle title="Canvas" sub="Nothing made yet" />
       <section aria-label="Canvases" className="flex flex-col gap-3">
-        <EmptySlot tall>
-          No canvases yet. Ask for a page below, or pick one from the Gallery.
-        </EmptySlot>
+        <EmptySlot tall>No canvases yet. Ask for a page below.</EmptySlot>
       </section>
     </div>
   )
@@ -736,7 +725,7 @@ export function CanvasBuildBoard({ start = "page" }: { start?: CanvasBuildStart 
     start === "change-failed" ? "failed" : waiting ? "wait" : working ? "working" : "rest"
   const built: Built[] =
     start === "desktop-changing"
-      ? [{ id: "b6", asks: [CHANGE_ASK], end: { working: "build" } }, ...ENERGY_BUILT]
+      ? [{ id: "b6", asks: [CHANGE_ASK], end: { working: "build", for: "4 min" } }, ...ENERGY_BUILT]
       : ENERGY_BUILT
   const pointed = start === "typing"
   const composing = start === "compose" || pointed

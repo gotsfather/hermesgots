@@ -13,10 +13,10 @@ import {
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
-import type { HubPlaceId } from "@/lib/place-order"
+import { isCanvasPlace, type HubPlaceId, type PlaceId } from "@/lib/place-order"
 
 export { DEFAULT_PLACE_ORDER, isHubPlace } from "@/lib/place-order"
-export type { HubPlaceId } from "@/lib/place-order"
+export type { HubPlaceId, PlaceId } from "@/lib/place-order"
 export const ALL_THREADS = "threads" as const
 
 export const HUB_PLACES: readonly { id: HubPlaceId; name: string; icon: LucideIcon }[] = [
@@ -35,6 +35,8 @@ export const HUB_PLACES: readonly { id: HubPlaceId; name: string; icon: LucideIc
 
 const HUB_META = new Map(HUB_PLACES.map((one) => [one.id, one]))
 
-export function hubPlace(id: HubPlaceId) {
+/** A place's own name and icon; a canvas added to Places is named by its hub's line, else Canvas. */
+export function hubPlace(id: PlaceId) {
+  if (isCanvasPlace(id)) return { id, name: "Canvas", icon: FrameIcon }
   return HUB_META.get(id) ?? { id, name: id, icon: MessageCircleIcon }
 }

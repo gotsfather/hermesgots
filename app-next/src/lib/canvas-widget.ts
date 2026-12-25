@@ -20,6 +20,8 @@ export const WIDGET_MAX_REFRESH_MINUTES = 1440
 
 /** Short request prefilled when the reader taps "Add a widget" in Canvas Options; craft rules live in `canvas-craft/widget.md`. */
 export const WIDGET_CREATE_PROMPT = "Add a home-screen widget view to this canvas."
+/** What Add widget starts a canvas's box with, for the reader to say what it shows. */
+export const ADD_WIDGET_ASK = "Add a home-screen widget to this canvas that shows: "
 
 const SIZE_SET = new Set<string>(WIDGET_SIZES)
 
