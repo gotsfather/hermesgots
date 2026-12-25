@@ -123,7 +123,6 @@ export function TaskLineRow({
       className={cn(
         "flex w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-muted/60",
         wide ? "min-h-11" : cn("min-h-12", t.needs && "py-2"),
-        fresh && "bg-muted/60",
       )}
     >
       <StateMark lane={t.lane} gate={t.gate} />
@@ -141,8 +140,9 @@ export function TaskLineRow({
           {t.line}
         </span>
       )}
+      {fresh && <span className="shrink-0 text-[13px] text-muted-foreground">New</span>}
       {t.pr && (
-        <span className={cn(wide && "w-16")}>
+        <span className={cn("flex", wide && "w-16")}>
           <PrIcon pr={t.pr} number={wide} />
         </span>
       )}
@@ -212,7 +212,7 @@ export function QuietCard({ task: t, onOpen }: { task: Task; onOpen?: () => void
       {(t.needs || t.pr) && (
         <span className="flex w-full items-center gap-3 text-[13px]">
           {t.pr && <PrIcon pr={t.pr} number />}
-          {t.needs && <span className="ml-auto text-info-ink">{t.line}</span>}
+          {t.needs && <span className={cn("text-info-ink", t.pr && "ml-auto")}>{t.line}</span>}
         </span>
       )}
     </button>

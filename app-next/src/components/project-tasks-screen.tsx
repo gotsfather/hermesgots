@@ -71,11 +71,17 @@ export type ProjectTasksStart = keyof typeof BEGIN
 
 const NEW = ["keep", "order", "waiting", "read"]
 /** The moment the chat made them: four fresh tasks, none begun. */
-const JUST_MADE = TASKS.map((t): Task =>
-  NEW.includes(t.id)
-    ? { ...t, lane: "todo", needs: false, spin: false, pr: undefined, gate: undefined }
-    : t,
-)
+const JUST_MADE = [
+  ...NEW.flatMap((id) => TASKS.filter((t) => t.id === id)).map((t): Task => ({
+    ...t,
+    lane: "todo",
+    needs: false,
+    spin: false,
+    pr: undefined,
+    gate: undefined,
+  })),
+  ...TASKS.filter((t) => !NEW.includes(t.id)),
+]
 
 /** What a lane holds before it is unfolded, latest state first. */
 const OPEN_LANES: LaneId[] = ["review", "progress", "todo"]
@@ -139,8 +145,11 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
 
   /* ---------- Three ways to open ---------- */
 
+  // A line's ground reaches past the column, so its words stand on the same edge as the box.
+  const edge = phone ? "-mx-2" : "-mx-3"
+
   const list = (
-    <div className="flex flex-col gap-4">
+    <div className={cn("flex flex-col gap-4", edge)}>
       {OPEN_LANES.filter((id) => inLane(id).length).map((id) => (
         <section key={id} aria-label={laneOf(id).name}>
           <GroupLabel name={laneOf(id).name} count={inLane(id).length} />
@@ -155,7 +164,8 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
     <div
       className={cn(
         "flex gap-6",
-        phone && "-mx-4 snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2",
+        phone &&
+          "-mx-4 snap-x snap-mandatory scroll-px-4 [scrollbar-width:none] gap-4 overflow-x-auto px-4 pb-2",
       )}
     >
       {[...OPEN_LANES].reverse().map((id) => (
@@ -199,7 +209,7 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
   const moving = tasks.filter((t) => t.spin)
   const rest = tasks.filter((t) => !["review", "progress"].includes(t.lane))
   const you = (
-    <div className="flex flex-col gap-7">
+    <div className={cn("flex flex-col gap-7", edge)}>
       <section aria-label="Needs you" className="flex flex-col gap-6 px-3 pt-2">
         <Waiting
           task="Keep sync from stalling"
@@ -305,7 +315,7 @@ export function ProjectTasksScreen({ start = "list" }: { start?: ProjectTasksSta
     <div className={cn("flex flex-col gap-3", phone ? "px-4 pt-1 pb-6" : "px-6 pt-4 pb-8")}>
       {head}
       <div
-        className={cn(column && "mx-auto w-full max-w-[860px] pt-4", !column && !phone && "pt-3")}
+        className={cn(column && "mx-auto w-full max-w-[720px] pt-4", !column && !phone && "pt-3")}
       >
         {tab === "tasks" && (look === "list" ? list : look === "board" ? board : you)}
         {tab === "chat" && <Talk onOpen={setOpen} />}
