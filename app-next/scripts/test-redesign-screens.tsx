@@ -284,7 +284,7 @@ const SAYS = new Map<string, Record<string, string>>([
       opened: "4 of 4",
       none: "Nothing for “solar tiles”",
       "none-narrowed": "Search everything",
-      "host-away": "Laptop is offline. Only names from Scout and Courier.",
+      "host-away": "Laptop is offline. Only what this device kept from Scout and Courier.",
       "all-away": "You’re offline.",
       "old-plugin": "Laptop needs a newer Gots plugin.",
     },

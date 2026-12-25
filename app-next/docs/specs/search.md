@@ -4,10 +4,12 @@ One field finds a chat by what was said in it, a meeting by a minute of it, or a
 across every bot at once. It lies over the page it was opened on, so closing it leaves you where you
 were.
 
-The owner picked the list over a timeline and a board of cards (2026-12-25). Nothing here is wired to
-a host yet.
+The owner picked the list over a timeline and a board of cards (2026-12-25). What is inside a thing
+needs a host on Gots plugin 0.174.0 or newer; names need nothing.
 
-- **Screen:** `SearchScreen` in `src/components/search-screen.tsx`
+- **In the app:** `LiveSearch` in `src/screens/live-search.tsx`, over `Search` in
+  `src/components/search-panel.tsx`
+- **Screen:** `SearchScreen` in `src/components/search-screen.tsx`, the same panel over made-up things
 - **Stories:** `Redesign/Screens/Search` in `src/components/redesign-screen-search.stories.tsx`
 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
@@ -22,79 +24,79 @@ named, tagged or started unlike its line here fails the tests.
 
 ### Opening it
 
-- **Before it opens** · `closed` · New in the app · phone
+- **Before it opens** · `closed` · Works today · phone
   The page search is opened from. The magnifier stays where every page has it: top right on a phone, in the sidebar’s foot and on the rail wider. Ctrl K or ⌘K opens it from anywhere with a keyboard.
-- **Before it opens** · `closed` · New in the app · desktop
+- **Before it opens** · `closed` · Works today · desktop
   The sidebar’s field at its foot, and Ctrl K from anywhere.
-- **Before typing** · `before` · New in the app · phone
+- **Before typing** · `before` · Works today · phone
   What was open last, then the last few searches. On a phone the field stands at the foot, by the thumb and the keyboard, with the list just over it.
-- **Before typing** · `before` · New in the app · tablet
+- **Before typing** · `before` · Works today · tablet
   A card under the top edge, as tall as what it holds.
-- **Before typing** · `before` · New in the app · desktop
+- **Before typing** · `before` · Works today · desktop
   The same card, with Esc in the field.
 
 ### What it finds
 
-- **Names, then inside** · `found` · Needs plugin work · phone
+- **Names, then inside** · `found` · Works today · phone
   Two groups. Names are titles, which the device knows, so they show at the first letter. Inside is what was said or written, with the words lit in the colour of the bot it belongs to. A row with several places found says how many. On a desktop the lit row has a look beside it: the message found, the one before and the one after.
-- **Names, then inside** · `found` · Needs plugin work · tablet
+- **Names, then inside** · `found` · Works today · tablet
   The list alone; a finger needs no lit row.
-- **Names, then inside** · `found` · Needs plugin work · desktop
+- **Names, then inside** · `found` · Works today · desktop
   The first row is lit, with a look at it beside the list.
-- **Going somewhere** · `go` · New in the app · phone
+- **Going somewhere** · `go` · Works today · phone
   A place, a bot or a setting whose name matches stands first. Enter goes there.
-- **Going somewhere** · `go` · New in the app · desktop
+- **Going somewhere** · `go` · Works today · desktop
   Enter goes to the lit one.
-- **With the keyboard** · `keys` · Needs plugin work · desktop
+- **With the keyboard** · `keys` · Works today · desktop
   The arrows move through every row and the look follows. Enter opens, Alt+1 to Alt+9 pick a bot, Backspace on an empty field drops the picks, Esc closes.
-- **Opened from search** · `opened` · Needs plugin work · phone
+- **Opened from search** · `opened` · Works today · phone
   The chat opens at the message found, its words lit, with a bar over the box that steps through the others. Back returns to the search as it was left.
-- **Opened from search** · `opened` · Needs plugin work · desktop
+- **Opened from search** · `opened` · Works today · desktop
   The same bar over the box, in the chat’s column.
 
 ### Narrowing
 
-- **One bot’s** · `bot` · Needs plugin work · phone
+- **One bot’s** · `bot` · Works today · phone
   Pressing a bot’s face keeps its things. Its number is how many were found. Pressing it again lets everyone back in.
-- **One bot’s** · `bot` · Needs plugin work · desktop
+- **One bot’s** · `bot` · Works today · desktop
   Alt and the bot’s number does the same.
-- **One kind** · `kind` · Needs plugin work · phone
+- **One kind** · `kind` · Works today · phone
   Pressing a kind keeps that kind, and the faces’ numbers follow. Only kinds with something found have a chip.
-- **One kind** · `kind` · Needs plugin work · desktop
+- **One kind** · `kind` · Works today · desktop
   The look keeps to what is left in the list.
-- **A single bot** · `one-bot` · Needs plugin work · phone
+- **A single bot** · `one-bot` · Works today · phone
   With one bot, or in Spotlight on one bot’s hub, there are no faces to pick from and a row wears its kind.
-- **Twenty bots** · `many-bots` · Needs plugin work · phone
+- **Twenty bots** · `many-bots` · Works today · phone
   Only the bots that found something, or are still looking, stand in the row.
-- **Twenty bots** · `many-bots` · Needs plugin work · desktop
+- **Twenty bots** · `many-bots` · Works today · desktop
   The faces keep to under half of the field’s row and scroll sideways there where they must.
 
 ### While hosts look
 
-- **Hosts still looking** · `names` · Needs plugin work · phone
+- **Hosts still looking** · `names` · Works today · phone
   Names are already there. Every face’s ring turns and Inside holds its place with a skeleton, so nothing found moves the rows above it.
-- **Hosts still looking** · `names` · Needs plugin work · desktop
+- **Hosts still looking** · `names` · Works today · desktop
   The look shows what the device holds of a thing until its host answers.
-- **One host answered** · `partial` · Needs plugin work · phone
+- **One host answered** · `partial` · Works today · phone
   Each host answers on its own. The home server’s bots have their numbers while the laptop’s are still looking.
-- **One host answered** · `partial` · Needs plugin work · desktop
+- **One host answered** · `partial` · Works today · desktop
   A skeleton row stands under what has come.
 
 ### Nothing, or not everything
 
-- **Nothing found** · `none` · Needs plugin work · phone
+- **Nothing found** · `none` · Works today · phone
   One line, and a bot to ask: it starts a thread with the words, where the bot can search its own sessions and try other words.
-- **Nothing found** · `none` · Needs plugin work · desktop
+- **Nothing found** · `none` · Works today · desktop
   The card shrinks to the line and its button.
-- **Nothing in what’s picked** · `none-narrowed` · Needs plugin work · phone
+- **Nothing in what’s picked** · `none-narrowed` · Works today · phone
   Search everything drops the picks.
-- **A host is offline** · `host-away` · Needs plugin work · phone
-  Its bots’ faces go grey and still give names, from the lists this device keeps. One line at the end says what wasn’t looked through.
-- **A host is offline** · `host-away` · Needs plugin work · desktop
+- **A host is offline** · `host-away` · Works today · phone
+  Its bots’ faces go grey and still give names, from the lists this device keeps, and the words of chats it has opened. One line at the end says so.
+- **A host is offline** · `host-away` · Works today · desktop
   The line stands at the end of the list, never over it.
-- **You’re offline** · `all-away` · New in the app · phone
+- **You’re offline** · `all-away` · Works today · phone
   Names, and the words of chats this device has open copies of.
-- **A host on an older plugin** · `old-plugin` · New in the app · phone
+- **A host on an older plugin** · `old-plugin` · Works today · phone
   Names only from that host, and the line says why.
 
 ## Rules
@@ -126,33 +128,31 @@ named, tagged or started unlike its line here fails the tests.
 - Each side counts what the other leaves, so no pick leads to an empty list.
 - A turning ring on a face means its host is still looking, grey means it is offline.
 
-### Where each thing is found, and what it needs
+### Where each thing is found
 
 | Thing | By name | Inside |
 | --- | --- | --- |
-| Places, bots, settings | New in the app: the device knows them | |
-| Chats, code sessions, rooms | New in the app: titles are device rows (`conversations`) | Needs plugin work: a route over the index Hermes already keeps |
-| Meetings | New in the app: the kept list | Needs plugin work: the list carries no notes or transcript |
-| Research | New in the app: the kept list | Needs plugin work: the list carries no findings |
-| Shelf | New in the app: the kept list has title, summary, points and tags | New in the app: `GET shelf/search` answers items with the part found, and nothing calls it yet |
-| Canvas | New in the app: the kept list | Future: a page's text isn't indexed |
-| Routines, projects | New in the app: the kept lists | |
+| Places, bots, settings | The device knows them | |
+| Chats, code sessions | Device rows (`conversations`) | The host, from the index Hermes keeps of its messages |
+| Rooms | Device rows | The device: up to 500 rows of each room it has opened (`roomLog`) |
+| Meetings, research | The kept list | The host reads the newest 200 through |
+| Shelf | The kept list | The host, from the shelf's own index |
+| Canvas | The kept list | Future: a page's text isn't indexed |
+| Routines, projects | The kept lists | |
 
-- **The plugin work is one route**, `GET search?q=`, asked of each bot by itself, since a bot's
-  sessions are in its own profile's store. For chats, code and rooms it reads Hermes's own message
-  search (`SessionDB.search_messages` in 0.22.5, the plugin's floor, and `store.search` in the
-  storage interface that replaces it), which answers a snippet, the row, its time and the rows on
-  either side. No index has to be built for them. Meetings and research need one in `gots.db`, as
-  the shelf has.
-- The route has to fold a hit in a compacted session back onto the chat it belongs to, and leave out
-  subagents' sessions. Routines' sessions rank under chats, as Hermes's own `session_search` does.
-- Offline, a chat this device keeps rows of can be looked through here (`sessionRows`), though only
-  its kept pages.
-- Opening at the message found needs its row's place: the app pages a transcript back from the
-  newest row, 100 at a time, so an old message takes several reads until the host can page around a
-  row.
-- Asking a bot works today: it is a new thread, and Hermes gives its agents `session_search`.
-- The last few searches are kept on this device and never synced.
+- **The host's half is one route**, `GET search?q=` (`plugin/search.py`, ADR 0334), asked of each bot
+  by itself, since a bot's sessions are in its own profile's store. It is asked once the typing rests,
+  from the second letter on. A host on an older plugin gives names, and a line says so.
+- Opening Search reads each host's lists again, at most once a minute.
+- Only a chat this device lists is shown. A sub-agent's or a routine's own session never is.
+- While a host is offline, the device looks through what it keeps of the chats opened on it.
+- A chat, code session or bot's own chat opens at the newest message found. The log reads older
+  messages in as it always does, and the bar counts them as they come. A room, a meeting, a mission
+  and a shelf item open at their own page, not at the line.
+- Asking a bot starts a new thread, where Hermes gives its agents `session_search`.
+- What was open last and the last few searches are kept on this device and never synced. A search is
+  kept once it opens something.
+- A group draws its first 40 rows, and says how many more there are.
 
 ### What changed from the first drawings
 

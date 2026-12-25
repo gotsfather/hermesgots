@@ -230,7 +230,14 @@ function ShellSideFor({ rail, ...props }: HubProps & { rail: boolean }) {
  * route is open. It also measures the device once for all of them, so a new hub's first draw is
  * already the wide one.
  */
-export function HubShell({ children }: { children: ReactNode }) {
+export function HubShell({
+  children,
+  over,
+}: {
+  children: ReactNode
+  /** Drawn over every hub and its own layers, such as Search. */
+  over?: ReactNode
+}) {
   const [host] = useState(() => createSideHost<HubProps>())
   const [layer, setLayer] = useState<HTMLElement | null>(null)
   return (
@@ -241,6 +248,7 @@ export function HubShell({ children }: { children: ReactNode }) {
             <ShellSide host={host} />
             <div className="relative min-w-0 flex-1">{children}</div>
             <div ref={setLayer} data-shell-layer className="contents" />
+            {over}
           </div>
         </Responsive>
       </ShellLayerContext>

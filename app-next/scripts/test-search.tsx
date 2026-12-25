@@ -7,8 +7,9 @@ import test from "node:test"
 import { act } from "react"
 
 import { DeviceProvider, type Device } from "@/components/responsive"
-import { THINGS, hitsOf, litRanges, look, matches, wordsOf } from "@/components/search-data"
+import { THINGS, lookThrough } from "@/components/search-data"
 import { SearchScreen, type SearchStart } from "@/components/search-screen"
+import { hitsOf, litRanges, matches, wordsOf } from "@/lib/search"
 import { click, find, mount } from "./component-kit"
 
 const lit = (text: string, query: string) =>
@@ -33,14 +34,14 @@ test("found words are lit where they stand, side by side as one phrase", () => {
 })
 
 test("a host that hasn't answered gives its names and nothing from inside", () => {
-  const asked = look("heat pump", { answers: { hermes: "asking", ledger: "away" } })
-  const from = (bot: string) => hitsOf(asked).filter((h) => h.thing.bot === bot)
+  const asked = lookThrough("heat pump", { answers: { hermes: "asking", ledger: "away" } })
+  const from = (bot: string) => hitsOf(asked).filter((h) => h.thing.bot.id === bot)
   assert.ok(from("hermes").length && from("hermes").every((h) => h.by === "name"))
   assert.ok(from("ledger").length && from("ledger").every((h) => h.by === "name"))
   assert.ok(from("homelab").some((h) => h.count > 0))
   assert.equal(
-    new Set(hitsOf(look("heat pump")).map((h) => h.thing.id)).size,
-    hitsOf(look("heat pump")).length,
+    new Set(hitsOf(lookThrough("heat pump")).map((h) => h.thing.id)).size,
+    hitsOf(lookThrough("heat pump")).length,
   )
   assert.equal(new Set(THINGS.map((t) => t.id)).size, THINGS.length)
 })
