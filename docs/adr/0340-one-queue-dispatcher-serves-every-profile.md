@@ -39,4 +39,5 @@ A turn that starts is logged at INFO.
 - A turn any profile's hook queues starts within a few seconds of its run being free, with the app
   closed, and a restart picks up what every served profile left waiting.
 - The dispatcher reads one small query per served profile every 5 s.
-- A `watch` made in another profile's copy still wakes nothing. Its turn waits for the next read.
+- A turn whose `watch` reached no dispatcher waits for the next read. ADR 0341 has every profile
+  register through one copy, so a watch now reaches it and this read is the safety net.

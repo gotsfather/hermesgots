@@ -100,6 +100,9 @@ def media_host(media=None, **options):
     ctx = FakeCtx(media)
     media.ctx = ctx
     saved = hermes_media._ctx, hermes_media._owner
+    # As this host's first profile: a context an earlier case left is another profile's otherwise,
+    # which keeps its own media (ADR 0341).
+    hermes_media._ctx, hermes_media._owner = None, None
     hermes_media.register(ctx)
     try:
         yield media

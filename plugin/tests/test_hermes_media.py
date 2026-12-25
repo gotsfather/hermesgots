@@ -10,6 +10,7 @@ from __future__ import annotations
 import sys
 import types
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -129,6 +130,18 @@ class OwnerProfileTest(AdapterCase):
             home[0] = "/hermes"
             self.assertTrue(hermes_media.available())
         self.assertEqual(media.calls, [])
+
+
+class SecondProfileTest(AdapterCase):
+    def test_another_profile_registering_leaves_the_first_profiles_media(self):
+        """Every profile registers through one copy (ADR 0341), and media stays the first's."""
+        with mock.patch.object(hermes_media, "_home", return_value=Path("/homes/root")):
+            first, first_ctx = self.with_media()
+        with mock.patch.object(hermes_media, "_home", return_value=Path("/homes/root/profiles/work")):
+            _, second_ctx = self.with_media()
+        self.assertIs(hermes_media._ctx, first_ctx)
+        self.assertEqual(hermes_media._owner, Path("/homes/root"))
+        self.assertEqual(second_ctx.hooks, [])
 
 
 class SettingsTest(AdapterCase):

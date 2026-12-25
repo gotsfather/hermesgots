@@ -26,6 +26,7 @@ from unittest import mock
 
 import plugin
 from plugin import alerts, chats, delegation, push, sessions
+from plugin.profile_scope import home_key
 from plugin.store import connect, db_path
 from plugin.tests._helpers import FakeWeb, RouteAdapter, route, wire
 
@@ -112,13 +113,30 @@ class EndedTest(unittest.TestCase):
             mock.patch.object(delegation, "waking_sessions", lambda home: {}),
         )
 
+    def test_another_profile_is_answered_none_of_this_ones_ends(self) -> None:
+        other = self.home / "profiles" / "work"
+        alerts._note_end("gots-mine", self.home)
+        alerts._note_end("gots-theirs", other)
+        self.assertEqual(list(alerts.ended_runs(self.home)), ["gots-mine"])
+        self.assertEqual(list(alerts.ended_runs(other)), ["gots-theirs"])
+
+    def test_a_pass_tells_only_its_own_profiles_held_runs(self) -> None:
+        other = self.home / "profiles" / "work"
+        alerts._hold("gots-theirs", other, "done")
+        with mock.patch.object(alerts, "_busy", return_value={}), mock.patch.object(
+            alerts.push, "notify"
+        ) as notify:
+            self.assertEqual(alerts.tell_finished(self.path, self.home), 0)
+        notify.assert_not_called()
+        self.assertIn("gots-theirs", alerts._held)
+
     def test_a_finished_turn_records_its_end(self) -> None:
         self.start()
         at_rest, waking = self.at_rest()
         before = int(time.time() * 1000)
         with at_rest, waking:
             self.end(completed=True)
-        ends = alerts.ended_runs()
+        ends = alerts.ended_runs(self.home)
         self.assertEqual(list(ends), ["gots-1"])
         self.assertGreaterEqual(ends["gots-1"], before, "the moment the turn ended")
 
@@ -128,7 +146,7 @@ class EndedTest(unittest.TestCase):
         at_rest, waking = self.at_rest()
         with at_rest, waking:
             self.end(completed=False, failed=True)
-        self.assertEqual(list(alerts.ended_runs()), ["gots-1"])
+        self.assertEqual(list(alerts.ended_runs(self.home)), ["gots-1"])
 
     def test_a_turn_the_reader_stopped_records_no_end(self) -> None:
         """A run the reader stopped is not news: nothing came back that they did not ask to stop.
@@ -140,7 +158,7 @@ class EndedTest(unittest.TestCase):
         at_rest, waking = self.at_rest()
         with at_rest, waking:
             self.end(completed=False, failed=True, interrupted=True)
-        self.assertEqual(list(alerts.ended_runs()), [], "a stopped run leaves no end to dot")
+        self.assertEqual(list(alerts.ended_runs(self.home)), [], "a stopped run leaves no end to dot")
 
     def test_an_end_is_kept_under_the_session_the_chat_began_as(self) -> None:
         # Compression moves a chat on to a child session; the app only knows the id it began with.
@@ -149,7 +167,7 @@ class EndedTest(unittest.TestCase):
         at_rest, waking = self.at_rest()
         with at_rest, waking:
             self.end("c1", completed=True)
-        self.assertEqual(list(alerts.ended_runs()), ["gots-1"])
+        self.assertEqual(list(alerts.ended_runs(self.home)), ["gots-1"])
 
     def test_a_subagents_turn_is_filed_under_the_chat(self) -> None:
         # A delegated child is a fork off the chat and keeps its own id, so its turn ending must land
@@ -163,7 +181,7 @@ class EndedTest(unittest.TestCase):
         at_rest, waking = self.at_rest()
         with at_rest, waking:
             self.end("kid", completed=True)
-        self.assertEqual(list(alerts.ended_runs()), ["gots-1"])
+        self.assertEqual(list(alerts.ended_runs(self.home)), ["gots-1"])
 
     def test_a_subagents_turn_off_main_is_filed_under_main(self) -> None:
         # Main's id is the host's own, with no prefix on it, so a fork off Main has no prefixed
@@ -177,7 +195,7 @@ class EndedTest(unittest.TestCase):
         at_rest, waking = self.at_rest()
         with at_rest, waking:
             self.end("kid2", completed=True)
-        self.assertEqual(list(alerts.ended_runs()), ["main-abc"])
+        self.assertEqual(list(alerts.ended_runs(self.home)), ["main-abc"])
 
     def test_a_turn_in_main_ends_on_the_gateways_own_surface(self) -> None:
         """Main is the host's Bot Chat, a local session the gateway's owner runs: a turn the app sent
@@ -192,7 +210,7 @@ class EndedTest(unittest.TestCase):
         at_rest, waking = self.at_rest()
         with at_rest, waking:
             alerts.turn_finished(session_id="main-abc", platform="desktop", completed=True)
-        self.assertEqual(list(alerts.ended_runs()), ["main-abc"])
+        self.assertEqual(list(alerts.ended_runs(self.home)), ["main-abc"])
         self.assertEqual(self.told, [("run_done", "main-abc", "All done.")])
 
     def test_another_surfaces_turn_is_not_a_chats_unless_it_is_mains(self) -> None:
@@ -203,7 +221,7 @@ class EndedTest(unittest.TestCase):
         with at_rest, waking:
             alerts.turn_finished(session_id="gots-1", platform="telegram", completed=True)
             alerts.turn_finished(session_id="cli-1", platform="cli", completed=True)
-        self.assertEqual(alerts.ended_runs(), {})
+        self.assertEqual(alerts.ended_runs(self.home), {})
         self.assertEqual(self.told, [])
 
     def test_a_run_held_over_live_subagents_ends_when_they_are_gone(self) -> None:
@@ -211,18 +229,18 @@ class EndedTest(unittest.TestCase):
         at_rest, waking = self.at_rest(subagents=1)
         with at_rest, waking:
             self.end(completed=True)
-        self.assertEqual(alerts.ended_runs(), {}, "the run still works")
+        self.assertEqual(alerts.ended_runs(self.home), {}, "the run still works")
         at_rest, waking = self.at_rest()
         with at_rest, waking:
             alerts.tell_finished(self.path, self.home)
-        self.assertEqual(list(alerts.ended_runs()), ["gots-1"])
+        self.assertEqual(list(alerts.ended_runs(self.home)), ["gots-1"])
 
     def test_an_end_older_than_the_window_is_not_answered(self) -> None:
         # A chat the reader left days ago is history, not news the app should dot on.
         now = int(time.time() * 1000)
         with alerts._lock:
-            alerts._ended["old"] = now - alerts.ENDED_KEEP_MS - 1
-        self.assertEqual(alerts.ended_runs(now), {})
+            alerts._ended[(home_key(self.home), "old")] = now - alerts.ENDED_KEEP_MS - 1
+        self.assertEqual(alerts.ended_runs(self.home, now), {})
         self.assertEqual(alerts._ended, {}, "and it is let go as it is read")
 
 
@@ -252,7 +270,7 @@ class RunsLiveEndsTest(unittest.TestCase):
 
     def test_runs_live_carries_the_ends_it_knows(self) -> None:
         with alerts._lock:
-            alerts._ended["gots-1"] = int(time.time() * 1000)
+            alerts._ended[(home_key(self.home), "gots-1")] = int(time.time() * 1000)
         self.assertEqual(list(self.live()["ended"]), ["gots-1"])
 
     def test_runs_live_carries_the_field_with_nothing_ended(self) -> None:

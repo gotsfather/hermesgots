@@ -47,6 +47,13 @@ class State(unittest.TestCase):
         stopped = getattr(delegation, "_stopped_children", None)
         self.was_stopped = set(stopped) if stopped is not None else None
         delegation._observer_attached = False
+        self.addCleanup(
+            lambda kept=set(delegation._observed_contexts): (
+                delegation._observed_contexts.clear(),
+                delegation._observed_contexts.update(kept),
+            )
+        )
+        delegation._observed_contexts.clear()
         with delegation._observed_lock:
             delegation._observed.clear()
             if stopped is not None:
@@ -120,6 +127,15 @@ class Home(State):
 
 class ObservedTest(Home):
     """The observer's start and stop drive a child's liveness, with no registry probe."""
+
+    def test_a_child_is_listed_only_for_the_profile_it_started_in(self) -> None:
+        other = Path(self.home) / "profiles" / "work"
+        with mock.patch.object(delegation, "_observer_attached", True), mock.patch.object(
+            delegation, "current_home_key", return_value=delegation.home_key(other)
+        ):
+            delegation.observed(self.event("start", "c-work", "s-work"))
+            self.assertEqual(delegation.live_sessions(self.home), {})
+            self.assertEqual(delegation.live_sessions(other), {"s-work": 1})
 
     def test_observer_start_and_stop_drive_the_child_card(self) -> None:
         self.session("s")

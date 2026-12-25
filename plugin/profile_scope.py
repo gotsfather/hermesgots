@@ -14,7 +14,9 @@ from __future__ import annotations
 import contextvars
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional, TypeVar
+
+T = TypeVar("T")
 
 
 def same_home(first: Any, second: Any) -> bool:
@@ -23,6 +25,22 @@ def same_home(first: Any, second: Any) -> bool:
         return Path(first).resolve() == Path(second).resolve()
     except (OSError, TypeError, ValueError):
         return False
+
+
+def home_key(home: Any) -> str:
+    """One string per profile home, to file state hooks keep in memory under the profile that made it:
+    one copy of Gots serves them all (ADR 0341)."""
+    return str(Path(home).resolve())
+
+
+def current_home_key() -> Optional[str]:
+    """The ``home_key`` of the profile this hook or request runs in, or None where Hermes can't say."""
+    try:
+        from hermes_constants import get_hermes_home
+
+        return home_key(get_hermes_home())
+    except Exception:
+        return None
 
 
 @contextmanager
@@ -88,3 +106,13 @@ def thread_scope() -> contextvars.Context:
     """
     return contextvars.copy_context()
 
+
+
+def scoped(hermes_home: Path, call: Callable[..., T], *args: Any) -> T:
+    """``call(*args)`` inside ``hermes_home``'s scope: a background pass for one served profile.
+
+    The gateway's own workers run unscoped, which reads the launch profile's settings and secrets; a
+    pass over another profile's store has to read that profile's own (ADR 0341).
+    """
+    with profile_scope(hermes_home):
+        return call(*args)

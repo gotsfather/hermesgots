@@ -55,7 +55,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import events, model_timeout, push, scholar, tools_common
+from . import events, model_timeout, process, push, scholar, tools_common
 from .store import READING_COUNTS, connect, home_of
 
 logger = logging.getLogger(__name__)
@@ -191,6 +191,7 @@ TOOL = "claim_add"
 
 # Set by register() and _wire_api_server.
 ctx: Any = None
+_context = process.Kept()
 adapter: Any = None
 
 
@@ -1808,7 +1809,9 @@ def before_tool(**kwargs: Any) -> Optional[Dict[str, str]]:
 def register(plugin_ctx: Any) -> bool:
     """Keeps the context for ctx.llm and registers the researcher's tool."""
     global ctx
-    ctx = plugin_ctx
+    # The first profile's context serves every profile (process.Kept, ADR 0341).
+    if _context.offer(plugin_ctx):
+        ctx = plugin_ctx
     register_tool = getattr(plugin_ctx, "register_tool", None)
     if not callable(register_tool):
         return False
@@ -4852,16 +4855,21 @@ def _reading_status(statuses: List[Optional[str]]) -> Optional[str]:
     return statuses[0] if statuses else None
 
 
-async def run(home: Path) -> None:
-    """Watches each mission's researcher, and writes up once it stops, for as long as the server runs."""
+async def run(homes: List[Path]) -> None:
+    """Watches each mission's researcher, and writes up once it stops, for as long as the server runs.
+
+    A restart picks up every served profile's missions here, rather than when the app first asks
+    after one (ADR 0341): a mission is meant to finish with the app closed.
+    """
     import asyncio
 
     from .store import db_path
 
-    try:
-        await asyncio.to_thread(resume, db_path(home))
-    except Exception:
-        logger.debug("gots: couldn't resume research missions", exc_info=True)
+    for home in homes:
+        try:
+            await asyncio.to_thread(resume, db_path(home))
+        except Exception:
+            logger.debug("gots: couldn't resume research missions in %s", home, exc_info=True)
     while True:
         await asyncio.sleep(MONITOR_SECONDS)
         try:

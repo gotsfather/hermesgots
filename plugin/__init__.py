@@ -27,6 +27,7 @@ from urllib.parse import quote
 
 from . import (
     batch,
+    process,
     clarify_answers,
     agents,
     afk,
@@ -660,9 +661,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         approvals.loop = asyncio.get_running_loop()
         clarify_answers.loop = asyncio.get_running_loop()
         try:
-            # A restart can leave projects mid-clone.
-            await asyncio.to_thread(clones.resume, home)
-            await asyncio.to_thread(repos.resume, home)
+            # A restart can leave projects mid-clone, in any profile this process serves.
+            for served in link.served_homes(adapter):
+                await asyncio.to_thread(clones.resume, served)
+                await asyncio.to_thread(repos.resume, served)
         except Exception:
             logger.debug("gots: couldn't resume project clones", exc_info=True)
         # And a session the user closed with its close still owed (closes.py, ADR 0080), on every
@@ -698,40 +700,34 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
         # A chat an older plugin relabelled is un-runnable until these rows are repaired; see
         # sessions.heal_sources.
         failed = await repair_labelled_sources(link.served_homes(adapter))
+        # Every profile this process serves gets each worker, not only the launch profile: they all
+        # run through this one copy of Gots (process.py, ADR 0341).
+        served_homes = link.served_homes(adapter) or [home]
         tasks = [
             asyncio.ensure_future(cleanup.run_daily(adapter, home)),
-            asyncio.ensure_future(merges.run(home)),
+            *[asyncio.ensure_future(merges.run(served)) for served in served_homes],
             # Queued messages start their turn once the session's run is over; see outbox.py.
             asyncio.ensure_future(outbox.run(adapter, home)),
             # A canvas whose backup switch is on is copied into this bot's OKF vault, a tick at a
             # time; a data write wakes it. See canvas_vault.py.
-            asyncio.ensure_future(canvas_vault.run(home)),
+            asyncio.ensure_future(canvas_vault.run(served_homes)),
             # A canvas build whose run ended without its end reaching the plugin is ended, so a
             # canvas never says it is building or checking for good; see builds.sweep.
-            *[
-                asyncio.ensure_future(builds.run(adapter, served))
-                for served in (link.served_homes(adapter) or [home])
-            ],
-            asyncio.ensure_future(alerts.run(home)),
+            *[asyncio.ensure_future(builds.run(adapter, served)) for served in served_homes],
+            *[asyncio.ensure_future(alerts.run(served)) for served in served_homes],
             # Research missions write up once their researcher stops; see research.py.
-            asyncio.ensure_future(research.run(home)),
+            asyncio.ensure_future(research.run(served_homes)),
             # A recording left half-transcribed by a restart carries on; see meetings.py.
-            asyncio.ensure_future(meetings.run(home)),
+            asyncio.ensure_future(meetings.run(served_homes)),
             # Shelf items and questions a restart left half-read; see shelf.py.
             asyncio.ensure_future(shelf.run(home)),
             # A routine's answer a busy chat was holding is written once its turn ends, on every home
             # this process serves, since each keeps its own store and its own chats; see
             # routine_row.py and ADR 0276.
-            *[
-                asyncio.ensure_future(routine_row.run(served))
-                for served in (link.served_homes(adapter) or [home])
-            ],
+            asyncio.ensure_future(routine_row.run(served_homes)),
             # The community leaderboard's counts are reported from each served profile while its
             # account is joined; see community.py and ADR 0295.
-            *[
-                asyncio.ensure_future(community.run(served))
-                for served in (link.served_homes(adapter) or [home])
-            ],
+            *[asyncio.ensure_future(community.run(served)) for served in served_homes],
             # Projects left to work their own tasks are swept for work while the host runs; see
             # afk.py. A sweep is woken when one is turned on and when a session finishes.
             asyncio.ensure_future(afk.run(adapter)),
@@ -3797,10 +3793,10 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
                 "waking": wakes,
                 # When each chat's run last really finished: the dot the app's unread marker wears
                 # for a run's end, answered here so a gap in this route's answers can't fake one.
-                "ended": alerts.ended_runs(),
+                "ended": alerts.ended_runs(home),
                 # The prompts nobody answered in time, and this host's clock, which a wait's
                 # `ends_at` is read against.
-                "ran_out": waits.ran_out(),
+                "ran_out": waits.ran_out(home),
                 "now": int(time.time() * 1000),
             }
         )
@@ -7179,6 +7175,19 @@ def _wire_api_server(app: Any, adapter: Any) -> None:
 
 
 def register(ctx) -> None:
+    """Hermes's entry point: this profile's registrations, made by the process's one copy of Gots."""
+    import sys
+
+    here = sys.modules[__name__]
+    owner = process.primary(here, VERSION)
+    if owner is not here:
+        logger.info("gots: %s registers through %s, the copy this process runs", __name__, owner.__name__)
+        owner._register(ctx)
+        return
+    _register(ctx)
+
+
+def _register(ctx) -> None:
     # Off unless the host set GOTS_SENTRY_DSN; see reporting.py.
     reporting.start(VERSION)
     register_hook = getattr(ctx, "register_hook", None)

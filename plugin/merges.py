@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, Optional, Set, Tuple
 
 from . import chats, github, sessions
+from .profile_scope import scoped
 from .store import connect, db_path
 
 logger = logging.getLogger(__name__)
@@ -100,7 +101,8 @@ async def run(hermes_home: Path) -> None:
     while True:
         await asyncio.sleep(INTERVAL_S)
         try:
-            done = await asyncio.to_thread(check, hermes_home)
+            # In the profile's own scope, which decides whose GitHub token reads its pull requests.
+            done = await asyncio.to_thread(scoped, hermes_home, check, hermes_home)
             if done:
                 logger.info("gots: resolved %d merged session(s)", done)
         except Exception:

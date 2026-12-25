@@ -76,6 +76,7 @@ from . import (
     mcp_call,
     outbox,
     page_calls,
+    process,
     new_chats,
     sessions,
     tools_common,
@@ -183,6 +184,7 @@ TOOL_DATA_WRITE = "canvas_data_write"
 
 # Set by register() and _wire_api_server, and what `ready` answers with.
 ctx: Any = None
+_context = process.Kept()
 adapter: Any = None
 _registered = False
 _wired = False
@@ -4209,7 +4211,9 @@ def register(plugin_ctx: Any) -> bool:
     session carries, the page and widget tools a canvas's own session is given, and the memory and
     the plan a build's session is given."""
     global ctx, _registered
-    ctx = plugin_ctx
+    # The first profile's context serves every profile (process.Kept, ADR 0341).
+    if _context.offer(plugin_ctx):
+        ctx = plugin_ctx
     register_tool = getattr(plugin_ctx, "register_tool", None)
     if not callable(register_tool):
         return False
