@@ -3,7 +3,7 @@
 A second go at [a project’s board](project-board.md), which was too cluttered. It takes Linear’s simplicity and flow, and draws them in this app’s own pieces. A task is one line, and everything you don’t need each time is behind one button. Only the main screens are drawn. Once they are agreed, they replace project-board.md and its stories.
 
 - **Screen:** `ProjectTasksScreen` in `src/components/project-tasks-screen.tsx`, with its marks in `project-tasks-parts.tsx` and the board’s own sample data in `project-board-data.ts`. Health is in `project-health.tsx`
-- **Stories:** `Redesign/Screens/Project tasks/1 How it opens` to `4 Health`, in `src/components/redesign-screen-project-tasks-*.stories.tsx`
+- **Stories:** `Redesign/Screens/Project tasks/1 How it opens` to `5 A task, three ways`, in `src/components/redesign-screen-project-tasks-*.stories.tsx`
 
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
@@ -91,3 +91,26 @@ A checkup is a run that reads finished sessions on your own host and scores them
   Its stages, with a count while it scores. The last grade stays until it’s done.
 - **Too early to grade** · `early` · Needs plugin work · phone
   No grade from fewer than 10 finished tasks.
+
+### 5 A task, three ways
+
+Three goes at a task’s page, to pick one from. The one picked replaces the page in 2 Working in it. Screenshots attached to a pull request, and what each lane checked and when, are not kept by the plugin today.
+
+- **The details beside it** · `beside` · Needs plugin work · phone
+  The talk is the page, and its state, pull request and checks stand in a pane beside it. On a phone they fold to one line, which opens as a sheet.
+- **The details beside it** · `beside` · Needs plugin work · tablet
+  The same page on a tablet.
+- **The details beside it** · `beside` · Needs plugin work · desktop
+  The same page on a desktop.
+- **The path it takes** · `path` · Needs plugin work · phone
+  Its way through the lanes, with who is on it standing where it is now, and what each lane still checks. The talk is under it.
+- **The path it takes** · `path` · Needs plugin work · tablet
+  The same page on a tablet.
+- **The path it takes** · `path` · Needs plugin work · desktop
+  The same page on a desktop.
+- **What was made** · `result` · Needs plugin work · phone
+  The bot’s screenshots come first, then the files and the checks in a line each. The talk opens from the chat button, as it does on the project.
+- **What was made** · `result` · Needs plugin work · tablet
+  The same page on a tablet.
+- **What was made** · `result` · Needs plugin work · desktop
+  The same page on a desktop.

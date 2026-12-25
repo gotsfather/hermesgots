@@ -49,6 +49,7 @@ import {
 } from "./project-board-data"
 import { FixBody, ProjectHealth, type HealthPage } from "./project-health"
 import { LaneColumn } from "./project-parts"
+import { TaskChat, TaskDetails, TaskLookPage, YesBar, type TaskLook } from "./project-task-page"
 import {
   ChecksCard,
   FoldRow,
@@ -74,6 +75,8 @@ interface Begin {
   shown?: LaneId[]
   task?: string
   checks?: boolean
+  /** One of the three ways a task's page is drawn, until one is picked. */
+  look?: TaskLook
   sheet?: "options" | "lane"
   made?: boolean
 }
@@ -86,6 +89,9 @@ const BEGIN = {
   task: { task: "keep" },
   checks: { task: "keep", checks: true },
   ready: { task: "read" },
+  beside: { task: "read", look: "beside" },
+  path: { task: "read", look: "path" },
+  result: { task: "read", look: "result" },
   options: { sheet: "options" },
   lane: { sheet: "lane" },
   health: { health: "grade" },
@@ -282,8 +288,12 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
     </header>
   )
   // You ask in the chat, so the page has no box of its own: one button opens it.
-  const talking = chat && !task && !health
-  const talk = (
+  const look = begin.look
+  const aboutTask = !!task && look === "result"
+  const talking = chat && !health && (!task || aboutTask)
+  const talk = aboutTask ? (
+    <TaskChat task={task} onSay={setToast} onClose={() => setChat(false)} />
+  ) : (
     <ProjectChat
       tasks={tasks}
       onOpen={(id) => {
@@ -299,6 +309,16 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       {head}
       {phone ? list : board}
     </div>
+  )
+  const chatFab = (
+    <button
+      type="button"
+      aria-label="Open the chat"
+      onClick={() => setChat(true)}
+      className="pointer-events-auto inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground shadow-lg"
+    >
+      <MessagesSquareIcon aria-hidden className="size-6" />
+    </button>
   )
   let foot: ReactNode = (phone || made > 0) && (
     <div
@@ -316,16 +336,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
           </button>
         </p>
       )}
-      {phone && (
-        <button
-          type="button"
-          aria-label="Open the chat"
-          onClick={() => setChat(true)}
-          className="pointer-events-auto inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground shadow-lg"
-        >
-          <MessagesSquareIcon aria-hidden className="size-6" />
-        </button>
-      )}
+      {phone && chatFab}
     </div>
   )
   if (health) {
@@ -355,7 +366,39 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
     )
     foot = undefined
   }
-  if (task) {
+  if (task && look) {
+    content = (
+      <TaskLookPage
+        key={task.id}
+        look={look}
+        task={task}
+        onClose={() => setOpen("")}
+        onDetails={() => setSheet("details")}
+        onSay={setToast}
+        action={
+          aboutTask &&
+          !phone &&
+          !chat && (
+            <HeadAction
+              icon={MessagesSquareIcon}
+              label="Open the chat"
+              onClick={() => setChat(true)}
+            >
+              Chat
+            </HeadAction>
+          )
+        }
+      />
+    )
+    const yours = task.lane === "review" && task.needs
+    foot = aboutTask ? (
+      <YesBar yours={yours} chat={phone && chatFab} onSay={setToast} />
+    ) : yours ? (
+      <ReadyCard onSay={setToast} />
+    ) : (
+      <ProjectBox label={boxLabel(task)} onSend={() => setToast("Sent")} />
+    )
+  } else if (task) {
     content = (
       <TaskPage
         key={task.id}
@@ -385,14 +428,14 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       bot={BOTS[0]}
       foot={foot}
       aside={
-        talking &&
-        !phone && (
+        !phone &&
+        (talking || (task && look === "beside")) && (
           <WorkAside
             device={device}
-            label="Project chat"
+            label={talking ? "Project chat" : "Task details"}
             className={device === "tablet" ? "flex-[0_0_320px]" : "flex-[0_0_380px]"}
           >
-            {talk}
+            {talking ? talk : task && <TaskDetails task={task} onSay={setToast} />}
           </WorkAside>
         )
       }
@@ -405,6 +448,11 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
               className="h-[88%] overflow-hidden"
             >
               {talk}
+            </SheetFrame>
+          )}
+          {sheet === "details" && task && (
+            <SheetFrame label="Task details" onClose={close}>
+              <TaskDetails task={task} onSay={setToast} onClose={close} />
             </SheetFrame>
           )}
           {sheet === "options" && (
