@@ -113,8 +113,8 @@ named, tagged or started unlike its line here fails the tests.
 ### Matching
 
 - Every word typed must start a word in the thing, whatever its case or accents: `heat pu` finds
-  “Heat pump”. Hermes's index reads `heat pu*` the same way, so a row never leaves once its host
-  answers.
+  “Heat pump” and “Heating pumps”. The host's index is asked `"heat"* AND "pu"*`, every word a prefix,
+  so a row never leaves once its host answers. A hyphen or a dot splits words, for both.
 - It matches words, not meaning. Asking a bot is the way to look by meaning.
 - Names come first and never move once shown. Hosts only add under them.
 - One thing is one row, however many places in it were found.
@@ -131,21 +131,24 @@ named, tagged or started unlike its line here fails the tests.
 | Thing | By name | Inside |
 | --- | --- | --- |
 | Places, bots, settings | New in the app: the device knows them | |
-| Chats, code sessions, rooms | New in the app: titles are device rows (`conversations`) | Needs plugin work: a route over the index Hermes already keeps |
+| Chats, code sessions | New in the app: titles are device rows (`conversations`) | Needs plugin work: a route over the index Hermes already keeps |
+| Rooms | New in the app: device rows | New in the app: the part of its log this device keeps |
 | Meetings | New in the app: the kept list | Needs plugin work: the list carries no notes or transcript |
 | Research | New in the app: the kept list | Needs plugin work: the list carries no findings |
-| Shelf | New in the app: the kept list has title, summary, points and tags | New in the app: `GET shelf/search` answers items with the part found, and nothing calls it yet |
+| Shelf | New in the app: the kept list has title, summary, points and tags | Needs plugin work: `GET shelf/search` matches any of the words, not all of them |
 | Canvas | New in the app: the kept list | Future: a page's text isn't indexed |
 | Routines, projects | New in the app: the kept lists | |
 
 - **The plugin work is one route**, `GET search?q=`, asked of each bot by itself, since a bot's
-  sessions are in its own profile's store. For chats, code and rooms it reads Hermes's own message
-  search (`SessionDB.search_messages` in 0.22.5, the plugin's floor, and `store.search` in the
-  storage interface that replaces it), which answers a snippet, the row, its time and the rows on
-  either side. No index has to be built for them. Meetings and research need one in `gots.db`, as
-  the shelf has.
-- The route has to fold a hit in a compacted session back onto the chat it belongs to, and leave out
-  subagents' sessions. Routines' sessions rank under chats, as Hermes's own `session_search` does.
+  sessions are in its own profile's store. It reads the word index Hermes keeps (`messages_fts`)
+  itself, since `SessionDB.search_messages` falls back to matching any one of the words. No index has
+  to be built: a bot keeps few enough meetings and missions to read them through.
+- It keeps what you and the bot said, never a tool's name, arguments or answer, which the index holds
+  too. A host whose index can't be read says so, and the app says it couldn't look through everything
+  rather than that nothing was found.
+- Only chats the app lists are answered. The store also holds chats from other platforms, the command
+  line, routines and subagents, which have no thread here to open. A hit in a compacted session is
+  folded back onto the chat it belongs to.
 - Offline, a chat this device keeps rows of can be looked through here (`sessionRows`), though only
   its kept pages.
 - Opening at the message found needs its row's place: the app pages a transcript back from the
