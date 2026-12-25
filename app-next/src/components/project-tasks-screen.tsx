@@ -1,19 +1,38 @@
 /**
  * A project as its tasks: one line each on a phone, a board on anything wider, with one box to ask
  * for more and everything else a tap away. The screen's width picks the layout, so there is no view
- * to choose. It keeps Linear's simplicity and is drawn in the app's own pieces: bot faces, coloured
- * headings, soft cards and pill tabs.
+ * to choose, and there are no tabs. The chat opens beside the board, or over the list as a sheet.
+ * It keeps Linear's simplicity and is drawn in the app's own pieces: bot faces, coloured headings
+ * and soft cards.
  */
-import { InboxIcon, GitMergeIcon, ListChecksIcon, PauseIcon, PlusIcon } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import {
+  ActivityIcon,
+  GitMergeIcon,
+  InboxIcon,
+  ListChecksIcon,
+  MessagesSquareIcon,
+  PauseIcon,
+  PlusIcon,
+} from "lucide-react"
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { BOTS, botById } from "./bots"
 import { BotText, MyBubble } from "./chat-parts"
+import { WorkAside } from "./code-parts"
+import { FloatButton } from "./float-button"
 import { Toast } from "./hub"
 import { MoreButton, OptionsMenu } from "./options-menu"
-import { BackButton, FootSlot, PageFrame, PageSheet, PillButton, SectionHead } from "./page-frame"
+import {
+  BackButton,
+  FootSlot,
+  HeadAction,
+  PageFrame,
+  PageSheet,
+  PillButton,
+  SectionHead,
+} from "./page-frame"
 import { ProjectBox } from "./project-board-chat"
 import {
   BOARD_LANES,
@@ -41,14 +60,14 @@ import {
   WeekFigure,
 } from "./project-tasks-parts"
 import { useDevice } from "./responsive"
-import { SheetRow } from "./sheets"
+import { SheetFrame, SheetHead, SheetRow } from "./sheets"
 import { ThreadBar } from "./thread-bar"
-import { FilterChips, FlowPill, GREEN_FILL, GREEN_TEXT, LeadParts, LetterCoin } from "./work-marks"
-
-type Tab = "tasks" | "chat" | "health"
+import { FlowPill, GREEN_FILL, GREEN_TEXT, LeadParts, LetterCoin } from "./work-marks"
 
 interface Begin {
-  tab?: Tab
+  /** The project’s chat, open. */
+  chat?: boolean
+  health?: boolean
   /** Lanes put away that stand open. */
   shown?: LaneId[]
   task?: string
@@ -61,13 +80,13 @@ const BEGIN = {
   tasks: {},
   backlog: { shown: ["backlog"] },
   made: { made: true },
-  chat: { tab: "chat" },
+  chat: { chat: true },
   task: { task: "keep" },
   checks: { task: "keep", checks: true },
   ready: { task: "read" },
   options: { sheet: "options" },
   lane: { sheet: "lane" },
-  health: { tab: "health" },
+  health: { health: true },
 } satisfies Record<string, Begin>
 
 export type ProjectTasksStart = keyof typeof BEGIN
@@ -92,8 +111,10 @@ const FOLDED_LANES: LaneId[] = ["backlog", "done"]
 
 export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksStart }) {
   const begin: Begin = BEGIN[start]
-  const phone = useDevice() === "phone"
-  const [tab, setTab] = useState<Tab>(begin.tab ?? "tasks")
+  const device = useDevice()
+  const phone = device === "phone"
+  const [chat, setChat] = useState(!!begin.chat)
+  const [health, setHealth] = useState(!!begin.health)
   const [open, setOpen] = useState(begin.task ?? "")
   const [sheet, setSheet] = useState(begin.sheet ?? "")
   const [made, setMade] = useState(begin.made ? 4 : 0)
@@ -237,6 +258,11 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
           />
         </p>
       </div>
+      {!phone && !chat && (
+        <HeadAction icon={MessagesSquareIcon} label="Open the chat" onClick={() => setChat(true)}>
+          Chat
+        </HeadAction>
+      )}
       {/* The menu hangs from its button, also in the moment that opens with it. */}
       <span
         className="contents"
@@ -248,29 +274,26 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       </span>
     </header>
   )
-  // Lines read best in a column; the board takes the width.
-  const column = !phone && tab !== "tasks"
+  // The box goes with the chat: at the page's foot while the chat is closed, at the chat's own when open.
+  const talking = chat && !task && !health
+  const talk = (
+    <ProjectChat
+      tasks={tasks}
+      onOpen={(id) => {
+        if (phone) setChat(false)
+        setOpen(id)
+      }}
+      onSend={send}
+      onClose={() => setChat(false)}
+    />
+  )
   let content: ReactNode = (
-    <div className={cn("flex flex-col gap-4", phone ? "px-4 pt-1 pb-6" : "px-7 pt-4 pb-8")}>
+    <div className={cn("flex flex-col gap-5", phone ? "px-4 pt-1 pb-6" : "px-7 pt-4 pb-8")}>
       {head}
-      <FilterChips
-        label="Project"
-        value={tab}
-        onChange={setTab}
-        items={[
-          { key: "tasks", name: "Tasks" },
-          { key: "chat", name: "Chat" },
-          { key: "health", name: "Health" },
-        ]}
-      />
-      <div className={cn("pt-1", column && "mx-auto w-full max-w-[720px]")}>
-        {tab === "tasks" && (phone ? list : board)}
-        {tab === "chat" && <Talk onOpen={setOpen} />}
-        {tab === "health" && <Health />}
-      </div>
+      {phone ? list : board}
     </div>
   )
-  let foot: ReactNode = tab !== "health" && (
+  let foot: ReactNode = (phone || !talking) && (
     <>
       {made > 0 && (
         <p
@@ -283,9 +306,42 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
           </button>
         </p>
       )}
-      <ProjectBox onSend={send} />
+      {phone ? (
+        <div data-foot-slot className="flex items-end">
+          <FloatButton
+            aria-label="Open the chat"
+            onClick={() => setChat(true)}
+            size={52}
+            className="pointer-events-auto mb-6 ml-3 shrink-0"
+          >
+            <MessagesSquareIcon aria-hidden />
+          </FloatButton>
+          <ProjectBox onSend={send} className="min-w-0 flex-1 pl-2" />
+        </div>
+      ) : (
+        <ProjectBox onSend={send} />
+      )}
     </>
   )
+  if (health) {
+    content = (
+      <div className={cn("flex flex-col gap-5", phone ? "px-4 pt-1 pb-6" : "px-7 pt-4 pb-8")}>
+        <header className={cn("flex min-h-14 items-center gap-3", phone && "pt-1")}>
+          <span className="-mx-1.5">
+            <BackButton to={GOTS_PROJECT.name} onClick={() => setHealth(false)} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-lg leading-tight font-semibold">Health</h1>
+            <p className="truncate text-[13px] text-muted-foreground">{GOTS_PROJECT.name}</p>
+          </div>
+        </header>
+        <div className="mx-auto w-full max-w-[720px]">
+          <Health />
+        </div>
+      </div>
+    )
+    foot = undefined
+  }
   if (task) {
     content = (
       <TaskPage
@@ -310,10 +366,40 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       current="projects"
       bot={BOTS[0]}
       foot={foot}
+      aside={
+        talking &&
+        !phone && (
+          <WorkAside
+            device={device}
+            label="Project chat"
+            className={device === "tablet" ? "flex-[0_0_320px]" : "flex-[0_0_380px]"}
+          >
+            {talk}
+          </WorkAside>
+        )
+      }
       over={
         <>
+          {talking && phone && (
+            <SheetFrame
+              label="Project chat"
+              onClose={() => setChat(false)}
+              className="h-[88%] overflow-hidden"
+            >
+              {talk}
+            </SheetFrame>
+          )}
           {sheet === "options" && (
             <OptionsMenu label="Project options" anchor={menuButton} onClose={close}>
+              <SheetRow
+                icon={ActivityIcon}
+                title="Health"
+                sub={`${GOTS_PROJECT.grade} at yesterday’s checkup`}
+                onClick={() => {
+                  close()
+                  setHealth(true)
+                }}
+              />
               <SheetRow
                 icon={ListChecksIcon}
                 title="Lane checks"
@@ -401,37 +487,72 @@ function ReadyCard({ onSay }: { onSay: (words: string) => void }) {
   )
 }
 
-/** The project's chat: what you asked for, and the lines it became. */
-function Talk({ onOpen }: { onOpen: (id: string) => void }) {
+/**
+ * The project's chat: what you asked for, and the tasks it became, each as it stands now. The same
+ * pane sits beside the board and rises as a sheet on a phone, with the box at its foot.
+ */
+function ProjectChat({
+  tasks,
+  onOpen,
+  onSend,
+  onClose,
+}: {
+  tasks: Task[]
+  onOpen: (id: string) => void
+  onSend: (text: string) => void
+  onClose: () => void
+}) {
+  const phone = useDevice() === "phone"
   const [said, setSaid] = useState("")
+  const sent = tasks.filter((t) => t.id.startsWith("sent"))
+  const words = useRef<HTMLDivElement>(null)
+  // A chat opens on its latest words, and stays there as you add to it.
+  useLayoutEffect(() => {
+    if (words.current) words.current.scrollTop = words.current.scrollHeight
+  }, [said, sent.length])
+  const lines = (made: Task[]) => (
+    <RowCard>
+      {made.map((t) => (
+        <TaskLineRow key={t.id} task={t} onOpen={() => onOpen(t.id)} />
+      ))}
+    </RowCard>
+  )
   return (
-    <div className="mx-auto flex max-w-[720px] flex-col gap-4 pt-3">
-      <MyBubble
-        botName="Hermes"
-        text="People should be able to use Gots offline. What they write waits, and sends itself when they’re back."
-      />
-      <BotText text="I made 4 tasks and started on the first." />
-      <RowCard>
-        {JUST_MADE.filter((t) => NEW.includes(t.id)).map((t) => (
-          <TaskLineRow
-            key={t.id}
-            task={t.id === "keep" ? { ...t, lane: "progress", spin: true, gate: [1, 4] } : t}
-            onOpen={() => onOpen(t.id)}
-          />
+    <div className="flex h-full min-h-0 flex-col">
+      <div className={cn("shrink-0", phone ? "px-4 pt-3" : "px-3 pt-5")}>
+        <SheetHead title="Chat" sub="What you ask for becomes tasks" onClose={onClose} />
+      </div>
+      <div
+        ref={words}
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-4 pb-4"
+      >
+        <MyBubble
+          botName="Hermes"
+          text="People should be able to use Gots offline. What they write waits, and sends itself when they’re back."
+        />
+        <BotText text="I made 4 tasks." />
+        {lines(tasks.filter((t) => NEW.includes(t.id)))}
+        <BotText text="Should photos wait offline too?" />
+        {said ? (
+          <MyBubble botName="Hermes" text={said} />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {["Text only", "Photos too"].map((o) => (
+              <PillButton key={o} size={44} onClick={() => setSaid(o)}>
+                {o}
+              </PillButton>
+            ))}
+          </div>
+        )}
+        {sent.map((t) => (
+          <div key={t.id} className="flex flex-col gap-4">
+            <MyBubble botName="Hermes" text={t.title} />
+            <BotText text="I made a task." />
+            {lines([t])}
+          </div>
         ))}
-      </RowCard>
-      <BotText text="Should photos wait offline too?" />
-      {said ? (
-        <MyBubble botName="Hermes" text={said} />
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {["Text only", "Photos too"].map((o) => (
-            <PillButton key={o} size={44} onClick={() => setSaid(o)}>
-              {o}
-            </PillButton>
-          ))}
-        </div>
-      )}
+      </div>
+      <ProjectBox onSend={onSend} className={phone ? "shrink-0" : "shrink-0 px-3 pb-5"} />
     </div>
   )
 }

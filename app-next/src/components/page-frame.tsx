@@ -46,6 +46,8 @@ interface FrameProps {
   onGo?: (next: PlaceId) => void
   /** The box at the screen's foot, under its scrolling content. */
   foot?: ReactNode
+  /** A pane of its own beside the page, on a tablet or a desktop. */
+  aside?: ReactNode
   /** Sheets, menus and toasts, drawn over the whole frame. */
   over?: ReactNode
   children: ReactNode
@@ -63,6 +65,7 @@ export function PageFrame({
   onOrder,
   onGo,
   foot,
+  aside,
   over,
   children,
 }: FrameProps) {
@@ -109,6 +112,7 @@ export function PageFrame({
           <Rail bot={bot} {...chrome.list} face={superAgent ? RAIL_NAME : undefined} />
         )}
         {column}
+        {aside}
         {over}
       </HubScope>
     </PlacesPushFrame>

@@ -11,15 +11,17 @@ particular to this screen.
 ## What keeps it quiet
 
 - **The width picks the layout.** A phone shows a list. A tablet and a desktop show a board. There is no view to choose.
+- **No tabs.** The page is its tasks. Pills filter a list everywhere in the app, so they don’t switch pages here.
+- **The chat opens beside the work.** It is a pane next to the board on a tablet and a desktop, and a sheet over the list on a phone, from the button beside the box. The box goes with it, so there is only ever one.
 - **The bot’s face is the state.** Each task starts with the face of the bot on it. The ring round it fills as the task meets its lane’s checks, as a coding session’s ring does with its steps. It turns blue when the task waits on you.
 - **One line a task.** Its number, source and changed lines are on its own page.
 - **Blue means you, green means at work.** As everywhere in the app.
 - **One card a group.** A lane’s tasks stand in one card under its name. Backlog and Done are folded into the last one.
-- **One button for settings.** Lane checks, sources, merging and pause.
+- **One button for the rest.** Health, lane checks, sources, merging and pause.
 
 ## The app’s own pieces it uses
 
-`LetterCoin` and `FilterChips` head the page as on Projects and Routines, `SectionHead` names each group, `LaneColumn` draws the board’s lanes, `ThreadBar` and `FlowPill` a task’s page, `OptionsMenu` the … button, and a grade stands in the card Routines’ next run does.
+`LetterCoin` heads the page as on Projects, `WorkAside` holds the chat as it does a coding session’s work, `SectionHead` names each group, `LaneColumn` draws the board’s lanes, `ThreadBar` and `FlowPill` a task’s page, `OptionsMenu` the … button, and a grade stands in the card Routines’ next run does.
 
 ## Moments
 
@@ -46,13 +48,15 @@ unlike its line here fails the tests.
 ### 2 Working in it
 
 - **You asked for something** · `made` · Needs plugin work · phone
-  What you write becomes tasks in To do, and one line over the box says so, with Undo. The chat covers nothing.
+  What you write becomes tasks in To do, and one line over the box says so, with Undo. The chat stays closed.
 - **You asked for something** · `made` · Needs plugin work · desktop
   The same moment on a desktop.
-- **The chat behind it** · `chat` · Needs plugin work · phone
-  The whole conversation is the second tab, with the tasks it made drawn as the same lines.
-- **The chat behind it** · `chat` · Needs plugin work · desktop
-  The same moment on a desktop.
+- **The chat, opened** · `chat` · Needs plugin work · phone
+  A sheet over the list, from the button beside the box. The tasks it made are drawn as the same lines, each as it stands now.
+- **The chat, opened** · `chat` · Needs plugin work · tablet
+  A pane beside the board, which scrolls sideways when it runs out of room.
+- **The chat, opened** · `chat` · Needs plugin work · desktop
+  The same pane on a desktop. Its cross closes it, and Chat in the header opens it again.
 - **A task** · `task` · Needs plugin work · phone
   The bot on it and what it is doing float at the top, as in an open thread. Under them its title, its state and pull request, its checks folded to a ring, and the talk.
 - **A task** · `task` · Needs plugin work · desktop
@@ -65,10 +69,10 @@ unlike its line here fails the tests.
 ### 3 A tap away
 
 - **Project options** · `options` · Needs plugin work · phone
-  The … button holds lane checks, sources, merging and pause, so none of them stands on the page.
+  The … button holds health, lane checks, sources, merging and pause, so none of them stands on the page.
 - **What a lane checks** · `lane` · Needs plugin work · phone
   Plain sentences with a switch each.
 - **Health** · `health` · Needs plugin work · phone
-  A grade, the scores behind it with the weak ones in amber, and four numbers over twelve weeks, a bar each as the app draws runs.
+  A page of its own from the … button: a grade, the scores behind it with the weak ones in amber, and four numbers over twelve weeks, a bar each as the app draws runs.
 - **Health** · `health` · Needs plugin work · desktop
   The same moment on a desktop.

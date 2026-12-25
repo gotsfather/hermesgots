@@ -28,7 +28,7 @@ export const Made: Story = {
 }
 
 export const Chat: Story = {
-  name: "The chat behind it",
+  name: "The chat, opened",
   tags: ["needs-plugin-work"],
   render: () => (
     <Screen>
