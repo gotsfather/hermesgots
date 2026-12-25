@@ -164,7 +164,7 @@ function PracticeCall({
 }) {
   const [sample, setSample] = useState(start !== "practice")
   const [signal, setSignal] = useState<TalkSignal>(start === "controls" ? "speaking" : "listening")
-  const [muted, setMuted] = useState(start === "work" || start === "compact")
+  const [triedMute, setTriedMute] = useState(start === "work" || start === "compact")
   const [transcript, setTranscript] = useState(start === "work" || start === "compact")
   const [work, setWork] = useState(start === "compact")
   const [opened, setOpened] = useState(start === "compact")
@@ -197,7 +197,7 @@ function PracticeCall({
   }
   const mute = () => {
     if (signal === "muted") {
-      setMuted(true)
+      setTriedMute(true)
       setSignal("listening")
     } else setSignal("muted")
   }
@@ -238,7 +238,7 @@ function PracticeCall({
     title = "Open a sample session"
     hint = "Choose a session. The call stays with you while you follow its work."
     action = undefined
-  } else if (sample && !muted) {
+  } else if (sample && !triedMute) {
     anchor = "mute"
     title = signal === "muted" ? "Unmute when ready" : "Try mute"
     hint =

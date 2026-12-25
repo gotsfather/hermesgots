@@ -43,7 +43,7 @@ the selected bot’s Main chat with the waveform launcher beside the dictation m
   and you are where you were. Work keeps running either way.
 
 - **Onboarding welcome** · `onboarding-welcome` · New in the app · phone
-  The first launch for the synced app opens a short introduction, even if the selected bot already
+  The first call launch on the synced app opens a short introduction, even if the selected bot already
   has a live or chained voice configured. A neutral confirmation offers a local practice call and identifies the ready mode.
 - **Practice conversation** · `onboarding-practice` · New in the app · phone
   A clearly marked practice call uses sample requests rather than a microphone or host. The reader

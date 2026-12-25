@@ -110,7 +110,8 @@ export function ContinuousTalkProvider({ children }: { children: ReactNode }) {
         const group = readSyncServer()?.group
         // A linked returning device's first tap can race its startup pull. Read only the small
         // settings document if the local completion is missing; a refused/offline read is not a call
-        // failure and the tour remains available. No extra reads on later launches.
+        // failure and the tour remains available. After completion, later launches need no extra read.
+        // If a reader defers practice, the next tap can discover completion on another device.
         if (target && !(await talkOnboardingEntry(group))) {
           const server = readSyncServer()
           if (server) await pullTalkOnboarding(server).catch(() => undefined)

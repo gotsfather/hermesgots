@@ -299,6 +299,75 @@ test("a fresh device's first launch reads the synced completion, with no setting
   }
 })
 
+test("deferring practice rechecks remote completion; completed devices need no extra settings read", async () => {
+  const request = globalThis.fetch
+  const start = TalkController.prototype.start
+  const group = "another-device"
+  const entry = { at: 5, value: 1 }
+  let reads = 0
+  let starts = 0
+  let finishedElsewhere = false
+  writeSyncServer({ url: "https://sync.invalid", key: "fixture", group })
+  await db.settings.delete(TALK_ONBOARDING_KEY)
+  TalkController.prototype.start = async function () {
+    starts++
+    ;(this as unknown as { state(s: string): void }).state("listening")
+  }
+  globalThis.fetch = async (input, init) => {
+    assert.match(String(input), /\/sync\/docs\/settings$/)
+    assert.equal(init?.method, "GET")
+    reads++
+    return new Response(
+      JSON.stringify({
+        etag: "v1",
+        data: finishedElsewhere ? { [TALK_ONBOARDING_KEY]: entry } : {},
+      }),
+      { headers: { "Content-Type": "application/json" } },
+    )
+  }
+  try {
+    await mount(
+      <MemoryRouter>
+        <ContinuousTalkProvider>
+          <Launches />
+        </ContinuousTalkProvider>
+      </MemoryRouter>,
+      async () => {
+        await click(button("First bot"))
+        await until(active, "the first tap offers practice")
+        await click(button("Not now"))
+        assert.equal(await talkOnboardingEntry(group), undefined)
+        assert.equal(reads, 1)
+        assert.equal(starts, 0)
+        finishedElsewhere = true
+        await click(button("First bot"))
+        await until(() => starts === 1, "the second tap learns another device completed it")
+        assert.equal(active(), false)
+        assert.equal(reads, 2)
+        assert.deepEqual(await talkOnboardingEntry(group), entry)
+      },
+    )
+    await mount(
+      <MemoryRouter>
+        <ContinuousTalkProvider>
+          <Launches />
+        </ContinuousTalkProvider>
+      </MemoryRouter>,
+      async () => {
+        await click(button("Second bot"))
+        await until(() => starts === 2, "subsequent calls start directly")
+        assert.equal(active(), false)
+        assert.equal(reads, 2, "the local completion is enough")
+      },
+    )
+  } finally {
+    writeSyncServer(null)
+    await db.settings.delete(TALK_ONBOARDING_KEY)
+    globalThis.fetch = request
+    TalkController.prototype.start = start
+  }
+})
+
 test("a stale first-tap response cannot start a call after switching sync groups; offline newcomers can practice", async () => {
   const request = globalThis.fetch
   const start = TalkController.prototype.start
