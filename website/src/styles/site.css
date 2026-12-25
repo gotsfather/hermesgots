@@ -390,6 +390,17 @@ li:hover > .bot-swap .bot-alt {
   color: var(--ink);
 }
 
+.nav-bar .btn {
+  white-space: nowrap;
+}
+
+/* A tablet's bar holds every link and the button's one line, so the links sit closer. */
+@media (max-width: 900px) {
+  .nav-links a {
+    padding-inline: 0.4375rem;
+  }
+}
+
 @media (max-width: 760px) {
   .nav-links {
     display: none;
