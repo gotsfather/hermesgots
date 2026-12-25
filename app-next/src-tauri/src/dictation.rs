@@ -14,7 +14,7 @@ use gots_dictation::hold::Action;
 use gots_dictation::overlay::{Frame, Frames, PAGE_INSET, Placement};
 use gots_dictation::room::Memory;
 use gots_dictation::settings::{HoldSettings, Look, SettingsFile};
-use gots_dictation::{Cleaned, Dictation, ModelsState};
+use gots_dictation::{Cleaned, Dictation, ModelsState, Tested};
 use serde::Serialize;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Runtime, WebviewUrl, WebviewWindow,
@@ -467,6 +467,7 @@ pub async fn dictation_download(
 #[tauri::command]
 pub fn dictation_remove(state: tauri::State<'_, State>, model: String) -> Result<(), String> {
     if model == gots_dictation::catalogue::SMART_ID
+        || gots_dictation::catalogue::engine_of(&model).is_some()
         || state
             .dictation
             .store
@@ -516,10 +517,9 @@ pub async fn dictation_transcribe(
 ) -> Result<Heard, String> {
     let dictation = state.dictation.clone();
     blocking(move || {
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(wav.trim())
-            .map_err(|error| error.to_string())?;
-        dictation.transcribe_wav(&bytes).map(|text| Heard { text })
+        dictation
+            .transcribe_wav(&wav_bytes(&wav)?)
+            .map(|text| Heard { text })
     })
     .await
 }
@@ -531,6 +531,45 @@ pub async fn dictation_clean(
 ) -> Result<Cleaned, String> {
     let dictation = state.dictation.clone();
     blocking(move || Ok(dictation.clean(&text))).await
+}
+
+/// Developer › Dictation test: one sample's words through one Smart engine, whichever Smart is on.
+#[tauri::command]
+pub async fn dictation_test_clean(
+    state: tauri::State<'_, State>,
+    engine: String,
+    text: String,
+) -> Result<Tested, String> {
+    let dictation = state.dictation.clone();
+    blocking(move || dictation.test_clean(&engine, &text)).await
+}
+
+/// Developer › Dictation test: one sample's audio through one transcription model.
+#[tauri::command]
+pub async fn dictation_test_hear(
+    state: tauri::State<'_, State>,
+    model: String,
+    wav: String,
+) -> Result<Tested, String> {
+    let dictation = state.dictation.clone();
+    blocking(move || dictation.test_hear(&model, &wav_bytes(&wav)?)).await
+}
+
+/// The test stopped or finished, so the models it alone used leave memory.
+#[tauri::command]
+pub async fn dictation_test_done(state: tauri::State<'_, State>) -> Result<(), String> {
+    let dictation = state.dictation.clone();
+    blocking(move || {
+        dictation.test_done();
+        Ok(())
+    })
+    .await
+}
+
+fn wav_bytes(wav: &str) -> Result<Vec<u8>, String> {
+    base64::engine::general_purpose::STANDARD
+        .decode(wav.trim())
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

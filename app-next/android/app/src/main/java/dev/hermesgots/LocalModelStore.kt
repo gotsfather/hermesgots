@@ -29,6 +29,7 @@ object LocalModelStore {
 
     private class Fatal(message: String) : Exception(message)
 
+    // Kept by the folder a model lands in, so a Smart engine reads the same under `smart` and its own id.
     private val progress = ConcurrentHashMap<String, Int>()
     private val failures = ConcurrentHashMap<String, String>()
     private val locks = ConcurrentHashMap<String, Any>()
@@ -104,9 +105,11 @@ object LocalModelStore {
             LocalSttModels.model(id)
         }
 
-    fun dir(context: Context, id: String): File {
-        val name = if (id == LocalSttModels.SMART_ID) BubbleConfig.smartEngine(context).folder else id
-        return File(File(context.filesDir, DIR), name)
+    fun dir(context: Context, id: String): File = File(File(context.filesDir, DIR), folder(context, id))
+
+    private fun folder(context: Context, id: String): String = when (id) {
+        LocalSttModels.SMART_ID -> BubbleConfig.smartEngine(context).folder
+        else -> LocalSttModels.engineOf(id)?.folder ?: id
     }
 
     /**
@@ -117,11 +120,7 @@ object LocalModelStore {
     fun setSmartEngine(context: Context, id: String) {
         if (LocalSttModels.smartEngine(id).id == BubbleConfig.smartEngine(context).id) return
         cancelDownload(context, LocalSttModels.SMART_ID)
-        val lock = locks.computeIfAbsent(LocalSttModels.SMART_ID) { Any() }
-        synchronized(lock) {
-            cancelled.remove(LocalSttModels.SMART_ID)
-            BubbleConfig.setSmartEngine(context, id)
-        }
+        BubbleConfig.setSmartEngine(context, id)
         // Off this thread: a take being tidied holds the engine until it is done.
         thread(name = "gots-smart-switch") {
             LocalSmartEngine.closeUnless(BubbleConfig.smartEngine(context).id)
@@ -135,16 +134,19 @@ object LocalModelStore {
     /** Whether every file is present at its stated size and the set was fully verified. */
     fun isReady(context: Context, id: String): Boolean {
         val model = model(context, id) ?: return false
-        val folder = dir(context, id)
-        if (!File(folder, VERIFIED).isFile) return false
-        return model.files.all { File(folder, it.name).let { file -> file.isFile && file.length() == it.bytes } }
+        return holds(dir(context, id), model)
     }
 
+    private fun holds(folder: File, model: LocalSttModels.SttModel): Boolean =
+        File(folder, VERIFIED).isFile &&
+            model.files.all { File(folder, it.name).let { file -> file.isFile && file.length() == it.bytes } }
+
     fun status(context: Context, id: String): LocalSttModels.ModelStatus {
+        val key = folder(context, id)
         return when {
             isReady(context, id) -> LocalSttModels.ModelStatus(id, "ready")
-            failures[id] != null -> LocalSttModels.ModelStatus(id, "error", error = failures[id])
-            progress.containsKey(id) -> LocalSttModels.ModelStatus(id, "downloading", progress[id])
+            failures[key] != null -> LocalSttModels.ModelStatus(id, "error", error = failures[key])
+            progress.containsKey(key) -> LocalSttModels.ModelStatus(id, "downloading", progress[key])
             else -> LocalSttModels.ModelStatus(id, "missing")
         }
     }
@@ -157,24 +159,29 @@ object LocalModelStore {
             selected = selected,
             models = LocalSttModels.MODELS.map { status(context, it.id) },
             cleanup = cleanup(context),
+            engines = LocalSttModels.SMART_ENGINES.map { engine ->
+                status(context, LocalSttModels.engineModelId(engine)).copy(id = engine.id)
+            },
         )
     }
 
     /** Deletes a model's files, stopping a download that is still in flight instead of waiting it out. */
     fun remove(context: Context, id: String) {
         if (LocalSttModels.model(id) == null) return
-        cancelled.add(id)
-        active[id]?.let { runCatching { it.disconnect() } }
-        workers[id]?.interrupt()
-        val lock = locks.computeIfAbsent(id) { Any() }
+        val key = folder(context, id)
+        cancelled.add(key)
+        active[key]?.let { runCatching { it.disconnect() } }
+        workers[key]?.interrupt()
+        val lock = locks.computeIfAbsent(key) { Any() }
         synchronized(lock) {
-            cancelled.remove(id)
-            active.remove(id)
-            progress.remove(id)
-            failures.remove(id)
-            dir(context, id).deleteRecursively()
+            cancelled.remove(key)
+            active.remove(key)
+            progress.remove(key)
+            failures.remove(key)
+            File(File(context.filesDir, DIR), key).deleteRecursively()
             if (BubbleConfig.localModel(context) == id) BubbleConfig.clearLocalModel(context)
-            if (id == LocalSttModels.SMART_ID && BubbleConfig.localCleanup(context) == "smart") {
+            // Only the engine Smart is on takes Smart cleanup with it.
+            if (key == BubbleConfig.smartEngine(context).folder && BubbleConfig.localCleanup(context) == "smart") {
                 BubbleConfig.setLocalCleanup(context, "normal")
             }
         }
@@ -186,11 +193,12 @@ object LocalModelStore {
      */
     fun cancelDownload(context: Context, id: String) {
         if (LocalSttModels.model(id) == null) return
-        cancelled.add(id)
-        active[id]?.let { runCatching { it.disconnect() } }
-        workers[id]?.interrupt()
-        progress.remove(id)
-        failures.remove(id)
+        val key = folder(context, id)
+        cancelled.add(key)
+        active[key]?.let { runCatching { it.disconnect() } }
+        workers[key]?.interrupt()
+        progress.remove(key)
+        failures.remove(key)
     }
 
     /**
@@ -199,19 +207,19 @@ object LocalModelStore {
      * first already holds the model's lock.
      */
     fun download(context: Context, id: String, onProgress: ((Int) -> Unit)? = null) {
-        if (model(context, id) == null) return
-        val lock = locks.computeIfAbsent(id) { Any() }
+        // Read once: Developer can put Smart on another engine while this one is still fetched.
+        val model = model(context, id) ?: return
+        val key = folder(context, id)
+        val folder = File(File(context.filesDir, DIR), key)
+        val lock = locks.computeIfAbsent(key) { Any() }
         synchronized(lock) {
-            // Read under the lock: Smart's engine can only move while no download holds it.
-            val model = model(context, id) ?: return
-            if (isReady(context, id)) return
-            cancelled.remove(id)
-            failures.remove(id)
-            progress[id] = 0
+            if (holds(folder, model)) return
+            cancelled.remove(key)
+            failures.remove(key)
+            progress[key] = 0
             onProgress?.invoke(0)
-            val folder = dir(context, id)
             if (!folder.exists() && !folder.mkdirs()) {
-                fail(id, "Couldn't create the model folder.")
+                fail(key, "Couldn't create the model folder.")
                 return
             }
             LocalSttModels.staleModelFiles(
@@ -220,15 +228,15 @@ object LocalModelStore {
             ).forEach { File(folder, it).delete() }
             val total = LocalSttModels.totalBytes(model)
             var completed = 0L
-            workers[id] = Thread.currentThread()
+            workers[key] = Thread.currentThread()
             try {
                 try {
                     for (file in model.files) {
-                        if (cancelled.contains(id)) throw Cancelled()
+                        if (cancelled.contains(key)) throw Cancelled()
                         val target = File(folder, file.name)
                         if (valid(target, file)) {
                             completed += file.bytes
-                            report(id, completed, total, onProgress)
+                            report(key, completed, total, onProgress)
                             continue
                         }
                         if (target.exists()) target.delete()
@@ -237,10 +245,10 @@ object LocalModelStore {
                         if (part.isFile && part.length() == file.bytes) {
                             // A complete part left by an interrupted run: verify it before fetching more.
                         } else {
-                            report(id, completed + part.length().coerceAtLeast(0), total, onProgress)
-                            downloadFile(id, file, part, completed, total, onProgress)
+                            report(key, completed + part.length().coerceAtLeast(0), total, onProgress)
+                            downloadFile(key, file, part, completed, total, onProgress)
                         }
-                        if (cancelled.contains(id)) throw Cancelled()
+                        if (cancelled.contains(key)) throw Cancelled()
                         if (!valid(part, file)) {
                             part.delete()
                             throw Fatal("${file.name} didn't match its checksum.")
@@ -250,26 +258,26 @@ object LocalModelStore {
                             throw Fatal("Couldn't keep ${file.name}.")
                         }
                         completed += file.bytes
-                        report(id, completed, total, onProgress)
+                        report(key, completed, total, onProgress)
                     }
-                    if (cancelled.contains(id)) throw Cancelled()
+                    if (cancelled.contains(key)) throw Cancelled()
                     File(folder, VERIFIED).writeText("${model.id}\n")
-                    progress.remove(id)
+                    progress.remove(key)
                     onProgress?.invoke(100)
                 } catch (_: Cancelled) {
-                    progress.remove(id)
+                    progress.remove(key)
                 } catch (error: Exception) {
-                    progress.remove(id)
-                    if (!cancelled.contains(id)) fail(id, error.message ?: "The download didn't finish.")
+                    progress.remove(key)
+                    if (!cancelled.contains(key)) fail(key, error.message ?: "The download didn't finish.")
                 }
             } finally {
-                workers.remove(id, Thread.currentThread())
+                workers.remove(key, Thread.currentThread())
             }
         }
     }
 
     private fun downloadFile(
-        id: String,
+        key: String,
         file: LocalSttModels.SttFile,
         part: File,
         base: Long,
@@ -278,10 +286,10 @@ object LocalModelStore {
     ) {
         var attempt = 0
         while (true) {
-            if (cancelled.contains(id)) throw Cancelled()
+            if (cancelled.contains(key)) throw Cancelled()
             try {
                 if (!part.isFile || part.length() != file.bytes) {
-                    fetchInto(id, file, part, base, total, onProgress)
+                    fetchInto(key, file, part, base, total, onProgress)
                 }
                 return
             } catch (error: Fatal) {
@@ -289,11 +297,11 @@ object LocalModelStore {
             } catch (_: Cancelled) {
                 throw Cancelled()
             } catch (error: IOException) {
-                if (cancelled.contains(id)) throw Cancelled()
+                if (cancelled.contains(key)) throw Cancelled()
                 // A dropped connection is expected on a phone: keep the part and try again,
                 // resuming from its length once the network is back.
                 val held = if (part.isFile) part.length() else 0L
-                report(id, base + held, total, onProgress)
+                report(key, base + held, total, onProgress)
                 attempt++
                 val wait = minOf(30_000L, 1_500L * (1L shl minOf(attempt, 4)))
                 try {
@@ -307,7 +315,7 @@ object LocalModelStore {
     }
 
     private fun fetchInto(
-        id: String,
+        key: String,
         file: LocalSttModels.SttFile,
         part: File,
         base: Long,
@@ -330,9 +338,9 @@ object LocalModelStore {
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", "Gots-Android")
         if (existing > 0) connection.setRequestProperty("Range", "bytes=$existing-")
-        active[id] = connection
+        active[key] = connection
         try {
-            if (cancelled.contains(id)) throw Cancelled()
+            if (cancelled.contains(key)) throw Cancelled()
             val code = connection.responseCode
             val offset: Long
             val append: Boolean
@@ -359,18 +367,18 @@ object LocalModelStore {
                 code == 416 -> {
                     // A stale partial the server cannot resume: drop it and fetch from the start.
                     part.delete()
-                    report(id, base, total, onProgress)
+                    report(key, base, total, onProgress)
                     throw IOException("Restarting the file after a range error.")
                 }
                 else -> throw Fatal("The model server answered $code.")
             }
             val buffer = ByteArray(64 * 1024)
             var written = offset
-            var lastPercent = progress[id] ?: -1
+            var lastPercent = progress[key] ?: -1
             connection.inputStream.use { input ->
                 FileOutputStream(part, append).use { output ->
                     while (true) {
-                        if (cancelled.contains(id)) throw Cancelled()
+                        if (cancelled.contains(key)) throw Cancelled()
                         val read = input.read(buffer)
                         if (read < 0) break
                         output.write(buffer, 0, read)
@@ -378,7 +386,7 @@ object LocalModelStore {
                         val percent = ((base + written) * 100 / total.coerceAtLeast(1)).toInt().coerceIn(0, 100)
                         if (percent != lastPercent) {
                             lastPercent = percent
-                            progress[id] = percent
+                            progress[key] = percent
                             onProgress?.invoke(percent)
                         }
                     }
@@ -388,22 +396,22 @@ object LocalModelStore {
                 throw IOException("${file.name} was $written bytes, expected ${file.bytes}.")
             }
         } finally {
-            active.remove(id, connection)
+            active.remove(key, connection)
             runCatching { connection.disconnect() }
         }
     }
 
-    private fun report(id: String, done: Long, total: Long, onProgress: ((Int) -> Unit)?) {
+    private fun report(key: String, done: Long, total: Long, onProgress: ((Int) -> Unit)?) {
         val percent = if (total <= 0) 0 else ((done * 100) / total).toInt().coerceIn(0, 100)
-        if (progress[id] != percent) {
-            progress[id] = percent
+        if (progress[key] != percent) {
+            progress[key] = percent
             onProgress?.invoke(percent)
         }
     }
 
-    private fun fail(id: String, message: String) {
-        progress.remove(id)
-        failures[id] = message
+    private fun fail(key: String, message: String) {
+        progress.remove(key)
+        failures[key] = message
     }
 
     private fun valid(file: File, expected: LocalSttModels.SttFile): Boolean {

@@ -23,7 +23,7 @@ interface LocalSttPlugin {
   clean(options: { text: string }): Promise<{ text: string; smart?: boolean }>
 }
 
-const LocalStt = registerPlugin<LocalSttPlugin>(PLUGIN)
+export const LocalStt = registerPlugin<LocalSttPlugin>(PLUGIN)
 
 export interface LocalModelBridge {
   available: () => boolean
