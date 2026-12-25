@@ -111,14 +111,14 @@ test("a face keeps its bot's things, and pressing it again lets everyone back", 
   await mount(screen("found", "desktop"), async () => {
     await press("¡", { altKey: true, code: "Digit1" })
     assert.equal(
-      find('[aria-label="Narrow"] [aria-label^="Hermes,"]')?.getAttribute("aria-pressed"),
+      find('[aria-label="Whose"] [aria-label^="Hermes,"]')?.getAttribute("aria-pressed"),
       "true",
     )
     await type("")
     await press("Backspace")
     await type("heat pump")
     assert.equal(
-      find('[aria-label="Narrow"] [aria-label^="Hermes,"]')?.getAttribute("aria-pressed"),
+      find('[aria-label="Whose"] [aria-label^="Hermes,"]')?.getAttribute("aria-pressed"),
       "false",
     )
   })

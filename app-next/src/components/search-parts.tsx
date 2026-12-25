@@ -125,95 +125,108 @@ function BotFilter({
   )
 }
 
-/** One row to narrow by: the bots, then the kinds that were found. Pressing a pick again drops it. */
-export function NarrowRow({
+interface PickProps {
+  found: Found
+  value: Narrowing
+  onChange: (next: Narrowing) => void
+}
+
+/** Who: every bot searched, or with many of them the ones with something to show or still looking. */
+export function BotPicks({
   bots,
   answers,
   found,
   value,
   onChange,
-  className,
-}: {
-  bots: Bot[]
-  answers: Record<string, Answer>
-  found: Found
-  value: Narrowing
-  onChange: (next: Narrowing) => void
-  className?: string
-}) {
+}: PickProps & { bots: Bot[]; answers: Record<string, Answer> }) {
   const hits = hitsOf(found)
   // Each side counts what the other leaves, so no pick leads to an empty list.
   const ofBot = (id: string) => narrowed(hits, { bot: id, kind: value.kind }).length
-  const kinds = (Object.keys(SEARCH_KINDS) as SearchKind[]).filter(
-    (k) => k === value.kind || narrowed(hits, { bot: value.bot, kind: k }).length > 0,
-  )
-  // With many bots, only the ones still looking or with something to show.
   const shown =
     bots.length > 6
       ? bots.filter((b) => b.id === value.bot || answers[b.id] === "asking" || ofBot(b.id) > 0)
       : bots
+  return shown.map((b) => {
+    const answer = answers[b.id] ?? "in"
+    const count = ofBot(b.id)
+    const empty = answer !== "asking" && hits.length > 0 && count === 0
+    return (
+      <BotFilter
+        key={b.id}
+        bot={b}
+        answer={answer}
+        count={count}
+        picked={value.bot === b.id}
+        faded={value.bot !== b.id && (Boolean(value.bot) || empty)}
+        onPick={() => onChange({ ...value, bot: value.bot === b.id ? undefined : b.id })}
+      />
+    )
+  })
+}
+
+/** The kinds that would leave something to show, and the one picked. */
+const kindsIn = (found: Found, value: Narrowing) =>
+  (Object.keys(SEARCH_KINDS) as SearchKind[]).filter(
+    (k) => k === value.kind || narrowed(hitsOf(found), { bot: value.bot, kind: k }).length > 0,
+  )
+
+/** What: a chip for each kind that was found. */
+export function KindPicks({ found, value, onChange }: PickProps) {
+  return kindsIn(found, value).map((k) => {
+    const { name, icon: Icon } = SEARCH_KINDS[k]
+    const on = value.kind === k
+    return (
+      <button
+        key={k}
+        type="button"
+        aria-pressed={on}
+        onClick={() => onChange({ ...value, kind: on ? undefined : k })}
+        className="group/kind inline-flex h-11 shrink-0 items-center focus-visible:outline-none"
+      >
+        <span
+          className={cn(
+            "inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap group-focus-visible/kind:ring-2 group-focus-visible/kind:ring-ring",
+            on
+              ? "bg-foreground text-background"
+              : "bg-muted text-foreground/80 group-hover/kind:bg-accent",
+          )}
+        >
+          <Icon aria-hidden className="size-4" />
+          {name}
+          <span className={cn("tabular-nums", on ? "opacity-70" : "text-muted-foreground")}>
+            {narrowed(hitsOf(found), { bot: value.bot, kind: k }).length}
+          </span>
+        </span>
+      </button>
+    )
+  })
+}
+
+/** A row of picks that scrolls sideways where it must. Pressing a pick again drops it. */
+export function PickRow({
+  label,
+  className,
+  children,
+}: {
+  label: string
+  className?: string
+  children: ReactNode
+}) {
   return (
     <div
       role="toolbar"
-      aria-label="Narrow"
+      aria-label={label}
       className={cn(
         "flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto overscroll-x-contain",
         className,
       )}
     >
-      {bots.length > 1 &&
-        shown.map((b) => {
-          const answer = answers[b.id] ?? "in"
-          const count = ofBot(b.id)
-          return (
-            <BotFilter
-              key={b.id}
-              bot={b}
-              answer={answer}
-              count={count}
-              picked={value.bot === b.id}
-              faded={
-                value.bot !== b.id &&
-                (Boolean(value.bot) || (answer !== "asking" && hits.length > 0 && count === 0))
-              }
-              onPick={() => onChange({ ...value, bot: value.bot === b.id ? undefined : b.id })}
-            />
-          )
-        })}
-      {bots.length > 1 && kinds.length > 0 && (
-        <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-border" />
-      )}
-      {kinds.map((k) => {
-        const { name, icon: Icon } = SEARCH_KINDS[k]
-        const on = value.kind === k
-        return (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onChange({ ...value, kind: on ? undefined : k })}
-            className="group/kind inline-flex h-11 shrink-0 items-center focus-visible:outline-none"
-          >
-            <span
-              className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap group-focus-visible/kind:ring-2 group-focus-visible/kind:ring-ring",
-                on
-                  ? "bg-foreground text-background"
-                  : "bg-muted text-foreground/80 group-hover/kind:bg-accent",
-              )}
-            >
-              <Icon aria-hidden className="size-4" />
-              {name}
-              <span className={cn("tabular-nums", on ? "opacity-70" : "text-muted-foreground")}>
-                {narrowed(hits, { bot: value.bot, kind: k }).length}
-              </span>
-            </span>
-          </button>
-        )
-      })}
+      {children}
     </div>
   )
 }
+
+export const PickDivider = () => <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-border" />
 
 // ---------------------------------------------------------------------------------------------
 // Rows
@@ -320,21 +333,13 @@ export function HitRow({
           <Lit text={lineOf(hit)} words={inside ? words : []} />
         </span>
       </span>
-      {active ? (
-        <span className="self-center">
-          <Key>
-            <CornerDownLeftIcon aria-label="Enter" className="size-3" />
-          </Key>
+      {hit.count > 1 && (
+        <span
+          aria-label={`${hit.count} places`}
+          className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center self-center rounded-full bg-(--hub-soft) px-1.5 text-xs font-semibold text-(--hub-fg) tabular-nums"
+        >
+          {hit.count}
         </span>
-      ) : (
-        hit.count > 1 && (
-          <span
-            aria-label={`${hit.count} places`}
-            className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center self-center rounded-full bg-(--hub-soft) px-1.5 text-xs font-semibold text-(--hub-fg) tabular-nums"
-          >
-            {hit.count}
-          </span>
-        )
       )}
     </button>
   )
@@ -383,13 +388,7 @@ export function GoRow({
         <Lit text={to.name} words={words} />
       </span>
       <span className="shrink-0 text-xs text-muted-foreground">{to.what}</span>
-      {active ? (
-        <Key>
-          <CornerDownLeftIcon aria-label="Enter" className="size-3" />
-        </Key>
-      ) : (
-        <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      )}
+      <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
     </button>
   )
 }
@@ -582,7 +581,9 @@ export function Peek({
       )}
     >
       <header className="flex flex-col gap-3">
-        <ThingMark thing={thing} faces size={52} />
+        <span className="inline-flex">
+          <ThingMark thing={thing} faces size={52} />
+        </span>
         <div>
           <h2 className="text-[19px] leading-snug font-semibold tracking-tight text-balance">
             {thing.title}
@@ -619,10 +620,11 @@ export function Peek({
         )}
       </div>
       <Button
-        className="h-11 w-full bg-(--hub) whitespace-nowrap hover:bg-(--hub)/85"
+        className="h-11 w-full gap-2 bg-(--hub) whitespace-nowrap hover:bg-(--hub)/85"
         onClick={onOpen}
       >
         Open
+        <CornerDownLeftIcon aria-hidden className="size-4" />
       </Button>
     </aside>
   )
@@ -667,7 +669,7 @@ export function FoundBar({
     <div
       role="group"
       aria-label={`Found “${words}”`}
-      className="mx-auto flex h-12 w-full max-w-[420px] items-center rounded-full bg-background/85 pr-0.5 pl-4 shadow-sm ring-1 ring-border backdrop-blur-md"
+      className="mx-auto flex h-12 w-full max-w-[420px] items-center rounded-full bg-popover pr-0.5 pl-4 shadow-sm ring-1 ring-border"
     >
       <span className="min-w-0 flex-1 truncate text-sm font-semibold">{words}</span>
       <span aria-live="polite" className="px-2 text-sm text-muted-foreground tabular-nums">

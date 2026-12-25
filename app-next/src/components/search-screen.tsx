@@ -25,6 +25,7 @@ import { FloatButton } from "./float-button"
 import { FootFade, useHeight } from "./floating-foot"
 import { Hub, Toast } from "./hub"
 import { LINEUP } from "./lineup-seed"
+import { PLACE_LINES } from "./menu-data"
 import { STILL_LAYER, useOverlayOpen } from "./overlay"
 import { PageTitle, PhoneTop } from "./page-frame"
 import { Presence } from "./presence"
@@ -48,15 +49,18 @@ import {
 import { SearchField } from "./search-field"
 import {
   Before,
+  BotPicks,
   FoundBar,
   GoRow,
   GroupHead,
   HitRow,
   Key,
+  KindPicks,
   LitPage,
-  NarrowRow,
   Nothing,
   Peek,
+  PickDivider,
+  PickRow,
   Unheard,
 } from "./search-parts"
 import { DayTake, GlanceTake } from "./search-takes"
@@ -130,6 +134,9 @@ const SEEDS: Record<SearchStart, Seed> = {
 /** How long each host takes to look inside, once you type in a story. */
 const TAKES_MS: Record<string, number> = { "Home server": 350, Laptop: 900 }
 
+/** Lineup calls the first place by what it holds: every bot's chat. */
+const LINES = { ...PLACE_LINES, chat: { ...PLACE_LINES.chat, name: "Bots" } }
+
 /** What the field covers: every bot's threads, with search where the app has it today. */
 function Under({ onSearch, over }: { onSearch: () => void; over: ReactNode }) {
   const phone = useDevice() === "phone"
@@ -144,7 +151,7 @@ function Under({ onSearch, over }: { onSearch: () => void; over: ReactNode }) {
   )
   const title = <PageTitle title="Threads" sub="1 needs you, 2 working" />
   return (
-    <Hub bot={LINEUP} place="threads" lineup bare onSearch={onSearch} over={over}>
+    <Hub bot={LINEUP} place="threads" lines={LINES} lineup bare onSearch={onSearch} over={over}>
       <div className="mx-auto flex max-w-[672px] flex-col gap-3">
         {phone ? (
           <PhoneTop search="Search" onSearch={onSearch}>
@@ -336,7 +343,6 @@ function Search({
       onKeyDown={onKeyDown}
       autoFocus
       finds={{ id: LIST, active: active && rowId(active) }}
-      end={desktop ? <Key>Esc</Key> : undefined}
       className={
         phone
           ? "h-12 bg-background shadow-sm dark:bg-background"
@@ -344,16 +350,9 @@ function Search({
       }
     />
   )
-  const narrow = words.length > 0 && (bots.length > 1 || hitsOf(found).length > 0) && (
-    <NarrowRow
-      bots={bots}
-      answers={answers}
-      found={found}
-      value={narrowing}
-      onChange={onNarrow}
-      className={phone ? "-mx-3 px-3 pb-2" : "px-4 pb-2.5"}
-    />
-  )
+  const picks = { found, value: narrowing, onChange: onNarrow }
+  const who = words.length > 0 && faces && <BotPicks bots={bots} answers={answers} {...picks} />
+  const what = hitsOf(found).length > 0 && <KindPicks {...picks} />
 
   const rows = (from: typeof hits) =>
     from.map((hit) => (
@@ -445,7 +444,13 @@ function Search({
           className="absolute inset-x-0 bottom-0 z-10 px-3 pb-[max(12px,var(--safe-bottom))]"
         >
           <FootFade className="-top-6 from-75%" />
-          {narrow}
+          {(who || what) && (
+            <PickRow label="Narrow" className="-mx-3 px-3 pb-2">
+              {who}
+              {who && what && <PickDivider />}
+              {what}
+            </PickRow>
+          )}
           <div className="flex items-center gap-2">
             <FloatButton aria-label="Close search" onClick={onClose}>
               <ArrowLeftIcon />
@@ -459,8 +464,24 @@ function Search({
   return (
     <>
       <div className="shrink-0 border-b border-border">
-        {field}
-        {narrow}
+        <div className="flex items-center pr-3">
+          <div className="min-w-0 flex-1">{field}</div>
+          {who && (
+            <PickRow label="Whose" className="max-w-[45%] shrink-0">
+              {who}
+            </PickRow>
+          )}
+          {desktop && (
+            <span className="pl-3">
+              <Key>Esc</Key>
+            </span>
+          )}
+        </div>
+        {what && (
+          <PickRow label="What" className="px-3.5 pb-2.5">
+            {what}
+          </PickRow>
+        )}
       </div>
       <div className="flex min-h-0 flex-1">
         <div ref={list} className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-2 pt-0">
@@ -527,13 +548,15 @@ function Opened({
       dock={
         <div className="flex flex-col gap-2">
           {places.length > 0 && (
-            <FoundBar
-              words={finding}
-              at={step}
-              of={places.length}
-              onStep={(by) => setStep((step + by + places.length) % places.length)}
-              onClose={() => setFinding("")}
-            />
+            <div className="px-4">
+              <FoundBar
+                words={finding}
+                at={step}
+                of={places.length}
+                onStep={(by) => setStep((step + by + places.length) % places.length)}
+                onClose={() => setFinding("")}
+              />
+            </div>
           )}
           <Composer botName={bot.name} value="" />
         </div>
