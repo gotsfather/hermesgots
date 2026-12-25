@@ -273,7 +273,7 @@ export const BOARD_PROJECTS: BoardProject[] = [
     id: "homelab",
     name: "Homelab",
     goal: "Servers, backups and alerts",
-    hue: 30,
+    hue: 300,
     lobes: 9,
     phase: 0.4,
     grade: "C",

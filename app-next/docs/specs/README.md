@@ -5,29 +5,29 @@ then the measures and rules its design board set. The rules every screen shares 
 [DESIGN.md](../../DESIGN.md); read that first. Lineup, the layout that shows every bot in these screens,
 is [lineup.md](../lineup.md).
 
-| Screen            | Spec                                         | Storybook                                                    |
-| ----------------- | -------------------------------------------- | ------------------------------------------------------------ |
-| Header and Roster | [header.md](header.md)                       | `Redesign/Screens/Header and Roster`                         |
-| Chat              | [chat.md](chat.md)                           | `Redesign/Screens/Chat`                                      |
-| Threads           | [threads.md](threads.md)                     | `Redesign/Screens/Threads`                                   |
-| Bot profile       | [profile.md](profile.md)                     | `Redesign/Screens/Bot profile`                               |
-| Menu and sidebar  | [menu.md](menu.md)                           | `Redesign/Screens/Menu and sidebar`                          |
-| Projects          | [projects.md](projects.md)                   | `Redesign/Screens/Projects`                                  |
-| Project tasks     | [project-tasks.md](project-tasks.md)         | `Redesign/Screens/Project tasks`, one group per step |
-| Code              | [code.md](code.md)                           | `Redesign/Screens/Code`                                      |
-| Routines          | [routines.md](routines.md)                   | `Redesign/Screens/Routines`                                  |
-| Meetings          | [meetings.md](meetings.md)                   | `Redesign/Screens/Meetings`                                  |
-| Research          | [research.md](research.md)                   | `Redesign/Screens/Research`                                  |
-| Canvas            | [canvas.md](canvas.md)                       | `Redesign/Screens/Canvas`                                    |
-| Previewer         | [previewer.md](previewer.md)                 | `Redesign/Screens/Previewer`                                 |
-| Calls             | [continuous-talk.md](continuous-talk.md)     | `Redesign/Screens/Calls`                                     |
-| Host STT setup    | [speech-setup.md](speech-setup.md)           | `Redesign/Screens/Host STT setup`                            |
-| Host STT practice | [host-stt-practice.md](host-stt-practice.md) | `Redesign/Screens/Host STT practice`                         |
-| Dictation         | [dictation.md](dictation.md)                 | `Redesign/Screens/Dictation`                                 |
-| Hosts and agents  | [hosts.md](hosts.md)                         | `Redesign/Screens/Hosts and agents`                          |
-| Rooms             | [rooms.md](rooms.md)                         | `Redesign/Screens/Rooms`                                     |
-| Search            | [search.md](search.md)                       | `Redesign/Screens/Search`                                    |
-| Marketplace       | [marketplace.md](marketplace.md)             | `Redesign/Screens/Marketplace`                               |
+| Screen | Spec | Storybook |
+| --- | --- | --- |
+| Header and Roster | [header.md](header.md) | `Redesign/Screens/Header and Roster` |
+| Chat | [chat.md](chat.md) | `Redesign/Screens/Chat` |
+| Threads | [threads.md](threads.md) | `Redesign/Screens/Threads` |
+| Bot profile | [profile.md](profile.md) | `Redesign/Screens/Bot profile` |
+| Menu and sidebar | [menu.md](menu.md) | `Redesign/Screens/Menu and sidebar` |
+| Projects | [projects.md](projects.md) | `Redesign/Screens/Projects` |
+| Project tasks | [project-tasks.md](project-tasks.md) | `Redesign/Screens/Project tasks`, one group per step |
+| Code | [code.md](code.md) | `Redesign/Screens/Code` |
+| Routines | [routines.md](routines.md) | `Redesign/Screens/Routines` |
+| Meetings | [meetings.md](meetings.md) | `Redesign/Screens/Meetings` |
+| Research | [research.md](research.md) | `Redesign/Screens/Research` |
+| Canvas | [canvas.md](canvas.md) | `Redesign/Screens/Canvas` |
+| Previewer | [previewer.md](previewer.md) | `Redesign/Screens/Previewer` |
+| Calls | [continuous-talk.md](continuous-talk.md) | `Redesign/Screens/Calls` |
+| Host STT setup | [speech-setup.md](speech-setup.md) | `Redesign/Screens/Host STT setup` |
+| Host STT practice | [host-stt-practice.md](host-stt-practice.md) | `Redesign/Screens/Host STT practice` |
+| Dictation | [dictation.md](dictation.md) | `Redesign/Screens/Dictation` |
+| Hosts and agents | [hosts.md](hosts.md) | `Redesign/Screens/Hosts and agents` |
+| Rooms | [rooms.md](rooms.md) | `Redesign/Screens/Rooms` |
+| Search | [search.md](search.md) | `Redesign/Screens/Search` |
+| Marketplace | [marketplace.md](marketplace.md) | `Redesign/Screens/Marketplace` |
 
 ## How a moment is written
 

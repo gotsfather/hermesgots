@@ -123,7 +123,7 @@ const TOLD: Record<string, Told> = {
     ),
   },
   stuck: {
-    line: "The drawer closes 40 ms later than its test allows, and two fixes didn’t change that.",
+    line: "The drawer closes 40 ms later than its test allows, and two fixes didn’t get it there.",
     stage: {
       kind: "ask",
       q: "How long may the drawer take?",
@@ -155,7 +155,8 @@ const TOLD: Record<string, Told> = {
     },
     tried: [],
     met: {},
-    talk: <BotText text="I haven’t read this one. Say the word and I will." />,
+    // Nobody to talk to yet: the page leaves its chat button out.
+    talk: null,
   },
   sync: {
     line: "Sync stops when an old phone and a new one write at the same time.",

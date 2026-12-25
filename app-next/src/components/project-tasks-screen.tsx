@@ -313,7 +313,9 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
     </header>
   )
   // You ask in the chat, so the page has no box of its own: one button opens it.
-  const talking = chat && !health && !all
+  // An outsider's issue has no bot on it yet, so there is nobody to talk to.
+  const mute = task?.told === "outsider"
+  const talking = chat && !health && !all && !mute
   const talk = task ? (
     <TaskChat task={task} onSay={setToast} onClose={() => setChat(false)} />
   ) : (
@@ -334,8 +336,8 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
         <Strip>
           <PauseIcon aria-hidden className="size-4.5 shrink-0" />
           <p className="min-w-0 flex-1 text-[15px] leading-snug text-pretty">
-            <span className="font-semibold">Paused.</span> Nothing new starts. The {working} at work
-            finish.
+            <span className="font-semibold">Paused.</span> What’s at work finishes, and nothing new
+            starts.
           </p>
           <PillButton size={38} dark onClick={() => setPaused(false)}>
             Start again
@@ -451,7 +453,8 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
         onSay={setToast}
         action={
           !phone &&
-          !chat && (
+          !chat &&
+          !mute && (
             <HeadAction
               icon={MessagesSquareIcon}
               label="Open the chat"
@@ -463,7 +466,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
         }
       />
     )
-    foot = <YesBar yours={yours} chat={phone && chatFab} onSay={setToast} />
+    foot = <YesBar yours={yours} chat={phone && !mute && chatFab} onSay={setToast} />
   }
 
   const close = () => setSheet("")
@@ -520,7 +523,7 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
               <SheetRow
                 icon={InboxIcon}
                 title="Tasks come from"
-                sub="Chat and GitHub"
+                sub="Chat, GitHub and meetings"
                 onClick={() => setSheet("sources")}
               />
               <SheetRow

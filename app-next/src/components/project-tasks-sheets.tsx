@@ -116,7 +116,7 @@ export function GitHubSheet({
         />
         <p className="min-w-0 flex-1 text-[15px] leading-snug text-pretty">
           {slow
-            ? "GitHub can’t reach your host, so it looks every 3 minutes."
+            ? "GitHub can’t reach your host, so your host looks every 3 minutes."
             : "New issues and reviews arrive as they happen."}
         </p>
         {slow && (
@@ -192,8 +192,8 @@ export function LinearSheet({
 
 const MERGE_RULES = [
   "Under 200 changed lines",
-  "Another bot read it and found nothing",
-  "Leaves sign-in, billing and releases alone",
+  "Read by another bot, nothing found",
+  "Nothing in sign-in, billing or releases",
 ]
 
 /**
@@ -241,7 +241,7 @@ export function MergeSheet({
       </div>
       {auto && (
         <div className="flex flex-col">
-          <h3 className="pt-1 pb-1 font-semibold">Only when it</h3>
+          <h3 className="py-1 font-semibold">Only these</h3>
           {MERGE_RULES.map((r) => (
             <PlainRow key={r} name={r}>
               <Switch aria-label={r} defaultChecked />
