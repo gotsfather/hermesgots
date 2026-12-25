@@ -121,7 +121,7 @@ class DroidPod:
             return {"content": [{"type": "image", "data": JPEG, "mimeType": "image/jpeg"},
                                 {"type": "text", "text": json.dumps(meta)}]}
         if name == "phone_status":
-            body = {"screen_on": True, "device_locked": False, "foreground_package": "launcher", "model": "Pixel 4",
+            body = {"screen_on": True, "is_locked": True, "foreground_package": "launcher", "model": "Pixel 4",
                     "issues": [{"code": "battery_optimized", "user_action": "x"}]}
             return {"content": [{"type": "text", "text": json.dumps(body)}]}
         if name == "phone_request_control":
@@ -208,6 +208,12 @@ class PairingTest(PhoneCase):
                 phone.pair(self.path, self.home, self.pod.origin, "Gots", start=lambda _w: None)
         self.assertEqual(caught.exception.code, "bad_address")
 
+    def test_an_address_with_a_port_nobody_can_read_is_refused(self) -> None:
+        for port in ("notaport", "99999"):
+            with self.assertRaises(phone.Refused) as caught:
+                phone.origin_of(f"https://pod.tail1234.ts.net:{port}/mcp")
+            self.assertEqual(caught.exception.code, "bad_address")
+
     def test_endpoints_on_another_origin_are_refused(self) -> None:
         with mock.patch.object(phone, "_send", wraps=phone._send) as sent:
             sent.side_effect = lambda url, *a: phone._Answer(200, {}, json.dumps({
@@ -259,6 +265,8 @@ class ToolsTest(PhoneCase):
         answer = self.tool("phone_screenshot")
         self.assertTrue(answer["path"].endswith(".jpg"))
         self.assertEqual(answer["screenshot_id"], "shot-1")
+        self.pod.results["phone_screenshot"] = {"content": [{"type": "image", "data": "bm90IGEganBlZw=="}]}
+        self.assertEqual(self.tool("phone_screenshot")["code"], "bad_capture")
 
     def test_an_expired_token_is_refreshed_once(self) -> None:
         self.pair()
@@ -318,6 +326,7 @@ class ViewTest(PhoneCase):
     def test_the_state_says_how_the_phone_is(self) -> None:
         state = phone_view.state(self.path, self.home)
         self.assertEqual((state["status"], state["model"], state["control"]), (phone.READY, "Pixel 4", "bot"))
+        self.assertIs(state["locked"], True)
         self.assertEqual(state["issues"], ["battery_optimized"])
 
     def test_a_frame_carries_both_sizes_and_is_not_sent_twice(self) -> None:
@@ -352,6 +361,12 @@ class ViewTest(PhoneCase):
         self.tool("phone_click", x=90, y=195, coord_space="screenshot", screenshot_id="shot-1")
         focus = phone_view.frame(self.path, self.home)["focus"]
         self.assertEqual((focus["x"], focus["y"]), (0.25, 0.25))
+        # A capture of part of the screen maps some other way: its pixels name no place.
+        for part in ({"center_x": 540, "center_y": 1170, "zoom": 4}, {"crop": {"x": 0, "y": 0, "width": 9, "height": 9}}):
+            phone_focus._shots.clear()
+            self.tool("phone_screenshot", **part)
+            self.tool("phone_click", x=180, y=390, coord_space="screenshot", screenshot_id="shot-1")
+            self.assertEqual(phone_view.frame(self.path, self.home)["focus"]["x"], 0.25)
         # A call that names no place keeps the last one.
         self.tool("phone_key", key="back")
         self.assertEqual(phone_view.frame(self.path, self.home)["focus"]["x"], 0.25)

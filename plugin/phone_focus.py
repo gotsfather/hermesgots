@@ -29,8 +29,9 @@ def _number(value: Any) -> Optional[float]:
     return float(value)
 
 
-def seen(path: Path, data: Dict[str, Any], text: str) -> None:
-    """Keeps what a tool's answer says about the screen: its tree, its size, a screenshot's scale."""
+def seen(path: Path, args: Dict[str, Any], data: Dict[str, Any], text: str) -> None:
+    """Keeps what the answer to a call with ``args`` says about the screen: its tree, its size, a
+    screenshot's scale."""
     tree: Dict[int, Tuple[Box, str]] = {}
     for line in text.splitlines():
         found = _LINE.match(line)
@@ -46,8 +47,10 @@ def seen(path: Path, data: Dict[str, Any], text: str) -> None:
             _screens[key] = (int(width), int(height))
         shot = data.get("screenshot_id")
         image_w, image_h = _number(data.get("image_width")), _number(data.get("image_height"))
-        # A cropped or zoomed capture maps its pixels some other way, so it isn't kept.
-        if isinstance(shot, str) and image_w and image_h and width and height and not data.get("crop"):
+        # A cropped or zoomed capture maps its pixels some other way, so it isn't kept. Its answer
+        # doesn't say it is one: only the call does.
+        part = args.get("crop") or args.get("zoom")
+        if isinstance(shot, str) and image_w and image_h and width and height and not part:
             shots = _shots.setdefault(key, {})
             shots[shot] = (width / image_w, height / image_h)
             for old in list(shots)[:-_SHOTS_KEPT]:

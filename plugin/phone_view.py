@@ -76,7 +76,7 @@ def _live(path: Path, home: Path) -> Dict[str, Any]:
         live = {
             "status": phone.READY,
             "screen_on": found.get("screen_on"),
-            "locked": found.get("device_locked"),
+            "locked": found.get("is_locked"),
             "app": found.get("foreground_package"),
             "model": found.get("model"),
             "issues": [str(one.get("code")) for one in found.get("issues") or [] if isinstance(one, dict)][:8],
@@ -115,9 +115,8 @@ def frame(path: Path, home: Path, seen: Optional[str] = None) -> Dict[str, Any]:
     kept = _frame_of(path)
     with kept.lock:
         if time.monotonic() - kept.at > FRAME_KEEP_S:
-            shot = phone.call(
-                path, home, "phone_screenshot", {"max_width": FRAME_WIDTH, "quality": FRAME_QUALITY}, FRAME_TIMEOUT_S
-            )
+            asked = {"max_width": FRAME_WIDTH, "quality": FRAME_QUALITY}
+            shot = phone.call(path, home, "phone_screenshot", asked, FRAME_TIMEOUT_S)
             if shot.failed or shot.image is None:
                 code = str(shot.data.get("error_code") or "no_picture")
                 # Busy for a moment, or a protected app in front: the last picture stands, marked.
@@ -127,7 +126,7 @@ def frame(path: Path, home: Path, seen: Optional[str] = None) -> Dict[str, Any]:
                     raise phone.Refused(str(shot.data.get("hint") or "The phone sent no picture."), code)
             else:
                 size = shot.data
-                phone_focus.seen(path, size, shot.text)
+                phone_focus.seen(path, asked, size, shot.text)
                 kept.drawn = {
                     "id": hashlib.sha1(shot.image.encode()).hexdigest()[:16],
                     "image": shot.image,
@@ -135,7 +134,6 @@ def frame(path: Path, home: Path, seen: Optional[str] = None) -> Dict[str, Any]:
                     "height": int(size.get("image_height") or 0),
                     "screen_width": int(size.get("screen_width") or 0),
                     "screen_height": int(size.get("screen_height") or 0),
-                    "app": size.get("package"),
                     "blocked": None,
                 }
             kept.at = time.monotonic()

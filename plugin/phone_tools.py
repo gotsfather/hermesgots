@@ -23,21 +23,17 @@ is not given them at all.
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
-import time
-import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
-from . import phone, phone_focus
+from . import captures, phone, phone_focus
 from .tools_common import register_tools, tool_schema, trim_tools, wire_switched
 
 logger = logging.getLogger(__name__)
 
 CONTRACT = Path(__file__).with_name("phone_contract") / "mcp-tools.json"
-CAPTURE_KEEP_S = 7 * 24 * 3600
 
 OFFERED = (
     "phone_status",
@@ -154,27 +150,6 @@ def chat_of(path: Path, home: Path, session: Optional[str]) -> Optional[str]:
     return browse_chat(path, home, session)
 
 
-def _keep_capture(home: Path, raw: str) -> str:
-    try:
-        blob = base64.b64decode(raw, validate=True)
-    except ValueError:
-        blob = b""
-    if not blob.startswith(b"\xff\xd8"):
-        raise phone.Refused("The phone sent no picture.", "bad_capture")
-    folder = home / "plugin-data" / "gots" / "phone"
-    folder.mkdir(parents=True, exist_ok=True)
-    cutoff = time.time() - CAPTURE_KEEP_S
-    for old in folder.glob("*.jpg"):
-        try:
-            if old.stat().st_mtime < cutoff:
-                old.unlink()
-        except OSError:
-            continue
-    where = folder / f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}.jpg"
-    where.write_bytes(blob)
-    return str(where)
-
-
 def _handoff(path: Path, home: Path, args: Dict[str, Any], session: Optional[str]) -> Dict[str, Any]:
     message = args.get("message")
     message = " ".join(message.split())[: phone.MESSAGE_MAX] if isinstance(message, str) else ""
@@ -212,10 +187,12 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
     sent = {key: value for key, value in args.items() if key not in DROPPED_INPUTS}
     phone_focus.aim(path, name, sent)
     found = phone.call(path, home, name, sent)
-    phone_focus.seen(path, found.data, found.text)
+    phone_focus.seen(path, sent, found.data, found.text)
     answer: Dict[str, Any] = dict(found.data)
     if found.image is not None:
-        answer["path"] = _keep_capture(home, found.image)
+        answer["path"] = captures.keep(home, "phone", found.image)
+        if answer["path"] is None:
+            raise phone.Refused("The phone sent no picture.", "bad_capture")
     if found.text:
         answer["screen"] = found.text
     if name not in READS and not found.failed:

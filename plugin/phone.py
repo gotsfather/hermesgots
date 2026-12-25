@@ -97,11 +97,11 @@ def origin_of(url: Any) -> str:
         text = "https://" + text
     try:
         parts = urllib.parse.urlsplit(text)
+        port = f":{parts.port}" if parts.port else ""
     except ValueError:
-        parts = None
+        parts, port = None, ""
     if parts is None or parts.scheme not in SCHEMES or not parts.hostname or parts.username or parts.password:
         raise Refused("Give the phone's MCP URL, the https address DroidPod shows.", "bad_address")
-    port = f":{parts.port}" if parts.port else ""
     return f"{parts.scheme}://{parts.hostname.lower()}{port}"
 
 
@@ -340,7 +340,6 @@ def state_of(path: Path) -> Dict[str, Any]:
     return {
         "object": OBJECT,
         "status": status,
-        "origin": held.get("origin") or None,
         "pairing": pairing,
         "failed": held.get("failed") if status == NOT_PAIRED else None,
     }
