@@ -28,6 +28,8 @@ unlike its line here fails the tests.
   One grant at a time: the dots, “Step 4 of 4”, what the battery exemption is for, and Allow beside Not now.
 - **On** · `on` · Works today
   The ready coin, the Local Transcription switch, the Bot row (“Hears your recordings”) and, under the card, the line that it works with Gots closed.
+- **Bubble, Resize** · `resize` · New in the app
+  The card on with Resize pressed under its rows: in place, the Bubble at rest as it floats over other apps, its dark disc and the bot's coin, at the size it has on the phone (115%) over a wallpaper of dunes that shows through the disc (30%), a rounded bracket round each corner to drag, then the Transparency slider; the button above reads Done.
 - **Bot for the Bubble** · `pick` · Works today
   The sheet of bots grouped by host, each with its speech model or “Dictation off”.
 - **Local Transcription** · `local` · New in the app
@@ -76,6 +78,14 @@ unlike its line here fails the tests.
   pill. Grants stay Allowed after the Bubble is turned off.
 - Turning on asks only the grants still missing, in order: microphone (Allow), float over apps
   (Open), type into apps (Open), battery exemption (Allow). Not now leaves the Bubble off.
+- Once the Bubble is on, Resize sits under the card's rows, 16 px under the hairline, and opens in
+  place, closing with Done. It draws the mark at rest, one dp to a pixel, over the same wallpaper as
+  the Mac's Resize, and any of its four corners sizes it about its bottom centre from 85% (a 44 px
+  target) to 130% (the take's pill, grown with it, still inside a 360 dp phone); the arrow keys size
+  it by 5%. Transparency runs from 0 to 80% in tenths and fades the disc, never the coin, the
+  waveform or a take's controls. The phone keeps both; a change is saved as the pointer lets go, a
+  mark at rest is built again at the new size, and a take that is running keeps the size it started
+  at until it ends.
 - The Local Transcription switch sits under the Bubble header only once every permission is
   Allowed, above the Bot row once the Bubble is on: Title “Local Transcription”, Subtext “Transcribe your recordings locally.”
   When Local Transcription is on, the Bot row is removed entirely. The Bot row carries no coin (the
@@ -208,7 +218,7 @@ over the same History (ADR 0310).
   instead; Accessibility is read live, so its row keeps Allow. The card reads the grants again every
   2 seconds while one is missing. The microphone is asked the
   first time a key is held.
-- Resize, under the Overlay pictures, opens in place for the chosen look and closes with Done. It
+- Resize, under the Overlay pictures and 24 px clear of them (16 px above the preview once open), opens in place for the chosen look and closes with Done. It
   draws the overlay itself, one of its points to a pixel (smaller only where the largest card has no
   room), over a wallpaper drawn in the theme's colours, and any of its four corners sizes it about its bottom centre between the same quarter and whole; the
   arrow keys size it by 5%. Transparency runs from 0 to 80% in tenths and fades the card, never its

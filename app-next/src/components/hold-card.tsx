@@ -7,18 +7,13 @@
  * works sits under the card. Presentational: the screen wires the shell and this draws what
  * it says.
  */
-import {
-  AudioWaveformIcon,
-  ChevronRightIcon,
-  ClipboardPasteIcon,
-  KeyboardIcon,
-  ScalingIcon,
-} from "lucide-react"
+import { AudioWaveformIcon, ChevronRightIcon, ClipboardPasteIcon, KeyboardIcon } from "lucide-react"
 import { lazy, Suspense, useEffect, useState } from "react"
 
 import { BottomSheet } from "@/components/sheets"
 import { PickerCard } from "@/components/appearance-settings"
 import { CardDisc, CardNote, CardSwitch } from "@/components/bubble-card"
+import { ResizeToggle } from "@/components/resize-corners"
 import {
   HOLD_LOOKS,
   type HoldLook,
@@ -242,17 +237,7 @@ export function HoldCard({
                   </PickerCard>
                 ))}
               </div>
-              {frames && (
-                <button
-                  type="button"
-                  aria-expanded={resize}
-                  onClick={() => setResize(!resize)}
-                  className="mt-1 inline-flex h-11 items-center gap-2 self-center rounded-full bg-muted px-4 text-[15px] font-medium"
-                >
-                  {!resize && <ScalingIcon aria-hidden className="size-[18px]" />}
-                  {resize ? "Done" : "Resize"}
-                </button>
-              )}
+              {frames && <ResizeToggle open={resize} onOpen={setResize} />}
               {frames && resize && (
                 <Suspense fallback={null}>
                   <HoldResize
