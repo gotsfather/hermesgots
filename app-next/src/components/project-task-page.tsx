@@ -91,11 +91,14 @@ function TaskHead({
   task: t,
   onClose,
   onSay,
+  coin = true,
   children,
 }: {
   task: Task
   onClose: () => void
   onSay: (words: string) => void
+  /** Left out where the page already shows who is on it. */
+  coin?: boolean
   children?: ReactNode
 }) {
   const phone = useDevice() === "phone"
@@ -104,7 +107,7 @@ function TaskHead({
       <span className="-mx-1.5">
         <BackButton to="Gots app" onClick={onClose} />
       </span>
-      <TaskCoin task={t} />
+      {coin && <TaskCoin task={t} />}
       <div className="min-w-0 flex-1">
         <p className="truncate text-lg leading-tight font-semibold">{whoName(t.who)}</p>
         <p
@@ -291,7 +294,7 @@ function stopOf(t: Task, id: LaneId): { line: string; checks?: LaneCheck[] } {
     return at === here
       ? { line: "Here for 20 m", checks: REVIEW_CHECKS }
       : { line: "A second bot, then you" }
-  return { line: "Merged" }
+  return { line: t.lane === "review" ? "Once you approve" : "Merged" }
 }
 
 function Way({ task: t }: { task: Task }) {
@@ -357,7 +360,7 @@ function Way({ task: t }: { task: Task }) {
             <div
               className={cn(
                 "flex min-w-0 flex-1 flex-col gap-3",
-                phone ? (last ? "pt-0.5" : now ? "pt-1 pb-7" : "pt-0.5 pb-7") : "pr-6",
+                phone ? (last ? "pt-0.5" : now ? "pt-1 pb-6" : "pt-0.5 pb-4") : "pr-6",
               )}
             >
               <div className={cn(!now && !past && "text-muted-foreground")}>
@@ -393,7 +396,9 @@ function Shot({ kind }: { kind: "before" | "after" | "older" }) {
       >
         <span className="flex items-center gap-1.5 text-[11px] font-semibold">
           <CoinFace coin={botById("hermes")} size={20} cue={false} />
-          <span className="flex-1 truncate">Trip to Porto</span>
+          <span className="flex-1 truncate">
+            {kind === "older" ? "Garden plan" : "Trip to Porto"}
+          </span>
           <WifiOffIcon aria-hidden className="size-3 text-muted-foreground" />
         </span>
         {kind === "after" ? (
@@ -440,7 +445,7 @@ function Made({ task: t, onSay }: { task: Task; onSay: (words: string) => void }
         aria-label="Screenshots"
         className={cn(
           "rounded-[32px] bg-muted/70",
-          phone ? "px-5 pt-6 pb-4" : "px-8 pt-9 pb-6",
+          phone ? "px-5 pt-6 pb-4" : "px-8 pt-7 pb-5",
           !told.now && "flex min-h-72 items-center justify-center",
         )}
       >
@@ -448,7 +453,9 @@ function Made({ task: t, onSay }: { task: Task; onSay: (words: string) => void }
           <div
             className={cn(
               "mx-auto grid justify-center",
-              phone ? "grid-cols-2 gap-4" : "max-w-[720px] grid-cols-3 gap-8",
+              phone
+                ? "grid-cols-2 gap-4"
+                : cn("grid-cols-3 gap-8", device === "tablet" ? "max-w-[560px]" : "max-w-[640px]"),
             )}
           >
             <Shot kind="before" />
@@ -465,7 +472,9 @@ function Made({ task: t, onSay }: { task: Task; onSay: (words: string) => void }
       <RowCard>
         {t.pr && (
           <button type="button" onClick={() => onSay("Opens it on GitHub")} className={line}>
-            <PrIcon pr={t.pr} />
+            <span className="inline-flex w-5 justify-center">
+              <PrIcon pr={t.pr} />
+            </span>
             <span className="flex-1">{told.files ?? 1} files changed</span>
             <LineDiff add={t.pr.add} rem={t.pr.rem} className="text-[13px]" />
             <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
@@ -533,7 +542,7 @@ export function YesBar({
           <>
             <PillButton
               size={48}
-              className={cn("h-14 text-base shadow-lg", phone ? "px-4" : "px-7")}
+              className={cn("text-base shadow-lg", phone ? "px-4" : "px-7")}
               onClick={() => onSay("Sent back")}
             >
               Send back
@@ -542,7 +551,7 @@ export function YesBar({
               type="button"
               onClick={() => onSay("Merged")}
               className={cn(
-                "h-14 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground shadow-lg",
+                "h-12 rounded-full bg-(--hub) font-semibold whitespace-nowrap text-primary-foreground shadow-lg",
                 phone ? "min-w-0 flex-1 px-2" : "px-10",
               )}
             >
@@ -580,7 +589,7 @@ export function TaskLookPage({
     look === "beside" ? "max-w-[680px]" : look === "path" ? "max-w-[1000px]" : "max-w-[860px]"
   return (
     <div className={cn("flex flex-col gap-5", phone ? "px-4 pt-1 pb-6" : "px-7 pt-4 pb-8")}>
-      <TaskHead task={t} onClose={onClose} onSay={onSay}>
+      <TaskHead task={t} onClose={onClose} onSay={onSay} coin={look !== "path"}>
         {action}
       </TaskHead>
       <div className={cn("mx-auto flex w-full flex-col", wide, phone ? "gap-6" : "gap-8 pt-3")}>
@@ -594,7 +603,7 @@ export function TaskLookPage({
         {look === "path" && (
           <Fragment>
             <Way task={t} />
-            <div className="flex flex-col gap-4">
+            <div className="flex max-w-[680px] flex-col gap-4">
               <SectionHead name="Talk" {...LANE_MARK.review} />
               {told.talk}
             </div>

@@ -310,12 +310,17 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
       {phone ? list : board}
     </div>
   )
+  const yours = task?.lane === "review" && !!task.needs
   const chatFab = (
     <button
       type="button"
       aria-label="Open the chat"
       onClick={() => setChat(true)}
-      className="pointer-events-auto inline-flex size-14 shrink-0 items-center justify-center rounded-full bg-(--hub) text-primary-foreground shadow-lg"
+      className={cn(
+        "pointer-events-auto inline-flex shrink-0 items-center justify-center rounded-full shadow-lg",
+        // Beside Approve it steps back, so one button on the page is green.
+        yours ? "size-12 bg-muted hover:bg-accent" : "size-14 bg-(--hub) text-primary-foreground",
+      )}
     >
       <MessagesSquareIcon aria-hidden className="size-6" />
     </button>
@@ -390,7 +395,6 @@ export function ProjectTasksScreen({ start = "tasks" }: { start?: ProjectTasksSt
         }
       />
     )
-    const yours = task.lane === "review" && task.needs
     foot = aboutTask ? (
       <YesBar yours={yours} chat={phone && chatFab} onSay={setToast} />
     ) : yours ? (
