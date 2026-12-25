@@ -293,7 +293,12 @@ export function RoutinePage({
                     Resume
                   </PillButton>
                 ) : skip && skip.skipped > 0 ? (
-                  <PillButton size={38} className="bg-background" onClick={skip.onUnskip}>
+                  <PillButton
+                    size={38}
+                    className="bg-background"
+                    sound="undo"
+                    onClick={skip.onUnskip}
+                  >
                     Undo the skip
                   </PillButton>
                 ) : (
@@ -511,6 +516,7 @@ export function FormSheet({
                   key={s}
                   type="button"
                   aria-pressed={on}
+                  data-sound="check"
                   onClick={() =>
                     set({ skills: on ? f.skills.filter((x) => x !== s) : [...f.skills, s] })
                   }

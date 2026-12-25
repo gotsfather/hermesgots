@@ -48,6 +48,7 @@ import {
   type Pill,
   type Thread,
 } from "./threads-data"
+import type { SoundName } from "tonette"
 
 export type ThreadsStart =
   | "today"
@@ -109,7 +110,7 @@ export interface ThreadsListProps {
   /** Opens the blank new thread page when the reader clicks or focuses the box. */
   onNewScreen?: (extra?: ThreadsSend) => void
   /** Says a sentence in passing; without it the list draws its own toast. */
-  say?: (text: string) => void
+  say?: (text: string, sound?: SoundName) => void
   /** Threads just deleted, so a screen showing one of them can leave it. */
   onRemoved?: (ids: string[]) => void
   /** The moment a story opens on. */
@@ -157,9 +158,10 @@ export function useThreadsList({
   const optionsButton = useRef<HTMLButtonElement>(null)
   const [renaming, setRenaming] = useState("")
   const [toast, setToast] = useState(start === "pinfull" ? PIN_FULL : "")
-  const tell = (said: string | void) => {
+  // What a mark answers is why it was refused; the start box names its own sound.
+  const tell = (said: string | void, sound: SoundName = "failure") => {
     if (!said) return
-    if (say) say(said)
+    if (say) say(said, sound)
     else setToast(said)
   }
   const starter = useThreadStart({

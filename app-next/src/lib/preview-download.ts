@@ -16,7 +16,7 @@ export function canDownload(file: PreviewFile): boolean {
 /** Saves the open file to this device under its own name, from its URL, words or drawing. */
 export async function saveFile(file: PreviewFile): Promise<void> {
   try {
-    if (await savePreview(file)) tell(`Saved ${file.name}`)
+    if (await savePreview(file)) tell(`Saved ${file.name}`, "success")
   } catch {
     tell.error(`Couldn’t download ${file.name}.`)
   }

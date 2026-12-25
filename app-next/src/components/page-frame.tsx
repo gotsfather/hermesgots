@@ -25,6 +25,7 @@ import { SheetFrame } from "./sheets"
 import { BotCard, PlaceList, Rail, SearchAnywhere, SidebarFrame } from "./sidebar"
 import { CountBadge } from "./status-marks"
 import { toneText, type Tone } from "./work-marks"
+import type { SoundName } from "tonette"
 
 interface FrameProps {
   /** The destination whose shortcut or More item is current. */
@@ -309,6 +310,7 @@ export function SendButton({ typed, label = "Send" }: { typed: boolean; label?: 
   return (
     <button
       type="submit"
+      data-sound="none"
       aria-label={label}
       disabled={!typed}
       className={cn(
@@ -445,6 +447,7 @@ export function PillButton({
   children,
   onClick,
   label,
+  sound,
 }: {
   dark?: boolean
   danger?: boolean
@@ -455,11 +458,14 @@ export function PillButton({
   children: ReactNode
   onClick?: () => void
   label?: string
+  /** What its press plays, where it is more than a tap: `none` where what it does plays its own. */
+  sound?: SoundName | "none"
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      data-sound={sound}
       disabled={disabled}
       onClick={onClick}
       className={cn(
@@ -494,6 +500,7 @@ export function HeadAction({
   spin,
   className,
   onClick,
+  sound,
 }: {
   icon: LucideIcon
   /** The words a desktop shows beside the icon. */
@@ -506,6 +513,7 @@ export function HeadAction({
   spin?: boolean
   className?: string
   onClick?: () => void
+  sound?: SoundName | "none"
 }) {
   const words = useDevice() === "desktop"
   return (
@@ -514,6 +522,7 @@ export function HeadAction({
       dark={dark}
       danger={danger}
       label={label ?? children}
+      sound={sound}
       onClick={onClick}
       className={cn(!words && "w-11 px-0", className)}
     >

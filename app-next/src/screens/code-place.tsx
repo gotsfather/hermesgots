@@ -233,13 +233,17 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     try {
       const took = await answerWait(connection, card.session, choice)
       if (!took) {
-        tell("That changed. Open it to answer.")
+        tell("That changed. Open it to answer.", "warning")
         return
       }
-      tell(choice === "deny" ? `Denied. ${bot.name} looks for another way.` : "Allowed once")
+      if (choice === "deny") tell(`Denied. ${bot.name} looks for another way.`)
+      else tell("Allowed once", "accept")
       if (profile) refreshRuns(profile)
     } catch (error) {
-      tell(error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`)
+      tell(
+        error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`,
+        "failure",
+      )
     } finally {
       setBusy(undefined)
     }
@@ -489,7 +493,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     if (!project) return
     const next = toggledRepo(repoPaths, selectedRepos, path)
     remember(project.id, next)
-    if (!next.length) tell("Select a repository to start a session.")
+    if (!next.length) tell("Select a repository to start a session.", "warning")
   }
   const starter = useThreadStart({
     botName: bot.name,

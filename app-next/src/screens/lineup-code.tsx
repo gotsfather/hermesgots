@@ -237,7 +237,7 @@ export function useLineupCode(
       saveCodeStart(id, { ...kept, repos: { ...kept.repos, [theirs.id]: next } })
     }
     setRepoSaves((n) => n + 1)
-    if (!next.length) tell("Select a repository to start a session.")
+    if (!next.length) tell("Select a repository to start a session.", "warning")
   }
   const starter = useThreadStart({
     botName: bot?.name ?? "",

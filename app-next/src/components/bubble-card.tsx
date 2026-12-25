@@ -423,6 +423,7 @@ export function BotBubbleSheet({
                 key={bot.id}
                 type="button"
                 aria-pressed={chosen}
+                data-sound="select"
                 onClick={() => onPick(bot)}
                 className={cn(
                   "flex min-h-[60px] items-center gap-3 rounded-[14px] px-2.5 text-left",

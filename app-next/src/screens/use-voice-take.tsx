@@ -22,6 +22,7 @@ import { liveLocalModelBridge } from "@/lib/local-model-bridge"
 import { logTake } from "@/lib/log-take"
 import { HostSaid, readDictation, type Connection, type DictationReady } from "@/chat-next/api"
 import { tell } from "@/lib/tell"
+import { play, useMicSounds } from "@/lib/sounds"
 
 /** A press on the mic held this long talks until you let go; today's app's own. */
 const MIC_HOLD_MS = 400
@@ -322,7 +323,7 @@ export function useVoiceTake({
       }
       if (active()) {
         if (practice) setMicNote(micError(error))
-        else tell(micError(error))
+        else tell(micError(error), "failure")
       }
       return
     }
@@ -369,12 +370,13 @@ export function useVoiceTake({
       const heard = result.text.trim()
       if (!heard) {
         if (practice) setMicNote("Nothing was heard. Try again.")
-        else tell("Nothing was heard. Try again.")
+        else tell("Nothing was heard. Try again.", "warning")
         return
       }
       if (!practice) keepTake(result, current instanceof LocalTake)
       const typed = draft.get()
       if (sendIt) {
+        play("send")
         sendNow.current(typed.trim() ? `${typed.trimEnd()} ${heard}` : heard)
         return
       }
@@ -399,6 +401,7 @@ export function useVoiceTake({
             ? error.message
             : `${botName} couldn’t hear that.`
       setFailure(said)
+      play("failure")
       setMic("failed")
     } finally {
       if (finishing.current === current) finishing.current = undefined
@@ -449,6 +452,9 @@ export function useVoiceTake({
   useEffect(() => {
     startedRef.current = startedAt
   }, [startedAt])
+
+  // Not until the mic is really on: asking for it can still be refused.
+  useMicSounds(mic === "listening" && startedAt !== undefined)
 
   return {
     voice: mic ? (

@@ -15,6 +15,7 @@ import { useSyncServer } from "@/lib/link-host-runtime"
 import { setupFlow, setupStep, type Step } from "@/lib/setup-step"
 import { syncNow } from "@/lib/sync"
 import { tell } from "@/lib/tell"
+import { play } from "@/lib/sounds"
 
 /**
  * First run: welcome, link a host by the QR code `hermes gots link` prints or by its address and
@@ -99,6 +100,7 @@ export function Setup() {
 
   const finish = async () => {
     await writeSetting("setupDone", true)
+    play("achievement")
   }
   const go = (next: Step) => setStep(next)
   const next = () => {
@@ -312,9 +314,11 @@ export function LinkStep() {
         <button
           type="button"
           aria-label="Copy the command"
+          data-sound="none"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(command)
+              play("copy")
             } catch {
               tell.error("Couldn’t copy it.")
             }

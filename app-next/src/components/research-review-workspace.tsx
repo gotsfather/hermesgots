@@ -519,6 +519,7 @@ function ReviewMethodView({
           {!!review.references.length && (
             <PillButton
               size={44}
+              sound="none"
               onClick={() =>
                 void copyText(review.references.map((r) => r.text).join("\n\n"), noteCopied)
               }
@@ -756,6 +757,7 @@ export function ReviewWorkspace({
                     type="button"
                     key={g}
                     aria-pressed={group === g}
+                    data-sound="select"
                     onClick={() => {
                       setGroup(g)
                       setLevel("")

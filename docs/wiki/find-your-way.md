@@ -58,7 +58,7 @@ With more than one bot, Gots can show all of them together: every chat, every ro
 - **Lineup:** all your bots side by side.
 - **Spotlight:** one bot at a time.
 
-**Appearance** also has light and dark, and the colour theme.
+**Appearance** also has light and dark, the colour theme, and a switch for the app's sounds.
 
 ## Handy gestures
 

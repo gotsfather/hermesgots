@@ -288,7 +288,10 @@ export function useCodeSession(
   }
 
   const failure = (error: unknown) =>
-    tell(error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`)
+    tell(
+      error instanceof Error && error.message ? error.message : `Couldn’t reach ${bot.host}`,
+      "failure",
+    )
 
   const changeMode = async (next: SessionMode) => {
     if (!host || busy || savingMode) return false
@@ -312,7 +315,7 @@ export function useCodeSession(
   /** A racing menu action must not look like it did something when another action still owns the session. */
   const actionBusy = () => {
     if (!busy && !closing.current) return false
-    tell("Please wait for the current session action to finish.")
+    tell("Please wait for the current session action to finish.", "warning")
     return true
   }
 
@@ -372,7 +375,7 @@ export function useCodeSession(
       archive: () => {
         if (actionBusy() || archived) return
         if (!canClose) {
-          tell("This host can’t archive code sessions. Update its Gots plugin first.")
+          tell("This host can’t archive code sessions. Update its Gots plugin first.", "warning")
           return
         }
         setArchiveFor(row.id)

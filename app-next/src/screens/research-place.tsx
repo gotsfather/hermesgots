@@ -116,6 +116,7 @@ import { useMinute } from "@/lib/use-minute"
 import { useModelMenu } from "@/lib/use-model-menu"
 import { cn } from "@/lib/utils"
 import { useProfile } from "@/lib/shared-records"
+import { play } from "@/lib/sounds"
 
 export interface ResearchPlaceOptions {
   onScreen: boolean
@@ -356,7 +357,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
       try {
         const value = await go()
         if (value) read.put(value)
-        if (done) tell(done)
+        if (done) tell(done, "success")
         read.reread()
         return true
       } catch (error) {
@@ -374,10 +375,12 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     const q = words.trim()
     if (!host) return
     if (!q) return
-    if (!ready) return tell(`${bot.name} can’t research yet: ${info?.research?.reason ?? ""}`)
+    if (!ready)
+      return tell(`${bot.name} can’t research yet: ${info?.research?.reason ?? ""}`, "warning")
     if (!has(KIND_FEATURE[kind]))
       return tell(
         `${bot.name}’s host doesn’t run ${KINDS[kind].short} research yet. Update its Gots plugin.`,
+        "warning",
       )
     void write(async () => {
       const made = await startMission(host, q, typeOf(kind))
@@ -454,7 +457,10 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     })
   }
   const copy = (text: string) =>
-    void navigator.clipboard.writeText(text).catch(() => tell.error("Couldn’t copy it"))
+    void navigator.clipboard.writeText(text).then(
+      () => play("copy"),
+      () => tell.error("Couldn’t copy it"),
+    )
   const openSource = (s: Source) => (s.url ? openLink(s.url) : tell("This source has no page"))
 
   const changeShare = (m: HostMission, c: ShareChange) => {
