@@ -22,5 +22,5 @@ canvas everywhere.
   arrangement takes every 30 s while the app is open, so a drag that moves a tile many times a
   second writes once and an open device picks it up without a reload.
 
-A card can also be made 2×2 now, from its border's grips, as a face can. The other way was one
+A card can also be made 2×2 now, from the brackets at its corners, as a face can. The other way was one
 record for the whole grid; resizing on one device would then undo an order changed on another.

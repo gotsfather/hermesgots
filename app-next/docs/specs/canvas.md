@@ -170,13 +170,15 @@ The board's own measures and rules for this screen, as the canvas wrote them.
   arranged opens nothing; a tap anywhere else ends it, and a tap on another tile opens nothing
   either. A scroll doesn't end it. There is no Done button.
 - Drag the held tile over another to move it there; the grid packs around it.
-- A tile that can change size wears a border in the accent colour while it is arranged, a few
-  pixels out, with a grip on its right edge, its foot and its corner; no icon. A face sizes among
-  the sizes its widget allows, a card between 2×2 and 4×2.
-- Dragging a grip draws the border under the finger as it goes, tinted, while the tile underneath
-  snaps to the nearest size, with a haptic tick each time it snaps; letting go fits the border back
-  round the tile. The edges drag one way, the corner both, and a tap on the corner steps to the next
-  size.
+- A tile that can change size is resized as Mac dictation's overlay is: a rounded bracket round
+  each of its four corners, following the tile's own curve a few pixels out; no icon and no border.
+  One tile shows its brackets at a time, so two tiles' corners never meet in a gap: on a phone the
+  one held, wider the last one pressed. A face sizes among the sizes its widget allows, a card
+  between 2×2 and 4×2.
+- Dragging any bracket grows or shrinks the tile itself under the finger, away from the opposite
+  corner, with the held bracket in the accent colour and a haptic tick each time it crosses into
+  another size; letting go lands it on the nearest size. A tap on a bracket steps to the next size,
+  and the first one takes the arrow keys.
 - The layout follows the reader to every device (ADR 0336): which canvases show as their widget, at
   which size, the order and the small cards. A canvas not placed yet stands first, so a new one is
   seen; pinning a canvas puts it first in your order.
