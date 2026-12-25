@@ -4,30 +4,20 @@
  */
 import {
   ArrowRightIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
   CornerDownLeftIcon,
   HistoryIcon,
   SearchXIcon,
-  XIcon,
+  Settings2Icon,
 } from "lucide-react"
 import { useEffect, useRef, type ReactNode } from "react"
 
-import { cn } from "@/lib/utils"
-import { botById, type Bot } from "./bots"
-import { HUB_CLASS, hubStyle } from "./coin"
-import { CoinFace } from "./coin-face"
 import {
-  LAST_OPEN,
-  RECENT_WORDS,
-  SEARCH_KINDS,
   hitsOf,
   lineOf,
   litRanges,
   narrowed,
   rowId,
   sayer,
-  thingById,
   unheard,
   type Answer,
   type Destination,
@@ -36,7 +26,14 @@ import {
   type Hit,
   type Narrowing,
   type SearchKind,
-} from "./search-data"
+  type Unheard as Why,
+} from "@/lib/search"
+import { cn } from "@/lib/utils"
+import type { Bot } from "./bots"
+import { HUB_CLASS, hubStyle } from "./coin"
+import { CoinFace } from "./coin-face"
+import { lightWords } from "./lit-words"
+import { DESTINATION_ICONS, SEARCH_KINDS } from "./search-kinds"
 import { Button } from "./ui/button"
 import { EmptyState } from "./work-marks"
 
@@ -257,7 +254,7 @@ export function ThingMark({
     )
   return (
     <span aria-hidden className="relative inline-flex shrink-0">
-      <CoinFace coin={botById(thing.bot)} size={size} cue={false} />
+      <CoinFace coin={thing.bot} size={size} cue={false} />
       <span className="absolute -right-1 -bottom-1 inline-flex size-5 items-center justify-center rounded-full bg-foreground text-background ring-2 ring-background">
         <Icon className="size-3" />
       </span>
@@ -292,7 +289,6 @@ export function HitRow({
 }) {
   const { thing, said, by } = hit
   const inside = by === "inside"
-  const bot = botById(thing.bot)
   const who = sayer(said)
   return (
     <button
@@ -303,7 +299,7 @@ export function HitRow({
       tabIndex={-1}
       onClick={onOpen}
       onPointerMove={onOver}
-      style={hubStyle(bot.face.hue)}
+      style={hubStyle(thing.bot.face.hue)}
       className={cn(HUB_CLASS, ROW, inside && "items-start", active && "bg-accent")}
     >
       <span className={cn("inline-flex", inside && "pt-0.5")}>
@@ -358,7 +354,7 @@ export function GoRow({
   onOpen: () => void
   onOver?: () => void
 }) {
-  const Icon = to.icon
+  const Icon = DESTINATION_ICONS[to.id] ?? Settings2Icon
   return (
     <button
       type="button"
@@ -374,14 +370,12 @@ export function GoRow({
       {to.bot ? (
         <CoinFace coin={to.bot} size={40} cue={false} />
       ) : (
-        Icon && (
-          <span
-            aria-hidden
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
-          >
-            <Icon className="size-5" />
-          </span>
-        )
+        <span
+          aria-hidden
+          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
+        >
+          <Icon className="size-5" />
+        </span>
       )}
       <span className="min-w-0 flex-1 truncate font-medium">
         <Lit text={to.name} words={words} />
@@ -405,25 +399,26 @@ export function GroupHead({ children }: { children: ReactNode }) {
 /** Before typing: what was open last, and what was asked before. */
 export function Before({
   faces,
-  bots,
+  last,
+  asked,
   onOpen,
   onWords,
 }: {
   faces: boolean
-  bots: Bot[]
-  onOpen: (id: string) => void
+  last: Findable[]
+  asked: readonly string[]
+  onOpen: (thing: Findable) => void
   onWords: (words: string) => void
 }) {
-  const last = LAST_OPEN.map(thingById).filter((t) => bots.some((b) => b.id === t.bot))
   return (
     <div className="flex flex-col">
-      <GroupHead>Last open</GroupHead>
+      {last.length > 0 && <GroupHead>Last open</GroupHead>}
       {last.map((thing) => (
         <button
           key={thing.id}
           type="button"
-          onClick={() => onOpen(thing.id)}
-          style={hubStyle(botById(thing.bot).face.hue)}
+          onClick={() => onOpen(thing)}
+          style={hubStyle(thing.bot.face.hue)}
           className={cn(HUB_CLASS, ROW)}
         >
           <ThingMark thing={thing} faces={faces} />
@@ -436,18 +431,18 @@ export function Before({
           </span>
         </button>
       ))}
-      <GroupHead>Searched before</GroupHead>
+      {asked.length > 0 && <GroupHead>Searched before</GroupHead>}
       <div className="flex flex-wrap gap-x-2 px-2.5 pb-1">
-        {RECENT_WORDS.map((words) => (
+        {asked.map((words) => (
           <button
             key={words}
             type="button"
             onClick={() => onWords(words)}
-            className="group/words inline-flex h-11 items-center focus-visible:outline-none"
+            className="group/words inline-flex h-11 max-w-full items-center focus-visible:outline-none"
           >
-            <span className="inline-flex h-9 items-center gap-1.5 rounded-full bg-muted px-3 text-sm font-medium whitespace-nowrap group-hover/words:bg-accent group-focus-visible/words:ring-2 group-focus-visible/words:ring-ring">
-              <HistoryIcon aria-hidden className="size-4 text-muted-foreground" />
-              {words}
+            <span className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-muted px-3 text-sm font-medium whitespace-nowrap group-hover/words:bg-accent group-focus-visible/words:ring-2 group-focus-visible/words:ring-ring">
+              <HistoryIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <span className="truncate">{words}</span>
             </span>
           </button>
         ))}
@@ -464,21 +459,33 @@ const names = (bots: Bot[]) =>
         .map((b) => b.name)
         .join(", ")} and ${bots[bots.length - 1].name}`
 
+const WHY: Record<Why, (host: string, bots: string) => string> = {
+  away: (host, bots) => `${host} is offline. Only what this device kept from ${bots}.`,
+  old: (host, bots) => `${host} needs a newer Gots plugin. Only names from ${bots}.`,
+  failed: (host, bots) => `${host} couldn’t look through everything of ${bots}.`,
+}
+
 /** What the results leave out, one line a host, so a missing thing is never read as not there. */
-export function Unheard({ bots, answers }: { bots: Bot[]; answers: Record<string, Answer> }) {
+export function Unheard({
+  bots,
+  answers,
+  offline,
+}: {
+  bots: Bot[]
+  answers: Record<string, Answer>
+  offline?: boolean
+}) {
   const hosts = unheard(bots, answers)
   if (!hosts.length) return null
-  const all =
-    hosts.every((h) => h.why === "away") && hosts.flatMap((h) => h.bots).length === bots.length
   return (
     <div role="status" className="flex flex-col gap-2 px-2.5 pt-4 pb-2 text-sm">
-      {all ? (
+      {offline ? (
         <p className="text-muted-foreground">
           You’re offline. Only names and what this device kept.
         </p>
       ) : (
         hosts.map((h) => (
-          <p key={h.host} className="flex items-center gap-2.5 text-muted-foreground">
+          <p key={`${h.host} ${h.why}`} className="flex items-center gap-2.5 text-muted-foreground">
             <span aria-hidden className="flex shrink-0 -space-x-2">
               {h.bots.map((b) => (
                 <CoinFace
@@ -490,11 +497,7 @@ export function Unheard({ bots, answers }: { bots: Bot[]; answers: Record<string
                 />
               ))}
             </span>
-            <span className="min-w-0 flex-1">
-              {h.why === "away"
-                ? `${h.host} is offline. Only what this device kept from ${names(h.bots)}.`
-                : `${h.host} needs a newer Gots plugin. Only names from ${names(h.bots)}.`}
-            </span>
+            <span className="min-w-0 flex-1">{WHY[h.why](h.host, names(h.bots))}</span>
           </p>
         ))
       )}
@@ -512,13 +515,14 @@ export function Nothing({
 }: {
   query: string
   narrowing: Narrowing
+  /** The bot picked, or the one that is asked. */
   asks: Bot
   onWiden: () => void
   onAsk: () => void
 }) {
   const where = [
     narrowing.kind && SEARCH_KINDS[narrowing.kind].name,
-    narrowing.bot && botById(narrowing.bot).name,
+    narrowing.bot && asks.name,
   ].filter(Boolean)
   return (
     <EmptyState
@@ -559,12 +563,8 @@ export function Peek({
   words: readonly string[]
   onOpen: () => void
 }) {
-  const { thing, said } = hit
-  const bot = botById(thing.bot)
-  const lines = thing.said ?? []
-  const at = Math.max(0, said ? lines.indexOf(said) : 0)
-  // The host answers a found message with the one before it and the one after.
-  const round = lines.slice(Math.max(0, at - 1), at + 2)
+  const { thing, round } = hit
+  const bot = thing.bot
   const kind = SEARCH_KINDS[thing.kind]
   return (
     <aside
@@ -591,12 +591,12 @@ export function Peek({
       {thing.bars && <Bars bars={thing.bars} />}
       <div className="flex flex-1 flex-col gap-2.5">
         {round.length ? (
-          round.map((line) => {
-            const mine = line.by === "me"
+          round.map((line, i) => {
+            const { mine } = line
             const hot = litRanges(line.text, words).length > 0
             return (
               <p
-                key={line.text}
+                key={i}
                 className={cn(
                   "max-w-[92%] text-[15px] leading-[22px]",
                   mine && "self-end rounded-[18px] bg-muted px-3.5 py-2",
@@ -644,50 +644,7 @@ function Bars({ bars, className }: { bars: number[]; className?: string }) {
   )
 }
 
-/** Over the box of a chat opened from search: which of its found messages this is, and the next. */
-export function FoundBar({
-  words,
-  at,
-  of,
-  onStep,
-  onClose,
-}: {
-  words: string
-  at: number
-  of: number
-  onStep: (by: number) => void
-  onClose: () => void
-}) {
-  const button =
-    "inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&_svg]:size-5"
-  return (
-    <div
-      role="group"
-      aria-label={`Found “${words}”`}
-      className="mx-auto flex h-12 w-full max-w-[420px] items-center rounded-full bg-popover pr-0.5 pl-4 shadow-sm ring-1 ring-border"
-    >
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{words}</span>
-      <span aria-live="polite" className="px-2 text-sm text-muted-foreground tabular-nums">
-        {at + 1} of {of}
-      </span>
-      <button type="button" aria-label="Earlier" className={button} onClick={() => onStep(-1)}>
-        <ChevronUpIcon />
-      </button>
-      <button type="button" aria-label="Later" className={button} onClick={() => onStep(1)}>
-        <ChevronDownIcon />
-      </button>
-      <button type="button" aria-label="Stop finding" className={button} onClick={onClose}>
-        <XIcon />
-      </button>
-    </div>
-  )
-}
-
-/**
- * Lights words in a page that is already drawn, whatever drew it: the browser paints the ranges
- * (`::highlight(found)` in `src/index.css`), so a reply's Markdown is left as it is. `at` is the
- * child of the page whose words are the ones stood on. A browser without it lights nothing.
- */
+/** Lights words in the page inside, and stands on the ones in its child `at`. */
 export function LitPage({
   words,
   at,
@@ -703,24 +660,7 @@ export function LitPage({
     const page = box.current?.firstElementChild
     const now = at === undefined ? undefined : page?.children[at]
     now?.scrollIntoView?.({ block: "center" })
-    if (!page || typeof Highlight === "undefined" || !CSS.highlights) return
-    const all = new Highlight()
-    const here = new Highlight()
-    here.priority = 1
-    const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT)
-    for (let node = walk.nextNode(); node; node = walk.nextNode())
-      for (const [a, b] of litRanges(node.nodeValue ?? "", typed.split(" ").filter(Boolean))) {
-        const range = document.createRange()
-        range.setStart(node, a)
-        range.setEnd(node, b)
-        ;(now?.contains(node) ? here : all).add(range)
-      }
-    CSS.highlights.set("found", all)
-    CSS.highlights.set("found-now", here)
-    return () => {
-      CSS.highlights.delete("found")
-      CSS.highlights.delete("found-now")
-    }
+    return page ? lightWords(page, typed.split(" ").filter(Boolean), now) : undefined
   }, [typed, at])
   return <div ref={box}>{children}</div>
 }

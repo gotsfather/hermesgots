@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import type { Hit } from "./search-data"
+import type { Hit } from "@/lib/search"
 
 /**
  * Hits in the order their rows were first drawn for these words, with new ones under them. Each host

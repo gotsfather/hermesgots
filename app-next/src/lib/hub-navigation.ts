@@ -219,6 +219,14 @@ export function useHubNavigation(root: string, label: string) {
     const leaving = leaveOverlays()
     return leaving ? leaving.then(commit) : commit()
   }
+  const { fromSearch } = (location.state ?? {}) as { fromSearch?: boolean }
   // oxlint-disable-next-line react/refs -- `passing` above
-  return { visit, back, fromRoot, passing, backTo: trail?.backTo ?? rootName(root) }
+  return {
+    visit,
+    back,
+    fromRoot,
+    passing,
+    // Back from what Search opened brings Search up again (`screens/search-over.tsx`).
+    backTo: fromSearch ? "Search" : (trail?.backTo ?? rootName(root)),
+  }
 }

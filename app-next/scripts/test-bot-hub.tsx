@@ -1,8 +1,7 @@
 /**
  * The hub with real bots: it opens on the bot in the address, a hold on the face (or the menu key)
  * opens Roster, a pick there switches bots, and a tap on the face opens the bot's profile. Chat,
- * Threads and the whole shell are there: Places, More and Search each open a
- * page that says it isn't built yet.
+ * Threads and the whole shell are there: Places, More and Search.
  */
 import assert from "node:assert/strict"
 import test from "node:test"
@@ -27,6 +26,7 @@ import { hubBot, visitBot } from "@/lib/hub-bots"
 import { DEFAULT_PLACE_ORDER, type HubPlaceId } from "@/lib/place-order"
 import { moveNavigationPlace } from "@/lib/places-navigation"
 import { answerBackPress } from "@/lib/native"
+import { closeSearch, searchNow } from "@/lib/search-open"
 import { BotHubScreen } from "@/screens/bot-hub"
 import {
   absent,
@@ -1340,8 +1340,8 @@ test("overflow homes keep the hub header, Search, and the same Places dock", asy
           assert.ok(find('nav[aria-label="Places"] button[aria-label^="More"]'))
           assert.equal(document.querySelectorAll("main h1").length, 1)
           await click(find('button[aria-label^="Search "]'))
-          await settle()
-          assert.match(find("main")?.textContent ?? "", /SearchNot in this build yet\./)
+          assert.ok(searchNow().shown, `${page}: Search opens over it`)
+          closeSearch()
         },
       )
     }
