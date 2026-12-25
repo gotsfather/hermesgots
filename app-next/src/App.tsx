@@ -20,6 +20,7 @@ import { listenForShares, receiveShare } from "@/lib/share"
 import { tell } from "@/lib/tell"
 import { HubMovesContext, useHubMoves } from "@/lib/hub-navigation"
 import { BotHubScreen, OpenLastBot } from "@/screens/bot-hub"
+import { SearchOver } from "@/screens/search-over"
 
 const Setup = lazy(() => import("@/components/setup/setup").then((m) => ({ default: m.Setup })))
 const LegacyLink = lazy(() =>
@@ -61,7 +62,7 @@ function Hubs() {
   return (
     <HubMovesContext value={moves}>
       <ContinuousTalkProvider>
-        <HubShell>
+        <HubShell over={<SearchOver />}>
           <Suspense fallback={<Mark />}>
             <Routes>
               <Route path="/bot/:botId/*" element={<BotHubScreen />} />

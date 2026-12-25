@@ -37,6 +37,7 @@ import { AskedCard } from "@/components/asked-card"
 import { StuckCard } from "@/components/browse-parts"
 import { BrowseLive } from "@/components/browse-live"
 import { receiptOf } from "@/lib/clarify-receipt"
+import { lightWords } from "@/components/lit-words"
 import { StartEmpty } from "@/components/start-empty"
 import { ChatSkeleton } from "@/components/chat-skeleton"
 import { Button } from "@/components/ui/button"
@@ -50,6 +51,7 @@ import { progressOf, type SessionTodos } from "@/chat-next/todos"
 import { afterPageMoves } from "@/lib/motion"
 import type { HostConnection } from "@/lib/plugin-info"
 import type { PickNames } from "@/lib/remark-picks"
+import { matches } from "@/lib/search"
 import { useSkillNames } from "@/lib/skill-list"
 import { cn } from "@/lib/utils"
 import { useRoutineRuns } from "./use-routine-runs"
@@ -86,6 +88,17 @@ export function LiveChatLog({
 /** A `/` that begins a word and is followed by one: a skill a message may name. */
 const SLASH_WORD = /(^|\s)\/[^\s/@]/
 
+/** Words looked for in the log: the messages that hold them are lit, and one is stood on. */
+export interface Finding {
+  words: readonly string[]
+  /** Which of them, counted back from the newest, so older ones read in above don't move it. */
+  back: number
+  /** How many there are, and whether older messages are still being read. */
+  onFound: (found: { of: number; looking: boolean }) => void
+}
+
+const NO_PLACES: string[] = []
+
 export function ChatLog({
   bot,
   chat,
@@ -112,6 +125,7 @@ export function ChatLog({
   seams = true,
   onOpenActivity,
   onWorking,
+  finding,
 }: {
   bot: Bot
   /** What tells one chat from the next where the log stays up between them. */
@@ -156,6 +170,8 @@ export function ChatLog({
   onOpenActivity?: (work: ActivityWork) => void
   /** What the bot is doing now, for the pill and the live activity; undefined once it stops. */
   onWorking?: (work: ActivityWork | undefined) => void
+  /** The words Search opened this chat at. */
+  finding?: Finding
 }) {
   const { thread, turns, busy, working, stopped, origin } = snap
   const openMediaRef = useRef(onOpenMedia)
@@ -501,6 +517,46 @@ export function ChatLog({
     asked.current = held
     older()
   }, [drawn, partial, snap.older, held])
+
+  // Search opened this chat at some words: the messages that hold them are lit and one is brought to
+  // the middle, once its row is drawn. Nothing newer holding them, the archive is read for them too.
+  const words = finding?.words
+  const places = useMemo(
+    () =>
+      words?.length
+        ? rows.flatMap((row) =>
+            (row.k === "me" || row.k === "bot") && matches(row.t, words) ? [row.id] : [],
+          )
+        : NO_PLACES,
+    [rows, words],
+  )
+  const looking = partial || snap.older || snap.earlier === "reading"
+  const tellFound = useEffectEvent(finding?.onFound ?? (() => undefined))
+  const finds = Boolean(words?.length)
+  useEffect(() => {
+    if (finds) tellFound({ of: places.length, looking })
+  }, [finds, places.length, looking])
+  const archiveAsked = useRef<readonly string[]>(undefined)
+  useEffect(() => {
+    if (!words?.length || places.length || !archive || archiveAsked.current === words) return
+    archiveAsked.current = words
+    earlier()
+  }, [words, places.length, archive])
+  const place = finding && places[places.length - 1 - finding.back]
+  const stood = useRef<{ words: readonly string[]; back: number }>(undefined)
+  useEffect(() => {
+    const box = log.current
+    if (!box || !words?.length || !finding) return
+    const now = drawnRows().find((row) => row.getAttribute("data-row") === place)
+    const { back } = finding
+    if (now?.firstElementChild && (stood.current?.words !== words || stood.current.back !== back)) {
+      stood.current = { words, back }
+      pinned.current = false
+      now.firstElementChild.scrollIntoView?.({ block: "center" })
+      fromBottom.current = logEnd() ?? fromBottom.current
+    }
+    return lightWords(box, words, now)
+  }, [words, finding, place, rows, room])
 
   // What the bot is doing now: the stretch of work still at it, in its own words. A simple chat
   // wears it on the pill under its coin, so a reader can see it without the stream filling up.

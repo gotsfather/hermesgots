@@ -38,6 +38,7 @@ import { SubAgentSheet } from "./sub-agent-sheet"
 import { ThinkingPicker } from "@/components/thinking-chip"
 import { useThinking } from "@/lib/use-thinking"
 import { speak } from "@/chat-next/api"
+import { useFinding } from "@/screens/use-finding"
 import { useVoiceTake } from "@/screens/use-voice-take"
 import { stopSpeaking, type Speaker } from "@/lib/host-speak"
 import { stage, type Staged } from "@/chat-next/attach"
@@ -133,6 +134,8 @@ export interface ChatPlaceOptions {
   start?: string
   /** Files a new thread's box starts with staged: a share's. */
   startFiles?: File[]
+  /** The words Search found in this chat: it opens at them, with a way to the others. */
+  find?: string
   /** A new thread's first message, sent as soon as it opens: the Threads box's. */
   sendNow?: string
   /** The threads and bots that first message names with @. */
@@ -170,6 +173,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     opens,
     start,
     startFiles,
+    find,
     sendNow,
     sendMentions,
     sessionName,
@@ -301,6 +305,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
   /** While the bot works: Right now rather than Next. */
   const [steer, setSteer] = useState(false)
   const [plus, setPlus] = useState(false)
+  const finding = useFinding(find, `${bot.id}:${opens}`)
   const [modelOpen, setModelOpen] = useState(false)
   const plusAnchor = useRef<HTMLButtonElement>(null)
   /** Files picked for the next message. */
@@ -775,7 +780,17 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       </>
     ) : null
 
-  const dockWith = ({
+  const dockWith = (parts: Parameters<typeof boxWith>[0]) =>
+    finding.bar ? (
+      <div className="flex flex-col gap-2">
+        {finding.bar}
+        {boxWith(parts)}
+      </div>
+    ) : (
+      boxWith(parts)
+    )
+
+  const boxWith = ({
     slot,
     tools,
     steps,
@@ -928,6 +943,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
                   cards={opens === undefined ? launches : undefined}
                   onOpenThread={onOpenThread}
                   onWorking={reportWork}
+                  finding={finding.log}
                   onRemoveQueued={(id) =>
                     void driver.removeQueued(id).then((took) => {
                       if (!took) tell("Couldn’t remove that message. Try again.")
