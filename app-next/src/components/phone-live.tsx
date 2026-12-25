@@ -29,7 +29,8 @@ export function PhoneLive({
 }) {
   // A chat opened after the work was over has nothing here to watch.
   const [phase, setPhase] = useState<Phase>(live ? "live" : "gone")
-  const watching = phase === "live" || phase === "after"
+  // Once the work is over nothing more is asked for: the beat after and the fold show the last picture.
+  const watching = phase === "live"
   const read = usePhoneFrame(watching ? host : undefined)
   const [kept, setKept] = useState<PhoneFrame>()
   if (read.frame?.image && read.frame !== kept) setKept(read.frame)
