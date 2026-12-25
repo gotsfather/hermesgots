@@ -23,6 +23,7 @@ import {
 } from "react"
 
 import type { Bot } from "@/components/bots"
+import type { DownloadRow } from "@/components/market-downloads"
 import { InSlot, type Slots } from "@/components/lineup-gather"
 import type { MarketItem, MarketTab, Need } from "@/components/market-item"
 import { MarketPictures, type PictureOf, type ScreenOf } from "@/components/market-picture"
@@ -119,7 +120,7 @@ const canFill = ({ held }: Mate, tab: MarketTab) =>
 async function readAdded(host: HostConnection) {
   try {
     const added = await readMarketAdded(host)
-    keepMarket(host.baseUrl, () => ({ added, missed: undefined }))
+    keepMarket(host.baseUrl, () => ({ added, missed: undefined, jobsMissed: false }))
   } catch (error) {
     keepMarket(host.baseUrl, () => ({ missed: words(error, "Couldn’t read what is installed.") }))
   }
@@ -351,12 +352,15 @@ function Market({
   }
   const heard = async (mate: Mate, now: MarketJob[]) => {
     const done = now.some(
-      (job) => job.state !== "adding" && jobOf(mate, job.id)?.state === "adding",
+      (job) =>
+        (job.state !== "adding" && jobOf(mate, job.id)?.state === "adding") ||
+        (job.state === "added" && !jobOf(mate, job.id)),
     )
     // What was added is read before its spinner goes, so a row turns straight into a tick.
     if (done) await readAdded(mate.host)
     keepMarket(mate.host.baseUrl, (was) => ({
       added: { items: was.added?.items ?? [], jobs: now },
+      jobsMissed: false,
     }))
     for (const job of now) settle(mate, job)
   }
@@ -391,6 +395,16 @@ function Market({
         const mate = mateOf(bot)
         if (!mate) return
         try {
+          if (item.kind === "canvas") {
+            putJob(mate, {
+              id: item.id,
+              state: "adding",
+              findings: [],
+              asks: [],
+              restart: false,
+              download: { phase: "checking", title: item.name, mark: item.canvasMark },
+            })
+          }
           const job = await addFromMarket(mate.host, item.id, {
             values: how.values?.(bot),
             anyway: how.anyway,
@@ -399,7 +413,11 @@ function Market({
           putJob(mate, job)
           settle(mate, job)
         } catch (error) {
-          dropJob(mate, item.id)
+          if (item.kind === "canvas") {
+            // The request may have landed even if its answer did not. Read the host before
+            // offering another install, and never invent a terminal result on a lost response.
+            await readAdded(mate.host)
+          } else dropJob(mate, item.id)
           landed(item, bot)
           refused(bot, error, `Couldn’t add ${item.name}.`)
         }
@@ -541,7 +559,8 @@ function Market({
   const importer = useRef<HTMLInputElement>(null)
   const [importTo, setImportTo] = useState<Bot[]>([])
   const importFile = async (file: File, to: Bot[]) => {
-    if (file.size > IMPORT_MAX_BYTES) return tell.error("A canvas file can be at most 9 MB.", "warning")
+    if (file.size > IMPORT_MAX_BYTES)
+      return tell.error("A canvas file can be at most 9 MB.", "warning")
     let pkg: unknown
     try {
       pkg = JSON.parse(await file.text())
@@ -637,6 +656,42 @@ function Market({
   const missed = ready.find((mate) => mate.held.missed)?.held.missed
   const heardAll = ready.every((mate) => mate.held.added && !mate.held.missed)
 
+  const downloads: DownloadRow[] = mates.flatMap((mate) =>
+    (mate.held.added?.jobs ?? [])
+      .filter(
+        (job) => job.id.startsWith("canvas:") && ["adding", "added", "failed"].includes(job.state),
+      )
+      .map((job) => {
+        const item: MarketItem = mate.held.pages[job.id] ??
+          listingIn(mate.held, job.id) ?? {
+            id: job.id,
+            kind: "canvas",
+            name:
+              job.download?.title ??
+              job.id
+                .slice(7)
+                .replaceAll("-", " ")
+                .replace(/^./, (letter) => letter.toUpperCase()),
+            canvasMark: job.download?.mark,
+            does: "",
+            by: "Gots Gallery",
+          }
+        const unavailable =
+          !Array.isArray(mate.held.can) || Boolean(mate.held.missed || mate.held.jobsMissed)
+        return {
+          key: `${mate.bot.id}:${job.id}`,
+          item,
+          bot: mate.bot,
+          job,
+          unavailable,
+          retry:
+            job.state === "failed" && !unavailable && !has(mate, job.id)
+              ? () => void start(item, [mate.bot])
+              : undefined,
+        }
+      }),
+  )
+
   const pageItem = at.on === "item" ? (itemAt.held.pages[at.id] ?? known(at.id)) : undefined
   const shelfHeld = shelfAt.held.shelves[shelfKey]
   const shelfTitle =
@@ -687,6 +742,13 @@ function Market({
     onAdd: add,
     onShelf: (one) => onVisit(`shelf?${new URLSearchParams({ tab, shelf: one.id })}`),
     onYours: () => onVisit("added"),
+    downloads,
+    downloadsLoading: !heardAll,
+    downloadsUnavailable: mates.some(
+      (mate) => mate.held.can === "away" || mate.held.missed || mate.held.jobsMissed,
+    ),
+    onDownloads:
+      tabs.includes("canvases") || downloads.length > 0 ? () => onVisit("downloads") : undefined,
     onSwitch: (_item, side, on) => {
       const one = sideOf(side)
       if (!one || busy) return
@@ -714,9 +776,21 @@ function Market({
     <MarketPictures value={pictureOf} screens={screenOf}>
       <span ref={mark} hidden />
       {ready
-        .filter((mate) => mate.held.added?.jobs.some((job) => job.state === "adding"))
+        .filter(
+          (mate) =>
+            mate.held.added?.jobs.some((job) => job.state === "adding") ||
+            (at.on === "downloads" && canFill(mate, "canvases")),
+        )
         .map((mate) => (
-          <JobWatch key={mate.bot.id} host={mate.host} onHeard={(now) => heard(mate, now)} />
+          <JobWatch
+            key={mate.bot.id}
+            host={mate.host}
+            interval={
+              mate.held.added?.jobs.some((job) => job.state === "adding") ? MARKET_JOB_MS : 5_000
+            }
+            onHeard={(now) => heard(mate, now)}
+            onMissed={() => keepMarket(mate.host.baseUrl, () => ({ jobsMissed: true }))}
+          />
         ))}
       {view.body}
       <input
@@ -860,12 +934,17 @@ function Market({
 /** Asks how one host's adds stand until none is under way, each host on a beat of its own. */
 function JobWatch({
   host,
+  interval,
   onHeard,
+  onMissed,
 }: {
   host: HostConnection
+  interval: number
   onHeard: (jobs: MarketJob[]) => Promise<void>
+  onMissed: () => void
 }) {
   const heard = useEffectEvent(onHeard)
+  const missed = useEffectEvent(onMissed)
   useEffect(() => {
     let timer: number | undefined
     const stop = new AbortController()
@@ -873,16 +952,17 @@ function JobWatch({
       try {
         await heard(await readMarketJobs(host, stop.signal))
       } catch {
-        // A read that missed is asked again on the next beat; the host goes on with the add.
+        // Retain the last-known rows without claiming the progress is current.
+        if (!stop.signal.aborted) missed()
       }
-      if (!stop.signal.aborted) timer = window.setTimeout(() => void tick(), MARKET_JOB_MS)
+      if (!stop.signal.aborted) timer = window.setTimeout(() => void tick(), interval)
     }
-    timer = window.setTimeout(() => void tick(), MARKET_JOB_MS)
+    timer = window.setTimeout(() => void tick(), interval)
     return () => {
       stop.abort()
       window.clearTimeout(timer)
     }
-  }, [host])
+  }, [host, interval])
   return null
 }
 

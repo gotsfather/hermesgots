@@ -17,6 +17,8 @@ export interface MarketHeld {
   added?: MarketAdded
   /** Why what the bot has couldn't be read. */
   missed?: string
+  /** Whether a live jobs read failed, leaving only last known progress. */
+  jobsMissed?: boolean
   /** The tabs the host can fill, or that it can't be reached or is too old to; unset until it says. */
   can?: MarketTab[] | "away" | "old"
 }

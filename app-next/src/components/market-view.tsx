@@ -8,6 +8,7 @@ import { useRef, useState, type ReactNode } from "react"
 
 import { Banner, Retry } from "./banner"
 import type { Bot } from "./bots"
+import { DownloadList, DownloadsButton, type DownloadRow } from "./market-downloads"
 import { CoinFace } from "./coin-face"
 import type { MarketItem, MarketTab, Shelf } from "./market-item"
 import {
@@ -53,6 +54,7 @@ export type MarketPage =
   /** `whole` once the listing itself is read; until then the page has only what a row had. */
   | { on: "item"; item?: MarketItem; whole: boolean }
   | { on: "yours" }
+  | { on: "downloads" }
 
 /** Why nothing is drawn, in the host's words, and another go at it. */
 export interface MarketFailure {
@@ -87,6 +89,10 @@ export interface MarketViewProps {
   onAdd: (item: MarketItem) => void
   onShelf: (shelf: Shelf) => void
   onYours: () => void
+  downloads?: DownloadRow[]
+  downloadsLoading?: boolean
+  downloadsUnavailable?: boolean
+  onDownloads?: () => void
   onSwitch: (item: MarketItem, side: Side, on: boolean) => void
   /** Takes something off one bot. */
   onRemove: (item: MarketItem, side: Side) => void
@@ -157,6 +163,12 @@ export function useMarketView(props: MarketViewProps) {
           : "w-[min(380px,45%)] border-transparent bg-muted dark:bg-muted"
       }
     />
+  )
+  const downloads = props.downloads ?? []
+  const active = downloads.filter(({ job }) => job.state === "adding").length
+  const failed = downloads.filter(({ job }) => job.state === "failed").length
+  const downloadButton = props.onDownloads && (
+    <DownloadsButton active={active} failed={failed} onOpen={props.onDownloads} />
   )
   const ownServer = own && <OwnServer onClick={props.onOwn} />
   const importer = props.imports && <ImportCanvas onClick={props.onImport} />
@@ -235,6 +247,7 @@ export function useMarketView(props: MarketViewProps) {
           <div className="flex items-center gap-3">
             {title}
             <div className="flex min-w-0 flex-1 justify-end">{search}</div>
+            {downloadButton}
           </div>
         )}
         {kinds(tab, props.onTab)}
@@ -284,6 +297,15 @@ export function useMarketView(props: MarketViewProps) {
         page.title,
         page.items ? <RowGrid>{page.items.map(rows(false))}</RowGrid> : (failure ?? reading),
       )
+    if (page.on === "downloads")
+      return titled(
+        "Downloads",
+        <DownloadList
+          rows={downloads}
+          loading={props.downloadsLoading}
+          unavailable={props.downloadsUnavailable}
+        />,
+      )
     if (page.on === "yours")
       return titled(
         "Installed",
@@ -314,12 +336,20 @@ export function useMarketView(props: MarketViewProps) {
 
   // A page read as a column stays one; a page of rows takes the width there is.
   const width =
-    page.on === "yours" || (page.on === "item" && phone)
+    page.on === "yours" || page.on === "downloads" || (page.on === "item" && phone)
       ? "max-w-[672px]"
       : page.on === "item"
         ? "max-w-[960px]"
         : "max-w-[1080px]"
-  const dock = page.on === "home" ? search : undefined
+  const dock =
+    page.on === "home" && phone ? (
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">{search}</div>
+        {downloadButton}
+      </div>
+    ) : page.on !== "downloads" && page.on !== "home" && active > 0 ? (
+      <div className="flex justify-end">{downloadButton}</div>
+    ) : undefined
 
   return {
     head: phone && page.on !== "home" ? <MarketBar onBack={onBack} /> : undefined,
@@ -354,6 +384,6 @@ export function useMarketView(props: MarketViewProps) {
         )}
       </Presence>
     ),
-    dock: phone && dock ? <div className="mx-auto max-w-[672px] px-4 pb-3">{dock}</div> : undefined,
+    dock: dock ? <div className="mx-auto max-w-[672px] px-4 pb-3">{dock}</div> : undefined,
   }
 }

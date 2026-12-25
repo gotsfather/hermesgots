@@ -545,7 +545,11 @@ class CanvasTests(AddTests):
     def test_an_add_installs_from_the_gallery_for_the_bot_the_app_named(self):
         got = {}
 
-        def install(path, *, bot_id, slug, plugin_version):
+        def install(path, *, bot_id, slug, plugin_version, progress):
+            progress("downloading", total=1024, received=512, title="Pocket")
+            self.assertEqual(market.jobs("bot")[0]["download"]["received"], 512)
+            self.assertEqual(market.jobs("other"), [])
+            progress("installing", received=1024)
             got.update(bot_id=bot_id, slug=slug, plugin_version=plugin_version)
             return {"id": "c1"}
 
@@ -555,6 +559,8 @@ class CanvasTests(AddTests):
             market.add("bot", "canvas:pocket", {}, False, "app-bot")
         job = market.jobs("bot")[0]
         self.assertEqual((job["state"], job["canvas"]), ("added", "c1"))
+        self.assertEqual(job["download"], {"phase": "installing", "total": 1024,
+                                           "received": 1024, "title": "Pocket"})
         self.assertEqual(got, {"bot_id": "app-bot", "slug": "pocket", "plugin_version": "0.171.0"})
 
     def test_what_the_gallery_refuses_is_the_adds_reason(self):

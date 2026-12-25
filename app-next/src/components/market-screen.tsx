@@ -19,6 +19,7 @@ import {
   SHELVES,
   searchMarket,
 } from "./market-data"
+import type { DownloadRow } from "./market-downloads"
 import type { MarketItem, MarketTab } from "./market-item"
 import {
   AsksSheet,
@@ -65,6 +66,9 @@ export type MarketStart =
   | "everywhere"
   | "installed"
   | "failed"
+  | "downloads"
+  | "download-empty"
+  | "download-active"
 
 type Sheet =
   | { on: "bots"; item?: MarketItem }
@@ -74,7 +78,14 @@ type Sheet =
 const hermes = botById("hermes")
 const scout = botById("scout")
 const courier = botById("courier")
-const LINEUP: readonly MarketStart[] = ["lineup", "bots", "everywhere", "installed", "failed"]
+const LINEUP: readonly MarketStart[] = [
+  "lineup",
+  "bots",
+  "everywhere",
+  "installed",
+  "failed",
+  "downloads",
+]
 const HOME: MarketPage = { on: "home" }
 const TABS: MarketTab[] = ["discover", "skills", "mcp", "plugins", "canvases"]
 
@@ -83,6 +94,7 @@ const FIRST_TAB: Partial<Record<MarketStart, MarketTab>> = {
   mcp: "mcp",
   plugins: "plugins",
   canvases: "canvases",
+  "download-active": "canvases",
   nomatch: "mcp",
   custom: "mcp",
   command: "mcp",
@@ -107,6 +119,8 @@ const FIRST_PAGE: Partial<Record<MarketStart, MarketPage>> = {
   everywhere: listing(M.todoist),
   installed: { on: "yours" },
   failed: listing(M.todoist),
+  downloads: { on: "downloads" },
+  "download-empty": { on: "downloads" },
 }
 
 const FIRST_SHEET: Partial<Record<MarketStart, Sheet>> = {
@@ -194,6 +208,50 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
         ...(start === "failed" && item === M.todoist ? { trouble: DIDNT_START } : {}),
       })),
   }))
+  const sample = (
+    item: MarketItem,
+    owner: Bot,
+    state: "adding" | "added" | "failed",
+    facts: DownloadRow["job"]["download"],
+    reason?: string,
+  ): DownloadRow => ({
+    key: `${owner.id}:${item.id}`,
+    item,
+    bot: owner,
+    job: { id: item.id, state, findings: [], asks: [], restart: false, download: facts, reason },
+    retry: state === "failed" ? () => setToast("Retry requested") : undefined,
+  })
+  const downloads =
+    start === "downloads" || start === "download-active"
+      ? [
+          sample(M.habits, bots[0], "adding", {
+            phase: "downloading",
+            total: 8 * 1024 * 1024,
+            received: 5 * 1024 * 1024,
+          }),
+          sample(M.pocket, bots.at(-1)!, "adding", {
+            phase: "verifying",
+            total: 2 * 1024 * 1024,
+            received: 2 * 1024 * 1024,
+          }),
+          ...(start === "downloads"
+            ? [
+                sample(
+                  M.habits,
+                  scout,
+                  "failed",
+                  { phase: "downloading", total: 8 * 1024 * 1024, received: 1024 },
+                  "The Gallery couldn’t be reached.",
+                ),
+                sample(M.pocket, scout, "added", {
+                  phase: "installing",
+                  total: 2 * 1024 * 1024,
+                  received: 2 * 1024 * 1024,
+                }),
+              ]
+            : []),
+        ]
+      : []
   const view = useMarketView({
     bots,
     page,
@@ -225,7 +283,8 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
     imports: true,
     onImport: () => setToast("Imported. It runs locked down until you trust it."),
     stateOf: (item) =>
-      adding === item.id
+      adding === item.id ||
+      downloads.some((row) => row.item.id === item.id && row.job.state === "adding")
         ? "adding"
         : has.filter((one) => one.item.id === item.id).length === bots.length
           ? "added"
@@ -234,6 +293,8 @@ export function MarketScreen({ start = "discover" }: { start?: MarketStart }) {
     onAdd: add,
     onShelf: (shelf) => open({ on: "shelf", title: shelf.title, items: shelf.items }),
     onYours: () => open({ on: "yours" }),
+    downloads,
+    onDownloads: () => open({ on: "downloads" }),
     onSwitch: (_item, { key }, on) =>
       setOff((now) => (on ? now.filter((id) => id !== key) : [...now, key])),
     onOwn: () => setSheet(several ? { on: "bots" } : { on: "own", first: "" }),
