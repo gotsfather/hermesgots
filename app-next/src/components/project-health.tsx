@@ -182,11 +182,18 @@ function GradeLook({ onSay }: { onSay: (words: string) => void }) {
         aria-label="Grade"
         className={cn("flex", phone ? "flex-col gap-4" : "items-center gap-10")}
       >
-        <div className={cn("flex shrink-0 items-end gap-4", !phone && "w-60 flex-col items-start")}>
+        <div
+          className={cn(
+            "flex shrink-0 items-baseline-last gap-4",
+            !phone && "w-60 flex-col items-start",
+          )}
+        >
           <span
             className={cn(
-              "leading-[0.8] font-bold tracking-tighter",
+              "font-bold tracking-tighter",
+              // The line height goes last: a text size resets it.
               phone ? "text-[112px]" : "text-[168px]",
+              "leading-[0.8]",
               GREEN_TEXT,
             )}
           >
@@ -200,7 +207,7 @@ function GradeLook({ onSay }: { onSay: (words: string) => void }) {
         <GradeLadder height={phone ? 176 : 232} />
       </section>
       <div className={cn("grid items-start gap-6", !phone && "grid-cols-2")}>
-        <Listed name="Would lift it" count={FINDINGS.length}>
+        <Listed name="What would lift it" count={FINDINGS.length}>
           <RowCard>
             {FINDINGS.map((f) => (
               <LineRow
@@ -292,8 +299,9 @@ function TimeLook({ onTask }: { onTask: (id: string) => void }) {
         <div>
           <p
             className={cn(
-              "leading-none font-bold tracking-tight tabular-nums",
+              "font-bold tracking-tight tabular-nums",
               phone ? "text-5xl" : "text-7xl",
+              "leading-none",
             )}
           >
             {span(total)}
@@ -400,8 +408,9 @@ function BotsLook({ onSay }: { onSay: (words: string) => void }) {
         <div>
           <p
             className={cn(
-              "leading-none font-bold tracking-tight tabular-nums",
+              "font-bold tracking-tight tabular-nums",
               phone ? "text-7xl" : "text-[112px]",
+              "leading-none",
             )}
           >
             {Math.round((alone / all.length) * 100)}%
