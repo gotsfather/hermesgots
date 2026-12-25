@@ -56,6 +56,10 @@ export function closesPath(home: string, profileName: string): string {
   return path.join(profileDir(home, profileName), "closes.json")
 }
 
+export function jobsPath(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "jobs.json")
+}
+
 export function worktreesRoot(home: string): string {
   return path.join(home, "worktrees")
 }

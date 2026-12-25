@@ -41,12 +41,20 @@ export class RunError extends Error {
   }
 }
 
+export interface RunOutcome {
+  status: RunStatus
+  output: string
+  error?: string
+  approvalTimedOut: boolean
+}
+
 interface PendingWaiter<T> {
   promptId: string
   generation: number
   control: PendingControl
   questionCount?: number
   settled: boolean
+  timeoutTimer?: ReturnType<typeof setTimeout>
   resolve: (value: T) => void
 }
 
@@ -66,11 +74,15 @@ interface ActiveRun {
   emittedAssistantRow: boolean
   pendingApproval?: PendingWaiter<ApprovalChoice>
   pendingClarify?: PendingWaiter<string | null>
+  approvalTimeoutMs?: number
+  approvalTimedOut: boolean
   stopping: boolean
   terminalEmitted: boolean
   terminalEventEmitted: boolean
   handle?: AgentTurnHandle
   subscribers: Set<StreamSubscriber>
+  resolveOutcome: (outcome: RunOutcome) => void
+  outcome: Promise<RunOutcome>
 }
 
 export interface RunSnapshotResponse {
@@ -151,6 +163,7 @@ export class RunSupervisor {
   #activeByRun = new Map<string, ActiveRun>()
   #activeBySession = new Map<string, ActiveRun>()
   #endedByProfile = new Map<string, Map<string, number>>()
+  #recentOutcomes = new Map<string, RunOutcome>()
   #dispatching = new Set<string>()
   #openStreams = 0
 
@@ -287,6 +300,10 @@ export class RunSupervisor {
     if (active.pendingApproval && !active.pendingApproval.settled) {
       const waiter = active.pendingApproval
       waiter.settled = true
+      if (waiter.timeoutTimer) {
+        clearTimeout(waiter.timeoutTimer)
+        waiter.timeoutTimer = undefined
+      }
       active.pendingApproval = undefined
       tasks.push(
         this.#emit(active, {
@@ -321,8 +338,9 @@ export class RunSupervisor {
     prompt: string
     idempotencyKey?: string
     model?: string
+    approvalTimeoutMs?: number
   }): Promise<{ run_id: string }> {
-    const { profile, sessionId, prompt, idempotencyKey, model } = options
+    const { profile, sessionId, prompt, idempotencyKey, model, approvalTimeoutMs } = options
     if (idempotencyKey) {
       const existing = await this.#runStore.getIdempotencyRun(profile, idempotencyKey)
       if (existing) return { run_id: existing }
@@ -378,6 +396,11 @@ export class RunSupervisor {
       lastSeq: -1,
     }
 
+    let resolveOutcome!: (outcome: RunOutcome) => void
+    const outcome = new Promise<RunOutcome>((resolve) => {
+      resolveOutcome = resolve
+    })
+
     const active: ActiveRun = {
       meta,
       events: [],
@@ -386,10 +409,14 @@ export class RunSupervisor {
       pendingText: "",
       pendingReasoning: "",
       emittedAssistantRow: false,
+      approvalTimeoutMs,
+      approvalTimedOut: false,
       stopping: false,
       terminalEmitted: false,
       terminalEventEmitted: false,
       subscribers: new Set(),
+      resolveOutcome,
+      outcome,
     }
 
     this.#activeByRun.set(runKey(profile, runId), active)
@@ -473,8 +500,21 @@ export class RunSupervisor {
         completed: status === "completed",
         interrupted: status === "interrupted",
       })
+      const outcome: RunOutcome = {
+        status,
+        output: finalOutput,
+        ...(extra.error ? { error: extra.error } : {}),
+        approvalTimedOut: active.approvalTimedOut,
+      }
+      const key = runKey(profile, runId)
+      this.#recentOutcomes.set(key, outcome)
+      if (this.#recentOutcomes.size > 200) {
+        const oldest = this.#recentOutcomes.keys().next().value
+        if (oldest !== undefined) this.#recentOutcomes.delete(oldest)
+      }
       this.#activeBySession.delete(sKey)
-      this.#activeByRun.delete(runKey(profile, runId))
+      this.#activeByRun.delete(key)
+      active.resolveOutcome(outcome)
       if (status === "completed") {
         void this.#dispatchNext(profile, sessionId)
       }
@@ -617,6 +657,39 @@ export class RunSupervisor {
             }
             active.pendingApproval = waiter
             active.meta.status = "waiting_for_approval"
+            if (active.approvalTimeoutMs && active.approvalTimeoutMs > 0) {
+              waiter.timeoutTimer = setTimeout(() => {
+                if (waiter.settled || active.terminalEmitted) return
+                waiter.settled = true
+                waiter.timeoutTimer = undefined
+                active.approvalTimedOut = true
+                active.pendingApproval = undefined
+                if (!active.pendingClarify) {
+                  active.meta.status = "running"
+                }
+                void this.#runStore
+                  .writeRunMeta(profile, active.meta)
+                  .then(() =>
+                    this.#runStore.appendRow(profile, sessionId, {
+                      role: "assistant",
+                      content: "Approval timed out and was auto-denied.",
+                      finish_reason: "stop",
+                    }),
+                  )
+                  .then(() =>
+                    this.#emit(active, {
+                      event: "approval.settled",
+                      prompt_id: waiter.promptId,
+                      execution_generation: waiter.generation,
+                      choice: "timeout",
+                    }),
+                  )
+                  .finally(() => {
+                    waiter.resolve("deny")
+                  })
+              }, active.approvalTimeoutMs)
+              waiter.timeoutTimer.unref?.()
+            }
             void this.#runStore.writeRunMeta(profile, active.meta).then(() => {
               if (!waiter.settled && !active.terminalEmitted) {
                 return this.#emit(active, control as unknown as Record<string, unknown>)
@@ -842,6 +915,10 @@ export class RunSupervisor {
     }
 
     waiter.settled = true
+    if (waiter.timeoutTimer) {
+      clearTimeout(waiter.timeoutTimer)
+      waiter.timeoutTimer = undefined
+    }
     active.pendingApproval = undefined
     if (!active.pendingClarify) {
       active.meta.status = "running"
@@ -1190,6 +1267,26 @@ export class RunSupervisor {
       }
     }
     return found ?? { revision: null, todos: null, progress: null }
+  }
+
+  async waitForRun(profile: string, runId: string): Promise<RunOutcome> {
+    const key = runKey(profile, runId)
+    const active = this.#activeByRun.get(key)
+    if (active) {
+      return active.outcome
+    }
+    const cached = this.#recentOutcomes.get(key)
+    if (cached) return cached
+    const stored = await this.#runStore.readRunMeta(profile, runId)
+    if (!stored) {
+      throw new RunError("Run not found.", 404, "run_not_found")
+    }
+    return {
+      status: stored.status,
+      output: stored.output,
+      ...(stored.error ? { error: stored.error } : {}),
+      approvalTimedOut: false,
+    }
   }
 
   async shutdown(): Promise<void> {

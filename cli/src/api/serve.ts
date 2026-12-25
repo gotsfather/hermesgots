@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server"
 import type { Agent } from "../agents/types.ts"
 import { SYSTEM_CLOCK, type Clock } from "../model/runs.ts"
 import { ProjectStore } from "../projects/store.ts"
+import { RoutineScheduler, type RoutineSchedulerOptions } from "../routines/scheduler.ts"
 import { RunStore } from "../runs/store.ts"
 import { RunSupervisor } from "../runs/supervisor.ts"
 import { acquireServiceLock } from "../store/fs.ts"
@@ -13,6 +14,8 @@ export interface RunningServer {
   port: number
   hostname: "127.0.0.1"
   pruneOldEvents(): Promise<number>
+  tickRoutines(): Promise<void>
+  waitForRoutines(): Promise<void>
   close(): Promise<void>
 }
 
@@ -24,6 +27,10 @@ export async function startServer(options: {
   clock?: Clock
   maxRunningAgents?: number
   maxOpenStreams?: number
+  routineTimezone?: string
+  routineTickMs?: number
+  routineApprovalTimeoutMs?: number
+  afterRoutineClaim?: RoutineSchedulerOptions["afterClaimHook"]
 }): Promise<RunningServer> {
   const releaseLock = await acquireServiceLock(lockPath(options.store.home))
   const clock = options.clock ?? SYSTEM_CLOCK
@@ -38,9 +45,20 @@ export async function startServer(options: {
     maxRunningAgents: options.maxRunningAgents,
     maxOpenStreams: options.maxOpenStreams,
   })
+  const scheduler = new RoutineScheduler({
+    home: options.store.home,
+    hostStore: options.store,
+    supervisor,
+    clock,
+    timeZone: options.routineTimezone,
+    tickMs: options.routineTickMs,
+    approvalTimeoutMs: options.routineApprovalTimeoutMs,
+    afterClaimHook: options.afterRoutineClaim,
+  })
 
   try {
     await supervisor.recoverOnStartup()
+    await scheduler.recoverOnStartup()
     const cfg = await options.store.readConfig()
     const profiles = cfg && cfg.profiles.length > 0 ? cfg.profiles.map((p) => p.name) : ["default"]
     await projectStore.resumeCloses(profiles)
@@ -49,10 +67,13 @@ export async function startServer(options: {
     throw err
   }
 
+  scheduler.start()
+
   const app = createApp({
     store: options.store,
     supervisor,
     projectStore,
+    scheduler,
     keepaliveMs: options.keepaliveMs,
   })
   const port = options.port ?? 8765
@@ -71,7 +92,9 @@ export async function startServer(options: {
       server.once("error", reject)
     })
   } catch (err) {
+    scheduler.stop()
     await supervisor.shutdown()
+    await scheduler.waitForRoutines()
     await projectStore.waitForCloses()
     await releaseLock()
     throw err
@@ -85,10 +108,14 @@ export async function startServer(options: {
     port: actualPort,
     hostname: "127.0.0.1",
     pruneOldEvents: () => supervisor.pruneOldEvents(),
+    tickRoutines: () => scheduler.tick(),
+    waitForRoutines: () => scheduler.waitForRoutines(),
     async close() {
       if (closed) return
       closed = true
+      scheduler.stop()
       await supervisor.shutdown()
+      await scheduler.waitForRoutines()
       await projectStore.waitForCloses()
       await new Promise<void>((resolve) => {
         httpServer.close(() => resolve())

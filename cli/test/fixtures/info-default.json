@@ -11,6 +11,8 @@
     "read_sync",
     "draft_text",
     "projects",
-    "closes"
+    "closes",
+    "cron_runs",
+    "routine_edit"
   ]
 }

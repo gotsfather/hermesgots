@@ -1,0 +1,601 @@
+import { randomBytes } from "node:crypto"
+import type { Clock } from "../model/runs.ts"
+import { SCHEMA_VERSION } from "../model/types.ts"
+import type { RunSupervisor } from "../runs/supervisor.ts"
+import { readSchemaJson, writeJsonAtomic, WriteQueue } from "../store/fs.ts"
+import { HostStore } from "../store/host-store.ts"
+import { jobsPath } from "../store/paths.ts"
+import { computeNextRunAt, parseSchedule, ScheduleError, type StoredSchedule } from "./schedule.ts"
+
+export const MISSED_WINDOW_MS = 2 * 60 * 60_000
+export const ROUTINE_APPROVAL_TIMEOUT_MS = 60 * 60_000
+export const MAX_ROUTINE_NAME = 200
+export const MAX_ROUTINE_PROMPT = 5000
+const DEFAULT_TICK_MS = 30_000
+const MAX_STORED_RUNS = 500
+const ALLOWED_EDIT_FIELDS = new Set(["name", "prompt", "schedule", "deliver", "skills"])
+
+export class RoutineError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(message: string, status: number, code = "routine_error") {
+    super(message)
+    this.name = "RoutineError"
+    this.status = status
+    this.code = code
+  }
+}
+
+export interface RoutineJobRecord {
+  id: string
+  name: string
+  prompt: string
+  skills: string[]
+  deliver: string
+  schedule: StoredSchedule
+  schedule_display: string
+  enabled: boolean
+  state: "scheduled" | "paused" | "running" | "completed" | "error"
+  next_run_at: string | null
+  last_run_at: string | null
+  last_status?: "ok" | "error"
+  last_error?: string
+  failure_streak: number
+  created_at: number
+}
+
+export interface RoutineRunRecord {
+  id: string
+  job_id: string
+  status: "claimed" | "running" | "completed" | "failed"
+  claimed_at: string
+  started_at: string | null
+  finished_at: string | null
+  session_id: string | null
+  error: string | null
+}
+
+interface JobsFile {
+  schema: number
+  jobs: RoutineJobRecord[]
+  runs: RoutineRunRecord[]
+}
+
+export interface RoutineSchedulerOptions {
+  home: string
+  hostStore: HostStore
+  supervisor: RunSupervisor
+  clock: Clock
+  timeZone?: string
+  tickMs?: number
+  approvalTimeoutMs?: number
+  afterClaimHook?: (info: {
+    profile: string
+    jobId: string
+    execId: string
+  }) => void | Promise<void>
+}
+
+function validateSkills(raw: unknown): string[] {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) {
+    throw new RoutineError("Skills must be a list of names.", 400, "invalid_request")
+  }
+  const out: string[] = []
+  for (const item of raw) {
+    if (typeof item !== "string" || !item.trim()) {
+      throw new RoutineError("A skill's name can't be blank.", 400, "invalid_request")
+    }
+    out.push(item.trim())
+  }
+  return out
+}
+
+function validateEditPatch(
+  body: Record<string, unknown>,
+  nowMs: number,
+  timeZone?: string,
+): {
+  name?: string
+  prompt?: string
+  schedule?: StoredSchedule
+  deliver?: string
+  skills?: string[]
+} {
+  const unknown = Object.keys(body)
+    .filter((k) => !ALLOWED_EDIT_FIELDS.has(k))
+    .sort()
+  if (unknown.length > 0) {
+    throw new RoutineError(
+      `A routine takes only name, prompt, schedule, deliver, skills; not ${unknown.join(", ")}.`,
+      400,
+      "invalid_request",
+    )
+  }
+  if (Object.keys(body).length === 0) {
+    throw new RoutineError("Nothing to change.", 400, "invalid_request")
+  }
+  const out: {
+    name?: string
+    prompt?: string
+    schedule?: StoredSchedule
+    deliver?: string
+    skills?: string[]
+  } = {}
+  if ("name" in body) {
+    if (typeof body.name !== "string" || !body.name.trim()) {
+      throw new RoutineError("Name the routine.", 400, "invalid_request")
+    }
+    const trimmed = body.name.trim()
+    if (trimmed.length > MAX_ROUTINE_NAME) {
+      throw new RoutineError(
+        `Name the routine in ${MAX_ROUTINE_NAME} characters or fewer.`,
+        400,
+        "invalid_request",
+      )
+    }
+    out.name = trimmed
+  }
+  if ("prompt" in body) {
+    if (typeof body.prompt !== "string") {
+      throw new RoutineError("A prompt must be text.", 400, "invalid_request")
+    }
+    if (body.prompt.length > MAX_ROUTINE_PROMPT) {
+      throw new RoutineError(
+        `A prompt can be at most ${MAX_ROUTINE_PROMPT} characters.`,
+        400,
+        "invalid_request",
+      )
+    }
+    out.prompt = body.prompt
+  }
+  if ("schedule" in body) {
+    out.schedule = parseSchedule(body.schedule, nowMs, timeZone)
+  }
+  if ("deliver" in body) {
+    if (typeof body.deliver !== "string") {
+      throw new RoutineError("Say where the routine delivers.", 400, "invalid_request")
+    }
+    out.deliver = body.deliver
+  }
+  if ("skills" in body) {
+    out.skills = validateSkills(body.skills)
+  }
+  return out
+}
+
+export class RoutineScheduler {
+  readonly home: string
+  #hostStore: HostStore
+  #supervisor: RunSupervisor
+  #clock: Clock
+  #timeZone?: string
+  #tickMs: number
+  #approvalTimeoutMs: number
+  #afterClaimHook?: RoutineSchedulerOptions["afterClaimHook"]
+  #queue = new WriteQueue()
+  #activeRuns = new Map<string, Promise<void>>()
+  #activeByJob = new Set<string>()
+  #timer?: ReturnType<typeof setInterval>
+  #stopped = false
+
+  constructor(options: RoutineSchedulerOptions) {
+    this.home = options.home
+    this.#hostStore = options.hostStore
+    this.#supervisor = options.supervisor
+    this.#clock = options.clock
+    this.#timeZone = options.timeZone
+    this.#tickMs = options.tickMs ?? DEFAULT_TICK_MS
+    this.#approvalTimeoutMs = options.approvalTimeoutMs ?? ROUTINE_APPROVAL_TIMEOUT_MS
+    this.#afterClaimHook = options.afterClaimHook
+  }
+
+  async #profiles(): Promise<string[]> {
+    const cfg = await this.#hostStore.readConfig()
+    return cfg && cfg.profiles.length > 0 ? cfg.profiles.map((p) => p.name) : ["default"]
+  }
+
+  async #readFile(profile: string): Promise<JobsFile> {
+    return (
+      (await readSchemaJson<JobsFile>(jobsPath(this.home, profile), SCHEMA_VERSION)) ?? {
+        schema: SCHEMA_VERSION,
+        jobs: [],
+        runs: [],
+      }
+    )
+  }
+
+  async #mutate<T>(profile: string, fn: (file: JobsFile) => T | Promise<T>): Promise<T> {
+    const target = jobsPath(this.home, profile)
+    return this.#queue.run(target, async () => {
+      const file = await this.#readFile(profile)
+      const result = await fn(file)
+      if (file.runs.length > MAX_STORED_RUNS) {
+        file.runs = file.runs.slice(file.runs.length - MAX_STORED_RUNS)
+      }
+      await writeJsonAtomic(target, file)
+      return result
+    })
+  }
+
+  async recoverOnStartup(): Promise<void> {
+    const nowIso = new Date(this.#clock.now()).toISOString()
+    for (const profile of await this.#profiles()) {
+      await this.#mutate(profile, (file) => {
+        const failedJobs = new Set<string>()
+        for (const run of file.runs) {
+          if (run.status === "claimed" || run.status === "running") {
+            run.status = "failed"
+            run.finished_at = nowIso
+            run.error = "Service restarted before this routine run finished."
+            failedJobs.add(run.job_id)
+          }
+        }
+        for (const job of file.jobs) {
+          if (failedJobs.has(job.id)) {
+            job.last_status = "error"
+            job.last_error = "Service restarted before this routine run finished."
+            job.failure_streak += 1
+          }
+          if (job.state === "running") {
+            job.state = !job.enabled ? "paused" : job.next_run_at ? "scheduled" : "completed"
+          }
+        }
+      })
+    }
+  }
+
+  start(): void {
+    this.#stopped = false
+    if (this.#tickMs <= 0 || this.#timer) return
+    this.#timer = setInterval(() => {
+      void this.tick().catch(() => {
+        // Keep interval alive across transient errors.
+      })
+    }, this.#tickMs)
+    this.#timer.unref?.()
+  }
+
+  stop(): void {
+    this.#stopped = true
+    if (this.#timer) {
+      clearInterval(this.#timer)
+      this.#timer = undefined
+    }
+  }
+
+  async waitForRoutines(): Promise<void> {
+    while (this.#activeRuns.size > 0) {
+      await Promise.allSettled([...this.#activeRuns.values()])
+    }
+  }
+
+  async listJobs(profile: string, includeDisabled: boolean): Promise<RoutineJobRecord[]> {
+    const file = await this.#readFile(profile)
+    return includeDisabled ? file.jobs : file.jobs.filter((j) => j.enabled)
+  }
+
+  async createJob(profile: string, body: Record<string, unknown>): Promise<RoutineJobRecord> {
+    const now = this.#clock.now()
+    const name = typeof body.name === "string" ? body.name.trim() : ""
+    if (!name) throw new RoutineError("Name the routine.", 400, "invalid_request")
+    if (name.length > MAX_ROUTINE_NAME) {
+      throw new RoutineError(
+        `Name the routine in ${MAX_ROUTINE_NAME} characters or fewer.`,
+        400,
+        "invalid_request",
+      )
+    }
+    const prompt = typeof body.prompt === "string" ? body.prompt : ""
+    if (!prompt.trim())
+      throw new RoutineError("Write a prompt for the routine.", 400, "invalid_request")
+    if (prompt.length > MAX_ROUTINE_PROMPT) {
+      throw new RoutineError(
+        `A prompt can be at most ${MAX_ROUTINE_PROMPT} characters.`,
+        400,
+        "invalid_request",
+      )
+    }
+    const schedule = parseSchedule(body.schedule, now, this.#timeZone)
+    const deliver = typeof body.deliver === "string" ? body.deliver : "local"
+    const skills = validateSkills(body.skills)
+    const nextMs = computeNextRunAt(schedule, now, this.#timeZone)
+
+    const job: RoutineJobRecord = {
+      id: `job_${randomBytes(8).toString("hex")}`,
+      name,
+      prompt,
+      skills,
+      deliver,
+      schedule,
+      schedule_display: schedule.display,
+      enabled: true,
+      state: "scheduled",
+      next_run_at: nextMs !== null ? new Date(nextMs).toISOString() : null,
+      last_run_at: null,
+      failure_streak: 0,
+      created_at: now,
+    }
+    await this.#mutate(profile, (file) => {
+      file.jobs.push(job)
+    })
+    return job
+  }
+
+  async updateJob(
+    profile: string,
+    jobId: string,
+    body: Record<string, unknown>,
+  ): Promise<RoutineJobRecord | null> {
+    const now = this.#clock.now()
+    const patch = validateEditPatch(body, now, this.#timeZone)
+    return this.#mutate(profile, (file) => {
+      const job = file.jobs.find((j) => j.id === jobId)
+      if (!job) return null
+      if (patch.name !== undefined) job.name = patch.name
+      if (patch.prompt !== undefined) job.prompt = patch.prompt
+      if (patch.deliver !== undefined) job.deliver = patch.deliver
+      if (patch.skills !== undefined) job.skills = patch.skills
+      if (patch.schedule !== undefined) {
+        job.schedule = patch.schedule
+        job.schedule_display = patch.schedule.display
+        const nextMs = computeNextRunAt(patch.schedule, now, this.#timeZone)
+        job.next_run_at = nextMs !== null ? new Date(nextMs).toISOString() : null
+        if (job.enabled && job.state !== "running") job.state = "scheduled"
+      }
+      return job
+    })
+  }
+
+  async deleteJob(profile: string, jobId: string): Promise<boolean> {
+    return this.#mutate(profile, (file) => {
+      const idx = file.jobs.findIndex((j) => j.id === jobId)
+      if (idx === -1) return false
+      file.jobs.splice(idx, 1)
+      file.runs = file.runs.filter((r) => r.job_id !== jobId)
+      return true
+    })
+  }
+
+  async pauseJob(profile: string, jobId: string): Promise<RoutineJobRecord | null> {
+    return this.#mutate(profile, (file) => {
+      const job = file.jobs.find((j) => j.id === jobId)
+      if (!job) return null
+      job.enabled = false
+      if (job.state !== "running") job.state = "paused"
+      return job
+    })
+  }
+
+  async resumeJob(profile: string, jobId: string): Promise<RoutineJobRecord | null> {
+    const now = this.#clock.now()
+    return this.#mutate(profile, (file) => {
+      const job = file.jobs.find((j) => j.id === jobId)
+      if (!job) return null
+      job.enabled = true
+      const nextMs = computeNextRunAt(job.schedule, now, this.#timeZone)
+      job.next_run_at = nextMs !== null ? new Date(nextMs).toISOString() : null
+      if (job.state !== "running") {
+        job.state = nextMs !== null ? "scheduled" : "completed"
+      }
+      return job
+    })
+  }
+
+  async runJobNow(profile: string, jobId: string): Promise<RoutineJobRecord | null> {
+    const jobKey = `${profile}\0${jobId}`
+    if (this.#activeByJob.has(jobKey)) {
+      throw new RoutineError("This routine is already running.", 409, "already_running")
+    }
+    const file = await this.#readFile(profile)
+    const job = file.jobs.find((j) => j.id === jobId)
+    if (!job) return null
+    await this.#claimAndLaunch(profile, job, false)
+    const fresh = (await this.#readFile(profile)).jobs.find((j) => j.id === jobId)
+    return fresh ?? job
+  }
+
+  async listRuns(
+    profile: string,
+    perJob = 20,
+    jobId?: string,
+  ): Promise<{ object: "cron_runs"; jobs: Record<string, RoutineRunRecord[]> }> {
+    const file = await this.#readFile(profile)
+    const cap = Math.max(1, Math.min(200, Math.floor(perJob)))
+    const jobs: Record<string, RoutineRunRecord[]> = {}
+    for (const run of file.runs) {
+      if (jobId && run.job_id !== jobId) continue
+      const list = jobs[run.job_id] ?? []
+      list.push(run)
+      jobs[run.job_id] = list
+    }
+    for (const [id, list] of Object.entries(jobs)) {
+      jobs[id] = list
+        .sort((a, b) => Date.parse(b.claimed_at) - Date.parse(a.claimed_at))
+        .slice(0, cap)
+    }
+    return { object: "cron_runs", jobs }
+  }
+
+  async tick(): Promise<void> {
+    if (this.#stopped) return
+    const now = this.#clock.now()
+    for (const profile of await this.#profiles()) {
+      const file = await this.#readFile(profile)
+      for (const job of file.jobs) {
+        if (!job.enabled || !job.next_run_at) continue
+        const dueMs = Date.parse(job.next_run_at)
+        if (Number.isNaN(dueMs) || dueMs > now) continue
+
+        const jobKey = `${profile}\0${job.id}`
+        if (this.#activeByJob.has(jobKey) || job.state === "running") {
+          // Overlap skips this tick without queuing a duplicate run.
+          continue
+        }
+
+        if (now - dueMs > MISSED_WINDOW_MS) {
+          // Missed by more than 2 hours: skip and advance to the next future slot.
+          await this.#mutate(profile, (freshFile) => {
+            const target = freshFile.jobs.find((j) => j.id === job.id)
+            if (!target) return
+            const nextMs = computeNextRunAt(target.schedule, now, this.#timeZone)
+            target.next_run_at = nextMs !== null ? new Date(nextMs).toISOString() : null
+            if (nextMs === null) {
+              target.enabled = false
+              target.state = "completed"
+            }
+          })
+          continue
+        }
+
+        await this.#claimAndLaunch(profile, job, true)
+      }
+    }
+  }
+
+  async #claimAndLaunch(
+    profile: string,
+    jobSnapshot: RoutineJobRecord,
+    advanceSchedule: boolean,
+  ): Promise<void> {
+    const jobKey = `${profile}\0${jobSnapshot.id}`
+    const now = this.#clock.now()
+    const nowIso = new Date(now).toISOString()
+    const execId = `exec_${randomBytes(8).toString("hex")}`
+    const sessionId = `gots-cron-${execId}`
+
+    const claimed = await this.#mutate(profile, (file) => {
+      const job = file.jobs.find((j) => j.id === jobSnapshot.id)
+      if (!job) return false
+      if (job.state === "running") return false
+      if (advanceSchedule) {
+        const nextMs = computeNextRunAt(job.schedule, now, this.#timeZone)
+        job.next_run_at = nextMs !== null ? new Date(nextMs).toISOString() : null
+        if (job.schedule.kind === "once") {
+          job.enabled = false
+        }
+      }
+      job.state = "running"
+      job.last_run_at = nowIso
+      file.runs.push({
+        id: execId,
+        job_id: job.id,
+        status: "claimed",
+        claimed_at: nowIso,
+        started_at: null,
+        finished_at: null,
+        session_id: sessionId,
+        error: null,
+      })
+      return true
+    })
+    if (!claimed) return
+
+    this.#activeByJob.add(jobKey)
+    if (this.#afterClaimHook) {
+      try {
+        await this.#afterClaimHook({ profile, jobId: jobSnapshot.id, execId })
+      } catch (err) {
+        this.#activeByJob.delete(jobKey)
+        throw err
+      }
+    }
+
+    const task = this.#executeRun(
+      profile,
+      jobSnapshot.id,
+      jobSnapshot.prompt,
+      execId,
+      sessionId,
+    ).finally(() => {
+      this.#activeByJob.delete(jobKey)
+      this.#activeRuns.delete(execId)
+    })
+    this.#activeRuns.set(execId, task)
+  }
+
+  async #executeRun(
+    profile: string,
+    jobId: string,
+    prompt: string,
+    execId: string,
+    sessionId: string,
+  ): Promise<void> {
+    const startedIso = new Date(this.#clock.now()).toISOString()
+    try {
+      const { run_id } = await this.#supervisor.startRun({
+        profile,
+        sessionId,
+        prompt,
+        idempotencyKey: `cron:${execId}`,
+        approvalTimeoutMs: this.#approvalTimeoutMs,
+      })
+
+      await this.#mutate(profile, (file) => {
+        const run = file.runs.find((r) => r.id === execId)
+        if (run) {
+          run.status = "running"
+          run.started_at = startedIso
+        }
+      })
+
+      const outcome = await this.#supervisor.waitForRun(profile, run_id)
+      const finishedIso = new Date(this.#clock.now()).toISOString()
+      const timedOutNote = outcome.approvalTimedOut
+        ? "Approval timed out and was auto-denied."
+        : null
+      const ok = outcome.status === "completed" && !outcome.approvalTimedOut
+      const errorText = ok
+        ? null
+        : (timedOutNote ?? outcome.error ?? `Run ended as ${outcome.status}.`)
+
+      await this.#mutate(profile, (file) => {
+        const run = file.runs.find((r) => r.id === execId)
+        if (run) {
+          run.status = ok ? "completed" : "failed"
+          run.finished_at = finishedIso
+          run.error = errorText
+        }
+        const job = file.jobs.find((j) => j.id === jobId)
+        if (job) {
+          job.state = !job.enabled
+            ? job.next_run_at
+              ? "paused"
+              : "completed"
+            : ok
+              ? "scheduled"
+              : "error"
+          job.last_status = ok ? "ok" : "error"
+          if (errorText) {
+            job.last_error = errorText
+            job.failure_streak += 1
+          } else {
+            job.last_error = undefined
+            job.failure_streak = 0
+          }
+        }
+      })
+    } catch (err) {
+      const finishedIso = new Date(this.#clock.now()).toISOString()
+      const errorText = err instanceof Error ? err.message : String(err)
+      await this.#mutate(profile, (file) => {
+        const run = file.runs.find((r) => r.id === execId)
+        if (run) {
+          run.status = "failed"
+          run.finished_at = finishedIso
+          run.error = errorText
+        }
+        const job = file.jobs.find((j) => j.id === jobId)
+        if (job) {
+          job.state = !job.enabled ? (job.next_run_at ? "paused" : "completed") : "error"
+          job.last_status = "error"
+          job.last_error = errorText
+          job.failure_streak += 1
+        }
+      })
+    }
+  }
+}
+
+export { ScheduleError }

@@ -4,5 +4,13 @@
   "profile": "codex",
   "display_name": "Codex",
   "runtime": "codex",
-  "features": ["chats", "read_sync", "draft_text", "projects", "closes"]
+  "features": [
+    "chats",
+    "read_sync",
+    "draft_text",
+    "projects",
+    "closes",
+    "cron_runs",
+    "routine_edit"
+  ]
 }
