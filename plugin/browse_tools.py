@@ -318,6 +318,14 @@ def _visited(home: Path, session: Optional[str], page: Dict[str, Any]) -> None:
         )
 
 
+def _watch(path: Path, home: Path, session: Optional[str], tab: Any) -> None:
+    """Notes the tab as the one this chat is at work in, for its live view in the app."""
+    if isinstance(tab, int) and not isinstance(tab, bool):
+        chat = chat_of(path, home, session)
+        if chat:
+            browse.used(home, tab, chat)
+
+
 def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
     path, home = _path(), _home()
     if not browse.uses_chrome(browse.mode_of(path)):
@@ -331,6 +339,7 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
             "url": web_address(args.get("url")), "group": browse.group_for(home), "keepOpen": True,
         }))
         _visited(home, session, opened)
+        _watch(path, home, session, opened.get("tab"))
         return {key: opened.get(key) for key in ("tab", "url", "title", "status") if key in opened}
     tab = browse.find(home, args.get("tab"))
     number = tab["tab"]
@@ -339,6 +348,8 @@ def _run(name: str, args: Dict[str, Any], session: Optional[str]) -> Any:
         if chat:
             browse.stopped(home, number, chat)
         raise browse.Refused(HELD, "browse_held")
+    # Before the call, so a phone watching the chat draws the tab while a slow page loads.
+    _watch(path, home, session, number)
     if name == "browse_handoff":
         return _handoff(path, home, tab, args, session)
     if name == "browse_tab_close":

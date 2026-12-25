@@ -115,6 +115,80 @@ export function BrowseStatusCard({
   )
 }
 
+/**
+ * The tab of your Chrome the bot is at work in, drawn live under its work row: the page, with what it
+ * is on. Once the work is over it says so for a beat, then folds up into the row (`leaving`).
+ */
+export function LiveTab({
+  name,
+  frame,
+  live,
+  leaving,
+  onOpen,
+}: {
+  /** The bot's name, for what a reader hears the picture is. */
+  name: string
+  frame: { image: string; width: number; height: number; title: string; url: string }
+  live: boolean
+  leaving?: boolean
+  /** Opens the tab whole, where you can take it over. */
+  onOpen?: () => void
+}) {
+  const page = tabName(frame)
+  const site = siteOf(frame.url)
+  const tag = (
+    <span className="pointer-events-none absolute bottom-2 left-2 inline-flex h-7 max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-background/90 px-2.5 text-xs font-semibold shadow-sm">
+      <span
+        aria-hidden
+        className={cn(
+          "size-2 shrink-0 rounded-full",
+          live ? "bg-(--hub) motion-safe:animate-pulse" : "bg-muted-foreground",
+        )}
+      />
+      <span className="shrink-0">{live ? "Live" : "Done"}</span>
+      {site && <span className="truncate font-medium text-muted-foreground">{site}</span>}
+    </span>
+  )
+  const picture = (
+    <img
+      src={frame.image}
+      alt=""
+      draggable={false}
+      style={{ aspectRatio: `${frame.width || 16} / ${frame.height || 10}` }}
+      className="block max-h-80 w-full object-cover object-top"
+    />
+  )
+  // A border rather than a ring: the fold clips whatever is drawn outside the card.
+  const look = "relative block w-full overflow-hidden rounded-[20px] border border-border bg-card"
+  return (
+    <div
+      data-browse-live={live ? "live" : "done"}
+      data-leaving={leaving ? "" : undefined}
+      inert={leaving ? true : undefined}
+      className="browse-live w-full max-w-[520px] self-start"
+    >
+      <div className="browse-live-inner">
+        {onOpen ? (
+          <button
+            type="button"
+            aria-label={`${live ? "Watch" : "Open"} ${name} in ${page}`}
+            onClick={onOpen}
+            className={cn(look, "text-left")}
+          >
+            {picture}
+            {tag}
+          </button>
+        ) : (
+          <figure aria-label={`${name} in ${page}`} className={cn(look, "m-0")}>
+            {picture}
+            {tag}
+          </figure>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /** The card a bot leaves in the chat when only you can go on: what it needs, and the way to that tab. */
 export function StuckCard({
   bot,

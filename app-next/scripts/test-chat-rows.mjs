@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { chatRows, dayLabel, titleOf, wordsOf } from "../src/chat-next/rows.ts"
+import { chatRows, dayLabel, titleOf, withWork, wordsOf } from "../src/chat-next/rows.ts"
 
 const NOW = new Date(2026, 11, 15, 12).getTime()
 const turn = (fields) => ({ user: "", parts: [], done: true, delivered: [], ...fields })
@@ -866,6 +866,32 @@ test("a hand-off is open until the chat moves on, and only the newest one is", (
     open(chatRows({ turns: [turn({ user: "Hi", parts: [{ kind: "tools", calls: [refused] }] })] })),
     [],
   )
+})
+
+test("work in your Chrome draws its tab under it, live only while that work goes on", () => {
+  const look = { id: "b1", name: "browse_snapshot", arguments: '{"tab":7}', result: "- link" }
+  const kinds = (rows) => rows.map((row) => (row.k === "browsing" ? `browsing:${row.live}` : row.k))
+  const working = chatRows({
+    turns: [turn({ user: "Find my parcel", done: false, parts: [{ kind: "tools", calls: [look] }] })],
+    running: true,
+  })
+  assert.deepEqual(kinds(working), ["me", "work", "browsing:true"])
+  const said = chatRows({
+    turns: [
+      turn({
+        user: "Find my parcel",
+        parts: [
+          { kind: "tools", calls: [look] },
+          { kind: "text", text: "It comes today." },
+          { kind: "tools", calls: [{ id: "t1", name: "terminal", arguments: '{"command":"ls"}', result: "{}" }] },
+        ],
+      }),
+    ],
+  })
+  assert.deepEqual(kinds(said), ["me", "work", "browsing:false", "bot", "work"])
+  // A simple chat keeps the work for the reply it made, with the tab standing between them.
+  const reply = withWork(said).find(({ row }) => row.k === "bot")
+  assert.equal(reply.work.k, "work")
 })
 
 test("a clarify call with no result yet draws no asked row", () => {
