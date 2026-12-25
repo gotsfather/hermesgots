@@ -44,6 +44,7 @@ export interface TurnRequest {
   sessionId: string
   runId: string
   cwd: string
+  additionalDirectories?: string[]
   prompt: string
   resumeSessionId?: string
   mode?: PermissionMode

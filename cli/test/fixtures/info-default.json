@@ -4,5 +4,5 @@
   "profile": "default",
   "display_name": "Claude",
   "runtime": "claude",
-  "features": ["sync_host", "profiles_list", "chats", "read_sync", "draft_text"]
+  "features": ["sync_host", "profiles_list", "chats", "read_sync", "draft_text", "projects"]
 }

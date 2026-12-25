@@ -7,7 +7,9 @@ import type { Agent } from "./agents/types.ts"
 import { startServer } from "./api/serve.ts"
 import { detectInstalledAgents } from "./link/agents.ts"
 import { rotateKeys, runLink } from "./link/link.ts"
+import { SYSTEM_CLOCK } from "./model/runs.ts"
 import type { AgentKind } from "./model/types.ts"
+import { addProject, ProjectStore, removeProject } from "./projects/store.ts"
 import { HostStore } from "./store/host-store.ts"
 import { defaultGotsHome } from "./store/paths.ts"
 
@@ -18,6 +20,12 @@ Commands:
       Find installed agents, generate keys, save host config, and print a link + QR code.
   serve [--port 8765]
       Run the loopback HTTP service in the foreground.
+  project add <path> [more-paths...] [--name NAME] [--description DESC]
+      Register a local folder or multi-repo project.
+  project list
+      List registered local projects.
+  project remove <id>
+      Unregister a project without deleting files on disk.
   key rotate
       Replace all profile API keys. Linked devices must link again.
 `
@@ -116,6 +124,84 @@ async function cmdServe(args: string[]): Promise<number> {
   return 0
 }
 
+function positionalArgs(args: string[], flagsWithValue: Set<string>): string[] {
+  const out: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (flagsWithValue.has(arg)) {
+      i++
+      continue
+    }
+    if (arg.startsWith("-")) continue
+    out.push(arg)
+  }
+  return out
+}
+
+async function cmdProject(args: string[]): Promise<number> {
+  const [sub, ...rest] = args
+  const home = defaultGotsHome()
+  const store = await HostStore.open(home)
+  const config = await store.readConfig()
+  const profiles =
+    config && config.profiles.length > 0 ? config.profiles.map((p) => p.name) : ["default"]
+
+  if (sub === "add") {
+    const paths = positionalArgs(rest, new Set(["--name", "--description"]))
+    if (paths.length === 0) {
+      process.stderr.write(
+        "Usage: gots project add <path> [more-paths...] [--name NAME] [--description DESC]\n",
+      )
+      return 2
+    }
+    const created = await addProject(home, profiles, {
+      paths,
+      name: firstFlag(rest, "--name"),
+      description: firstFlag(rest, "--description"),
+    })
+    process.stdout.write(`Added project ${created.name} (${created.id})\n`)
+    for (const folder of created.folders) {
+      process.stdout.write(`  ${folder.path}\n`)
+    }
+    return 0
+  }
+
+  if (sub === "list") {
+    const ps = new ProjectStore(home, SYSTEM_CLOCK)
+    const { projects } = await ps.listProjects(profiles[0])
+    if (projects.length === 0) {
+      process.stdout.write("No projects registered.\n")
+      return 0
+    }
+    for (const p of projects) {
+      const tag = p.archived ? " [archived]" : ""
+      process.stdout.write(`${p.id}  ${p.name}${tag}\n`)
+      for (const f of p.folders) {
+        process.stdout.write(`  ${f.path}${f.repo ? ` (${f.repo})` : ""}\n`)
+      }
+    }
+    return 0
+  }
+
+  if (sub === "remove") {
+    const id = rest[0]
+    if (!id) {
+      process.stderr.write("Usage: gots project remove <id>\n")
+      return 2
+    }
+    const removed = await removeProject(home, profiles, id)
+    if (!removed) {
+      process.stderr.write(`Project not found: ${id}\n`)
+      return 1
+    }
+    process.stdout.write(`Removed project ${id}. Files on disk were left untouched.\n`)
+    return 0
+  }
+
+  process.stderr.write("Usage: gots project <add|list|remove> ...\n")
+  return 2
+}
+
 async function cmdKey(args: string[]): Promise<number> {
   if (args[0] !== "rotate") {
     process.stderr.write("Usage: gots key rotate\n")
@@ -141,6 +227,10 @@ async function main(): Promise<void> {
   }
   if (command === "serve") {
     process.exitCode = await cmdServe(rest)
+    return
+  }
+  if (command === "project") {
+    process.exitCode = await cmdProject(rest)
     return
   }
   if (command === "key") {

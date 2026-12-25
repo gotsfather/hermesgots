@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server"
 import type { Agent } from "../agents/types.ts"
 import { SYSTEM_CLOCK, type Clock } from "../model/runs.ts"
+import { ProjectStore } from "../projects/store.ts"
 import { RunStore } from "../runs/store.ts"
 import { RunSupervisor } from "../runs/supervisor.ts"
 import { acquireServiceLock } from "../store/fs.ts"
@@ -27,9 +28,11 @@ export async function startServer(options: {
   const releaseLock = await acquireServiceLock(lockPath(options.store.home))
   const clock = options.clock ?? SYSTEM_CLOCK
   const runStore = new RunStore(options.store.home, clock)
+  const projectStore = new ProjectStore(options.store.home, clock)
   const supervisor = new RunSupervisor({
     hostStore: options.store,
     runStore,
+    projectStore,
     agents: options.agents ?? {},
     clock,
     maxRunningAgents: options.maxRunningAgents,
@@ -46,6 +49,7 @@ export async function startServer(options: {
   const app = createApp({
     store: options.store,
     supervisor,
+    projectStore,
     keepaliveMs: options.keepaliveMs,
   })
   const port = options.port ?? 8765

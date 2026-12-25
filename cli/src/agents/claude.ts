@@ -245,6 +245,7 @@ interface ActiveClaudeTurn {
 interface WarmSession {
   key: string
   cwd: string
+  additionalDirsKey: string
   mode: PermissionMode
   model?: string
   agentSessionId?: string
@@ -348,9 +349,11 @@ export class ClaudeAgent implements Agent {
   ): WarmSession {
     const channel = new AsyncChannel<SDKUserMessage>()
     const abortController = new AbortController()
+    const additionalDirsKey = (request.additionalDirectories ?? []).join("\0")
     const session: WarmSession = {
       key,
       cwd: request.cwd,
+      additionalDirsKey,
       mode,
       model: request.model,
       agentSessionId: resumeId,
@@ -517,6 +520,9 @@ export class ClaudeAgent implements Agent {
       ...(this.#executablePath ? { pathToClaudeCodeExecutable: this.#executablePath } : {}),
       ...(resumeId ? { resume: resumeId } : {}),
       ...(request.model ? { model: request.model } : {}),
+      ...(request.additionalDirectories?.length
+        ? { additionalDirectories: request.additionalDirectories }
+        : {}),
       abortController,
       canUseTool,
     }
@@ -785,6 +791,7 @@ export class ClaudeAgent implements Agent {
   startTurn(request: TurnRequest, callbacks: TurnCallbacks): AgentTurnHandle {
     const key = `${request.profile}\0${request.sessionId}`
     const mode = request.mode ?? this.#defaultMode
+    const additionalDirsKey = (request.additionalDirectories ?? []).join("\0")
     let session = this.#sessions.get(key)
     let created = false
 
@@ -792,6 +799,7 @@ export class ClaudeAgent implements Agent {
       !session ||
       session.closed ||
       session.cwd !== request.cwd ||
+      session.additionalDirsKey !== additionalDirsKey ||
       session.mode !== mode ||
       session.model !== request.model
     ) {

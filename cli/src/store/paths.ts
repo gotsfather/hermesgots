@@ -44,6 +44,30 @@ export function queuePath(home: string, profileName: string): string {
   return path.join(profileDir(home, profileName), "queue.json")
 }
 
+export function projectsPath(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "projects.json")
+}
+
+export function workspacesPath(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "workspaces.json")
+}
+
+export function worktreesRoot(home: string): string {
+  return path.join(home, "worktrees")
+}
+
+export function worktreePath(
+  home: string,
+  projectSlug: string,
+  sessionSlug: string,
+  repoName: string,
+): string {
+  return path.join(
+    safeChildPath(safeChildPath(worktreesRoot(home), projectSlug), sessionSlug),
+    repoName,
+  )
+}
+
 export function sessionsRoot(home: string, profileName: string): string {
   return path.join(profileDir(home, profileName), "sessions")
 }

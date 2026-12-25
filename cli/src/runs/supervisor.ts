@@ -24,6 +24,7 @@ import {
   type TranscriptRow,
   type Usage,
 } from "../model/runs.ts"
+import { ProjectError, type ProjectStore } from "../projects/store.ts"
 import { HostStore } from "../store/host-store.ts"
 import { QueueStore, type QueuedAttachment, type QueuedItem } from "./queue.ts"
 import { RunStore } from "./store.ts"
@@ -88,6 +89,7 @@ export interface RunSupervisorOptions {
   hostStore: HostStore
   runStore: RunStore
   queueStore?: QueueStore
+  projectStore?: ProjectStore
   agents: Partial<Record<"claude" | "codex", Agent>>
   clock: Clock
   maxRunningAgents?: number
@@ -139,6 +141,7 @@ export class RunSupervisor {
   #hostStore: HostStore
   #runStore: RunStore
   #queueStore: QueueStore
+  #projectStore?: ProjectStore
   #agents: Partial<Record<"claude" | "codex", Agent>>
   #clock: Clock
   #maxRunningAgents: number
@@ -155,6 +158,7 @@ export class RunSupervisor {
     this.#hostStore = options.hostStore
     this.#runStore = options.runStore
     this.#queueStore = options.queueStore ?? new QueueStore(options.runStore.home, options.clock)
+    this.#projectStore = options.projectStore
     this.#agents = options.agents
     this.#clock = options.clock
     this.#maxRunningAgents = options.maxRunningAgents ?? DEFAULT_MAX_RUNNING_AGENTS
@@ -341,8 +345,20 @@ export class RunSupervisor {
       throw new RunError(`Agent ${profileCfg.agent} is not available.`, 503, "agent_unavailable")
     }
 
+    let workspace: Awaited<ReturnType<ProjectStore["resolveTurnWorkspace"]>> = null
+    if (this.#projectStore) {
+      try {
+        workspace = await this.#projectStore.resolveTurnWorkspace(profile, sessionId)
+      } catch (err) {
+        if (err instanceof ProjectError) {
+          throw new RunError(err.message, err.status, err.code)
+        }
+        throw err
+      }
+    }
+
     const runId = `run_${randomBytes(16).toString("hex")}`
-    const cwd = await this.#runStore.ensureChatWorkDir(sessionId)
+    const cwd = workspace?.cwd ?? (await this.#runStore.ensureChatWorkDir(sessionId))
     const sessionMeta = await this.#runStore.ensureSessionMeta(
       profile,
       sessionId,
@@ -410,6 +426,8 @@ export class RunSupervisor {
       if (extra.usage) active.meta.usage = extra.usage
       active.meta.childPid = undefined
       active.meta.endedAt = this.#clock.now()
+      // Record before awaiting disk writes/SSE emit so readers observing terminal status also see `ended`.
+      this.#recordEnded(profile, sessionId, active.meta.endedAt)
 
       if (status === "failed") {
         await this.#runStore.appendRow(profile, sessionId, {
@@ -455,7 +473,6 @@ export class RunSupervisor {
         completed: status === "completed",
         interrupted: status === "interrupted",
       })
-      this.#recordEnded(profile, sessionId, active.meta.endedAt)
       this.#activeBySession.delete(sKey)
       this.#activeByRun.delete(runKey(profile, runId))
       if (status === "completed") {
@@ -565,6 +582,10 @@ export class RunSupervisor {
         prompt,
         resumeSessionId: sessionMeta.agentSessionId,
         model,
+        ...(workspace?.additionalDirectories.length
+          ? { additionalDirectories: workspace.additionalDirectories }
+          : {}),
+        ...(workspace ? { mode: workspace.mode } : {}),
       },
       {
         emit: handleAgentEvent,

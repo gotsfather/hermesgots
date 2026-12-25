@@ -16,6 +16,7 @@ import {
   parseRunInput,
 } from "../model/runs.ts"
 import { CLI_VERSION, MAX_SYNC_DOC_BYTES, PLUGIN_PREFIX } from "../model/types.ts"
+import { ProjectError, type ProjectStore } from "../projects/store.ts"
 import { RunError, type RunSupervisor } from "../runs/supervisor.ts"
 import { checkSyncDocName, HostStore, SyncError } from "../store/host-store.ts"
 import {
@@ -27,12 +28,20 @@ import {
   isAllowedOrigin,
 } from "./security.ts"
 
-const DEFAULT_FEATURES = ["sync_host", "profiles_list", "chats", "read_sync", "draft_text"]
-const SECONDARY_FEATURES = ["chats", "read_sync", "draft_text"]
+const DEFAULT_FEATURES = [
+  "sync_host",
+  "profiles_list",
+  "chats",
+  "read_sync",
+  "draft_text",
+  "projects",
+]
+const SECONDARY_FEATURES = ["chats", "read_sync", "draft_text", "projects"]
 
 export interface CreateAppOptions {
   store: HostStore
   supervisor?: RunSupervisor
+  projectStore?: ProjectStore
   keepaliveMs?: number
 }
 
@@ -336,10 +345,14 @@ export function createApp(options: CreateAppOptions): Hono {
   app.post(`${PLUGIN_PREFIX}/p/:profile/reads`, (c) => handleMergeReads(c, c.req.param("profile")))
 
   const supervisor = options.supervisor
+  const projectStore = options.projectStore
   const keepaliveMs = options.keepaliveMs ?? DEFAULT_KEEPALIVE_MS
 
   const handleRunError = (c: Context, err: unknown): Response => {
     if (err instanceof RunError) {
+      return errorJson(c, err.message, err.status, { code: err.code })
+    }
+    if (err instanceof ProjectError) {
       return errorJson(c, err.message, err.status, { code: err.code })
     }
     if (err instanceof UnsupportedAttachmentError) {
@@ -361,6 +374,15 @@ export function createApp(options: CreateAppOptions): Hono {
       })
     }
     return supervisor
+  }
+
+  const requireProjectStore = (c: Context): ProjectStore | Response => {
+    if (!projectStore) {
+      return errorJson(c, "Projects are not enabled on this server.", 503, {
+        code: "projects_unavailable",
+      })
+    }
+    return projectStore
   }
 
   // Capabilities
@@ -840,6 +862,86 @@ export function createApp(options: CreateAppOptions): Hono {
   )
   app.get(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/todos`, (c) =>
     handleGetTodos(c, c.req.param("profile"), c.req.param("id")),
+  )
+
+  // Projects and workspaces
+  const handleListProjects = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      return c.json(await ps.listProjects(profileName))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleUpdateProject = async (c: Context, profileName: string, projectId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      const project = await ps.updateProject(profileName, projectId, body)
+      return c.json({ object: "gots.project", project })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleEnsureWorkspace = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      validateSessionId(sessionId)
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      return c.json(
+        await ps.ensureWorkspace(profileName, sessionId, {
+          projectId: body.project_id,
+          task: body.task,
+          mode: body.mode,
+          repos: body.repos,
+        }),
+      )
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleGetWorkspace = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      validateSessionId(sessionId)
+      return c.json(await ps.getWorkspace(profileName, sessionId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.get(`${PLUGIN_PREFIX}/projects`, (c) => handleListProjects(c, "default"))
+  app.get(`${PLUGIN_PREFIX}/p/:profile/projects`, (c) =>
+    handleListProjects(c, c.req.param("profile")),
+  )
+  app.post(`${PLUGIN_PREFIX}/projects/:id`, (c) =>
+    handleUpdateProject(c, "default", c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/projects/:id`, (c) =>
+    handleUpdateProject(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/sessions/:id/workspace`, (c) =>
+    handleEnsureWorkspace(c, "default", c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/workspace`, (c) =>
+    handleEnsureWorkspace(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/sessions/:id/workspace`, (c) =>
+    handleGetWorkspace(c, "default", c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/workspace`, (c) =>
+    handleGetWorkspace(c, c.req.param("profile"), c.req.param("id")),
   )
 
   return app
