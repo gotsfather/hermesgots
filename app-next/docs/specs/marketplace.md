@@ -72,7 +72,7 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
   A round icon next to the floating search on phones and beside search on larger displays, with the number of active Canvas installs. It opens Downloads.
 - **Downloads** · `downloads` · Works today
   A page of host jobs, with the mark, name, owning bot, actual downloaded bytes and percentage when reported. Preparation, verification and installation are distinct, indeterminate stages. Failed installs can be retried for their original bot; recently installed canvases are kept in a separate section.
-  Like the rest of Marketplace, each group is a set of flat rows, not cards. The rows use the available pane: one column on a phone, two on a tablet and up to three in wide panes. A host that reports a phase without bytes gets a status, never a full-looking progress bar.
+  Like the rest of Marketplace, each group is a set of flat rows, not cards. They follow the Marketplace row-grid measure: one column, two from 640px of pane width, three from 1000px. A host that reports a phase without bytes gets a status, never a full-looking progress bar.
 - **No downloads** · `download-empty` · Works today
   The empty Downloads page.
 

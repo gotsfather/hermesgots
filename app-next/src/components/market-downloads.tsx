@@ -6,7 +6,7 @@ import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
 import type { MarketItem } from "./market-item"
-import { ItemIcon } from "./market-parts"
+import { ItemIcon, RowGrid } from "./market-parts"
 import { Button } from "./ui/button"
 import { Skeleton } from "./skeleton"
 
@@ -92,7 +92,7 @@ function Download({ row }: { row: DownloadRow }) {
             <span className="shrink-0 text-sm font-medium tabular-nums">{percent}%</span>
           )}
           {!active && !failed && (
-            <CheckIcon aria-label="Installed" className="size-5 shrink-0 text-muted-foreground" />
+            <CheckIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
           )}
         </div>
         <div className="mt-0.5 flex items-center gap-1.5 text-xs leading-snug text-muted-foreground">
@@ -167,14 +167,11 @@ export function DownloadList({
             {entries.length}
           </span>
         </h2>
-        <ul
-          aria-label={title}
-          className="grid grid-cols-1 gap-x-8 gap-y-0.5 @min-[560px]:grid-cols-2 @min-[880px]:grid-cols-3"
-        >
+        <RowGrid label={title}>
           {entries.map((row) => (
             <Download key={row.key} row={row} />
           ))}
-        </ul>
+        </RowGrid>
       </section>
     )
   return (
