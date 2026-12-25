@@ -18,7 +18,7 @@ type Story = StoryObj<typeof meta>
 
 export const Closed: Story = {
   name: "Before it opens",
-  tags: ["new-in-the-app"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="closed" />
@@ -28,7 +28,7 @@ export const Closed: Story = {
 
 export const Before: Story = {
   name: "Before typing",
-  tags: ["new-in-the-app"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="before" />
@@ -38,7 +38,7 @@ export const Before: Story = {
 
 export const Found: Story = {
   name: "Names, then inside",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="found" />
@@ -48,7 +48,7 @@ export const Found: Story = {
 
 export const Go: Story = {
   name: "Going somewhere",
-  tags: ["new-in-the-app"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="go" />
@@ -58,7 +58,7 @@ export const Go: Story = {
 
 export const Keys: Story = {
   name: "With the keyboard",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="keys" />
@@ -68,7 +68,7 @@ export const Keys: Story = {
 
 export const Opened: Story = {
   name: "Opened from search",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="opened" />
@@ -78,7 +78,7 @@ export const Opened: Story = {
 
 export const Bot: Story = {
   name: "One bot’s",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="bot" />
@@ -88,7 +88,7 @@ export const Bot: Story = {
 
 export const Kind: Story = {
   name: "One kind",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="kind" />
@@ -98,7 +98,7 @@ export const Kind: Story = {
 
 export const OneBot: Story = {
   name: "A single bot",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="one-bot" />
@@ -108,7 +108,7 @@ export const OneBot: Story = {
 
 export const ManyBots: Story = {
   name: "Twenty bots",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="many-bots" />
@@ -118,7 +118,7 @@ export const ManyBots: Story = {
 
 export const Names: Story = {
   name: "Hosts still looking",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="names" />
@@ -128,7 +128,7 @@ export const Names: Story = {
 
 export const Partial: Story = {
   name: "One host answered",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="partial" />
@@ -138,7 +138,7 @@ export const Partial: Story = {
 
 export const None: Story = {
   name: "Nothing found",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="none" />
@@ -148,7 +148,7 @@ export const None: Story = {
 
 export const NoneNarrowed: Story = {
   name: "Nothing in what’s picked",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="none-narrowed" />
@@ -158,7 +158,7 @@ export const NoneNarrowed: Story = {
 
 export const HostAway: Story = {
   name: "A host is offline",
-  tags: ["needs-plugin-work"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="host-away" />
@@ -168,7 +168,7 @@ export const HostAway: Story = {
 
 export const AllAway: Story = {
   name: "You’re offline",
-  tags: ["new-in-the-app"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="all-away" />
@@ -178,7 +178,7 @@ export const AllAway: Story = {
 
 export const OldPlugin: Story = {
   name: "A host on an older plugin",
-  tags: ["new-in-the-app"],
+  tags: ["works-today"],
   render: () => (
     <Screen>
       <SearchScreen start="old-plugin" />
