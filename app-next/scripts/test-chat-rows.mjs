@@ -202,6 +202,13 @@ test("a failed turn says why and keeps its request to ask again", () => {
   })
 })
 
+test("a failed turn's row carries when the host gave up, for the age its symbols end on", () => {
+  const rows = chatRows({
+    turns: [turn({ user: "Do it", failed: { text: "No." }, failedAt: 1_800_000_000_000 })],
+  })
+  assert.equal(rows.at(-1).at, 1_800_000_000_000)
+})
+
 test("a classified failed turn keeps its typed fields on the row", () => {
   const rows = chatRows({
     turns: [

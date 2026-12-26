@@ -85,7 +85,7 @@ export interface ThreadState {
    * is what draws it in the notice's place, once the row is known. The host keeps the classified
    * provider failure's typed fields beside the words (`failures.py`), which ride here too.
    */
-  failures?: Record<string, FailureDetail>
+  failures?: Record<string, HeardFailure>
   /**
    * A failure heard before the transcript named the row of its turn, waiting for that row. `watched`
    * is this page's own run, so the words land on whatever turn the rows end on; without it they came
@@ -177,6 +177,9 @@ export interface ThreadState {
  * What a turn failed of, as this page heard it: the words, and when the host's run ended where it
  * said. `ThreadState.pending` holds one until the row of its turn is known.
  */
+/** A failure as the thread keeps it under its row: its detail and, where known, when it happened. */
+export type HeardFailure = FailureDetail & { at?: number }
+
 export interface Failure extends FailureDetail {
   /** When the run ended, in ms, where the host said: a reason older than a turn's own start is another turn's. */
   at?: number
@@ -598,7 +601,7 @@ export function turnsOf(
   live?: LiveTurn,
   waiting?: Waiting,
   answers?: Record<string, string>,
-  failures?: Record<string, FailureDetail>,
+  failures?: Record<string, HeardFailure>,
   steering?: SentSteer[],
   started?: Started[],
 ): Turn[] {
@@ -693,12 +696,16 @@ function placed(parts: Part[], { reached, ...steer }: SentSteer): Part[] {
  * as a turn nobody carried out. Only the turn whose row the failure was heard under takes it, so a
  * later failure never lends its words to an older turn.
  */
-function withFailures(turns: Turn[], failures?: Record<string, FailureDetail>): Turn[] {
+function withFailures(turns: Turn[], failures?: Record<string, HeardFailure>): Turn[] {
   if (!failures) return turns
   return turns.map((turn) => {
-    const failure = turn.row === undefined ? undefined : failures[turn.row]
-    if (!failure || sameFailure(turn.failed, failure)) return turn
-    return { ...turn, done: true, failed: failure }
+    const heard = turn.row === undefined ? undefined : failures[turn.row]
+    if (!heard) return turn
+    const { at, ...failure } = heard
+    // The time the host said it gave up dates a notice row that carries none.
+    const dated = turn.failedAt === undefined && at !== undefined
+    if (sameFailure(turn.failed, failure) && !dated) return turn
+    return { ...turn, done: true, failed: failure, ...(dated ? { failedAt: at } : {}) }
   })
 }
 
@@ -714,6 +721,11 @@ function sameFailure(a: FailureDetail | undefined, b: FailureDetail | undefined)
       a.resetsAt === b.resetsAt &&
       a.attempts === b.attempts)
   )
+}
+
+/** A failure's typed detail and when the host gave up, the age its row ends on. */
+function heardOf(failure: Failure): HeardFailure {
+  return { ...detailOf(failure), ...(failure.at !== undefined ? { at: failure.at } : {}) }
 }
 
 /** A failure's typed detail alone: the words, the class and its fields, without where it was heard. */
@@ -1267,7 +1279,7 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       const pending = state.pending
       const row = landsOn(pending, last)
       const failures =
-        pending && row !== undefined ? { ...state.failures, [row]: detailOf(pending) } : state.failures
+        pending && row !== undefined ? { ...state.failures, [row]: heardOf(pending) } : state.failures
       // A held read takes the rows only when the turn they end on is one the run can be on: a child's
       // delivery or a routine's message landing while it waits is other work, and the streamed turn
       // would be moved onto a turn it never wrote.
@@ -1744,11 +1756,18 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       if (failed && moved)
         moved = {
           ...moved,
-          turn: { ...moved.turn, done: true, failed: { text: failed } },
+          turn: {
+            ...moved.turn,
+            done: true,
+            failed: { text: failed },
+            ...(event.at !== undefined ? { failedAt: event.at } : {}),
+          },
         }
       const row = failed ? moved?.turn.row : undefined
+      const heard = { text: failed ?? "", ...(event.at !== undefined ? { at: event.at } : {}) }
       const failures =
-        failed && row !== undefined ? { ...state.failures, [row]: { text: failed } } : state.failures
+        failed && row !== undefined ? { ...state.failures, [row]: heard } : state.failures
+      // A pending failure keeps no time of this device's: `landsOn` would weigh it against the host's.
       const pending = failed && row === undefined ? { text: failed, watched: true } : state.pending
       // The replay is over once it holds what the transcript's copy did, or the run has ended.
       if (moved?.replay) {
@@ -1802,8 +1821,9 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       }
       const row = landsOn(failure, foldedOf(state.rows, state).at(-1))
       if (row === undefined) return { ...state, pending: failure }
-      const detail = detailOf(failure)
-      if (sameFailure(state.failures?.[row], detail)) return state
+      const detail = heardOf(failure)
+      const kept = state.failures?.[row]
+      if (sameFailure(kept, detail) && kept?.at === detail.at) return state
       return { ...state, pending: undefined, failures: { ...state.failures, [row]: detail } }
     }
     case "failed":

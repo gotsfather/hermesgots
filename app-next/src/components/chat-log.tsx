@@ -761,11 +761,13 @@ export function ChatLog({
       case "failed":
         return (
           <Failed
+            id={row.id}
             text={row.t}
             failureClass={row.failureClass}
             retryable={row.retryable}
             resetsAt={row.resetsAt}
             attempts={row.attempts}
+            at={row.at}
             onRetry={busy || !row.request ? undefined : () => onRetry(row.request)}
           />
         )

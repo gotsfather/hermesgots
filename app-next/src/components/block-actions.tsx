@@ -1,4 +1,4 @@
-import { CheckIcon, CopyIcon, LayersIcon, SquareIcon, Volume2Icon } from "lucide-react"
+import { CheckIcon, CopyIcon, LayersIcon, PlayIcon, SquareIcon, Volume2Icon } from "lucide-react"
 import { createContext, useContext, useEffect, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -27,7 +27,8 @@ export function VoiceProvider({ host, children }: { host?: Speaker; children: Re
  * thread opens a new thread quoting the whole message; and the age at the end says how long ago it
  * was written.
  *
- * A reply reads Copy, Read it aloud, Make it a thread, then its age. Your own message reads that row
+ * A reply reads Copy, Read it aloud, Make it a thread, then its age. A failed turn's words read the
+ * same row with Try again, a play symbol, in the thread symbol's place: nothing came back to quote. Your own message reads that row
  * reversed — the age first, then Read it aloud and Copy — since your bubbles stand on the other side
  * of the thread, and it has no thread symbol: a thread starts from a reply, never from your words.
  *
@@ -40,6 +41,8 @@ function Actions({
   at,
   thread,
   onThread,
+  onRetry,
+  now: pinned,
   side,
 }: {
   id: string
@@ -50,18 +53,23 @@ function Actions({
   thread?: string
   /** Opens a thread quoting those words. */
   onThread?: (quote: string) => void
+  /** Asks a failed turn again: a play symbol where the thread symbol stands. */
+  onRetry?: () => void
+  /** Pins the clock the age is read against, for a test or a story. */
+  now?: number
   /** Which edge the row sits on: a reply's start, or your own message's end. */
   side: "start" | "end"
 }) {
   const host = useContext(Voice)
   const { copied, noteCopied } = useCopied()
   const speaking = useSpeaking(id)
-  const now = useNow(at !== undefined)
+  const clock = useNow(at !== undefined && pinned === undefined)
+  const now = pinned ?? clock
   // A message that leaves the thread — a chat left, another one opened — takes its sound with it.
   useEffect(() => () => stopSpeaking(id), [id])
   const prose = side === "end" || carriesProse(text)
   const quote = onThread && thread?.trim() ? thread : undefined
-  if (!prose && !quote) return null
+  if (!prose && !quote && !onRetry) return null
   const target = "relative text-muted-foreground after:absolute after:-inset-1.5 after:content-['']"
   const copy = prose ? (
     <Button
@@ -96,6 +104,18 @@ function Actions({
         )}
       </Button>
     ) : null
+  const retry = onRetry ? (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      className={target}
+      aria-label="Try again"
+      onClick={onRetry}
+    >
+      <PlayIcon />
+    </Button>
+  ) : null
   const makeThread = quote ? (
     <Button
       type="button"
@@ -135,7 +155,7 @@ function Actions({
         <>
           {copy}
           {speak}
-          {makeThread}
+          {retry ?? makeThread}
           {age}
         </>
       )}
@@ -165,6 +185,26 @@ export function BlockActions({
   return (
     <Actions id={id} text={text} at={at} thread={thread} onThread={onThread} side="start" />
   )
+}
+
+/**
+ * A failed turn's words end on a reply's row: Copy, Read it aloud, Try again where Make it a thread
+ * would be, and when the host gave up. Try again is left out while it can't be pressed.
+ */
+export function FailedActions({
+  id,
+  text,
+  at,
+  onRetry,
+  now,
+}: {
+  id: string
+  text: string
+  at?: number
+  onRetry?: () => void
+  now?: number
+}) {
+  return <Actions id={id} text={text} at={at} onRetry={onRetry} now={now} side="start" />
 }
 
 /** Your own message ends on the same row reversed: its age, Read it aloud and Copy. */

@@ -76,7 +76,7 @@ unlike its line here fails the tests.
 - **Didn’t send** · `failed` · Works today
   The message stays marked “Not sent”, with Try again under it, as today.
 - **A failed turn** · `failedturn` · New in the app
-  A classified provider failure draws a short reason and hint — “Rate limited by the provider — retryable, resets in 12 min, after 2 attempts” — with the host’s words underneath and Try again below.
+  A classified provider failure draws a short reason and hint — “Rate limited by the provider — retryable, resets in 12 min, after 2 attempts” — with the host’s words underneath. A failed turn ends on a reply’s own row: Copy, Read it aloud (not on a Gots CLI host), Try again as a play symbol where Make it a thread would stand, and how long ago it failed. There is no big Try again button.
 - **Bot offline** · `offline` · Works today
   Grey face and “Hermes is offline”, or “You’re offline” for your phone. The app keeps no queue for an offline host, so a send fails with Try again.
 - **The super agent** · `super` · Future

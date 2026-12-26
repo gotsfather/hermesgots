@@ -133,6 +133,8 @@ export interface Turn {
   done: boolean
   /** The host gave up on the turn (`failed_turn`) and says so in its own words; it is over. */
   failed?: FailureDetail
+  /** When the host gave up on the turn, in ms: its failed row, or the run's failing event. */
+  failedAt?: number
   /** A reply the host started when a subagent finished: it answers no message of the user's. */
   wake?: boolean
   /** The app re-asked a failed turn's request here (ADR 0112): it draws no request of its own. */
@@ -597,6 +599,8 @@ export function foldTurns(
     if (row.display_kind === "failed_turn") {
       turn.done = true
       turn.failed = { text: row.content || "Hermes couldn't finish this reply." }
+      const failedAt = msOf(row)
+      if (failedAt !== undefined) turn.failedAt = failedAt
       continue
     }
     // After a compaction Hermes writes the work it carried forward again, under the ids it had: a
