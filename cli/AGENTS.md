@@ -28,6 +28,8 @@ pnpm format:check # prettier --check src test
 
 - **Loopback only:** `gots serve` listens strictly on `127.0.0.1`. Do not add an option to bind externally.
 - **No silent privilege/system changes:** On Linux, `gots service install` explains `loginctl enable-linger` and never invokes `loginctl`.
+- **Services see the installer's PATH:** The systemd unit and launchd plist carry the installing shell's `PATH` (escaped per format), since neither manager gives a user service the login shell's `PATH`.
+- **Releases agree on one version:** A `cli-v<version>` tag, `cli/package.json` and `CLI_VERSION` (`src/model/types.ts`) are bumped together; the release workflow refuses a mismatch.
 - **Safe git:** Always invoke `git` via `execFile` argument arrays, strip inherited `GIT_*` env vars (`sanitizedGitEnv`), and never pass `--force` to `git worktree remove` or reset existing branches.
 - **Guarded modes only:** Never pass `bypassPermissions` or `danger-full-access`. Plan mode denies file edits and mutating shell commands immediately in `canUseTool`.
 - **Private storage:** `~/.gots` (`GOTS_HOME`) uses mode `0700`; `config.json` and `keys.json` use mode `0600`. Writes are serialized per file and replaced atomically.

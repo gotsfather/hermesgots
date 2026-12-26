@@ -12,8 +12,9 @@ Paths below are relative to `cli/` unless prefixed with `app-next/` or `docs/`. 
 - **`src/runs/{store,supervisor,queue}.ts`**: Per-profile append-only JSONL run event log and session transcripts, write-before-send SSE replay (`last_seq`), crash recovery (`run.interrupted`), message queueing/steering, and optional `approvalTimeoutMs` auto-denial (1h for routines).
 - **`src/git/git.ts` & `src/projects/store.ts`**: Local project registry (`projects.json`), sanitized git worktree management (`workspaces.json`, unique `gots/<slug>` branches, `GIT_*` stripping), worktree modes (`plan`, `accept_edits`, `auto`), and safe async closing (`closes.json`, never `--force`).
 - **`src/routines/{schedule,scheduler}.ts`**: `croner`-backed DST-aware scheduling (intervals, one-shots, 5-field cron), atomic `jobs.json`, claim-before-start crash recovery, overlap skip, and 2h missed-run window.
-- **`src/service/manager.ts`**: Linux systemd user unit (`gots.service`) and macOS launchd plist (`dev.hermesgots.cli.plist`). Never invokes `loginctl`.
-- **`src/diagnostics/{status,doctor}.ts`**: Read-only health, agent version pairing (`TESTED_CLAUDE_VERSION`), `git`, permission (`0700`/`0600`), and HTTPS reachability checks.
+- **`src/service/manager.ts`**: Linux systemd user unit (`gots.service`) and macOS launchd plist (`dev.hermesgots.cli.plist`), both carrying `GOTS_HOME` and the installing shell's `PATH`. Install reloads and restarts (systemd `daemon-reload`, `enable`, `restart`; launchd `bootout` then `bootstrap gui/<uid>`) so a reinstall applies; macOS stop is `bootout` because `launchctl stop` on a `KeepAlive` job restarts it; `status` reports a stopped unit (`is-active` exit 3, failing `launchctl print`) as an answer, not an error. Never invokes `loginctl`.
+- **`src/diagnostics/{status,doctor}.ts`**: Read-only health, agent version pairing (`TESTED_CLAUDE_VERSION`, the Claude Code version the pinned SDK declares, bumped with it), Claude config presence (a found `~/.claude.json` is reported as found, never as signed in), `git`, permission (`0700`/`0600`), and HTTPS reachability checks.
+- **`scripts/`**: `root-prepare.mjs` is the repository root's `prepare` (builds the CLI for `npx <repo-url>`, a no-op on Netlify); `check-release-version.mjs` is the release workflow's check that a `cli-v<version>` tag, `package.json` and `CLI_VERSION` agree.
 
 ## Contract and tests
 
@@ -25,5 +26,5 @@ Paths below are relative to `cli/` unless prefixed with `app-next/` or `docs/`. 
 ## Related docs
 
 - `cli/README.md`: user install and operations guide.
-- `docs/adr/0343-gots-cli-serves-local-agents-over-the-hermes-contract.md`: design rationale.
+- `docs/adr/0344-gots-cli-serves-local-agents-over-the-hermes-contract.md`: design rationale.
 - `docs/agents/linking-bots.md`: how both Hermes and Gots CLI hosts link to `app-next/`.

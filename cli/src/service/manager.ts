@@ -22,6 +22,9 @@ export interface ServiceOptions {
   nodePath?: string
   entryPath: string
   user?: string
+  // The installing shell's PATH, saved into the service so it finds `claude` and `git`.
+  envPath?: string
+  uid?: number
   exec?: ServiceExec
 }
 
@@ -43,10 +46,20 @@ function xmlEscape(value: string): string {
 }
 
 function systemdQuote(value: string): string {
-  if (/[\s"\\]/.test(value)) {
-    return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
+  const escaped = value.replace(/%/g, "%%").replace(/\$/g, "$$$$")
+  if (/[\s"'\\]/.test(escaped)) {
+    return `"${escaped.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
   }
-  return value
+  return escaped
+}
+
+// Environment= quotes the whole assignment and expands % specifiers but not $.
+function systemdEnvironment(name: string, value: string): string {
+  const assignment = `${name}=${value}`.replace(/%/g, "%%")
+  if (/[\s"'\\]/.test(assignment)) {
+    return `Environment="${assignment.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
+  }
+  return `Environment=${assignment}`
 }
 
 export function renderSystemdUnit(params: {
@@ -54,7 +67,10 @@ export function renderSystemdUnit(params: {
   entryPath: string
   port: number
   home: string
+  envPath?: string
 }): string {
+  const environment = [systemdEnvironment("GOTS_HOME", params.home)]
+  if (params.envPath) environment.push(systemdEnvironment("PATH", params.envPath))
   return `[Unit]
 Description=Gots CLI local agent host
 After=network.target
@@ -62,7 +78,7 @@ After=network.target
 [Service]
 Type=simple
 ExecStart=${systemdQuote(params.nodePath)} ${systemdQuote(params.entryPath)} serve --port ${params.port}
-Environment=GOTS_HOME=${systemdQuote(params.home)}
+${environment.join("\n")}
 Restart=on-failure
 RestartSec=3
 
@@ -77,9 +93,15 @@ export function renderLaunchdPlist(params: {
   port: number
   home: string
   logDir: string
+  envPath?: string
 }): string {
   const stdoutLog = path.join(params.logDir, "service.out.log")
   const stderrLog = path.join(params.logDir, "service.err.log")
+  const pathEntry = params.envPath
+    ? `
+    <key>PATH</key>
+    <string>${xmlEscape(params.envPath)}</string>`
+    : ""
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -97,7 +119,7 @@ export function renderLaunchdPlist(params: {
   <key>EnvironmentVariables</key>
   <dict>
     <key>GOTS_HOME</key>
-    <string>${xmlEscape(params.home)}</string>
+    <string>${xmlEscape(params.home)}</string>${pathEntry}
   </dict>
   <key>RunAtLoad</key>
   <true/>
@@ -115,6 +137,24 @@ export function renderLaunchdPlist(params: {
 async function defaultExec(command: string, args: string[]) {
   const { stdout, stderr } = await execFileAsync(command, args, { timeout: 15_000 })
   return { stdout: String(stdout ?? ""), stderr: String(stderr ?? "") }
+}
+
+async function succeeds(exec: ServiceExec, command: string, args: string[]): Promise<boolean> {
+  try {
+    await exec(command, args)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function failureOutput(err: unknown): string {
+  const out = (err as { stdout?: unknown } | null)?.stdout
+  return typeof out === "string" ? out.trim() : ""
+}
+
+function isMissingCommand(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === "ENOENT"
 }
 
 function currentUsername(): string {
@@ -140,6 +180,7 @@ export async function runServiceCommand(
   const platform = options.platform ?? process.platform
   const userHome = options.userHome ?? os.homedir()
   const nodePath = options.nodePath ?? process.execPath
+  const envPath = "envPath" in options ? options.envPath : process.env.PATH
   const exec = options.exec ?? defaultExec
   const npxNote = npxCacheNote(options.entryPath)
 
@@ -155,10 +196,13 @@ export async function runServiceCommand(
         entryPath: options.entryPath,
         port: options.port,
         home: options.home,
+        envPath,
       })
       await writeFile(unitPath, content, { mode: 0o644 })
       await exec("systemctl", ["--user", "daemon-reload"])
-      await exec("systemctl", ["--user", "enable", "--now", SYSTEMD_UNIT_NAME])
+      await exec("systemctl", ["--user", "enable", SYSTEMD_UNIT_NAME])
+      // `enable --now` leaves a running service on its old unit; restart applies a reinstall.
+      await exec("systemctl", ["--user", "restart", SYSTEMD_UNIT_NAME])
       // Never enable lingering silently; explain how the user can opt in.
       const lines = [
         `Installed and started ${unitPath}.`,
@@ -191,14 +235,46 @@ export async function runServiceCommand(
       await exec("systemctl", ["--user", "stop", SYSTEMD_UNIT_NAME])
       return { ok: true, message: `Stopped ${SYSTEMD_UNIT_NAME}.` }
     }
-    const status = await exec("systemctl", ["--user", "status", "--no-pager", SYSTEMD_UNIT_NAME])
-    return { ok: true, message: (status.stdout || status.stderr).trim() || "active" }
+    if (!existsSync(unitPath)) {
+      return {
+        ok: true,
+        message: `${SYSTEMD_UNIT_NAME} is not installed (run 'gots service install').`,
+      }
+    }
+    // is-active exits 3 for an inactive unit, which is an answer rather than a failure.
+    try {
+      const status = await exec("systemctl", ["--user", "is-active", SYSTEMD_UNIT_NAME])
+      const state = status.stdout.trim() || "active"
+      return { ok: true, message: `${SYSTEMD_UNIT_NAME} is ${state}.` }
+    } catch (err) {
+      if (isMissingCommand(err)) {
+        return { ok: false, message: "systemctl was not found on PATH." }
+      }
+      const state = failureOutput(err) || "inactive"
+      return { ok: true, message: `${SYSTEMD_UNIT_NAME} is stopped (${state}).` }
+    }
   }
 
   if (platform === "darwin") {
     const agentsDir = path.join(userHome, "Library", "LaunchAgents")
     const plistPath = path.join(agentsDir, `${LAUNCHD_LABEL}.plist`)
     const logDir = path.join(options.home, "logs")
+    const uid = "uid" in options ? options.uid : process.getuid?.()
+    const domain = uid === undefined ? null : `gui/${uid}`
+    const target = domain ? `${domain}/${LAUNCHD_LABEL}` : null
+
+    const isLoaded = () =>
+      target
+        ? succeeds(exec, "launchctl", ["print", target])
+        : succeeds(exec, "launchctl", ["list", LAUNCHD_LABEL])
+    // `launchctl stop` on a KeepAlive job only makes launchd start it again; unloading it stops it.
+    const bootout = async () =>
+      (target !== null && (await succeeds(exec, "launchctl", ["bootout", target]))) ||
+      (await succeeds(exec, "launchctl", ["unload", plistPath]))
+    const bootstrap = async () => {
+      if (domain && (await succeeds(exec, "launchctl", ["bootstrap", domain, plistPath]))) return
+      await exec("launchctl", ["load", "-w", plistPath])
+    }
 
     if (action === "install") {
       await mkdir(agentsDir, { recursive: true })
@@ -209,34 +285,57 @@ export async function runServiceCommand(
         port: options.port,
         home: options.home,
         logDir,
+        envPath,
       })
       await writeFile(plistPath, content, { mode: 0o644 })
-      await exec("launchctl", ["load", "-w", plistPath])
+      // A loaded job keeps its old definition until it is booted out, so a reinstall reloads it.
+      if (await isLoaded()) await bootout()
+      // Clears a disabled override an older `unload -w` may have left behind.
+      if (target) await succeeds(exec, "launchctl", ["enable", target])
+      await bootstrap()
       const lines = [`Installed and loaded ${plistPath}.`]
       if (npxNote) lines.push(npxNote)
       return { ok: true, message: lines.join("\n") }
     }
     if (action === "uninstall") {
-      try {
-        await exec("launchctl", ["unload", "-w", plistPath])
-      } catch {
-        // Agent may not be loaded.
-      }
+      await bootout()
       if (existsSync(plistPath)) {
         await unlink(plistPath)
       }
       return { ok: true, message: `Removed ${plistPath}.` }
     }
+    if (action === "stop") {
+      const stopped = await bootout()
+      return {
+        ok: true,
+        message: stopped ? `Stopped ${LAUNCHD_LABEL}.` : `${LAUNCHD_LABEL} was not running.`,
+      }
+    }
+    if (!existsSync(plistPath)) {
+      return {
+        ok: action === "status",
+        message: `${LAUNCHD_LABEL} is not installed (run 'gots service install').`,
+      }
+    }
     if (action === "start") {
-      await exec("launchctl", ["start", LAUNCHD_LABEL])
+      if (await isLoaded()) return { ok: true, message: `${LAUNCHD_LABEL} is already running.` }
+      await bootstrap()
       return { ok: true, message: `Started ${LAUNCHD_LABEL}.` }
     }
-    if (action === "stop") {
-      await exec("launchctl", ["stop", LAUNCHD_LABEL])
-      return { ok: true, message: `Stopped ${LAUNCHD_LABEL}.` }
+    try {
+      const status = target
+        ? await exec("launchctl", ["print", target])
+        : await exec("launchctl", ["list", LAUNCHD_LABEL])
+      const state = /^\s*state = (.+)$/m.exec(status.stdout)?.[1]?.trim()
+      const pid = /^\s*pid = (\d+)$/m.exec(status.stdout)?.[1]
+      const detail = [state, pid && `pid ${pid}`].filter(Boolean).join(", ")
+      return { ok: true, message: `${LAUNCHD_LABEL} is loaded${detail ? ` (${detail})` : ""}.` }
+    } catch (err) {
+      if (isMissingCommand(err)) {
+        return { ok: false, message: "launchctl was not found on PATH." }
+      }
+      return { ok: true, message: `${LAUNCHD_LABEL} is stopped (not loaded).` }
     }
-    const status = await exec("launchctl", ["list", LAUNCHD_LABEL])
-    return { ok: true, message: (status.stdout || status.stderr).trim() || "loaded" }
   }
 
   return {

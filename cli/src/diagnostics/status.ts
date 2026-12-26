@@ -7,11 +7,12 @@ import { isTerminalRunStatus, type RunMeta } from "../model/runs.ts"
 import type { DetectedAgent } from "../model/types.ts"
 import { HostStore } from "../store/host-store.ts"
 import { jobsPath, runsRoot } from "../store/paths.ts"
+import { describeClaudeConfig } from "./doctor.ts"
 
 export interface StatusAgent {
   kind: "claude" | "codex"
   version: string | null
-  signedIn: string
+  config: string
 }
 
 export interface StatusReport {
@@ -23,20 +24,17 @@ export interface StatusReport {
   nextRoutine: { name: string; at: string } | null
 }
 
-function detectSignIn(kind: "claude" | "codex", userHome: string): string {
-  if (kind === "claude") {
-    if (process.env.ANTHROPIC_API_KEY?.trim()) return "api key set"
-    if (
-      existsSync(path.join(userHome, ".claude", ".credentials.json")) ||
-      existsSync(path.join(userHome, ".claude.json"))
-    ) {
-      return "credentials present"
-    }
-    return "unknown (run 'claude' to sign in)"
+function describeAgentConfig(
+  kind: "claude" | "codex",
+  userHome: string,
+  env: NodeJS.ProcessEnv,
+): string {
+  if (kind === "claude") return describeClaudeConfig(userHome, env).detail
+  if (env.OPENAI_API_KEY?.trim()) return "OPENAI_API_KEY is set"
+  if (existsSync(path.join(userHome, ".codex", "auth.json"))) {
+    return "Codex auth file found (~/.codex/auth.json)"
   }
-  if (process.env.OPENAI_API_KEY?.trim()) return "api key set"
-  if (existsSync(path.join(userHome, ".codex", "auth.json"))) return "credentials present"
-  return "unknown"
+  return "No Codex auth file found; run `codex` once to sign in"
 }
 
 async function countLiveRuns(home: string, profiles: string[]): Promise<number> {
@@ -99,8 +97,10 @@ export async function collectStatus(options: {
   store?: HostStore
   detectAgents?: () => Promise<DetectedAgent[]>
   fetchFn?: typeof fetch
+  env?: NodeJS.ProcessEnv
 }): Promise<StatusReport> {
   const userHome = options.userHome ?? os.homedir()
+  const env = options.env ?? process.env
   const store = options.store ?? (await HostStore.open(options.home))
   const config = await store.readConfig()
   const profiles =
@@ -121,7 +121,7 @@ export async function collectStatus(options: {
   const agents: StatusAgent[] = detected.map((a) => ({
     kind: a.kind,
     version: a.version,
-    signedIn: detectSignIn(a.kind, userHome),
+    config: describeAgentConfig(a.kind, userHome, env),
   }))
 
   const liveRuns = await countLiveRuns(options.home, profiles)
@@ -147,7 +147,7 @@ export function formatStatus(report: StatusReport): string {
     lines.push("  none detected")
   } else {
     for (const agent of report.agents) {
-      lines.push(`  ${agent.kind}: ${agent.version ?? "unknown version"} (${agent.signedIn})`)
+      lines.push(`  ${agent.kind}: ${agent.version ?? "unknown version"}; ${agent.config}`)
     }
   }
   lines.push(`Live runs: ${report.liveRuns}`)

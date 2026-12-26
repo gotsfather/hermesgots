@@ -2,14 +2,14 @@
 
 Run local coding agents behind the Gots host API without installing Hermes Agent. Link your machine to Gots with a QR code, chat with streaming replies and approvals, run coding sessions in isolated git worktrees, and schedule routines that keep running while the app is closed.
 
-Currently supports **Claude Code** via `@anthropic-ai/claude-agent-sdk` (tested pairing: `claude` `2.1.346`). **Codex** (`codex app-server`) is planned next.
+Currently supports **Claude Code** via `@anthropic-ai/claude-agent-sdk` (tested pairing: `claude` `2.1.358`, the version SDK `0.3.358` declares). **Codex** (`codex app-server`) is planned next.
 
 ## Requirements
 
 - Node.js `>= 22.12.0`
 - Linux or macOS
 - `git` on `PATH`
-- Claude Code installed and signed in (`claude`)
+- Claude Code installed and signed in (run `claude` once)
 - An HTTPS reverse proxy (such as [Tailscale Serve](https://tailscale.com/kb/1242/tailscale-serve) or [Caddy](https://caddyserver.com/)) so the Gots web app and mobile apps can reach your machine over HTTPS
 
 ## Install
@@ -76,15 +76,17 @@ npm link
    gots service install
    ```
 
-   - **Linux**: Installs `~/.config/systemd/user/gots.service` and starts it. Systemd user services stop when you log out unless lingering is enabled. Gots never enables lingering silently; to keep it running after logout, run:
+   The service saves the `PATH` of the shell you install from, so it finds `claude` and `git` the way that shell does. Run `gots service install` again after changing `PATH` or moving Node; reinstalling restarts the service on the new definition.
+
+   - **Linux**: Installs `~/.config/systemd/user/gots.service` and (re)starts it. Systemd user services stop when you log out unless lingering is enabled. Gots never enables lingering silently; to keep it running after logout, run:
 
      ```bash
      sudo loginctl enable-linger "$USER"
      ```
 
-   - **macOS**: Installs `~/Library/LaunchAgents/dev.hermesgots.cli.plist` with logs under `~/.gots/logs/`.
+   - **macOS**: Installs `~/Library/LaunchAgents/dev.hermesgots.cli.plist` with logs under `~/.gots/logs/`. `gots service stop` unloads the job (`launchctl bootout`), so launchd does not restart it until `gots service start`.
 
-   Manage the service with `gots service start|stop|status|uninstall`.
+   Manage the service with `gots service start|stop|status|uninstall`. `status` reports a stopped or missing service as such rather than failing.
 
 4. **Scan the QR code in Gots** (or enter the host address and key manually) and send your first message.
 
@@ -108,7 +110,7 @@ gots project remove <project-id>
 
 ```bash
 gots status   # host URL, loopback health, agents/versions, live runs, next routine (never prints keys)
-gots doctor   # Node, agents, tested Claude version, sign-in hint, git, 0700/0600 permissions, health, HTTPS
+gots doctor   # Node, agents, tested Claude version, Claude config, git, 0700/0600 permissions, health, HTTPS
 gots key rotate
 ```
 

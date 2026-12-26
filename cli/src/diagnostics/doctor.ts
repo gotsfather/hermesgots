@@ -11,7 +11,8 @@ import { configPath, keysPath } from "../store/paths.ts"
 
 const execFileAsync = promisify(execFile)
 
-export const TESTED_CLAUDE_VERSION = "2.1.346"
+// The Claude Code version @anthropic-ai/claude-agent-sdk 0.3.358 declares.
+export const TESTED_CLAUDE_VERSION = "2.1.358"
 const MIN_NODE_MAJOR = 22
 const MIN_NODE_MINOR = 12
 
@@ -60,6 +61,30 @@ function isPrivateDir(mode: number): boolean {
   return (mode & 0o077) === 0
 }
 
+// A config or credentials file shows Claude has been set up here, not that its sign-in is valid.
+export function describeClaudeConfig(
+  userHome: string,
+  env: NodeJS.ProcessEnv,
+): { found: boolean; detail: string } {
+  if (env.ANTHROPIC_API_KEY?.trim()) return { found: true, detail: "ANTHROPIC_API_KEY is set" }
+  if (existsSync(path.join(userHome, ".claude", ".credentials.json"))) {
+    return { found: true, detail: "Claude credentials file found (~/.claude/.credentials.json)" }
+  }
+  if (existsSync(path.join(userHome, ".claude.json"))) {
+    return { found: true, detail: "Claude config found (~/.claude.json)" }
+  }
+  return { found: false, detail: "No Claude config found; run `claude` once to sign in" }
+}
+
+function claudeConfigCheck(userHome: string, env: NodeJS.ProcessEnv): DoctorCheck {
+  const config = describeClaudeConfig(userHome, env)
+  return {
+    name: "claude_config",
+    level: config.found ? "ok" : "warn",
+    detail: `${config.detail}.`,
+  }
+}
+
 export async function runDoctor(options: {
   home: string
   userHome?: string
@@ -68,9 +93,11 @@ export async function runDoctor(options: {
   detectAgents?: () => Promise<DetectedAgent[]>
   checkGit?: () => Promise<string | null>
   fetchFn?: typeof fetch
+  env?: NodeJS.ProcessEnv
 }): Promise<DoctorReport> {
   const checks: DoctorCheck[] = []
   const userHome = options.userHome ?? os.homedir()
+  const env = options.env ?? process.env
   const fetchFn = options.fetchFn ?? fetch
 
   // Node version
@@ -121,17 +148,7 @@ export async function runDoctor(options: {
       })
     }
 
-    const signedIn =
-      Boolean(process.env.ANTHROPIC_API_KEY?.trim()) ||
-      existsSync(path.join(userHome, ".claude", ".credentials.json")) ||
-      existsSync(path.join(userHome, ".claude.json"))
-    checks.push({
-      name: "claude_auth",
-      level: signedIn ? "ok" : "warn",
-      detail: signedIn
-        ? "Claude credentials file or API key detected."
-        : "Could not confirm Claude sign-in. Run 'claude' interactively if turns fail.",
-    })
+    checks.push(claudeConfigCheck(userHome, env))
   }
 
   // Git
