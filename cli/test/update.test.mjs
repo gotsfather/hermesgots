@@ -69,6 +69,7 @@ async function fakeTools({
       await writeFile(
         path.join(cliDir, "dist", "build-info.json"),
         JSON.stringify({
+          version: installedVersion,
           commit: fromGitHub ? null : "abc1234",
           builtAt: "2026-12-26T11:40:00.000Z",
         }),
@@ -79,10 +80,13 @@ async function fakeTools({
           JSON.stringify({ name: "@hermesgots/cli", version: "0.0.0" }),
         )
       }
-      await writeFile(
-        path.join(cliDir, "package.json"),
-        JSON.stringify({ name: "@hermesgots/cli", version: installedVersion }),
-      )
+      // The root package ships cli/dist but not cli/package.json.
+      if (!fromGitHub) {
+        await writeFile(
+          path.join(cliDir, "package.json"),
+          JSON.stringify({ name: "@hermesgots/cli", version: installedVersion }),
+        )
+      }
     }
     return { stdout: "", stderr: "" }
   }

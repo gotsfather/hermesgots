@@ -1,8 +1,8 @@
-// Writes dist/build-info.json beside the built entry file: the commit and the minute it was built,
+// Writes dist/build-info.json beside the built entry file: the version, commit and build time,
 // so `gots --version` reads `v0.1.0 · abc1234` and `Built …` the way the app's About line does
 // (app-next/vite.config.ts). Every build path runs it: pnpm build, prepare, and root-prepare.mjs.
 import { execFileSync } from "node:child_process"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -24,7 +24,10 @@ export function buildCommit(cliDir, env = process.env) {
 }
 
 export function writeBuildInfo(cliDir, env = process.env, now = new Date()) {
-  const info = { commit: buildCommit(cliDir, env), builtAt: now.toISOString() }
+  // The CLI's own version travels with it: a copy packed from GitHub ships cli/dist without
+  // cli/package.json, and the root manifest's version is not the CLI's.
+  const { version } = JSON.parse(readFileSync(path.join(cliDir, "package.json"), "utf8"))
+  const info = { version, commit: buildCommit(cliDir, env), builtAt: now.toISOString() }
   mkdirSync(path.join(cliDir, "dist"), { recursive: true })
   writeFileSync(path.join(cliDir, "dist", "build-info.json"), `${JSON.stringify(info)}\n`)
   return info

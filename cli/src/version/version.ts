@@ -11,6 +11,8 @@ export function installKind(entryPath: string): "npx" | "global" | "checkout" {
 }
 
 export interface BuildInfo {
+  /** The CLI's version as its package.json named it at build time. */
+  version?: string | null
   /** The short commit the build came from; null where neither CI nor git could say. */
   commit: string | null
   /** When it was built, as an ISO time. */
@@ -22,13 +24,14 @@ export function readBuildInfo(entryPath: string): BuildInfo {
   try {
     const raw = JSON.parse(
       readFileSync(path.join(path.dirname(entryPath), "build-info.json"), "utf8"),
-    ) as { commit?: unknown; builtAt?: unknown }
+    ) as { version?: unknown; commit?: unknown; builtAt?: unknown }
     return {
+      version: typeof raw.version === "string" && raw.version ? raw.version : null,
       commit: typeof raw.commit === "string" && raw.commit ? raw.commit : null,
       builtAt: typeof raw.builtAt === "string" && raw.builtAt ? raw.builtAt : null,
     }
   } catch {
-    return { commit: null, builtAt: null }
+    return { version: null, commit: null, builtAt: null }
   }
 }
 

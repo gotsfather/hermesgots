@@ -110,9 +110,14 @@ async function globalInstall(
   try {
     const root = (await exec("npm", ["root", "-g"])).stdout.trim()
     const dir = path.join(root, PACKAGE_NAME)
+    // A copy packed from GitHub is the repository's root package with the CLI's build under cli/
+    // and no cli/package.json; the npm package is the CLI itself.
     const nested = path.join(dir, "cli")
-    const cliDir = existsSync(path.join(nested, "package.json")) ? nested : dir
-    const raw = await readFile(path.join(cliDir, "package.json"), "utf8")
+    const cliDir = existsSync(path.join(nested, "dist", "main.js")) ? nested : dir
+    const built = readBuildInfo(path.join(cliDir, "dist", "main.js")).version
+    if (built) return { version: built, dir, cliDir }
+    if (cliDir !== dir) return { version: null, dir, cliDir }
+    const raw = await readFile(path.join(dir, "package.json"), "utf8")
     const version = (JSON.parse(raw) as { version?: unknown }).version
     return { version: typeof version === "string" ? version : null, dir, cliDir }
   } catch {

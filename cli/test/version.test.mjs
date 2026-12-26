@@ -54,7 +54,7 @@ test("--version names the version, when it was built and where it came from", as
     // A build that wrote no file (an older install) still names its version.
     const npm = path.join(root, "lib", "node_modules", "@hermesgots", "cli", "dist", "main.js")
     await builtCopy(npm)
-    assert.deepEqual(readBuildInfo(npm), { commit: null, builtAt: null })
+    assert.deepEqual(readBuildInfo(npm), { version: null, commit: null, builtAt: null })
     assert.equal(versionReport(npm), `Gots CLI v${CLI_VERSION} · dev\nInstalled from npm\n`)
   } finally {
     await rm(root, { recursive: true, force: true })
@@ -86,13 +86,11 @@ test("a build records CI's commit first, else git's, and when it ran", async () 
   const dir = await mkdtemp(path.join(os.tmpdir(), "gots-build-info-"))
   try {
     const now = new Date("2026-12-26T11:40:00.000Z")
+    await writeFile(path.join(dir, "package.json"), JSON.stringify({ version: "1.2.3" }))
     writeBuildInfo(dir, { COMMIT_REF: "abc1234def" }, now)
     assert.deepEqual(
       JSON.parse(await readFile(path.join(dir, "dist", "build-info.json"), "utf8")),
-      {
-        commit: "abc1234",
-        builtAt: now.toISOString(),
-      },
+      { version: "1.2.3", commit: "abc1234", builtAt: now.toISOString() },
     )
   } finally {
     await rm(dir, { recursive: true, force: true })
