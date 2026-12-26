@@ -52,6 +52,7 @@ async function createRuntime(options = {}) {
     routineTimezone: options.timeZone ?? "UTC",
     routineTickMs: options.routineTickMs ?? 0,
     routineApprovalTimeoutMs: options.routineApprovalTimeoutMs,
+    maxRunningAgents: options.maxRunningAgents,
     afterRoutineClaim: options.afterRoutineClaim,
   })
   const url = `http://127.0.0.1:${server.port}`
@@ -463,4 +464,102 @@ test("R7: croner computes next runs accurately across America/New_York DST sprin
   const firstNov1 = computeNextRunAt(oneThirty, Date.UTC(2026, 10, 1, 4, 0, 0), tz) // 00:00 EDT
   const nextAfter = computeNextRunAt(oneThirty, firstNov1, tz)
   assert.ok(nextAfter > firstNov1)
+})
+
+test("R8: a due routine on a busy host keeps its slot and runs on a later tick", async () => {
+  let releaseChat
+  const chatHeld = new Promise((resolve) => {
+    releaseChat = resolve
+  })
+  const prompts = []
+  const agent = {
+    kind: "fake",
+    startTurn(request, callbacks) {
+      prompts.push(request.prompt)
+      const done = (async () => {
+        await callbacks.emit({ type: "session_id", sessionId: `busy-${request.sessionId}` })
+        if (request.prompt === "hold the slot") await chatHeld
+        await callbacks.emit({ type: "completed", output: "ok" })
+      })()
+      return { done, async stop() {} }
+    },
+    async shutdown() {},
+  }
+  const rt = await createRuntime({ agent, maxRunningAgents: 1 })
+  try {
+    const created = await apiJson(rt, "/api/jobs", {
+      method: "POST",
+      body: JSON.stringify({ name: "Once", prompt: "routine work", schedule: "in 1m" }),
+    })
+    const jobId = created.body.job.id
+    const chat = await apiJson(rt, "/v1/runs", {
+      method: "POST",
+      body: JSON.stringify({
+        session_id: "gots-busy-chat",
+        input: [{ role: "user", content: "hold the slot" }],
+      }),
+    })
+    assert.equal(chat.status, 200)
+
+    rt.clock.advance(61_000)
+    await rt.server.tickRoutines()
+    await rt.server.waitForRoutines()
+    let job = (await apiJson(rt, "/api/jobs?include_disabled=true")).body.jobs.find(
+      (j) => j.id === jobId,
+    )
+    assert.equal(job.state, "scheduled")
+    assert.equal(job.enabled, true)
+    assert.ok(job.next_run_at)
+    assert.equal(prompts.includes("routine work"), false)
+
+    releaseChat()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    rt.clock.advance(30_000)
+    await rt.server.tickRoutines()
+    await rt.server.waitForRoutines()
+    job = (await apiJson(rt, "/api/jobs?include_disabled=true")).body.jobs.find(
+      (j) => j.id === jobId,
+    )
+    assert.equal(prompts.includes("routine work"), true)
+    assert.equal(job.last_status, "ok")
+    const runs = runsByJob(
+      (await apiJson(rt, `/api/plugins/gots/cron/runs?per_job=10&job_id=${jobId}`)).body,
+    )
+    assert.equal(runs[jobId]?.length, 1)
+  } finally {
+    await rt.cleanup()
+  }
+})
+
+test("R9: skills reach the agent and a delivery the host can't make is refused", async () => {
+  const rt = await createRuntime()
+  try {
+    const refused = await apiJson(rt, "/api/jobs", {
+      method: "POST",
+      body: JSON.stringify({ name: "Tg", prompt: "x", schedule: "1h", deliver: "telegram" }),
+    })
+    assert.equal(refused.status, 400)
+
+    const created = await apiJson(rt, "/api/jobs", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Skilled",
+        prompt: "Summarise the report",
+        schedule: "1h",
+        deliver: "gots",
+        skills: ["pdf"],
+      }),
+    })
+    assert.equal(created.status, 200)
+    // The reply stays with the routine's runs, which is what `local` says.
+    assert.equal(created.body.job.deliver, "local")
+    await apiJson(rt, `/api/jobs/${created.body.job.id}/run`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    })
+    await rt.server.waitForRoutines()
+    assert.match(rt.fake.lastRequest.prompt, /^Use this skill for this task: pdf\.\n\nSummarise/)
+  } finally {
+    await rt.cleanup()
+  }
 })

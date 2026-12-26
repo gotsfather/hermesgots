@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto"
 import type { Clock } from "../model/runs.ts"
 import { SCHEMA_VERSION } from "../model/types.ts"
-import type { RunSupervisor } from "../runs/supervisor.ts"
+import { RunError, type RunSupervisor } from "../runs/supervisor.ts"
 import { readSchemaJson, writeJsonAtomic, WriteQueue } from "../store/fs.ts"
 import { HostStore } from "../store/host-store.ts"
 import { jobsPath } from "../store/paths.ts"
@@ -92,6 +92,27 @@ function validateSkills(raw: unknown): string[] {
   return out
 }
 
+/**
+ * Where a routine's reply goes. This host keeps every reply on the routine's own run, which is
+ * what `local` means, so asking for the app's chats is stored as `local` rather than promising a
+ * delivery that never happens. Any other target is refused.
+ */
+function validateDeliver(raw: unknown): string {
+  if (raw === undefined || raw === null || raw === "" || raw === "local") return "local"
+  if (typeof raw === "string" && (raw === "gots" || raw.startsWith("gots:"))) return "local"
+  throw new RoutineError(
+    "This host keeps a routine's reply with its runs and can't deliver it elsewhere.",
+    400,
+    "unsupported_delivery",
+  )
+}
+
+/** The prompt a routine runs: its skills, by name, ahead of what it asks. */
+function routinePrompt(prompt: string, skills: string[]): string {
+  if (skills.length === 0) return prompt
+  return `Use ${skills.length === 1 ? "this skill" : "these skills"} for this task: ${skills.join(", ")}.\n\n${prompt}`
+}
+
 function validateEditPatch(
   body: Record<string, unknown>,
   nowMs: number,
@@ -154,10 +175,7 @@ function validateEditPatch(
     out.schedule = parseSchedule(body.schedule, nowMs, timeZone)
   }
   if ("deliver" in body) {
-    if (typeof body.deliver !== "string") {
-      throw new RoutineError("Say where the routine delivers.", 400, "invalid_request")
-    }
-    out.deliver = body.deliver
+    out.deliver = validateDeliver(body.deliver)
   }
   if ("skills" in body) {
     out.skills = validateSkills(body.skills)
@@ -298,7 +316,7 @@ export class RoutineScheduler {
       )
     }
     const schedule = parseSchedule(body.schedule, now, this.#timeZone)
-    const deliver = typeof body.deliver === "string" ? body.deliver : "local"
+    const deliver = validateDeliver(body.deliver)
     const skills = validateSkills(body.skills)
     const nextMs = computeNextRunAt(schedule, now, this.#timeZone)
 
@@ -505,9 +523,16 @@ export class RoutineScheduler {
     const task = this.#executeRun(
       profile,
       jobSnapshot.id,
-      jobSnapshot.prompt,
+      routinePrompt(jobSnapshot.prompt, jobSnapshot.skills ?? []),
       execId,
       sessionId,
+      advanceSchedule
+        ? {
+            next_run_at: jobSnapshot.next_run_at,
+            enabled: jobSnapshot.enabled,
+            last_run_at: jobSnapshot.last_run_at,
+          }
+        : undefined,
     ).finally(() => {
       this.#activeByJob.delete(jobKey)
       this.#activeRuns.delete(execId)
@@ -521,6 +546,7 @@ export class RoutineScheduler {
     prompt: string,
     execId: string,
     sessionId: string,
+    due?: Pick<RoutineJobRecord, "next_run_at" | "enabled" | "last_run_at">,
   ): Promise<void> {
     const startedIso = new Date(this.#clock.now()).toISOString()
     try {
@@ -543,7 +569,7 @@ export class RoutineScheduler {
       const outcome = await this.#supervisor.waitForRun(profile, run_id)
       const finishedIso = new Date(this.#clock.now()).toISOString()
       const timedOutNote = outcome.approvalTimedOut
-        ? "Approval timed out and was auto-denied."
+        ? "An approval or question timed out unanswered and was auto-denied."
         : null
       const ok = outcome.status === "completed" && !outcome.approvalTimedOut
       const errorText = ok
@@ -577,6 +603,19 @@ export class RoutineScheduler {
         }
       })
     } catch (err) {
+      if (due && err instanceof RunError && err.status === 429) {
+        // The host is busy: put the slot back so a later tick runs it within the missed window.
+        await this.#mutate(profile, (file) => {
+          file.runs = file.runs.filter((r) => r.id !== execId)
+          const job = file.jobs.find((j) => j.id === jobId)
+          if (!job) return
+          job.next_run_at = due.next_run_at
+          job.enabled = due.enabled
+          job.last_run_at = due.last_run_at
+          job.state = "scheduled"
+        })
+        return
+      }
       const finishedIso = new Date(this.#clock.now()).toISOString()
       const errorText = err instanceof Error ? err.message : String(err)
       await this.#mutate(profile, (file) => {
