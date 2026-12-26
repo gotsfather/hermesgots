@@ -34,6 +34,8 @@ npm install -g @hermesgots/cli
 npm install -g https://github.com/gotsfather/hermesgots
 ```
 
+To update an installed gots later, run `gots update`. It installs the latest version, from GitHub until `@hermesgots/cli` is on npm and from npm after that, and restarts the background service if you installed one. `--from github --ref <branch>` installs a branch, and a copy run from a checkout is told to `git pull` instead.
+
 From a local checkout:
 
 ```bash
@@ -111,8 +113,11 @@ gots project remove <project-id>
 ```bash
 gots status   # host URL, loopback health, agents/versions, live runs, next routine (never prints keys)
 gots doctor   # Node, agents, tested Claude version, Claude config, git, 0700/0600 permissions, health, HTTPS
+gots logs     # the last 50 requests, then new ones as they arrive (--lines N, --no-follow)
 gots key rotate
 ```
+
+`gots logs` reads `~/.gots/logs/access.log`, where the service writes one line per request: the time, method, path, status and how long it took. Query strings, headers and bodies are never written, so keys stay out of it. The file rolls over to `access.log.1` at 5 MB.
 
 Rotating keys replaces all profile API keys immediately; linked devices must link again.
 
@@ -123,6 +128,15 @@ Rotating keys replaces all profile API keys immediately; linked devices must lin
 - If the machine sleeps or is restarted: a job missed by up to **2 hours** runs once; older misses are skipped and advance to the next future slot.
 - Claims are recorded before starting so a restart never re-runs the same slot.
 - Unanswered approvals in a routine are auto-denied after **1 hour**, recorded in both the run history and transcript.
+
+## Skills
+
+A Claude profile lists Claude Code's own skills in the app's Skills page and the composer's `/` menu, and opens each one's `SKILL.md`:
+
+- your skills under `~/.claude/skills/<name>/SKILL.md` (or `$CLAUDE_CONFIG_DIR/skills`), and
+- the skills of plugins installed at user scope and switched on in `~/.claude/settings.json` (`enabledPlugins`), named `<plugin>:<skill>`.
+
+A project's own `.claude/skills` still load in its sessions, but aren't listed, since they belong to that project rather than to the profile. Skills are read-only here: switching one off or removing one is done in Claude Code.
 
 ## Storage and security
 

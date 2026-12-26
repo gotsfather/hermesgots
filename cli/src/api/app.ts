@@ -17,8 +17,10 @@ import {
 } from "../model/runs.ts"
 import { CLI_VERSION, MAX_SYNC_DOC_BYTES, PLUGIN_PREFIX } from "../model/types.ts"
 import { ProjectError, type ProjectStore } from "../projects/store.ts"
+import type { AccessLog } from "./access-log.ts"
 import { RoutineError, ScheduleError, type RoutineScheduler } from "../routines/scheduler.ts"
 import { RunError, type RunSupervisor } from "../runs/supervisor.ts"
+import { claudeConfigDir, listSkills, SkillError, viewSkill } from "../skills/catalog.ts"
 import { checkSyncDocName, HostStore, SyncError } from "../store/host-store.ts"
 import {
   applyCorsHeaders,
@@ -49,6 +51,9 @@ const SECONDARY_FEATURES = [
   "cron_runs",
   "routine_edit",
 ]
+// Claude Code's skills, read-only: the list and one skill's sheet (the plugin's `skills` and
+// `skills_view`). Advertised only where the profile runs Claude Code, which is whose skills they are.
+const CLAUDE_SKILL_FEATURES = ["skills", "skills_view"]
 
 export interface CreateAppOptions {
   store: HostStore
@@ -56,6 +61,10 @@ export interface CreateAppOptions {
   projectStore?: ProjectStore
   scheduler?: RoutineScheduler
   keepaliveMs?: number
+  /** Where each request's method, path, status and time are written for `gots logs`. */
+  accessLog?: AccessLog
+  /** Claude Code's config folder, whose skills a Claude profile lists; `~/.claude` by default. */
+  claudeConfigDir?: string
 }
 
 async function readBoundedJson(c: Context, maxBytes: number): Promise<Record<string, unknown>> {
@@ -96,6 +105,23 @@ function handleSyncError(c: Context, err: unknown): Response {
 export function createApp(options: CreateAppOptions): Hono {
   const { store } = options
   const app = new Hono()
+
+  // Outermost, so refused and failed requests are logged too. The path alone: query strings,
+  // headers and bodies can carry keys, so they never reach the log.
+  if (options.accessLog) {
+    const accessLog = options.accessLog
+    app.use("*", async (c, next) => {
+      const started = performance.now()
+      await next()
+      accessLog.record({
+        at: new Date().toISOString(),
+        method: c.req.method,
+        path: c.req.path,
+        status: c.res.status,
+        ms: Math.round(performance.now() - started),
+      })
+    })
+  }
 
   // Enforce Host (DNS rebinding guard) and CORS on every response, including errors and 404s.
   app.use("*", async (c, next) => {
@@ -167,11 +193,54 @@ export function createApp(options: CreateAppOptions): Hono {
       profile: profile.name,
       display_name: profile.displayName,
       runtime: profile.agent,
-      features: isDefault ? DEFAULT_FEATURES : SECONDARY_FEATURES,
+      features: [
+        ...(isDefault ? DEFAULT_FEATURES : SECONDARY_FEATURES),
+        ...(profile.agent === "claude" ? CLAUDE_SKILL_FEATURES : []),
+      ],
     })
   }
   app.get(`${PLUGIN_PREFIX}/info`, (c) => handleInfo(c, "default"))
   app.get(`${PLUGIN_PREFIX}/p/:profile/info`, (c) => handleInfo(c, c.req.param("profile")))
+
+  // Skills: Claude Code's, in the plugin's envelope (`object` names the kind, `data` holds it).
+  const skillsDir = options.claudeConfigDir ?? claudeConfigDir()
+  const requireClaudeProfile = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const profile = await store.getProfile(profileName)
+    if (!profile) return errorJson(c, "Profile not found", 404, { code: "not_found" })
+    if (profile.agent !== "claude") {
+      return errorJson(c, "This bot's agent has no skills to list.", 501, {
+        code: "unsupported",
+      })
+    }
+    return undefined
+  }
+  const handleListSkills = async (c: Context, profileName: string) => {
+    const denied = await requireClaudeProfile(c, profileName)
+    if (denied) return denied
+    return c.json({ object: "list", data: await listSkills(skillsDir) })
+  }
+  const handleViewSkill = async (c: Context, profileName: string, name: string) => {
+    const denied = await requireClaudeProfile(c, profileName)
+    if (denied) return denied
+    try {
+      return c.json({ object: "skill", data: await viewSkill(skillsDir, name) })
+    } catch (err) {
+      if (err instanceof SkillError) {
+        return errorJson(c, err.message, err.status, { code: err.code })
+      }
+      throw err
+    }
+  }
+  app.get(`${PLUGIN_PREFIX}/skills`, (c) => handleListSkills(c, "default"))
+  app.get(`${PLUGIN_PREFIX}/p/:profile/skills`, (c) => handleListSkills(c, c.req.param("profile")))
+  app.get(`${PLUGIN_PREFIX}/skills/:name`, (c) =>
+    handleViewSkill(c, "default", c.req.param("name")),
+  )
+  app.get(`${PLUGIN_PREFIX}/p/:profile/skills/:name`, (c) =>
+    handleViewSkill(c, c.req.param("profile"), c.req.param("name")),
+  )
 
   // Profiles listing (default profile only)
   app.get(`${PLUGIN_PREFIX}/profiles`, async (c) => {

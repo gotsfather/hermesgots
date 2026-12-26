@@ -7,7 +7,8 @@ import { RunStore } from "../runs/store.ts"
 import { RunSupervisor } from "../runs/supervisor.ts"
 import { acquireServiceLock } from "../store/fs.ts"
 import { HostStore } from "../store/host-store.ts"
-import { lockPath } from "../store/paths.ts"
+import { accessLogPath, lockPath } from "../store/paths.ts"
+import { AccessLog } from "./access-log.ts"
 import { createApp } from "./app.ts"
 
 export interface RunningServer {
@@ -32,6 +33,10 @@ export async function startServer(options: {
   routineTickMs?: number
   routineApprovalTimeoutMs?: number
   afterRoutineClaim?: RoutineSchedulerOptions["afterClaimHook"]
+  /** Set false to keep no request log. */
+  accessLog?: boolean
+  /** Claude Code's config folder, whose skills a Claude profile lists; `~/.claude` by default. */
+  claudeConfigDir?: string
 }): Promise<RunningServer> {
   const releaseLock = await acquireServiceLock(lockPath(options.store.home))
   const clock = options.clock ?? SYSTEM_CLOCK
@@ -72,12 +77,16 @@ export async function startServer(options: {
 
   scheduler.start()
 
+  const accessLog =
+    options.accessLog === false ? undefined : new AccessLog(accessLogPath(options.store.home))
   const app = createApp({
     store: options.store,
     supervisor,
     projectStore,
     scheduler,
     keepaliveMs: options.keepaliveMs,
+    accessLog,
+    claudeConfigDir: options.claudeConfigDir,
   })
   const port = options.port ?? 8765
 
@@ -123,6 +132,7 @@ export async function startServer(options: {
       await new Promise<void>((resolve) => {
         httpServer.close(() => resolve())
       })
+      await accessLog?.flush()
       await releaseLock()
     },
   }

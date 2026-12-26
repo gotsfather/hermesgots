@@ -440,7 +440,11 @@ test("a plan from plan mode is filed in the worktree and waits for the user afte
     // The workspace sentence reaches the agent; the body's Hermes hints do not.
     assert.match(agent.requests[0].instructions, /Work in branch gots\/gots-plan/)
 
-    const after = (await apiJson(rt, "/api/plugins/gots/sessions/gots-plan/workspace")).body
+    // The run reads as completed a moment before its last writes, the waiting plan among them.
+    const after = await waitFor(async () => {
+      const body = (await apiJson(rt, "/api/plugins/gots/sessions/gots-plan/workspace")).body
+      return body.workspace.plan_pending ? body : null
+    })
     assert.equal(after.workspace.plan_pending, true)
     assert.match(after.workspace.plan_file, /^plans\/gots-plan-\d{8}-\d{6}\.md$/)
     const planText = await readFile(
@@ -535,7 +539,7 @@ test("each waiting approval times out on its own, and a question times out too",
     const first = callbacks
       .requestApproval({ command: "first", choices: ["once", "deny"] })
       .then((choice) => (answers.first = choice))
-    await sleep(150)
+    await sleep(400)
     const second = callbacks
       .requestApproval({ command: "second", choices: ["once", "deny"] })
       .then((choice) => (answers.second = choice))
@@ -548,11 +552,12 @@ test("each waiting approval times out on its own, and a question times out too",
       profile: "default",
       sessionId: "gots-two-approvals",
       prompt: "two approvals",
-      promptTimeoutMs: 300,
+      promptTimeoutMs: 600,
     })
-    // The first expires at 300ms; the second, asked at 150ms, is still waiting at 380ms.
-    await sleep(380)
-    assert.equal(answers.first, "deny")
+    // The first is denied once its timeout passes and its note is written, which a busy machine
+    // can take a while over, so wait for that rather than a fixed time. The second was asked 400ms
+    // after it and still has that long to run.
+    await waitFor(() => answers.first === "deny")
     const state = await supervisor.getRunState("default", run_id)
     assert.equal(state.pending_controls.length, 1)
     assert.equal(state.pending_controls[0].command, "second")

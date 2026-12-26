@@ -6,6 +6,7 @@ import { FakeAgent } from "./agents/fake.ts"
 import type { Agent } from "./agents/types.ts"
 import { startServer } from "./api/serve.ts"
 import { formatDoctor, runDoctor } from "./diagnostics/doctor.ts"
+import { followAccess, formatAccessEntry, readRecentAccess } from "./diagnostics/logs.ts"
 import { collectStatus, formatStatus } from "./diagnostics/status.ts"
 import { detectInstalledAgents } from "./link/agents.ts"
 import { resolveLinkUrl, rotateKeys, runLink } from "./link/link.ts"
@@ -13,8 +14,9 @@ import { SYSTEM_CLOCK } from "./model/runs.ts"
 import type { AgentKind } from "./model/types.ts"
 import { addProject, ProjectStore, removeProject } from "./projects/store.ts"
 import { runServiceCommand, type ServiceAction } from "./service/manager.ts"
+import { runUpdate } from "./update/update.ts"
 import { HostStore } from "./store/host-store.ts"
-import { defaultGotsHome } from "./store/paths.ts"
+import { accessLogPath, defaultGotsHome } from "./store/paths.ts"
 
 const HELP = `Usage: gots <command> [options]
 
@@ -35,8 +37,12 @@ Commands:
       Show host URL, service health, agents, live runs, and next routine.
   doctor [--port 8765]
       Check Node, agent versions, sign-in, git, permissions, health, and HTTPS.
+  logs [--lines 50] [--no-follow]
+      Show the service's recent requests (method, status, time, path), then follow new ones.
   key rotate
       Replace all profile API keys. Linked devices must link again.
+  update [--from npm|github] [--ref REF] [--force]
+      Install the latest gots (from GitHub until it is on npm) and restart the service.
 `
 
 function flagValues(args: string[], flag: string): string[] {
@@ -52,6 +58,34 @@ function flagValues(args: string[], flag: string): string[] {
 
 function firstFlag(args: string[], flag: string): string | undefined {
   return flagValues(args, flag)[0]
+}
+
+async function cmdLogs(args: string[]): Promise<number> {
+  const linesRaw = firstFlag(args, "--lines") ?? "50"
+  const lines = Number(linesRaw)
+  if (!Number.isInteger(lines) || lines < 0) {
+    process.stderr.write(`Error: invalid --lines ${linesRaw}\n`)
+    return 2
+  }
+  const file = accessLogPath(defaultGotsHome())
+  const recent = await readRecentAccess(file, lines)
+  for (const entry of recent) process.stdout.write(`${formatAccessEntry(entry)}\n`)
+  if (args.includes("--no-follow")) {
+    if (recent.length === 0) process.stderr.write("No requests logged yet.\n")
+    return 0
+  }
+  process.stderr.write("Following new requests. Press Ctrl+C to stop.\n")
+  const stop = new AbortController()
+  process.once("SIGINT", () => stop.abort())
+  process.once("SIGTERM", () => stop.abort())
+  await followAccess(
+    file,
+    (entry) => {
+      process.stdout.write(`${formatAccessEntry(entry)}\n`)
+    },
+    { signal: stop.signal },
+  )
+  return 0
 }
 
 async function promptLine(question: string): Promise<string> {
@@ -266,6 +300,24 @@ async function cmdDoctor(args: string[]): Promise<number> {
   return report.ok ? 0 : 1
 }
 
+async function cmdUpdate(args: string[]): Promise<number> {
+  const from = firstFlag(args, "--from")
+  if (from !== undefined && from !== "npm" && from !== "github") {
+    process.stderr.write("Usage: gots update [--from npm|github] [--ref REF] [--force]\n")
+    return 2
+  }
+  const result = await runUpdate({
+    entryPath: fileURLToPath(import.meta.url),
+    from,
+    ref: firstFlag(args, "--ref"),
+    force: args.includes("--force"),
+    log: (line) => process.stdout.write(`${line}\n`),
+  })
+  const stream = result.ok ? process.stdout : process.stderr
+  stream.write(`${result.message}\n`)
+  return result.ok ? 0 : 1
+}
+
 async function cmdKey(args: string[]): Promise<number> {
   if (args[0] !== "rotate") {
     process.stderr.write("Usage: gots key rotate\n")
@@ -311,6 +363,14 @@ async function main(): Promise<void> {
   }
   if (command === "key") {
     process.exitCode = await cmdKey(rest)
+    return
+  }
+  if (command === "update") {
+    process.exitCode = await cmdUpdate(rest)
+    return
+  }
+  if (command === "logs") {
+    process.exitCode = await cmdLogs(rest)
     return
   }
   process.stderr.write(`Unknown command: ${command}\n\n${HELP}`)
