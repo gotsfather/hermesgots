@@ -250,10 +250,12 @@ export class RunSupervisor {
           lastSeq: nextSeq,
         }
         await this.#runStore.writeRunMeta(profile, updated)
+        await this.#queueStore.setPaused(profile, meta.sessionId, true)
         this.#recordEnded(profile, meta.sessionId, now)
       }
     }
     await this.pruneOldEvents()
+    await this.#sweepWaitingQueues()
   }
 
   async pruneOldEvents(): Promise<number> {
@@ -457,6 +459,7 @@ export class RunSupervisor {
             await this.#runStore.setIdempotencyRun(profile, idempotencyKey, runId)
           }
           await this.#runStore.appendRow(profile, sessionId, { role: "user", content: prompt })
+          await this.#queueStore.setPaused(profile, sessionId, false)
           if (idempotencyKey && idemKey) {
             this.#idempotencyCache.set(idemKey, runId)
           }
@@ -541,9 +544,14 @@ export class RunSupervisor {
             }
             this.#activeBySession.delete(sKey)
             this.#activeByRun.delete(runKey(profile, runId))
-            if (status === "completed") {
-              void this.#dispatchNext(profile, sessionId)
-            }
+            void (async () => {
+              if (status === "completed") {
+                await this.#dispatchNext(profile, sessionId)
+              }
+              await this.#sweepWaitingQueues()
+            })().catch((err) => {
+              console.error("[gots] failed to sweep waiting queues:", err)
+            })
           }
         }
 
@@ -594,6 +602,33 @@ export class RunSupervisor {
                 tool_call_id: ev.toolCallId,
                 ...(ev.preview !== undefined ? { preview: ev.preview } : {}),
               })
+              return
+            case "tool_batch_started":
+              if (ev.calls.length === 0) return
+              await this.#runStore.appendRow(profile, sessionId, {
+                role: "assistant",
+                content: active.pendingText,
+                tool_calls: ev.calls.map((call) => ({
+                  id: call.toolCallId,
+                  function: {
+                    name: call.tool,
+                    arguments: call.argumentsJson,
+                  },
+                })),
+                ...(active.pendingReasoning ? { reasoning: active.pendingReasoning } : {}),
+                finish_reason: "tool_calls",
+              })
+              active.emittedAssistantRow = true
+              active.pendingText = ""
+              active.pendingReasoning = ""
+              for (const call of ev.calls) {
+                await this.#emit(active, {
+                  event: "tool.started",
+                  tool: call.tool,
+                  tool_call_id: call.toolCallId,
+                  ...(call.preview !== undefined ? { preview: call.preview } : {}),
+                })
+              }
               return
             case "tool_completed":
               await this.#runStore.appendRow(profile, sessionId, {
@@ -1056,6 +1091,19 @@ export class RunSupervisor {
       subagents: {},
       waking: {},
       ran_out: {},
+    }
+  }
+
+  async #sweepWaitingQueues(): Promise<void> {
+    for (const profile of await this.#profiles()) {
+      if (this.#activeByRun.size + this.#reservedSlots >= this.#maxRunningAgents) break
+      const sessions = await this.#queueStore.listWaitingSessions(profile)
+      for (const sessionId of sessions) {
+        if (this.#activeByRun.size + this.#reservedSlots >= this.#maxRunningAgents) return
+        const sKey = sessionKey(profile, sessionId)
+        if (this.#activeBySession.has(sKey) || this.#reservedSessions.has(sKey)) continue
+        await this.#dispatchNext(profile, sessionId)
+      }
     }
   }
 

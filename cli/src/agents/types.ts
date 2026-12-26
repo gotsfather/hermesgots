@@ -14,6 +14,15 @@ export type AgentEvent =
       preview?: string
     }
   | {
+      type: "tool_batch_started"
+      calls: Array<{
+        toolCallId: string
+        tool: string
+        argumentsJson: string
+        preview?: string
+      }>
+    }
+  | {
       type: "tool_completed"
       toolCallId: string
       tool: string

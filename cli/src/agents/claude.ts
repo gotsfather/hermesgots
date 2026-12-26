@@ -238,6 +238,8 @@ interface ActiveClaudeTurn {
     string,
     { revision: number; todos: Array<{ id: string; content: string; status: string }> }
   >
+  accumulatedUsage?: Usage
+  outputAtLastResult: number
   stopping: boolean
   settled: boolean
   resolveDone: () => void
@@ -269,6 +271,13 @@ function makeUserMessage(prompt: string, sessionId?: string): SDKUserMessage {
   } as SDKUserMessage
 }
 
+function addUsage(a?: Usage, b?: Usage): Usage | undefined {
+  if (!a && !b) return undefined
+  const input = (a?.input_tokens ?? 0) + (b?.input_tokens ?? 0)
+  const output = (a?.output_tokens ?? 0) + (b?.output_tokens ?? 0)
+  return { input_tokens: input, output_tokens: output, total_tokens: input + output }
+}
+
 export class ClaudeAgent implements Agent {
   readonly kind = "claude" as const
   #queryFn: ClaudeQueryFn
@@ -279,6 +288,7 @@ export class ClaudeAgent implements Agent {
   #defaultMode: PermissionMode
   #sessions = new Map<string, WarmSession>()
   #todoRevisionByKey = new Map<string, number>()
+  #tasksByKey = new Map<string, Array<{ id: string; content: string; status: string }>>()
   #cachedModels?: { at: number; models: AgentModelInfo[] }
 
   constructor(options: ClaudeAgentOptions = {}) {
@@ -522,6 +532,11 @@ export class ClaudeAgent implements Agent {
       ...(request.model ? { model: request.model } : {}),
       abortController,
       canUseTool,
+      env: {
+        ...process.env,
+        CLAUDE_CODE_ENABLE_TODO_TOOLS: process.env.CLAUDE_CODE_ENABLE_TODO_TOOLS ?? "1",
+        CLAUDE_CODE_ENABLE_TASKS: process.env.CLAUDE_CODE_ENABLE_TASKS ?? "0",
+      },
       spawnClaudeCodeProcess: (spawnOpts) => {
         const child = spawn(spawnOpts.command, spawnOpts.args, {
           cwd: spawnOpts.cwd,
@@ -628,6 +643,12 @@ export class ClaudeAgent implements Agent {
             const message = msg.message
             const msgId = typeof message.id === "string" ? message.id : ""
             const content = Array.isArray(message.content) ? message.content : []
+            const pendingCalls: Array<{
+              toolCallId: string
+              tool: string
+              argumentsJson: string
+              preview?: string
+            }> = []
             for (const block of content) {
               if (!isPlainRecord(block)) continue
               if (
@@ -644,17 +665,17 @@ export class ClaudeAgent implements Agent {
                   const rawTodos = Array.isArray(inputObj.todos) ? inputObj.todos : []
                   const todos = rawTodos.flatMap((entry, idx) => {
                     if (!isPlainRecord(entry)) return []
-                    const content = typeof entry.content === "string" ? entry.content.trim() : ""
+                    const contentText =
+                      typeof entry.content === "string" ? entry.content.trim() : ""
                     const status = typeof entry.status === "string" ? entry.status : ""
-                    if (!content || !VALID_TODO_STATUSES.has(status)) return []
-                    return [{ id: String(idx + 1), content, status }]
+                    if (!contentText || !VALID_TODO_STATUSES.has(status)) return []
+                    return [{ id: String(idx + 1), content: contentText, status }]
                   })
                   const revision = (this.#todoRevisionByKey.get(session.key) ?? 0) + 1
                   this.#todoRevisionByKey.set(session.key, revision)
                   turn.toolNames.set(block.id, "todo_list")
                   turn.todoPayloads.set(block.id, { revision, todos })
-                  await turn.callbacks.emit({
-                    type: "tool_started",
+                  pendingCalls.push({
                     toolCallId: block.id,
                     tool: "todo_list",
                     argumentsJson: JSON.stringify({ todos }),
@@ -662,9 +683,72 @@ export class ClaudeAgent implements Agent {
                   })
                   continue
                 }
+                if (block.name === "TaskCreate") {
+                  const subject =
+                    typeof inputObj.subject === "string" ? inputObj.subject.trim() : ""
+                  const description =
+                    typeof inputObj.description === "string" ? inputObj.description.trim() : ""
+                  const title = subject || description
+                  const tasks = [...(this.#tasksByKey.get(session.key) ?? [])]
+                  if (title) {
+                    const maxId = tasks.reduce((max, t) => {
+                      const n = Number.parseInt(t.id, 10)
+                      return Number.isFinite(n) ? Math.max(max, n) : max
+                    }, 0)
+                    tasks.push({ id: String(maxId + 1), content: title, status: "pending" })
+                    this.#tasksByKey.set(session.key, tasks)
+                  }
+                  const revision = (this.#todoRevisionByKey.get(session.key) ?? 0) + 1
+                  this.#todoRevisionByKey.set(session.key, revision)
+                  turn.toolNames.set(block.id, "todo_list")
+                  turn.todoPayloads.set(block.id, { revision, todos: tasks })
+                  pendingCalls.push({
+                    toolCallId: block.id,
+                    tool: "todo_list",
+                    argumentsJson: JSON.stringify({ todos: tasks }),
+                    preview: `planning ${tasks.length} task(s)`,
+                  })
+                  continue
+                }
+                if (block.name === "TaskUpdate") {
+                  const rawId = inputObj.taskId ?? inputObj.id
+                  const targetId =
+                    typeof rawId === "string" || typeof rawId === "number" ? String(rawId) : ""
+                  const tasks = [...(this.#tasksByKey.get(session.key) ?? [])].map((t) => ({
+                    ...t,
+                  }))
+                  const found = tasks.find((t) => t.id === targetId)
+                  if (found) {
+                    const rawStatus =
+                      typeof inputObj.status === "string" ? inputObj.status.trim() : ""
+                    if (rawStatus === "deleted") {
+                      found.status = "cancelled"
+                    } else if (VALID_TODO_STATUSES.has(rawStatus)) {
+                      found.status = rawStatus
+                    }
+                    const nextTitle =
+                      typeof inputObj.subject === "string" && inputObj.subject.trim()
+                        ? inputObj.subject.trim()
+                        : typeof inputObj.description === "string" && inputObj.description.trim()
+                          ? inputObj.description.trim()
+                          : ""
+                    if (nextTitle) found.content = nextTitle
+                    this.#tasksByKey.set(session.key, tasks)
+                  }
+                  const revision = (this.#todoRevisionByKey.get(session.key) ?? 0) + 1
+                  this.#todoRevisionByKey.set(session.key, revision)
+                  turn.toolNames.set(block.id, "todo_list")
+                  turn.todoPayloads.set(block.id, { revision, todos: tasks })
+                  pendingCalls.push({
+                    toolCallId: block.id,
+                    tool: "todo_list",
+                    argumentsJson: JSON.stringify({ todos: tasks }),
+                    preview: `planning ${tasks.length} task(s)`,
+                  })
+                  continue
+                }
                 turn.toolNames.set(block.id, block.name)
-                await turn.callbacks.emit({
-                  type: "tool_started",
+                pendingCalls.push({
                   toolCallId: block.id,
                   tool: block.name,
                   argumentsJson: JSON.stringify(inputObj),
@@ -690,6 +774,11 @@ export class ClaudeAgent implements Agent {
                 }
               }
             }
+            if (pendingCalls.length === 1) {
+              await turn.callbacks.emit({ type: "tool_started", ...pendingCalls[0] })
+            } else if (pendingCalls.length > 1) {
+              await turn.callbacks.emit({ type: "tool_batch_started", calls: pendingCalls })
+            }
             continue
           }
 
@@ -705,6 +794,7 @@ export class ClaudeAgent implements Agent {
               const tool = turn.toolNames.get(toolCallId) ?? "tool"
               const todoPayload = turn.todoPayloads.get(toolCallId)
               if (todoPayload && !block.is_error) {
+                turn.emittedToolEnds.add(toolCallId)
                 await turn.callbacks.emit({
                   type: "tool_completed",
                   toolCallId,
@@ -738,7 +828,8 @@ export class ClaudeAgent implements Agent {
               turn.pendingThinking = ""
               await turn.callbacks.emit({ type: "reasoning", text })
             }
-            const usage = sumUsage(msg.usage)
+            const usage = addUsage(turn.accumulatedUsage, sumUsage(msg.usage))
+            turn.accumulatedUsage = usage
             const sessionId = session.agentSessionId
             if (turn.stopping || turn.callbacks.isStopping()) {
               // Task 1 finding #4: suppress Claude's `[ede_diagnostic]` string on intentional interrupt.
@@ -768,6 +859,22 @@ export class ClaudeAgent implements Agent {
               })
               this.#closeSession(session)
               return
+            }
+            const queuedTurns =
+              typeof msg.queued_turn_count === "number" && Number.isFinite(msg.queued_turn_count)
+                ? msg.queued_turn_count
+                : 0
+            if (
+              turn.output.length === turn.outputAtLastResult &&
+              typeof msg.result === "string" &&
+              msg.result
+            ) {
+              turn.output += msg.result
+              await turn.callbacks.emit({ type: "delta", text: msg.result })
+            }
+            turn.outputAtLastResult = turn.output.length
+            if (queuedTurns > 0) {
+              continue
             }
             const finalOutput = turn.output || (typeof msg.result === "string" ? msg.result : "")
             await this.#finishTurn(session, turn, {
@@ -871,6 +978,7 @@ export class ClaudeAgent implements Agent {
       clarifyToolIds: new Set(),
       toolNames: new Map(),
       todoPayloads: new Map(),
+      outputAtLastResult: 0,
       stopping: false,
       settled: false,
       resolveDone,
