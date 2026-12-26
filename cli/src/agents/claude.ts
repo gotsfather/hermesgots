@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import {
   query as sdkQuery,
@@ -213,6 +214,7 @@ interface ActiveClaudeTurn {
   pendingThinking: string
   emittedThinkingForMsg: Set<string>
   streamedTextForMsg: Set<string>
+  currentStreamMsgId: string
   emittedToolStarts: Set<string>
   emittedToolEnds: Set<string>
   clarifyToolIds: Set<string>
@@ -229,6 +231,7 @@ interface WarmSession {
   mode: PermissionMode
   model?: string
   agentSessionId?: string
+  childPid?: number
   channel: AsyncChannel<SDKUserMessage>
   query: Query
   abortController: AbortController
@@ -498,6 +501,27 @@ export class ClaudeAgent implements Agent {
       ...(request.model ? { model: request.model } : {}),
       abortController,
       canUseTool,
+      spawnClaudeCodeProcess: (spawnOpts) => {
+        const child = spawn(spawnOpts.command, spawnOpts.args, {
+          cwd: spawnOpts.cwd,
+          env: spawnOpts.env,
+          signal: spawnOpts.signal,
+          stdio: ["pipe", "pipe", "pipe"],
+        })
+        child.stderr?.resume()
+        if (typeof child.pid === "number") {
+          const pid = child.pid
+          session.childPid = pid
+          child.once("exit", () => {
+            if (session.childPid === pid) session.childPid = undefined
+          })
+          const active = session.activeTurn
+          if (active && !active.settled) {
+            active.callbacks.emit({ type: "child_pid", pid }).catch(() => {})
+          }
+        }
+        return child
+      },
     }
 
     session.query = this.#queryFn({ prompt: channel, options: queryOptions })
@@ -540,7 +564,14 @@ export class ClaudeAgent implements Agent {
 
           if (msg.type === "stream_event" && isPlainRecord(msg.event)) {
             const ev = msg.event
-            const msgId = typeof msg.api_message_id === "string" ? msg.api_message_id : ""
+            if (ev.type === "message_start" && isPlainRecord(ev.message)) {
+              if (typeof ev.message.id === "string") {
+                turn.currentStreamMsgId = ev.message.id
+              }
+            }
+            const msgId =
+              (typeof msg.api_message_id === "string" && msg.api_message_id) ||
+              turn.currentStreamMsgId
             if (ev.type === "content_block_delta" && isPlainRecord(ev.delta)) {
               if (ev.delta.type === "text_delta" && typeof ev.delta.text === "string") {
                 const byteLen = Buffer.byteLength(ev.delta.text, "utf8")
@@ -565,6 +596,8 @@ export class ClaudeAgent implements Agent {
                 turn.pendingThinking = ""
                 await turn.callbacks.emit({ type: "reasoning", text })
               }
+            } else if (ev.type === "message_stop") {
+              turn.currentStreamMsgId = ""
             }
             // Ignore stream_event content_block_start for tool_use: its input is `{}` (Task 1 finding #1).
             continue
@@ -626,9 +659,12 @@ export class ClaudeAgent implements Agent {
               if (turn.clarifyToolIds.has(toolCallId) || turn.emittedToolEnds.has(toolCallId)) {
                 continue
               }
-              turn.emittedToolEnds.add(toolCallId)
               const tool = turn.toolNames.get(toolCallId) ?? "tool"
               const result = toolResultText(block.content)
+              if (Buffer.byteLength(result, "utf8") > this.#maxLineBytes) {
+                throw new Error("Agent output exceeded the maximum allowed size.")
+              }
+              turn.emittedToolEnds.add(toolCallId)
               await turn.callbacks.emit({
                 type: "tool_completed",
                 toolCallId,
@@ -664,7 +700,10 @@ export class ClaudeAgent implements Agent {
               const errors = Array.isArray(msg.errors)
                 ? msg.errors.filter((e): e is string => typeof e === "string" && Boolean(e.trim()))
                 : []
-              const rawError = errors.join("; ") || String(msg.subtype || "Claude Code failed")
+              const resultMsg =
+                typeof msg.result === "string" && msg.result.trim() ? msg.result.trim() : ""
+              const rawError =
+                errors.join("; ") || resultMsg || String(msg.subtype || "Claude Code failed")
               await this.#finishTurn(session, turn, {
                 type: "failed",
                 error: classifyClaudeError(rawError),
@@ -742,7 +781,20 @@ export class ClaudeAgent implements Agent {
     ) {
       const prevSessionId = session?.agentSessionId
       if (session) this.#closeSession(session)
-      session = this.#createSession(key, request, mode, request.resumeSessionId ?? prevSessionId)
+      try {
+        session = this.#createSession(key, request, mode, request.resumeSessionId ?? prevSessionId)
+      } catch (err) {
+        const done = Promise.resolve()
+          .then(() =>
+            callbacks.emit({
+              type: "failed",
+              error: classifyClaudeError(err),
+              sessionId: request.resumeSessionId ?? prevSessionId,
+            }),
+          )
+          .catch(() => {})
+        return { done, stop: async () => {} }
+      }
       created = true
     } else {
       this.#clearIdle(session)
@@ -758,6 +810,7 @@ export class ClaudeAgent implements Agent {
       pendingThinking: "",
       emittedThinkingForMsg: new Set(),
       streamedTextForMsg: new Set(),
+      currentStreamMsgId: "",
       emittedToolStarts: new Set(),
       emittedToolEnds: new Set(),
       clarifyToolIds: new Set(),
@@ -768,6 +821,9 @@ export class ClaudeAgent implements Agent {
       done,
     }
     session.activeTurn = turn
+    if (typeof session.childPid === "number") {
+      turn.callbacks.emit({ type: "child_pid", pid: session.childPid }).catch(() => {})
+    }
 
     if (created) {
       this.#startPump(session)

@@ -338,6 +338,30 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
         } as unknown as SDKMessage)
         return
       }
+      if (prompt === "err-signed-out-success") {
+        out.push({
+          type: "result",
+          subtype: "success",
+          is_error: true,
+          duration_ms: 10,
+          duration_api_ms: 0,
+          num_turns: 0,
+          result: "Not logged in · Please run /login",
+          stop_reason: null,
+          total_cost_usd: 0,
+          session_id: sessionId,
+          usage: {
+            input_tokens: 0,
+            cache_creation_input_tokens: 0,
+            cache_read_input_tokens: 0,
+            output_tokens: 0,
+          },
+          modelUsage: {},
+          permission_denials: [],
+          uuid: randomUUID(),
+        } as unknown as SDKMessage)
+        return
+      }
       if (prompt === "err-crash") {
         emitTextDelta("Partial ", msgId)
         out.fail(new Error("Claude Code process exited with code 1"))
@@ -350,6 +374,105 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
       }
       if (prompt === "err-oversized") {
         emitTextDelta("x".repeat(fakeOptions.oversizedBytes ?? 5 * 1024 * 1024), msgId)
+        return
+      }
+      if (prompt === "err-oversized-tool-result") {
+        emitToolUseAndResult(
+          `toolu_${randomUUID().slice(0, 8)}`,
+          "Bash",
+          { command: "cat huge" },
+          "y".repeat(fakeOptions.oversizedBytes ?? 5 * 1024 * 1024),
+        )
+        emitSuccessResult("done")
+        return
+      }
+      if (prompt === "two-approvals") {
+        const canUse = params.options?.canUseTool
+        const [r1, r2] = canUse
+          ? await Promise.all([
+              canUse(
+                "Bash",
+                { command: "echo one" },
+                {
+                  signal: new AbortController().signal,
+                  toolUseID: `toolu_${randomUUID().slice(0, 8)}`,
+                  requestId: randomUUID(),
+                },
+              ),
+              canUse(
+                "Bash",
+                { command: "echo two" },
+                {
+                  signal: new AbortController().signal,
+                  toolUseID: `toolu_${randomUUID().slice(0, 8)}`,
+                  requestId: randomUUID(),
+                },
+              ),
+            ])
+          : [null, null]
+        permissionResults.push({ toolName: "Bash", result: r1 }, { toolName: "Bash", result: r2 })
+        const reply = `${r1?.behavior},${r2?.behavior}`
+        emitTextDelta(reply, msgId)
+        emitSuccessResult(reply)
+        return
+      }
+      if (prompt === "stream-message-start-dedup") {
+        // Real stream_event frames carry message.id on message_start, not api_message_id.
+        out.push({
+          type: "stream_event",
+          event: { type: "message_start", message: { id: msgId } },
+          parent_tool_use_id: null,
+          uuid: randomUUID(),
+          session_id: sessionId,
+        } as unknown as SDKMessage)
+        out.push({
+          type: "stream_event",
+          event: {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "text_delta", text: "Hello" },
+          },
+          parent_tool_use_id: null,
+          uuid: randomUUID(),
+          session_id: sessionId,
+        } as unknown as SDKMessage)
+        out.push({
+          type: "stream_event",
+          event: { type: "message_stop" },
+          parent_tool_use_id: null,
+          uuid: randomUUID(),
+          session_id: sessionId,
+        } as unknown as SDKMessage)
+        out.push({
+          type: "assistant",
+          message: {
+            id: msgId,
+            role: "assistant",
+            content: [{ type: "text", text: "Hello" }],
+          },
+          parent_tool_use_id: null,
+          uuid: randomUUID(),
+          session_id: sessionId,
+        } as unknown as SDKMessage)
+        emitSuccessResult("Hello")
+        return
+      }
+      if (prompt === "spawn-child") {
+        const spawner = params.options?.spawnClaudeCodeProcess
+        if (spawner) {
+          const child = spawner({
+            command: process.execPath,
+            args: ["-e", "setTimeout(() => {}, 150)"],
+            cwd: params.options?.cwd,
+            env: { ...process.env },
+            signal: new AbortController().signal,
+          })
+          await new Promise((resolve) => {
+            child.once("exit", () => resolve(undefined))
+          })
+        }
+        emitTextDelta("spawned", msgId)
+        emitSuccessResult("spawned")
         return
       }
 

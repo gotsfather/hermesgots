@@ -439,3 +439,155 @@ test("Task 1 regressions: tool preview, summed cache tokens, suppressed [ede_dia
     await rtAuto.cleanup()
   }
 })
+
+test("PR #551 review fixes: is_error success result, parallel approvals, message_start dedup, child_pid, sync query throw, and oversized tool_result", async () => {
+  // 1) SDKResultSuccess with is_error: true carrying message in result (no errors array).
+  const rt1 = await createClaudeRuntime()
+  try {
+    const runId = await postRun(
+      rt1.connection,
+      { session_id: "gots-551-err", input: [{ role: "user", content: "err-signed-out-success" }] },
+      "idem-551-err",
+    )
+    const events = []
+    await followRun(rt1.connection, runId, (ev) => events.push(ev))
+    assert.equal(events.at(-1).event, "run.failed")
+    assert.match(String(events.at(-1).error ?? ""), /not signed in/i)
+  } finally {
+    await rt1.cleanup()
+  }
+
+  // 2) Parallel tool approvals both appear in pending_controls and complete when both answered.
+  const rt2 = await createClaudeRuntime()
+  try {
+    const runId = await postRun(
+      rt2.connection,
+      { session_id: "gots-551-pa", input: [{ role: "user", content: "two-approvals" }] },
+      "idem-551-pa",
+    )
+    let snap
+    for (let i = 0; i < 40; i++) {
+      snap = await readRunState(rt2.connection, runId)
+      if (snap.pending_controls.length === 2) break
+      await sleep(25)
+    }
+    assert.equal(snap.pending_controls.length, 2)
+    for (const ctrl of snap.pending_controls) {
+      const res = await fetch(`${rt2.url}/v1/runs/${runId}/approval`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${rt2.key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          request_id: ctrl.prompt_id,
+          execution_generation: ctrl.execution_generation,
+          choice: "once",
+        }),
+      })
+      assert.equal(res.status, 200)
+    }
+    const events = []
+    await followRun(rt2.connection, runId, (ev) => events.push(ev))
+    assert.equal(events.at(-1).event, "run.completed")
+    assert.equal(events.at(-1).output, "allow,allow")
+  } finally {
+    await rt2.cleanup()
+  }
+
+  // 3) Duplicate-text dedup uses stream_event message_start.message.id without api_message_id.
+  const rt3 = await createClaudeRuntime()
+  try {
+    const runId = await postRun(
+      rt3.connection,
+      {
+        session_id: "gots-551-dedup",
+        input: [{ role: "user", content: "stream-message-start-dedup" }],
+      },
+      "idem-551-dedup",
+    )
+    const events = []
+    await followRun(rt3.connection, runId, (ev) => events.push(ev))
+    assert.equal(events.at(-1).event, "run.completed")
+    assert.equal(events.at(-1).output, "Hello")
+  } finally {
+    await rt3.cleanup()
+  }
+
+  // 4) Oversized tool_result enforces maxLineBytes and does not persist the oversized row.
+  const rt4 = await createClaudeRuntime({
+    maxLineBytes: 512,
+    fakeOptions: { oversizedBytes: 1024 },
+  })
+  try {
+    const runId = await postRun(
+      rt4.connection,
+      {
+        session_id: "gots-551-toolbig",
+        input: [{ role: "user", content: "err-oversized-tool-result" }],
+      },
+      "idem-551-toolbig",
+    )
+    const events = []
+    await followRun(rt4.connection, runId, (ev) => events.push(ev))
+    assert.equal(events.at(-1).event, "run.failed")
+    assert.match(String(events.at(-1).error ?? ""), /maximum allowed size/i)
+    const rows = await readTranscript(rt4.connection, "gots-551-toolbig")
+    assert.ok(!rows.some((r) => r.role === "tool" && String(r.content).length >= 1024))
+  } finally {
+    await rt4.cleanup()
+  }
+
+  // 5) spawnClaudeCodeProcess emits real child_pid so RunMeta records childPid & childPidStart.
+  const rt5 = await createClaudeRuntime()
+  try {
+    const runId = await postRun(
+      rt5.connection,
+      { session_id: "gots-551-pid", input: [{ role: "user", content: "spawn-child" }] },
+      "idem-551-pid",
+    )
+    let sawPid = false
+    const { readFile } = await import("node:fs/promises")
+    for (let i = 0; i < 30; i++) {
+      try {
+        const meta = JSON.parse(
+          await readFile(
+            path.join(rt5.home, "profiles", "default", "runs", runId, "meta.json"),
+            "utf8",
+          ),
+        )
+        if (meta.childPid && meta.childPidStart) {
+          sawPid = true
+          break
+        }
+      } catch {
+        // Retry until meta exists.
+      }
+      await sleep(15)
+    }
+    await followRun(rt5.connection, runId, () => {})
+    assert.equal(sawPid, true, "expected ClaudeAgent to emit child_pid and record childPidStart")
+  } finally {
+    await rt5.cleanup()
+  }
+
+  // 6) Sync query() throw is returned via handle.done as classified failed event, not thrown.
+  const { ClaudeAgent } = await import("../src/agents/claude.ts")
+  const throwingAgent = new ClaudeAgent({
+    queryFn: () => {
+      throw new Error("Claude Code executable not found")
+    },
+  })
+  const emitted = []
+  const handle = throwingAgent.startTurn(
+    { profile: "default", sessionId: "s-sync", runId: "r-sync", cwd: os.tmpdir(), prompt: "hi" },
+    {
+      emit: async (ev) => {
+        emitted.push(ev)
+      },
+      requestApproval: async () => "deny",
+      requestClarify: async () => null,
+      isStopping: () => false,
+    },
+  )
+  await handle.done
+  assert.equal(emitted.at(-1)?.type, "failed")
+  assert.match(String(emitted.at(-1)?.error ?? ""), /executable not found/i)
+})
