@@ -52,6 +52,10 @@ async function fakeTools({
       const cliDir = fromGitHub ? path.join(installDir, "cli") : installDir
       await mkdir(path.join(cliDir, "dist"), { recursive: true })
       await writeFile(path.join(cliDir, "dist", "main.js"), "")
+      await writeFile(
+        path.join(cliDir, "dist", "build-info.json"),
+        JSON.stringify({ commit: "abc1234", builtAt: "2026-12-26T11:40:00.000Z" }),
+      )
       if (fromGitHub) {
         await writeFile(
           path.join(installDir, "package.json"),
@@ -110,7 +114,10 @@ test("before npm publishing it builds from GitHub, installs the package file and
     const install = tools.calls.find((c) => c.startsWith("npm install -g"))
     assert.match(install, /hermesgots-cli-0\.0\.0\.tgz$/)
     assert.ok(tools.calls.includes("systemctl --user restart gots.service"))
-    assert.match(result.message, /Updated gots to 0\.2\.0 from GitHub gotsfather\/hermesgots/)
+    assert.match(
+      result.message,
+      /Updated gots to 0\.2\.0 · abc1234 from GitHub gotsfather\/hermesgots/,
+    )
     assert.match(result.message, /Restarted gots\.service/)
   } finally {
     await tools.cleanup()
@@ -165,7 +172,7 @@ test("once published it installs from npm, and does nothing when already on the 
       newer.calls.some((c) => c.startsWith("systemctl")),
       false,
     )
-    assert.match(result.message, /Updated gots to 9\.9\.9 from npm\./)
+    assert.match(result.message, /Updated gots to 9\.9\.9 · abc1234 from npm\./)
   } finally {
     await newer.cleanup()
   }
@@ -288,7 +295,7 @@ test("on npm 11 the GitHub path reads the array, and the version is the CLI's, n
       userHome: tools.userHome,
     })
     assert.equal(result.ok, true, result.message)
-    assert.match(result.message, /Updated gots to 0\.3\.1 from GitHub/)
+    assert.match(result.message, /Updated gots to 0\.3\.1 · abc1234 from GitHub/)
   } finally {
     await tools.cleanup()
   }

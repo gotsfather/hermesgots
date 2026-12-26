@@ -6,6 +6,9 @@ import path from "node:path"
 import { promisify } from "node:util"
 import { CLI_VERSION } from "../model/types.ts"
 import { LAUNCHD_LABEL, SYSTEMD_UNIT_NAME } from "../service/manager.ts"
+import { installKind, readBuildInfo, versionLabel } from "../version/version.ts"
+
+export { installKind }
 
 export const PACKAGE_NAME = "@hermesgots/cli"
 export const GITHUB_SOURCE = "github:gotsfather/hermesgots"
@@ -58,14 +61,6 @@ function failureText(err: unknown): string {
   return line || (err instanceof Error ? err.message : String(err))
 }
 
-/** How this copy of gots was installed, judged from where its entry file lives. */
-export function installKind(entryPath: string): "npx" | "global" | "checkout" {
-  const parts = path.resolve(entryPath).split(path.sep)
-  if (parts.includes("_npx")) return "npx"
-  if (parts.includes("node_modules")) return "global"
-  return "checkout"
-}
-
 async function publishedVersion(exec: UpdateExec): Promise<string | null> {
   try {
     const { stdout } = await exec("npm", ["view", PACKAGE_NAME, "version"])
@@ -114,10 +109,16 @@ async function globalInstall(
   try {
     const root = (await exec("npm", ["root", "-g"])).stdout.trim()
     const dir = path.join(root, PACKAGE_NAME)
-    const nested = path.join(dir, "cli", "package.json")
-    const raw = await readFile(existsSync(nested) ? nested : path.join(dir, "package.json"), "utf8")
+    const nested = path.join(dir, "cli")
+    const cliDir = existsSync(path.join(nested, "package.json")) ? nested : dir
+    const raw = await readFile(path.join(cliDir, "package.json"), "utf8")
     const version = (JSON.parse(raw) as { version?: unknown }).version
-    return { version: typeof version === "string" ? version : null, dir }
+    if (typeof version !== "string") return { version: null, dir }
+    // Named with its commit, as `gots --version` and the app's About line name theirs.
+    return {
+      version: versionLabel(version, readBuildInfo(path.join(cliDir, "dist", "main.js"))),
+      dir,
+    }
   } catch {
     return { version: null, dir: null }
   }

@@ -5,6 +5,7 @@ import { chmodSync } from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { writeBuildInfo } from "./build-info.mjs"
 
 if (process.env.NETLIFY) {
   process.stdout.write("Skipping the Gots CLI build on Netlify.\n")
@@ -17,3 +18,4 @@ execFileSync(process.execPath, [tsc, "-p", path.join(root, "cli", "tsconfig.buil
   stdio: "inherit",
 })
 chmodSync(path.join(root, "cli", "dist", "main.js"), 0o755)
+writeBuildInfo(path.join(root, "cli"))
