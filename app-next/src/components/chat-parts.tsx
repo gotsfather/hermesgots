@@ -562,6 +562,7 @@ export function Failed({
         text={words.detail ? `${words.line}\n\n${words.detail}` : words.line}
         at={at}
         onRetry={onRetry}
+        now={now}
       />
     </div>
   )

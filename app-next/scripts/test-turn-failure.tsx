@@ -57,6 +57,22 @@ test("a host failure's typed fields reach the failed turn and its row", () => {
   })
 })
 
+test("a notice row with no time takes its age from when the host said the run gave up", () => {
+  let state = reduce(initial, {
+    type: "transcript",
+    more: false,
+    rows: [
+      row(1, "user", "Check the backup"),
+      row(2, "assistant", "Your request was not processed.", { display_kind: "failed_turn" }),
+    ],
+  })
+  assert.equal(threadTurns(state)[0].failedAt, undefined, "the notice row says no time")
+  state = reduce(state, { type: "host-failure", text: "429 from the provider", at: 100_000 })
+  const turns = threadTurns(state)
+  assert.equal(turns[0].failedAt, 100_000)
+  assert.equal(chatRows({ turns, now: NOW }).at(-1).at, 100_000)
+})
+
 test("a host failure with words alone leaves the turn and row as an older host's", () => {
   let state = reduce(initial, {
     type: "transcript",
@@ -106,6 +122,7 @@ test("a failed turn ends on a reply's row, with Try again in the thread symbol's
     </VoiceProvider>,
     async () => {
       assert.deepEqual(strip(), ["Copy this text", "Read it aloud", "Try again", "time"])
+      assert.equal(find("time")?.textContent, "5m ago", "the age reads against the pinned clock")
       assert.equal(find('button[aria-label="Make it a thread"]'), null, "nothing to quote")
       assert.equal(
         [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Try again"),

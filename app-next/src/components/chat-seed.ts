@@ -53,6 +53,8 @@ export type ChatItem =
       /** How long before the board is drawn a limit resets, in ms. */
       resetsIn?: number
       attempts?: number
+      /** How long before the board is drawn the host gave up, in ms. */
+      ago?: number
     }
 
 export type ChatStart =
@@ -718,7 +720,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
       return {
         items: [
           { k: "day", t: "Today" },
-          { k: "me", t: "Check last night's backup report." },
+          { k: "me", t: "Check last night's backup report.", ago: 3 * MINUTE },
           {
             k: "failed",
             t: "You have used up this account's usage for now. It comes back at 14:00 UTC.",
@@ -726,6 +728,7 @@ export function chatSeed(start: ChatStart, name: string): ChatSeed {
             retryable: true,
             resetsIn: 12 * MINUTE,
             attempts: 2,
+            ago: 2 * MINUTE,
           },
         ],
       }

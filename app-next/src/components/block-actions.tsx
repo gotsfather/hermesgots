@@ -42,6 +42,7 @@ function Actions({
   thread,
   onThread,
   onRetry,
+  now: pinned,
   side,
 }: {
   id: string
@@ -54,13 +55,16 @@ function Actions({
   onThread?: (quote: string) => void
   /** Asks a failed turn again: a play symbol where the thread symbol stands. */
   onRetry?: () => void
+  /** Pins the clock the age is read against, for a test or a story. */
+  now?: number
   /** Which edge the row sits on: a reply's start, or your own message's end. */
   side: "start" | "end"
 }) {
   const host = useContext(Voice)
   const { copied, noteCopied } = useCopied()
   const speaking = useSpeaking(id)
-  const now = useNow(at !== undefined)
+  const clock = useNow(at !== undefined && pinned === undefined)
+  const now = pinned ?? clock
   // A message that leaves the thread — a chat left, another one opened — takes its sound with it.
   useEffect(() => () => stopSpeaking(id), [id])
   const prose = side === "end" || carriesProse(text)
@@ -192,13 +196,15 @@ export function FailedActions({
   text,
   at,
   onRetry,
+  now,
 }: {
   id: string
   text: string
   at?: number
   onRetry?: () => void
+  now?: number
 }) {
-  return <Actions id={id} text={text} at={at} onRetry={onRetry} side="start" />
+  return <Actions id={id} text={text} at={at} onRetry={onRetry} now={now} side="start" />
 }
 
 /** Your own message ends on the same row reversed: its age, Read it aloud and Copy. */
