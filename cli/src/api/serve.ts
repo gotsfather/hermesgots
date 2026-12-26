@@ -1,21 +1,55 @@
 import { serve } from "@hono/node-server"
+import type { Agent } from "../agents/types.ts"
+import { SYSTEM_CLOCK, type Clock } from "../model/runs.ts"
+import { RunStore } from "../runs/store.ts"
+import { RunSupervisor } from "../runs/supervisor.ts"
 import { acquireServiceLock } from "../store/fs.ts"
-import { lockPath } from "../store/paths.ts"
 import { HostStore } from "../store/host-store.ts"
+import { lockPath } from "../store/paths.ts"
 import { createApp } from "./app.ts"
 
 export interface RunningServer {
   port: number
   hostname: "127.0.0.1"
+  pruneOldEvents(): Promise<number>
   close(): Promise<void>
 }
 
 export async function startServer(options: {
   store: HostStore
   port?: number
+  agents?: Partial<Record<"claude" | "codex", Agent>>
+  keepaliveMs?: number
+  clock?: Clock
+  maxRunningAgents?: number
+  maxOpenStreams?: number
+  maxClientQueue?: number
 }): Promise<RunningServer> {
   const releaseLock = await acquireServiceLock(lockPath(options.store.home))
-  const app = createApp({ store: options.store })
+  const clock = options.clock ?? SYSTEM_CLOCK
+  const runStore = new RunStore(options.store.home, clock)
+  const supervisor = new RunSupervisor({
+    hostStore: options.store,
+    runStore,
+    agents: options.agents ?? {},
+    clock,
+    maxRunningAgents: options.maxRunningAgents,
+    maxOpenStreams: options.maxOpenStreams,
+    maxClientQueue: options.maxClientQueue,
+  })
+
+  try {
+    await supervisor.recoverOnStartup()
+  } catch (err) {
+    await releaseLock()
+    throw err
+  }
+
+  const app = createApp({
+    store: options.store,
+    supervisor,
+    keepaliveMs: options.keepaliveMs,
+  })
   const port = options.port ?? 8765
 
   let httpServer: ReturnType<typeof serve>
@@ -32,6 +66,7 @@ export async function startServer(options: {
       server.once("error", reject)
     })
   } catch (err) {
+    await supervisor.shutdown()
     await releaseLock()
     throw err
   }
@@ -43,9 +78,11 @@ export async function startServer(options: {
   return {
     port: actualPort,
     hostname: "127.0.0.1",
+    pruneOldEvents: () => supervisor.pruneOldEvents(),
     async close() {
       if (closed) return
       closed = true
+      await supervisor.shutdown()
       await new Promise<void>((resolve) => {
         httpServer.close(() => resolve())
       })

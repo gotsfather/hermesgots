@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import readline from "node:readline/promises"
+import { FakeAgent } from "./agents/fake.ts"
+import type { Agent } from "./agents/types.ts"
 import { startServer } from "./api/serve.ts"
 import { resolveLinkUrl, rotateKeys, runLink } from "./link/link.ts"
 import type { AgentKind } from "./model/types.ts"
@@ -92,7 +94,13 @@ async function cmdServe(args: string[]): Promise<number> {
     return 2
   }
   const store = await HostStore.open(home)
-  const server = await startServer({ store, port })
+  const agents: Partial<Record<"claude" | "codex", Agent>> = {}
+  if (process.env.GOTS_FAKE_AGENTS === "1") {
+    const fake = new FakeAgent()
+    agents.claude = fake
+    agents.codex = fake
+  }
+  const server = await startServer({ store, port, agents })
   process.stdout.write(`gots listening on http://${server.hostname}:${server.port}\n`)
 
   await new Promise<void>((resolve) => {

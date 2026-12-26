@@ -14,7 +14,7 @@ export function errorJson(
   if (options.code) error.code = options.code
   const body: { error: { message: string; code?: string }; syncServer?: string } = { error }
   if (options.syncServer) body.syncServer = options.syncServer
-  return c.json(body, status as 400 | 401 | 403 | 404 | 409 | 412 | 413 | 500)
+  return c.json(body, status as 400 | 401 | 403 | 404 | 409 | 412 | 413 | 429 | 500 | 503)
 }
 
 export function constantTimeEqual(a: string, b: string): boolean {
