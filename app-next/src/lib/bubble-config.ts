@@ -4,7 +4,7 @@
  * Import-free but for the host's route rule, so the unit tier pins both without a phone.
  */
 import { localTakeLogBot, type LogBot } from "./dictation-log.ts"
-import { faceOf } from "./face.ts"
+import { faceOf, savedFace } from "./face.ts"
 import { pluginRoot } from "./host-url.ts"
 
 /** What the host's `info` says about dictation: its bound on a Confirm and whether it leaves. */
@@ -107,7 +107,7 @@ export function bubbleBlock(
     vocabulary: bot.vocabulary ?? [],
     waitMs,
     cloud: info?.cloud === true,
-    face: faceOf(bot.face, bot.id),
+    face: savedFace(faceOf(bot.face, bot.id, bot.runtime)),
     ...(log && log.id !== bot.id && hasBubbleHost(log)
       ? { logRoot: pluginRoot(log.baseUrl), logKey: log.apiKey, logProfileId: log.id }
       : {}),

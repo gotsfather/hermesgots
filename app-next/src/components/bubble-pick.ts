@@ -39,7 +39,7 @@ export function pickHosts(bots: Profile[], lines: Record<string, string>): Bubbl
     list.push({
       id: bot.id,
       name: bot.name,
-      face: faceOf(bot.face, bot.id),
+      face: faceOf(bot.face, bot.id, bot.runtime),
       speech: lines[bot.id] ?? "Checking…",
     })
     byHost.set(host, list)

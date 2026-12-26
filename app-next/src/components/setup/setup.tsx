@@ -67,7 +67,7 @@ export function Setup() {
   const views: BotView[] = bots.map((p) => ({
     id: p.id,
     name: p.name,
-    face: faceOf(p.face, p.id),
+    face: faceOf(p.face, p.id, p.runtime),
     host: hostLabel(p.baseUrl),
     answer: answers[p.id],
   }))
@@ -86,7 +86,7 @@ export function Setup() {
   const flow = setupFlow(Boolean(first?.face))
   const otherFaces = (profiles ?? [])
     .filter((p) => p.id !== first?.id)
-    .map((p) => faceOf(p.face, p.id))
+    .map((p) => faceOf(p.face, p.id, p.runtime))
   const used = new Set(otherFaces.map(faceType))
   const pickFace =
     first && firstView

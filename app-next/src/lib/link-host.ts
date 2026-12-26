@@ -277,6 +277,7 @@ function botRow(address: string, key: string, info: HostInfo, hostId: string | u
     model: "hermes-agent",
     botId: "bubble",
     ...(hostId ? { hostId } : {}),
+    ...(info.runtime ? { runtime: info.runtime } : {}),
     hermesProfile: info.profile,
     createdAt: at,
     updatedAt: at,

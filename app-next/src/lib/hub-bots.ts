@@ -39,7 +39,7 @@ export function hubBot(profile: Profile, answers?: boolean): Bot {
     presence: answers === false ? "offline" : "idle",
     // The hub knows only whether the host answers, never when it was last seen.
     ...(answers === false ? { status: "Offline" } : {}),
-    face: faceOf(profile.face, profile.id),
+    face: faceOf(profile.face, profile.id, profile.runtime),
   }
 }
 

@@ -3,6 +3,8 @@
  * coins draw it. A colour, eyes, a finish, a shape and a tone, each a row of 44 px radios with a
  * name, and Shuffle, which also turns the edge. A pick another bot already wears says so, since a
  * new look should be one no other bot has. Save keeps it on the bot's profile, synced to every device.
+ * A Claude or Codex bot wears its agent's outline, so its maker offers no shape: everything else is
+ * the owner's, as on any coin.
  * The profile board draws this same maker, so the face picked here is the face shown everywhere.
  */
 import { ShuffleIcon } from "lucide-react"
@@ -10,7 +12,7 @@ import { useState, type ReactNode } from "react"
 
 import { BotCoin } from "@/components/bot-coin"
 import { HUB_CLASS, HUES, hubStyle } from "@/components/coin"
-import { EYES, FINISHES, LOBES, sameFace, type Face } from "@/lib/face"
+import { EYES, FINISHES, LOBES, sameFace, savedFace, type Face } from "@/lib/face"
 import { faceType, shuffledFace } from "@/lib/new-face"
 import { cn } from "@/lib/utils"
 
@@ -116,21 +118,23 @@ export function FaceMaker({
             </Radio>
           ))}
         </Choices>
-        <Choices label="Shape">
-          {LOBES.map((lobes) => {
-            const label = lobes ? `${lobes} bumps` : "Circle"
-            return (
-              <Radio
-                key={lobes}
-                label={label}
-                on={face.lobes === lobes}
-                onPick={() => set({ lobes })}
-              >
-                <BotCoin face={{ ...face, lobes }} label={label} size={36} still />
-              </Radio>
-            )
-          })}
-        </Choices>
+        {!face.shape && (
+          <Choices label="Shape">
+            {LOBES.map((lobes) => {
+              const label = lobes ? `${lobes} bumps` : "Circle"
+              return (
+                <Radio
+                  key={lobes}
+                  label={label}
+                  on={face.lobes === lobes}
+                  onPick={() => set({ lobes })}
+                >
+                  <BotCoin face={{ ...face, lobes }} label={label} size={36} still />
+                </Radio>
+              )
+            })}
+          </Choices>
+        )}
         <Choices label="Tone">
           {(["solid", "light"] as const).map((tone) => {
             const label = tone === "solid" ? "Solid" : "Light"
@@ -153,7 +157,7 @@ export function FaceMaker({
         <button
           type="button"
           disabled={!changed}
-          onClick={() => onSave(face)}
+          onClick={() => onSave(savedFace(face))}
           className="h-11 rounded-full bg-(--hub) px-5 font-semibold whitespace-nowrap text-primary-foreground disabled:opacity-50"
         >
           Save
