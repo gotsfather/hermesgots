@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import type { Clock } from "../model/runs.ts"
+import { InvalidRunInputError, type Clock } from "../model/runs.ts"
 import { SCHEMA_VERSION } from "../model/types.ts"
 import { readSchemaJson, writeJsonAtomic, WriteQueue } from "../store/fs.ts"
 import { queuePath } from "../store/paths.ts"
@@ -92,6 +92,16 @@ export class QueueStore {
     return { items, sent, paused: state.paused }
   }
 
+  async listWaitingSessions(profile: string): Promise<string[]> {
+    const file = await this.#read(profile)
+    return Object.entries(file.sessions)
+      .filter(
+        ([, state]) => !state.paused && state.items.some((i) => i.run_id === null && !i.error),
+      )
+      .map(([sessionId]) => sessionId)
+      .sort()
+  }
+
   async enqueue(
     profile: string,
     sessionId: string,
@@ -100,7 +110,7 @@ export class QueueStore {
     body: Record<string, unknown>,
   ): Promise<QueuedItem> {
     if (text.length > MAX_QUEUE_TEXT) {
-      throw new Error("Queued message text is too long.")
+      throw new InvalidRunInputError("Queued message text is too long.")
     }
     const target = queuePath(this.home, profile)
     return this.#queue.run(target, async () => {
@@ -195,16 +205,13 @@ export class QueueStore {
     return this.#queue.run(target, async () => {
       const file = await this.#read(profile)
       const state = getSession(file, sessionId)
-      const id = `s_${runId}`
-      if (state.items.some((i) => i.id === id)) return false
-      const minPos = state.items
-        .filter((i) => i.run_id === null)
-        .reduce((min, i) => Math.min(min, i.position), 0)
+      const prefix = `s_${runId}_`
+      const id = `${prefix}${randomUUID().replace(/-/g, "").slice(0, 12)}`
       const trimmed = text.trim()
-      state.items.push({
+      const newItem: QueuedItem = {
         id,
         session_id: sessionId,
-        position: minPos - 1,
+        position: 0,
         text: trimmed,
         attachments: [],
         body: {
@@ -215,7 +222,20 @@ export class QueueStore {
         run_id: null,
         sent_at: null,
         error: null,
-      })
+      }
+      const waiting = state.items
+        .filter((i) => i.run_id === null)
+        .sort((a, b) => a.position - b.position)
+      let insertAt = 0
+      for (let i = 0; i < waiting.length; i++) {
+        if (waiting[i].id.startsWith(prefix)) insertAt = i + 1
+      }
+      waiting.splice(insertAt, 0, newItem)
+      for (let i = 0; i < waiting.length; i++) {
+        waiting[i].position = i + 1
+      }
+      const sent = state.items.filter((i) => i.run_id !== null)
+      state.items = [...sent, ...waiting]
       await writeJsonAtomic(target, file)
       return true
     })

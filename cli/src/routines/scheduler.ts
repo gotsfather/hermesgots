@@ -529,7 +529,7 @@ export class RoutineScheduler {
         sessionId,
         prompt,
         idempotencyKey: `cron:${execId}`,
-        approvalTimeoutMs: this.#approvalTimeoutMs,
+        promptTimeoutMs: this.#approvalTimeoutMs,
       })
 
       await this.#mutate(profile, (file) => {

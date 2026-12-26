@@ -1,7 +1,8 @@
 /**
  * Settings › Developer: this device's app-side feature flags. Its Dictation group holds the Smart
  * Cleanup switch (ADR 0279) and, on a phone or in the Mac app with Smart Cleanup on, the Smart model
- * row that picks which model stands behind Smart (ADR 0318), its Composer group holds the Model selector switch
+ * row that picks which model stands behind Smart (ADR 0318) and the Dictation test that compares them
+ * (ADR 0343), its Composer group holds the Model selector switch
  * (ADR 0299), its External agents group holds the OpenAI & Anthropic agents switch (ADR 0298), and
  * its Browser group holds the Kimi WebBridge switch (ADR 0306), and its Models group opens the
  * provider Speed test (ADR 0330).
@@ -12,6 +13,7 @@ import {
   CableIcon,
   CheckIcon,
   CpuIcon,
+  FlaskConicalIcon,
   SparklesIcon,
   TimerIcon,
 } from "lucide-react"
@@ -38,6 +40,7 @@ export function DeveloperSettings({
   onOpenaiAnthropicAgents,
   onKimiWebBridge,
   onSpeedTest,
+  onDictationTest,
 }: {
   settings?: DeviceSettings
   onSmartCleanup: (on: boolean) => void
@@ -49,6 +52,8 @@ export function DeveloperSettings({
   onKimiWebBridge: (on: boolean) => void
   /** Opens the Speed test page; no row where the page can't be opened. */
   onSpeedTest?: () => void
+  /** Opens the Dictation test page; no row where the device has no models of its own. */
+  onDictationTest?: () => void
 }) {
   const [picking, setPicking] = useState(false)
   const engine = smartEngine(settings?.smartEngine)
@@ -67,6 +72,14 @@ export function DeveloperSettings({
             title="Smart model"
             value={engine.title}
             onClick={() => setPicking(true)}
+          />
+        )}
+        {onDictationTest && (
+          <SettingsRow
+            icon={FlaskConicalIcon}
+            title="Dictation test"
+            sub="The same samples on every model"
+            onClick={onDictationTest}
           />
         )}
       </SettingsSection>

@@ -142,3 +142,28 @@ export async function rotateKeys(home: string): Promise<Record<string, string>> 
   await store.writeKeys({ schema: SCHEMA_VERSION, keys: nextKeys })
   return nextKeys
 }
+
+export async function resolveLinkUrl(options: {
+  explicitUrl?: string
+  assumeYes: boolean
+  isTTY: boolean
+  prompt: (question: string) => Promise<string>
+}): Promise<string> {
+  if (options.explicitUrl !== undefined) return options.explicitUrl
+  if (!options.isTTY || options.assumeYes) {
+    throw new Error(
+      "--url is required when running non-interactively (for example: gots link --url https://my-machine.ts.net). gots serve binds 127.0.0.1:8765, so point a reverse proxy or tunnel at it.",
+    )
+  }
+  const answer = (
+    await options.prompt(
+      "Public HTTPS URL for this host (a reverse proxy or tunnel must point at 127.0.0.1:8765): ",
+    )
+  ).trim()
+  if (!answer) {
+    throw new Error(
+      "A host URL is required. gots serve binds 127.0.0.1:8765, so pass your reverse proxy or tunnel URL.",
+    )
+  }
+  return answer
+}

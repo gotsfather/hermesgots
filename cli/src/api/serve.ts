@@ -27,6 +27,7 @@ export async function startServer(options: {
   clock?: Clock
   maxRunningAgents?: number
   maxOpenStreams?: number
+  maxClientQueue?: number
   routineTimezone?: string
   routineTickMs?: number
   routineApprovalTimeoutMs?: number
@@ -44,6 +45,7 @@ export async function startServer(options: {
     clock,
     maxRunningAgents: options.maxRunningAgents,
     maxOpenStreams: options.maxOpenStreams,
+    maxClientQueue: options.maxClientQueue,
   })
   const scheduler = new RoutineScheduler({
     home: options.store.home,

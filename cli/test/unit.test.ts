@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { test } from "node:test"
+import { resolveLinkUrl } from "../src/link/link.ts"
 import {
   InvalidIdError,
   safeChildPath,
@@ -20,6 +21,7 @@ import { allowedOrigins, deepLink, httpWarning, normalizeExactAddress } from "..
 import {
   acquireServiceLock,
   ensurePrivateDir,
+  readProcessStartId,
   readSchemaJson,
   repairTrailingJsonl,
   StorageCorruptionError,
@@ -175,6 +177,101 @@ test("storage enforces private modes, serialized atomic writes, schema checks, J
     await writeFile(lockPath, JSON.stringify({ pid: 999_999_999, startedAt: 1 }), { mode: 0o600 })
     const release2 = await acquireServiceLock(lockPath)
     await release2()
+  } finally {
+    await rm(tmp, { recursive: true, force: true })
+  }
+})
+
+test("resolveLinkUrl requires --url non-interactively and has no hostname fallback", async () => {
+  assert.equal(
+    await resolveLinkUrl({
+      explicitUrl: "https://my-box.ts.net",
+      assumeYes: false,
+      isTTY: false,
+      prompt: async () => "https://unused.example",
+    }),
+    "https://my-box.ts.net",
+  )
+
+  await assert.rejects(
+    () =>
+      resolveLinkUrl({
+        assumeYes: true,
+        isTTY: true,
+        prompt: async () => "https://unused.example",
+      }),
+    /--url is required/i,
+  )
+
+  await assert.rejects(
+    () =>
+      resolveLinkUrl({
+        assumeYes: false,
+        isTTY: false,
+        prompt: async () => "https://unused.example",
+      }),
+    /--url is required/i,
+  )
+
+  let askedPrompt = ""
+  await assert.rejects(
+    () =>
+      resolveLinkUrl({
+        assumeYes: false,
+        isTTY: true,
+        prompt: async (q) => {
+          askedPrompt = q
+          return "   "
+        },
+      }),
+    /URL is required/i,
+  )
+  assert.match(askedPrompt, /127\.0\.0\.1:8765/)
+  assert.match(askedPrompt, /reverse proxy|tunnel/i)
+
+  assert.equal(
+    await resolveLinkUrl({
+      assumeYes: false,
+      isTTY: true,
+      prompt: async () => "  https://prompted.ts.net  ",
+    }),
+    "https://prompted.ts.net",
+  )
+})
+
+test("acquireServiceLock handles concurrent contenders and PID reuse safely", async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "gots-lock-test-"))
+  try {
+    const lockPath = path.join(tmp, "service.lock")
+    // Concurrent acquire lets exactly one contender win.
+    const results = await Promise.allSettled([
+      acquireServiceLock(lockPath),
+      acquireServiceLock(lockPath),
+    ])
+    const fulfilled = results.filter((r) => r.status === "fulfilled")
+    const rejected = results.filter((r) => r.status === "rejected")
+    assert.equal(fulfilled.length, 1)
+    assert.equal(rejected.length, 1)
+    await (fulfilled[0] as PromiseFulfilledResult<() => Promise<void>>).value()
+
+    // Live PID with matching procStart blocks acquisition.
+    const myStart = await readProcessStartId(process.pid)
+    assert.ok(myStart, "expected procStart for current process")
+    await writeFile(
+      lockPath,
+      JSON.stringify({ pid: process.pid, startedAt: Date.now(), procStart: myStart }),
+      { mode: 0o600 },
+    )
+    await assert.rejects(() => acquireServiceLock(lockPath), /already running/i)
+
+    // Live PID with mismatched procStart (PID reused after crash/reboot) is recovered.
+    await writeFile(
+      lockPath,
+      JSON.stringify({ pid: process.pid, startedAt: Date.now(), procStart: "stale-start-id" }),
+      { mode: 0o600 },
+    )
+    const release = await acquireServiceLock(lockPath)
+    await release()
   } finally {
     await rm(tmp, { recursive: true, force: true })
   }

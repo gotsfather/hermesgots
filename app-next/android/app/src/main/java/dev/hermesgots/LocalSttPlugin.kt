@@ -48,7 +48,7 @@ class LocalSttPlugin : Plugin() {
             return
         }
         if (LocalModelDownloadService.isBusy() ||
-            LocalModelStore.state(context).models.any { it.phase == "downloading" }
+            LocalModelStore.state(context).let { it.models + it.engines }.any { it.phase == "downloading" }
         ) {
             call.reject("A model download is already running.")
             return
@@ -181,19 +181,90 @@ class LocalSttPlugin : Plugin() {
         call.resolve()
     }
 
-    private fun stateObject(): JSObject {
-        val state = LocalModelStore.state(context)
+    /**
+     * Developer › Dictation test: one sample's words through the Smart engine named, downloaded or not
+     * picked, with how long it took once loaded. The engine Smart is on doesn't change.
+     */
+    @PluginMethod
+    fun testClean(call: PluginCall) {
+        val engine = LocalSttModels.SMART_ENGINES.firstOrNull { it.id == call.getString("engine") }
+        val text = call.getString("text").orEmpty()
+        if (engine == null || text.isBlank()) {
+            call.reject("Unknown Smart model.")
+            return
+        }
+        if (!LocalModelStore.isReady(context, LocalSttModels.engineModelId(engine))) {
+            call.reject("Download ${engine.title} first.")
+            return
+        }
+        inBackground(call, "gots-test-clean") {
+            val tidied = LocalSmartEngine.cleanWith(context, engine, text)
+            JSObject()
+                .put("text", tidied?.text ?: text)
+                .put("answered", tidied != null)
+                .put("ms", tidied?.ms ?: 0L)
+        }
+    }
+
+    /** Developer › Dictation test: one sample's audio through the transcription model named. */
+    @PluginMethod
+    fun testHear(call: PluginCall) {
+        val model = call.getString("model")
+        val wav = call.getString("wav").orEmpty()
+        LocalSttEngine.ready(context, model).onFailure { error ->
+            call.reject(error.message ?: "Download the transcription model first.")
+            return
+        }
+        inBackground(call, "gots-test-hear") {
+            LocalSttEngine.makeRoom(context, model)
+            val heard = LocalSttEngine.transcribeWav(context, Base64.decode(wav, Base64.DEFAULT), model)
+            JSObject().put("text", heard.text).put("ms", heard.elapsedMs)
+        }
+    }
+
+    /** The test stopped or finished: only the models this phone dictates with may stay in memory. */
+    @PluginMethod
+    fun testDone(call: PluginCall) {
+        inBackground(call, "gots-test-done") {
+            LocalSmartEngine.closeUnless(BubbleConfig.smartEngine(context).id)
+            LocalSttEngine.closeUnless(LocalModelStore.selected(context))
+            JSObject()
+        }
+    }
+
+    /** Runs `work` off Capacitor's plugin thread and answers the call with it on the main one. */
+    private fun inBackground(call: PluginCall, name: String, work: () -> JSObject) {
+        Thread(
+            {
+                val answer = runCatching(work)
+                Handler(Looper.getMainLooper()).post {
+                    answer
+                        .onSuccess { call.resolve(it) }
+                        .onFailure { call.reject(it.message ?: "The model couldn't run.") }
+                }
+            },
+            name,
+        ).start()
+    }
+
+    private fun statuses(list: List<LocalSttModels.ModelStatus>): JSArray {
         val models = JSArray()
-        for (one in state.models) {
+        for (one in list) {
             val item = JSObject().put("id", one.id).put("phase", one.phase)
             one.progress?.let { item.put("progress", it) }
             one.error?.let { item.put("error", it) }
             models.put(item)
         }
+        return models
+    }
+
+    private fun stateObject(): JSObject {
+        val state = LocalModelStore.state(context)
         return JSObject()
             .put("recommended", state.recommended)
             .put("selected", state.selected ?: JSONObject.NULL)
-            .put("models", models)
+            .put("models", statuses(state.models))
+            .put("engines", statuses(state.engines))
             .put("cleanup", state.cleanup)
             .put("smartEngine", BubbleConfig.smartEngine(context).id)
     }

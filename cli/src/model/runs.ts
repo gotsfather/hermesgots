@@ -161,6 +161,7 @@ export interface RunMeta {
   usage?: Usage
   idempotencyKey?: string
   childPid?: number
+  childPidStart?: string
   startedAt: number
   endedAt?: number
   lastSeq: number
