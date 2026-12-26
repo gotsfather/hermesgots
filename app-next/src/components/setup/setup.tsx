@@ -96,7 +96,7 @@ export function Setup() {
           ? readyFace(coin)
           : newFace(first.id, otherFaces)
       : undefined
-  const botName = nameDraft ?? first?.name ?? "Hermes"
+  const botName = nameDraft ?? first?.name ?? "Bot"
 
   const finish = async () => {
     await writeSetting("setupDone", true)
@@ -134,11 +134,11 @@ export function Setup() {
   const copy: Record<Step, { h: string; s: string }> = {
     welcome: {
       h: "All your bots. One app.",
-      s: "Talk to your Hermes bots and see what they’re up to",
+      s: "Talk to your bots and see what they’re up to",
     },
-    link: { h: "Link your host", s: "Run this where Hermes runs" },
+    link: { h: "Link your host", s: "Run on your computer" },
     found: {
-      h: `${firstView?.name ?? "Hermes"} is here`,
+      h: `${firstView?.name ?? "Your bot"} is here`,
       s: `${views.length} ${views.length === 1 ? "bot" : "bots"} joined from ${hosts.join(" and ")}`,
     },
     meet: { h: "Make it yours", s: "Pick a face and a name. Change them any time." },
@@ -302,31 +302,51 @@ export function Setup() {
   )
 }
 
-/** The command that links a host, and inline entry for a host whose QR code isn't to hand. */
-export function LinkStep() {
-  const command = "hermes gots link"
+/** Flip to true once @hermesgots/cli is published to npm, so the `gots link` row shows. */
+export const SHOW_GOTS_CLI_LINK = false
+
+const LINK_COMMANDS = [
+  { label: "Hermes", command: "hermes gots link", cli: false },
+  { label: "Gots CLI", command: "gots link", cli: true },
+] as const
+
+/** The commands that link a host, and inline entry for a host whose QR code isn't to hand. */
+export function LinkStep({ showGotsCli = SHOW_GOTS_CLI_LINK }: { showGotsCli?: boolean }) {
+  const commands = LINK_COMMANDS.filter(({ cli }) => showGotsCli || !cli)
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative rounded-[18px] bg-terminal py-3.5 pr-[52px] pl-4 font-mono text-xs leading-[1.75] break-all text-terminal-foreground">
-        <div>
-          <span className="text-terminal-prompt">$</span> {command}
-        </div>
-        <button
-          type="button"
-          aria-label="Copy the command"
-          data-sound="none"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(command)
-              play("copy")
-            } catch {
-              tell.error("Couldn’t copy it.")
-            }
-          }}
-          className="absolute top-1.5 right-1.5 flex size-11 items-center justify-center rounded-xl text-terminal-foreground hover:bg-terminal-foreground/10"
-        >
-          <CopyIcon className="size-[18px]" aria-hidden />
-        </button>
+      <div className="overflow-hidden rounded-[18px] bg-terminal font-mono text-xs leading-[1.75] text-terminal-foreground">
+        {commands.map(({ label, command }, index) => (
+          <div
+            key={command}
+            className={`relative flex items-center gap-2 py-3 pr-[52px] pl-4 ${index > 0 ? "border-t border-terminal-foreground/15" : ""}`}
+          >
+            <div className="min-w-0 flex-1 break-all">
+              <div className="font-sans text-[11px] font-medium tracking-wide text-terminal-muted uppercase">
+                {label}
+              </div>
+              <div>
+                <span className="text-terminal-prompt">$</span> {command}
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label={`Copy ${command}`}
+              data-sound="none"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(command)
+                  play("copy")
+                } catch {
+                  tell.error("Couldn’t copy it.")
+                }
+              }}
+              className="absolute top-1/2 right-1.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-xl text-terminal-foreground hover:bg-terminal-foreground/10"
+            >
+              <CopyIcon className="size-[18px]" aria-hidden />
+            </button>
+          </div>
+        ))}
       </div>
       <span className="text-[13px] leading-[1.4] text-muted-foreground">
         Scan the QR code it prints, or enter the address and key.

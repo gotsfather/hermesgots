@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 import readline from "node:readline/promises"
+import { fileURLToPath } from "node:url"
 import { ClaudeAgent } from "./agents/claude.ts"
 import { FakeAgent } from "./agents/fake.ts"
 import type { Agent } from "./agents/types.ts"
 import { startServer } from "./api/serve.ts"
+import { formatDoctor, runDoctor } from "./diagnostics/doctor.ts"
+import { collectStatus, formatStatus } from "./diagnostics/status.ts"
 import { detectInstalledAgents } from "./link/agents.ts"
 import { resolveLinkUrl, rotateKeys, runLink } from "./link/link.ts"
+import { SYSTEM_CLOCK } from "./model/runs.ts"
 import type { AgentKind } from "./model/types.ts"
+import { addProject, ProjectStore, removeProject } from "./projects/store.ts"
+import { runServiceCommand, type ServiceAction } from "./service/manager.ts"
 import { HostStore } from "./store/host-store.ts"
 import { defaultGotsHome } from "./store/paths.ts"
 
@@ -17,6 +23,18 @@ Commands:
       Find installed agents, generate keys, save host config, and print a link + QR code.
   serve [--port 8765]
       Run the loopback HTTP service in the foreground.
+  service <install|uninstall|start|stop|status> [--port 8765]
+      Manage the user background service (systemd on Linux, launchd on macOS).
+  project add <path> [more-paths...] [--name NAME] [--description DESC]
+      Register a local folder or multi-repo project.
+  project list
+      List registered local projects.
+  project remove <id>
+      Unregister a project without deleting files on disk.
+  status [--port 8765]
+      Show host URL, service health, agents, live runs, and next routine.
+  doctor [--port 8765]
+      Check Node, agent versions, sign-in, git, permissions, health, and HTTPS.
   key rotate
       Replace all profile API keys. Linked devices must link again.
 `
@@ -121,6 +139,133 @@ async function cmdServe(args: string[]): Promise<number> {
   return 0
 }
 
+function positionalArgs(args: string[], flagsWithValue: Set<string>): string[] {
+  const out: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (flagsWithValue.has(arg)) {
+      i++
+      continue
+    }
+    if (arg.startsWith("-")) continue
+    out.push(arg)
+  }
+  return out
+}
+
+async function cmdProject(args: string[]): Promise<number> {
+  const [sub, ...rest] = args
+  const home = defaultGotsHome()
+  const store = await HostStore.open(home)
+  const config = await store.readConfig()
+  const profiles =
+    config && config.profiles.length > 0 ? config.profiles.map((p) => p.name) : ["default"]
+
+  if (sub === "add") {
+    const paths = positionalArgs(rest, new Set(["--name", "--description"]))
+    if (paths.length === 0) {
+      process.stderr.write(
+        "Usage: gots project add <path> [more-paths...] [--name NAME] [--description DESC]\n",
+      )
+      return 2
+    }
+    const created = await addProject(home, {
+      paths,
+      name: firstFlag(rest, "--name"),
+      description: firstFlag(rest, "--description"),
+    })
+    process.stdout.write(`Added project ${created.name} (${created.id})\n`)
+    for (const folder of created.folders) {
+      process.stdout.write(`  ${folder.path}\n`)
+    }
+    return 0
+  }
+
+  if (sub === "list") {
+    const ps = new ProjectStore(home, SYSTEM_CLOCK)
+    const { projects } = await ps.listProjects(profiles[0])
+    if (projects.length === 0) {
+      process.stdout.write("No projects registered.\n")
+      return 0
+    }
+    for (const p of projects) {
+      const tag = p.archived ? " [archived]" : ""
+      process.stdout.write(`${p.id}  ${p.name}${tag}\n`)
+      for (const f of p.folders) {
+        process.stdout.write(`  ${f.path}${f.repo ? ` (${f.repo})` : ""}\n`)
+      }
+    }
+    return 0
+  }
+
+  if (sub === "remove") {
+    const id = rest[0]
+    if (!id) {
+      process.stderr.write("Usage: gots project remove <id>\n")
+      return 2
+    }
+    const removed = await removeProject(home, id)
+    if (!removed) {
+      process.stderr.write(`Project not found: ${id}\n`)
+      return 1
+    }
+    process.stdout.write(`Removed project ${id}. Files on disk were left untouched.\n`)
+    return 0
+  }
+
+  process.stderr.write("Usage: gots project <add|list|remove> ...\n")
+  return 2
+}
+
+function parsePort(args: string[]): number | null {
+  const portRaw = firstFlag(args, "--port") ?? "8765"
+  const port = Number(portRaw)
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    process.stderr.write(`Error: invalid port ${portRaw}\n`)
+    return null
+  }
+  return port
+}
+
+const SERVICE_ACTIONS = new Set<ServiceAction>(["install", "uninstall", "start", "stop", "status"])
+
+async function cmdService(args: string[]): Promise<number> {
+  const action = args[0] as ServiceAction | undefined
+  if (!action || !SERVICE_ACTIONS.has(action)) {
+    process.stderr.write(
+      "Usage: gots service <install|uninstall|start|stop|status> [--port 8765]\n",
+    )
+    return 2
+  }
+  const port = parsePort(args.slice(1))
+  if (port === null) return 2
+  const entryPath = fileURLToPath(import.meta.url)
+  const result = await runServiceCommand(action, {
+    home: defaultGotsHome(),
+    port,
+    entryPath,
+  })
+  const stream = result.ok ? process.stdout : process.stderr
+  stream.write(`${result.message}\n`)
+  return result.ok ? 0 : 1
+}
+
+async function cmdStatus(args: string[]): Promise<number> {
+  const port = parsePort(args)
+  if (port === null) return 2
+  const report = await collectStatus({ home: defaultGotsHome(), port })
+  process.stdout.write(formatStatus(report))
+  return 0
+}
+
+async function cmdDoctor(args: string[]): Promise<number> {
+  const port = parsePort(args)
+  if (port === null) return 2
+  const report = await runDoctor({ home: defaultGotsHome(), port })
+  process.stdout.write(formatDoctor(report))
+  return report.ok ? 0 : 1
+}
+
 async function cmdKey(args: string[]): Promise<number> {
   if (args[0] !== "rotate") {
     process.stderr.write("Usage: gots key rotate\n")
@@ -146,6 +291,22 @@ async function main(): Promise<void> {
   }
   if (command === "serve") {
     process.exitCode = await cmdServe(rest)
+    return
+  }
+  if (command === "service") {
+    process.exitCode = await cmdService(rest)
+    return
+  }
+  if (command === "project") {
+    process.exitCode = await cmdProject(rest)
+    return
+  }
+  if (command === "status") {
+    process.exitCode = await cmdStatus(rest)
+    return
+  }
+  if (command === "doctor") {
+    process.exitCode = await cmdDoctor(rest)
     return
   }
   if (command === "key") {

@@ -44,6 +44,52 @@ export function queuePath(home: string, profileName: string): string {
   return path.join(profileDir(home, profileName), "queue.json")
 }
 
+/** Projects are the machine's folders, so every profile reads the one list. */
+export function projectsPath(home: string): string {
+  return path.join(home, "projects.json")
+}
+
+export function projectsLockPath(home: string): string {
+  return path.join(home, "projects.lock")
+}
+
+/** Where projects were kept per profile before they were shared; read once to carry them over. */
+export function legacyProjectsPath(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "projects.json")
+}
+
+export function profilesRoot(home: string): string {
+  return path.join(home, "profiles")
+}
+
+export function workspacesPath(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "workspaces.json")
+}
+
+export function closesPath(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "closes.json")
+}
+
+export function jobsPath(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "jobs.json")
+}
+
+export function worktreesRoot(home: string): string {
+  return path.join(home, "worktrees")
+}
+
+export function worktreePath(
+  home: string,
+  projectSlug: string,
+  sessionSlug: string,
+  repoName: string,
+): string {
+  return path.join(
+    safeChildPath(safeChildPath(worktreesRoot(home), projectSlug), sessionSlug),
+    repoName,
+  )
+}
+
 export function sessionsRoot(home: string, profileName: string): string {
   return path.join(profileDir(home, profileName), "sessions")
 }

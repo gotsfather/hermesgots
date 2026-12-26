@@ -16,6 +16,8 @@ import {
   parseRunInput,
 } from "../model/runs.ts"
 import { CLI_VERSION, MAX_SYNC_DOC_BYTES, PLUGIN_PREFIX } from "../model/types.ts"
+import { ProjectError, type ProjectStore } from "../projects/store.ts"
+import { RoutineError, ScheduleError, type RoutineScheduler } from "../routines/scheduler.ts"
 import { RunError, type RunSupervisor } from "../runs/supervisor.ts"
 import { checkSyncDocName, HostStore, SyncError } from "../store/host-store.ts"
 import {
@@ -27,12 +29,32 @@ import {
   isAllowedOrigin,
 } from "./security.ts"
 
-const DEFAULT_FEATURES = ["sync_host", "profiles_list", "chats", "read_sync", "draft_text"]
-const SECONDARY_FEATURES = ["chats", "read_sync", "draft_text"]
+const DEFAULT_FEATURES = [
+  "sync_host",
+  "profiles_list",
+  "chats",
+  "read_sync",
+  "draft_text",
+  "projects",
+  "closes",
+  "cron_runs",
+  "routine_edit",
+]
+const SECONDARY_FEATURES = [
+  "chats",
+  "read_sync",
+  "draft_text",
+  "projects",
+  "closes",
+  "cron_runs",
+  "routine_edit",
+]
 
 export interface CreateAppOptions {
   store: HostStore
   supervisor?: RunSupervisor
+  projectStore?: ProjectStore
+  scheduler?: RoutineScheduler
   keepaliveMs?: number
 }
 
@@ -335,10 +357,18 @@ export function createApp(options: CreateAppOptions): Hono {
   app.post(`${PLUGIN_PREFIX}/p/:profile/reads`, (c) => handleMergeReads(c, c.req.param("profile")))
 
   const supervisor = options.supervisor
+  const projectStore = options.projectStore
+  const scheduler = options.scheduler
   const keepaliveMs = options.keepaliveMs ?? DEFAULT_KEEPALIVE_MS
 
   const handleRunError = (c: Context, err: unknown): Response => {
     if (err instanceof RunError) {
+      return errorJson(c, err.message, err.status, { code: err.code })
+    }
+    if (err instanceof ProjectError) {
+      return errorJson(c, err.message, err.status, { code: err.code })
+    }
+    if (err instanceof RoutineError || err instanceof ScheduleError) {
       return errorJson(c, err.message, err.status, { code: err.code })
     }
     if (err instanceof UnsupportedAttachmentError) {
@@ -360,6 +390,24 @@ export function createApp(options: CreateAppOptions): Hono {
       })
     }
     return supervisor
+  }
+
+  const requireProjectStore = (c: Context): ProjectStore | Response => {
+    if (!projectStore) {
+      return errorJson(c, "Projects are not enabled on this server.", 503, {
+        code: "projects_unavailable",
+      })
+    }
+    return projectStore
+  }
+
+  const requireScheduler = (c: Context): RoutineScheduler | Response => {
+    if (!scheduler) {
+      return errorJson(c, "Routines are not enabled on this server.", 503, {
+        code: "routines_unavailable",
+      })
+    }
+    return scheduler
   }
 
   // Capabilities
@@ -863,6 +911,309 @@ export function createApp(options: CreateAppOptions): Hono {
   )
   app.get(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/todos`, (c) =>
     handleGetTodos(c, c.req.param("profile"), c.req.param("id")),
+  )
+
+  // Projects and workspaces
+  const handleListProjects = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      return c.json(await ps.listProjects(profileName))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleCreateProject = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      const project = await ps.createProject({
+        name: body.name,
+        description: body.description,
+        paths: body.paths ?? body.repos,
+      })
+      return c.json({ object: "gots.project", ...project }, 201)
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleUpdateProject = async (c: Context, profileName: string, projectId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      const project = await ps.updateProject(profileName, projectId, body)
+      return c.json({ object: "gots.project", project })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleEnsureWorkspace = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      validateSessionId(sessionId)
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      return c.json(
+        await ps.ensureWorkspace(profileName, sessionId, {
+          projectId: body.project_id,
+          task: body.task,
+          mode: body.mode,
+          repos: body.repos,
+        }),
+      )
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleGetWorkspace = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      validateSessionId(sessionId)
+      return c.json(await ps.getWorkspace(profileName, sessionId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.get(`${PLUGIN_PREFIX}/projects`, (c) => handleListProjects(c, "default"))
+  app.get(`${PLUGIN_PREFIX}/p/:profile/projects`, (c) =>
+    handleListProjects(c, c.req.param("profile")),
+  )
+  app.post(`${PLUGIN_PREFIX}/projects`, (c) => handleCreateProject(c, "default"))
+  app.post(`${PLUGIN_PREFIX}/p/:profile/projects`, (c) =>
+    handleCreateProject(c, c.req.param("profile")),
+  )
+  app.post(`${PLUGIN_PREFIX}/projects/:id`, (c) =>
+    handleUpdateProject(c, "default", c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/projects/:id`, (c) =>
+    handleUpdateProject(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/sessions/:id/workspace`, (c) =>
+    handleEnsureWorkspace(c, "default", c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/workspace`, (c) =>
+    handleEnsureWorkspace(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/sessions/:id/workspace`, (c) =>
+    handleGetWorkspace(c, "default", c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/workspace`, (c) =>
+    handleGetWorkspace(c, c.req.param("profile"), c.req.param("id")),
+  )
+
+  // Worktree mode and safe session closing
+  const handleSetMode = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      validateSessionId(sessionId)
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      const updated = await ps.setMode(profileName, sessionId, body.mode)
+      if (!updated) {
+        return errorJson(c, "No workspace exists for this session.", 404, { code: "not_found" })
+      }
+      return c.json(updated)
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleStartClose = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      validateSessionId(sessionId)
+      return c.json(await ps.startClose(profileName, sessionId), 202)
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleReadClose = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      validateSessionId(sessionId)
+      return c.json(await ps.readClose(profileName, sessionId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleReadCloses = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      return c.json(await ps.readCloses(profileName))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.post(`${PLUGIN_PREFIX}/sessions/:id/mode`, (c) =>
+    handleSetMode(c, "default", c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/mode`, (c) =>
+    handleSetMode(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/sessions/:id/closes`, (c) =>
+    handleStartClose(c, "default", c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/closes`, (c) =>
+    handleStartClose(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/sessions/:id/closes`, (c) =>
+    handleReadClose(c, "default", c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/closes`, (c) =>
+    handleReadClose(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/closes`, (c) => handleReadCloses(c, "default"))
+  app.get(`${PLUGIN_PREFIX}/p/:profile/closes`, (c) => handleReadCloses(c, c.req.param("profile")))
+
+  // Routines
+  const handleListJobs = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sched = requireScheduler(c)
+    if (sched instanceof Response) return sched
+    try {
+      const includeDisabled = c.req.query("include_disabled") === "true"
+      return c.json({
+        object: "hermes.jobs",
+        jobs: await sched.listJobs(profileName, includeDisabled),
+      })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleCreateJob = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sched = requireScheduler(c)
+    if (sched instanceof Response) return sched
+    try {
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      return c.json({ object: "hermes.job", job: await sched.createJob(profileName, body) })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleDeleteJob = async (c: Context, profileName: string, jobId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sched = requireScheduler(c)
+    if (sched instanceof Response) return sched
+    try {
+      const deleted = await sched.deleteJob(profileName, jobId)
+      if (!deleted) return errorJson(c, "Routine not found.", 404, { code: "not_found" })
+      return c.json({ ok: true, deleted: true })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleJobAction = async (
+    c: Context,
+    profileName: string,
+    jobId: string,
+    action: "pause" | "resume" | "run",
+  ) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sched = requireScheduler(c)
+    if (sched instanceof Response) return sched
+    try {
+      const job =
+        action === "pause"
+          ? await sched.pauseJob(profileName, jobId)
+          : action === "resume"
+            ? await sched.resumeJob(profileName, jobId)
+            : await sched.runJobNow(profileName, jobId)
+      if (!job) return errorJson(c, "Routine not found.", 404, { code: "not_found" })
+      return c.json({ object: "hermes.job", job })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleUpdateJob = async (c: Context, profileName: string, jobId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sched = requireScheduler(c)
+    if (sched instanceof Response) return sched
+    try {
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      const job = await sched.updateJob(profileName, jobId, body)
+      if (!job) return errorJson(c, "Routine not found.", 404, { code: "not_found" })
+      return c.json({ object: "hermes.job", job })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleListCronRuns = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sched = requireScheduler(c)
+    if (sched instanceof Response) return sched
+    const perJobRaw = c.req.query("per_job")
+    const perJob = perJobRaw !== undefined ? Number(perJobRaw) : 20
+    if (!Number.isFinite(perJob) || perJob < 1) {
+      return errorJson(c, "per_job must be a positive number.", 400, { code: "invalid_request" })
+    }
+    const jobId = c.req.query("job_id")?.trim() || undefined
+    try {
+      return c.json(await sched.listRuns(profileName, perJob, jobId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.get("/api/jobs", (c) => handleListJobs(c, "default"))
+  app.get("/p/:profile/api/jobs", (c) => handleListJobs(c, c.req.param("profile")))
+  app.post("/api/jobs", (c) => handleCreateJob(c, "default"))
+  app.post("/p/:profile/api/jobs", (c) => handleCreateJob(c, c.req.param("profile")))
+  app.delete("/api/jobs/:id", (c) => handleDeleteJob(c, "default", c.req.param("id")))
+  app.delete("/p/:profile/api/jobs/:id", (c) =>
+    handleDeleteJob(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.post("/api/jobs/:id/pause", (c) => handleJobAction(c, "default", c.req.param("id"), "pause"))
+  app.post("/p/:profile/api/jobs/:id/pause", (c) =>
+    handleJobAction(c, c.req.param("profile"), c.req.param("id"), "pause"),
+  )
+  app.post("/api/jobs/:id/resume", (c) =>
+    handleJobAction(c, "default", c.req.param("id"), "resume"),
+  )
+  app.post("/p/:profile/api/jobs/:id/resume", (c) =>
+    handleJobAction(c, c.req.param("profile"), c.req.param("id"), "resume"),
+  )
+  app.post("/api/jobs/:id/run", (c) => handleJobAction(c, "default", c.req.param("id"), "run"))
+  app.post("/p/:profile/api/jobs/:id/run", (c) =>
+    handleJobAction(c, c.req.param("profile"), c.req.param("id"), "run"),
+  )
+  app.post(`${PLUGIN_PREFIX}/cron/jobs/:id`, (c) =>
+    handleUpdateJob(c, "default", c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/cron/jobs/:id`, (c) =>
+    handleUpdateJob(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/cron/runs`, (c) => handleListCronRuns(c, "default"))
+  app.get(`${PLUGIN_PREFIX}/p/:profile/cron/runs`, (c) =>
+    handleListCronRuns(c, c.req.param("profile")),
   )
 
   return app

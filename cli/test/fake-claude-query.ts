@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto"
+import { writeFileSync } from "node:fs"
+import path from "node:path"
 import type {
   Options,
   PermissionResult,
@@ -633,6 +635,41 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
           "Updated task #1 status.",
         )
         const reply = "Tasks updated."
+        emitTextDelta(reply, msgId)
+        emitSuccessResult(reply)
+        return
+      }
+
+      if (prompt === "plan-write-attempt") {
+        const abort = new AbortController()
+        const targetFile = path.join(opts.cwd ?? "/tmp", "blocked.txt")
+        const writeInput = { file_path: targetFile, content: "blocked" }
+        const writeDecision = opts.canUseTool
+          ? await opts.canUseTool("Write", writeInput, {
+              signal: abort.signal,
+              toolUseID: `toolu_${randomUUID().slice(0, 8)}`,
+              requestId: `req_${randomUUID().slice(0, 8)}`,
+            })
+          : null
+        permissionResults.push({ toolName: "Write", result: writeDecision })
+        if (writeDecision?.behavior === "allow") {
+          writeFileSync(targetFile, "blocked", "utf8")
+        }
+
+        const bashInput = { command: "echo blocked > blocked.txt" }
+        const bashDecision = opts.canUseTool
+          ? await opts.canUseTool("Bash", bashInput, {
+              signal: abort.signal,
+              toolUseID: `toolu_${randomUUID().slice(0, 8)}`,
+              requestId: `req_${randomUUID().slice(0, 8)}`,
+            })
+          : null
+        permissionResults.push({ toolName: "Bash", result: bashDecision })
+        if (bashDecision?.behavior === "allow") {
+          writeFileSync(targetFile, "blocked-bash", "utf8")
+        }
+
+        const reply = "Plan mode checked."
         emitTextDelta(reply, msgId)
         emitSuccessResult(reply)
         return

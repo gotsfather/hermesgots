@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router"
 
 import App from "@/App"
 import { LinkHostForm } from "@/components/link-host-form"
+import { LinkStep, SHOW_GOTS_CLI_LINK } from "@/components/setup/setup"
 import { SettingsPage } from "@/screens/settings-place"
 import { db, type Profile } from "@/lib/db"
 import { defaultFace, READY_FACES, readyFace, sameFace } from "@/lib/face"
@@ -102,8 +103,13 @@ test("setup links a host without identity buttons, vault steps or a leaderboard"
       const start = buttons().find((button) => button.textContent?.trim() === "Link a host")
       await click(start ?? null)
       await until(
-        () => (document.body.textContent ?? "").includes("hermes gots link"),
-        "the link step shows the host command",
+        () => Boolean(find('button[aria-label="Copy hermes gots link"]')),
+        "the link step shows hermes gots link",
+      )
+      assert.equal(
+        Boolean(find('button[aria-label="Copy gots link"]')),
+        SHOW_GOTS_CLI_LINK,
+        "the gots link row shows only once @hermesgots/cli is published",
       )
       assert.ok(
         find('input[aria-label="Host address"]'),
@@ -123,6 +129,24 @@ test("setup links a host without identity buttons, vault steps or a leaderboard"
     },
   )
   await clearDevice()
+})
+
+test("the link step shows gots link with its copy button only when the CLI row is on", async () => {
+  for (const showGotsCli of [false, true]) {
+    await mount(<LinkStep showGotsCli={showGotsCli} />, async () => {
+      assert.ok(find('button[aria-label="Copy hermes gots link"]'), "the Hermes row always shows")
+      assert.equal(
+        Boolean(find('button[aria-label="Copy gots link"]')),
+        showGotsCli,
+        `the gots link row ${showGotsCli ? "shows" : "is hidden"}`,
+      )
+      assert.equal(
+        (document.body.textContent ?? "").includes("$ gots link"),
+        showGotsCli,
+        "the gots link command follows its row",
+      )
+    })
+  }
 })
 
 test("a bot pulled from sync that already wears a face skips the Make it yours step", async () => {

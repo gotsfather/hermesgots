@@ -115,3 +115,13 @@ functions stay for that app, its documents and the new app's Account, Firebase a
 features (ADR 0295).
 
 `hermes gots status` prints the saved host address and the profiles the host serves.
+
+**Gots CLI hosts.** A machine running `@hermesgots/cli` (`cli/`, `docs/agents/cli.md`) links with
+`gots link`, which prints the same `gots://link?url=…&key=…` deep link and QR code, stores its
+config and per-profile 256-bit keys under `~/.gots/` (`0700`/`0600`), and serves `GET /info` with
+`sync_host`, `profiles_list` and an optional `runtime` (`"claude"` or `"codex"`; absent means
+Hermes). Setup's link step shows `hermes gots link`, and shows `gots link` beside it once
+`SHOW_GOTS_CLI_LINK` (`components/setup/setup.tsx`) is turned on after the first npm release;
+`linkHost` falls back to `Claude`, `Codex` or `Hermes` when `display_name` is absent. `gots status` reports the host URL,
+health, detected agents and whether each one's config was found, live runs and next routine without
+printing API keys.

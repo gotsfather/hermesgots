@@ -24,6 +24,7 @@ import {
   type TranscriptRow,
   type Usage,
 } from "../model/runs.ts"
+import { ProjectError, type ProjectStore } from "../projects/store.ts"
 import { readProcessStartId } from "../store/fs.ts"
 import { HostStore } from "../store/host-store.ts"
 import { QueueStore, type QueuedAttachment, type QueuedItem } from "./queue.ts"
@@ -41,12 +42,20 @@ export class RunError extends Error {
   }
 }
 
+export interface RunOutcome {
+  status: RunStatus
+  output: string
+  error?: string
+  approvalTimedOut: boolean
+}
+
 interface PendingWaiter<T> {
   promptId: string
   generation: number
   control: PendingControl
   questionCount?: number
   settled: boolean
+  timeoutTimer?: ReturnType<typeof setTimeout>
   resolve: (value: T) => void
 }
 
@@ -66,11 +75,16 @@ interface ActiveRun {
   emittedAssistantRow: boolean
   pendingApprovals: Map<string, PendingWaiter<ApprovalChoice>>
   pendingClarifies: Map<string, PendingWaiter<string | null>>
+  /** When set, an unanswered approval or question is settled on its own after this long. */
+  promptTimeoutMs?: number
+  approvalTimedOut: boolean
   stopping: boolean
   terminalEmitted: boolean
   terminalEventEmitted: boolean
   handle?: AgentTurnHandle
   subscribers: Set<StreamSubscriber>
+  resolveOutcome: (outcome: RunOutcome) => void
+  outcome: Promise<RunOutcome>
 }
 
 export interface RunSnapshotResponse {
@@ -89,6 +103,7 @@ export interface RunSupervisorOptions {
   hostStore: HostStore
   runStore: RunStore
   queueStore?: QueueStore
+  projectStore?: ProjectStore
   agents: Partial<Record<"claude" | "codex", Agent>>
   clock: Clock
   maxRunningAgents?: number
@@ -125,6 +140,13 @@ async function killPidGracefully(pid: number): Promise<void> {
   }
 }
 
+function clearPromptTimer(waiter: { timeoutTimer?: ReturnType<typeof setTimeout> }): void {
+  if (waiter.timeoutTimer) {
+    clearTimeout(waiter.timeoutTimer)
+    waiter.timeoutTimer = undefined
+  }
+}
+
 function sessionKey(profile: string, sessionId: string): string {
   return `${profile}\0${sessionId}`
 }
@@ -140,6 +162,7 @@ export class RunSupervisor {
   #hostStore: HostStore
   #runStore: RunStore
   #queueStore: QueueStore
+  #projectStore?: ProjectStore
   #agents: Partial<Record<"claude" | "codex", Agent>>
   #clock: Clock
   #maxRunningAgents: number
@@ -153,6 +176,7 @@ export class RunSupervisor {
   #reservedSessions = new Set<string>()
   #reservedSlots = 0
   #endedByProfile = new Map<string, Map<string, number>>()
+  #recentOutcomes = new Map<string, RunOutcome>()
   #dispatching = new Set<string>()
   #openStreams = 0
 
@@ -160,6 +184,7 @@ export class RunSupervisor {
     this.#hostStore = options.hostStore
     this.#runStore = options.runStore
     this.#queueStore = options.queueStore ?? new QueueStore(options.runStore.home, options.clock)
+    this.#projectStore = options.projectStore
     this.#agents = options.agents
     this.#clock = options.clock
     this.#maxRunningAgents = options.maxRunningAgents ?? DEFAULT_MAX_RUNNING_AGENTS
@@ -316,6 +341,7 @@ export class RunSupervisor {
     for (const waiter of [...active.pendingApprovals.values()]) {
       if (waiter.settled) continue
       waiter.settled = true
+      clearPromptTimer(waiter)
       active.pendingApprovals.delete(waiter.promptId)
       tasks.push(
         this.#emit(active, {
@@ -332,6 +358,7 @@ export class RunSupervisor {
     for (const waiter of [...active.pendingClarifies.values()]) {
       if (waiter.settled) continue
       waiter.settled = true
+      clearPromptTimer(waiter)
       active.pendingClarifies.delete(waiter.promptId)
       tasks.push(
         this.#emit(active, {
@@ -348,14 +375,86 @@ export class RunSupervisor {
     return Promise.all(tasks).then(() => undefined)
   }
 
+  /**
+   * Settles one waiting approval (deny) or question (no answer) once the run's prompt timeout
+   * passes. Each prompt keeps its own timer, so other prompts of the same run keep waiting.
+   */
+  #armPromptTimeout(
+    active: ActiveRun,
+    waiter: PendingWaiter<ApprovalChoice> | PendingWaiter<string | null>,
+    kind: "approval" | "clarify",
+  ): void {
+    const ms = active.promptTimeoutMs
+    if (!ms || ms <= 0) return
+    const { profile, sessionId } = active.meta
+    waiter.timeoutTimer = setTimeout(() => {
+      waiter.timeoutTimer = undefined
+      if (waiter.settled || active.terminalEmitted) return
+      waiter.settled = true
+      active.approvalTimedOut = true
+      if (kind === "approval") active.pendingApprovals.delete(waiter.promptId)
+      else active.pendingClarifies.delete(waiter.promptId)
+      if (active.pendingApprovals.size === 0 && active.pendingClarifies.size === 0) {
+        active.meta.status = "running"
+      }
+      const note =
+        kind === "approval"
+          ? "Approval timed out and was auto-denied."
+          : "Question timed out without an answer."
+      void this.#runStore
+        .writeRunMeta(profile, active.meta)
+        .then(() =>
+          this.#runStore.appendRow(profile, sessionId, {
+            role: "assistant",
+            content: note,
+            finish_reason: "stop",
+          }),
+        )
+        .then(() =>
+          this.#emit(
+            active,
+            kind === "approval"
+              ? {
+                  event: "approval.settled",
+                  prompt_id: waiter.promptId,
+                  execution_generation: waiter.generation,
+                  choice: "timeout",
+                }
+              : {
+                  event: "clarify.settled",
+                  prompt_id: waiter.promptId,
+                  execution_generation: waiter.generation,
+                  cancelled: true,
+                },
+          ),
+        )
+        .catch((err) => {
+          console.error("[gots] failed to record prompt timeout:", err)
+        })
+        .finally(() => {
+          if (kind === "approval") (waiter as PendingWaiter<ApprovalChoice>).resolve("deny")
+          else (waiter as PendingWaiter<string | null>).resolve(null)
+        })
+    }, ms)
+    waiter.timeoutTimer.unref?.()
+  }
+
+  /** True while a turn is running or starting for this session. */
+  isSessionActive(profile: string, sessionId: string): boolean {
+    const key = sessionKey(profile, sessionId)
+    return this.#activeBySession.has(key) || this.#reservedSessions.has(key)
+  }
+
   startRun(options: {
     profile: string
     sessionId: string
     prompt: string
     idempotencyKey?: string
     model?: string
+    /** Settle unanswered approvals (deny) and questions (no answer) after this long. */
+    promptTimeoutMs?: number
   }): Promise<{ run_id: string }> {
-    const { profile, sessionId, prompt, idempotencyKey, model } = options
+    const { profile, sessionId, prompt, idempotencyKey, model, promptTimeoutMs } = options
     const idemKey = idempotencyKey ? runKey(profile, idempotencyKey) : undefined
 
     // Claim idempotency, session, and concurrency slot synchronously before any await.
@@ -411,8 +510,22 @@ export class RunSupervisor {
           )
         }
 
+        let workspace: Awaited<ReturnType<ProjectStore["resolveTurnWorkspace"]>> = null
+        if (this.#projectStore) {
+          try {
+            workspace = await this.#projectStore.resolveTurnWorkspace(profile, sessionId)
+            // A new turn answers a waiting plan.
+            if (workspace) await this.#projectStore.setPlanPending(profile, sessionId, false)
+          } catch (err) {
+            if (err instanceof ProjectError) {
+              throw new RunError(err.message, err.status, err.code)
+            }
+            throw err
+          }
+        }
+
         const runId = `run_${randomBytes(16).toString("hex")}`
-        const cwd = await this.#runStore.ensureChatWorkDir(sessionId)
+        const cwd = workspace?.cwd ?? (await this.#runStore.ensureChatWorkDir(sessionId))
         const sessionMeta = await this.#runStore.ensureSessionMeta(
           profile,
           sessionId,
@@ -432,6 +545,11 @@ export class RunSupervisor {
           lastSeq: -1,
         }
 
+        let resolveOutcome!: (outcome: RunOutcome) => void
+        const outcome = new Promise<RunOutcome>((resolve) => {
+          resolveOutcome = resolve
+        })
+
         const active: ActiveRun = {
           meta,
           events: [],
@@ -442,10 +560,14 @@ export class RunSupervisor {
           emittedAssistantRow: false,
           pendingApprovals: new Map(),
           pendingClarifies: new Map(),
+          promptTimeoutMs,
+          approvalTimedOut: false,
           stopping: false,
           terminalEmitted: false,
           terminalEventEmitted: false,
           subscribers: new Set(),
+          resolveOutcome,
+          outcome,
         }
 
         // Transfer reservation to active maps synchronously without any intervening await.
@@ -525,6 +647,9 @@ export class RunSupervisor {
 
             if (status !== "completed") {
               await this.#queueStore.setPaused(profile, sessionId, true)
+            } else if (workspace?.mode === "plan" && this.#projectStore) {
+              // A finished plan-mode turn leaves its plan waiting for the user.
+              await this.#projectStore.setPlanPending(profile, sessionId, true)
             }
             await this.#runStore.writeRunMeta(profile, active.meta)
             await this.#emit(active, {
@@ -542,8 +667,21 @@ export class RunSupervisor {
             for (const sub of [...active.subscribers]) {
               sub.wake?.()
             }
+            const runOutcome: RunOutcome = {
+              status,
+              output: finalOutput,
+              ...(extra.error ? { error: extra.error } : {}),
+              approvalTimedOut: active.approvalTimedOut,
+            }
+            const key = runKey(profile, runId)
+            this.#recentOutcomes.set(key, runOutcome)
+            if (this.#recentOutcomes.size > 200) {
+              const oldest = this.#recentOutcomes.keys().next().value
+              if (oldest !== undefined) this.#recentOutcomes.delete(oldest)
+            }
             this.#activeBySession.delete(sKey)
-            this.#activeByRun.delete(runKey(profile, runId))
+            this.#activeByRun.delete(key)
+            active.resolveOutcome(runOutcome)
             void (async () => {
               if (status === "completed") {
                 await this.#dispatchNext(profile, sessionId)
@@ -687,10 +825,23 @@ export class RunSupervisor {
               prompt,
               resumeSessionId: sessionMeta.agentSessionId,
               model,
+              ...(workspace?.additionalDirectories.length
+                ? { additionalDirectories: workspace.additionalDirectories }
+                : {}),
+              ...(workspace ? { mode: workspace.mode } : {}),
+              // The body's own `instructions` carry Hermes's tool hints and stay unused; the
+              // workspace's branch sentence is the part the agent needs.
+              ...(workspace ? { instructions: workspace.instructions } : {}),
             },
             {
               emit: handleAgentEvent,
               isStopping: () => active.stopping,
+              ...(workspace && this.#projectStore
+                ? {
+                    savePlan: (plan: string) =>
+                      this.#projectStore!.savePlan(profile, sessionId, plan),
+                  }
+                : {}),
               requestApproval: (approvalPrompt) =>
                 new Promise<ApprovalChoice>((resolve) => {
                   if (active.stopping || active.terminalEmitted) {
@@ -720,6 +871,7 @@ export class RunSupervisor {
                   }
                   active.pendingApprovals.set(promptId, waiter)
                   active.meta.status = "waiting_for_approval"
+                  this.#armPromptTimeout(active, waiter, "approval")
                   void this.#runStore
                     .writeRunMeta(profile, active.meta)
                     .then(() => {
@@ -760,6 +912,7 @@ export class RunSupervisor {
                   }
                   active.pendingClarifies.set(promptId, waiter)
                   active.meta.status = "waiting_for_approval"
+                  this.#armPromptTimeout(active, waiter, "clarify")
                   void this.#runStore
                     .writeRunMeta(profile, active.meta)
                     .then(() => {
@@ -973,6 +1126,7 @@ export class RunSupervisor {
     }
 
     waiter.settled = true
+    clearPromptTimer(waiter)
     active.pendingApprovals.delete(waiter.promptId)
     if (active.pendingApprovals.size === 0 && active.pendingClarifies.size === 0) {
       active.meta.status = "running"
@@ -1011,6 +1165,7 @@ export class RunSupervisor {
     }
 
     waiter.settled = true
+    clearPromptTimer(waiter)
     active.pendingClarifies.delete(waiter.promptId)
     if (active.pendingApprovals.size === 0 && active.pendingClarifies.size === 0) {
       active.meta.status = "running"
@@ -1337,6 +1492,26 @@ export class RunSupervisor {
       }
     }
     return found ?? { revision: null, todos: null, progress: null }
+  }
+
+  async waitForRun(profile: string, runId: string): Promise<RunOutcome> {
+    const key = runKey(profile, runId)
+    const active = this.#activeByRun.get(key)
+    if (active) {
+      return active.outcome
+    }
+    const cached = this.#recentOutcomes.get(key)
+    if (cached) return cached
+    const stored = await this.#runStore.readRunMeta(profile, runId)
+    if (!stored) {
+      throw new RunError("Run not found.", 404, "run_not_found")
+    }
+    return {
+      status: stored.status,
+      output: stored.output,
+      ...(stored.error ? { error: stored.error } : {}),
+      approvalTimedOut: false,
+    }
   }
 
   async shutdown(): Promise<void> {

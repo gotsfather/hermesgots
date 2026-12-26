@@ -342,3 +342,67 @@ test("the Android shell opens gots link addresses", () => {
   )
   assert.match(manifest, /<data[^>]*android:scheme="gots"[^>]*android:host="link"/)
 })
+
+test("a host with no display_name is named Claude, Codex, or Hermes by its runtime", async () => {
+  for (const [runtime, expected] of [
+    ["claude", "Claude"],
+    ["codex", "Codex"],
+    [undefined, "Hermes"],
+  ]) {
+    memoryStorage()
+    const { connect } = fakeHost({
+      "GET /info": {
+        name: "gots",
+        version: "0.1.0",
+        profile: "default",
+        display_name: "",
+        ...(runtime ? { runtime } : {}),
+        features: ["sync_host"],
+      },
+      "GET /sync/group": { hostId: "host-cli", group: null },
+      "POST /sync/group": { hostId: "host-cli", group: "group-cli" },
+    })
+    const bots = []
+    await linkHost(
+      { url: "https://cli.example", key: "cli-key" },
+      { connect, saveBot: (bot) => void bots.push(bot) },
+    )
+    assert.equal(bots[0].name, expected)
+  }
+})
+
+test("link refusal messages do not say Hermes or plugin", async () => {
+  memoryStorage()
+  const notDefault = fakeHost({
+    "GET /info": { ...INFO, profile: "alpha", display_name: "Alpha" },
+  })
+  await assert.rejects(
+    () =>
+      linkHost(
+        { url: "https://alpha.example", key: "k" },
+        { connect: notDefault.connect, saveBot: () => {} },
+      ),
+    (error) => {
+      assert.equal(error.code, "not_default_profile")
+      assert.doesNotMatch(error.message, /Hermes|plugin/i)
+      return true
+    },
+  )
+
+  memoryStorage()
+  const notSync = fakeHost({
+    "GET /info": { ...INFO, features: [] },
+  })
+  await assert.rejects(
+    () =>
+      linkHost(
+        { url: "https://old.example", key: "k" },
+        { connect: notSync.connect, saveBot: () => {} },
+      ),
+    (error) => {
+      assert.equal(error.code, "not_sync_host")
+      assert.doesNotMatch(error.message, /Hermes|plugin/i)
+      return true
+    },
+  )
+})

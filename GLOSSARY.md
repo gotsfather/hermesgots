@@ -56,6 +56,14 @@ _Avoid_: account, workspace, organisation
 A host linked in a sync group after the sync server: it keeps its own bots' chats, sessions and work, and adds its bot to the group's documents.
 _Avoid_: secondary server, worker, replica
 
+**Gots CLI**:
+The standalone Node/TypeScript host service (`@hermesgots/cli`, command `gots`) that serves local coding agents (Claude Code, and later Codex) over the subset of the Hermes and Gots plugin APIs used by `app-next/`, without requiring Hermes Agent.
+_Avoid_: wrapper, bridge, local daemon
+
+**Host runtime**:
+The optional `runtime` field (`"claude"` or `"codex"`) a Gots CLI host reports from `GET /api/plugins/gots/info` so the app knows which agent powers a bot and picks a matching default name. Absent means a Hermes Agent host.
+_Avoid_: engine, backend, provider
+
 **Profile list**:
 The profiles a linked host serves, read by the app from `GET profiles` as bots: each one's address, key and previous names, so a rename follows its bot.
 _Avoid_: registry bots, adopted profiles

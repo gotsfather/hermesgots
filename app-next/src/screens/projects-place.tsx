@@ -363,7 +363,9 @@ export function useProjectsPlace(bot: Bot, bots: Bot[], options: ProjectsPlaceOp
     if (lead.length) lead.push({ t: ", " })
     lead.push({ t: `${working} ${working === 1 ? "session" : "sessions"} working`, tone: "green" })
   }
-  const canMake = has(F.list)
+  // A Gots CLI host (it names its runtime) adds folders already on its computer, from `gots project
+  // add`, rather than cloning repositories, so the New project sheet isn't offered there.
+  const canMake = has(F.list) && !info?.runtime
   const empty = projects !== undefined && projects.length === 0
 
   const title = (

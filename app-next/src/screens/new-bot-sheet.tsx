@@ -45,11 +45,7 @@ export function NewBotSheet({
 
   if (profiles && (linking || hosts.length === 0)) {
     return (
-      <PageSheet
-        title="Link a host"
-        sub="Run this on the computer where Hermes runs"
-        onClose={onClose}
-      >
+      <PageSheet title="Link a host" sub="Run on your computer" onClose={onClose}>
         <LinkStep />
       </PageSheet>
     )

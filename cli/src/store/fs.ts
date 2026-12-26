@@ -283,3 +283,53 @@ export async function acquireServiceLock(lockFilePath: string): Promise<() => Pr
   }
   throw new Error(`Could not acquire service lock at ${lockFilePath}`)
 }
+
+const FILE_LOCK_STALE_MS = 30_000
+const FILE_LOCK_WAIT_MS = 10_000
+
+/**
+ * Runs `task` holding an exclusive lock file, so separate processes (the service and a
+ * `gots` command) take turns on the same data. A lock whose owner died, or that is older than
+ * any write takes, is broken.
+ */
+export async function withFileLock<T>(lockFilePath: string, task: () => Promise<T>): Promise<T> {
+  await ensurePrivateDir(path.dirname(lockFilePath))
+  const token = `${process.pid}:${randomBytes(8).toString("hex")}`
+  const deadline = Date.now() + FILE_LOCK_WAIT_MS
+  for (;;) {
+    try {
+      const handle = await open(lockFilePath, "wx", 0o600)
+      try {
+        await handle.writeFile(token, "utf8")
+      } finally {
+        await handle.close()
+      }
+      break
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err
+    }
+    const owner = await readFile(lockFilePath, "utf8").catch(() => "")
+    const ownerPid = Number(owner.split(":", 1)[0])
+    const age = await stat(lockFilePath).then(
+      (info) => Date.now() - info.mtimeMs,
+      () => 0,
+    )
+    if (
+      (owner && Number.isInteger(ownerPid) && !isPidAlive(ownerPid)) ||
+      age > FILE_LOCK_STALE_MS
+    ) {
+      await deleteIfExists(lockFilePath)
+      continue
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`Timed out waiting for ${path.basename(lockFilePath)}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  try {
+    return await task()
+  } finally {
+    const current = await readFile(lockFilePath, "utf8").catch(() => "")
+    if (current === token) await deleteIfExists(lockFilePath)
+  }
+}
