@@ -260,10 +260,11 @@ async function joinSyncServer(
   return { hostId, server: updated }
 }
 
-function defaultBotName(runtime?: "claude" | "codex"): string {
+/** The name a host's bot gets when it sends no display name: a missing runtime is Hermes. */
+export function defaultBotName(runtime?: "claude" | "codex"): string {
   if (runtime === "claude") return "Claude"
   if (runtime === "codex") return "Codex"
-  return "Bot"
+  return "Hermes"
 }
 
 function botRow(address: string, key: string, info: HostInfo, hostId: string | undefined): Profile {

@@ -343,11 +343,11 @@ test("the Android shell opens gots link addresses", () => {
   assert.match(manifest, /<data[^>]*android:scheme="gots"[^>]*android:host="link"/)
 })
 
-test("CLI runtime fallback names use Claude, Codex, or Bot when display_name is absent", async () => {
+test("a host with no display_name is named Claude, Codex, or Hermes by its runtime", async () => {
   for (const [runtime, expected] of [
     ["claude", "Claude"],
     ["codex", "Codex"],
-    [undefined, "Bot"],
+    [undefined, "Hermes"],
   ]) {
     memoryStorage()
     const { connect } = fakeHost({

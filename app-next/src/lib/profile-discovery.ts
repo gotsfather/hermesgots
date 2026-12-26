@@ -12,7 +12,7 @@
  */
 import { db, rekeyProfile, saveLocalProfile, updateProfile, type Profile } from "@/lib/db"
 import { isDefaultProfile } from "@/lib/hermes"
-import { hostBotId } from "@/lib/link-host"
+import { defaultBotName, hostBotId } from "@/lib/link-host"
 import { hostOriginUrl, profileSlugOf, serverRoot } from "@/lib/host-url"
 import { pluginCall, pluginFeatures, type HostConnection } from "@/lib/plugin-info"
 
@@ -23,6 +23,7 @@ export const PROFILES_LIST_FEATURE = "profiles_list"
 interface ListedProfile {
   name: string
   displayName: string
+  runtime?: "claude" | "codex"
   apiKey: string
   previousNames: string[]
 }
@@ -40,9 +41,11 @@ function listed(value: unknown): ListedProfile[] {
     const name = text(held.name)
     const apiKey = text(held.api_key)
     if (!name || !apiKey) continue
+    const runtime = held.runtime === "claude" || held.runtime === "codex" ? held.runtime : undefined
     profiles.push({
       name,
       displayName: text(held.display_name),
+      ...(runtime ? { runtime } : {}),
       apiKey,
       previousNames: Array.isArray(held.previous_names)
         ? held.previous_names.map(text).filter(Boolean)
@@ -53,7 +56,8 @@ function listed(value: unknown): ListedProfile[] {
 }
 
 function botName(one: ListedProfile): string {
-  return one.displayName || (one.name.toLowerCase() === "default" ? "Bot" : one.name)
+  if (one.displayName) return one.displayName
+  return one.name.toLowerCase() === "default" ? defaultBotName(one.runtime) : one.name
 }
 
 /** A profile's API base on the host this device dialled. */

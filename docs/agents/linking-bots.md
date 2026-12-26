@@ -120,6 +120,8 @@ features (ADR 0295).
 `gots link`, which prints the same `gots://link?url=…&key=…` deep link and QR code, stores its
 config and per-profile 256-bit keys under `~/.gots/` (`0700`/`0600`), and serves `GET /info` with
 `sync_host`, `profiles_list` and an optional `runtime` (`"claude"` or `"codex"`; absent means
-Hermes). Setup's link step shows both `hermes gots link` and `gots link`, and `linkHost` falls back
-to `Claude`, `Codex` or `Bot` when `display_name` is absent. `gots status` reports the host URL,
-health, detected agents, live runs and next routine without printing API keys.
+Hermes). Setup's link step shows `hermes gots link`, and shows `gots link` beside it once
+`SHOW_GOTS_CLI_LINK` (`components/setup/setup.tsx`) is turned on after the first npm release;
+`linkHost` falls back to `Claude`, `Codex` or `Hermes` when `display_name` is absent. `gots status` reports the host URL,
+health, detected agents and whether each one's config was found, live runs and next routine without
+printing API keys.

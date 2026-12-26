@@ -302,17 +302,21 @@ export function Setup() {
   )
 }
 
+/** Flip to true once @hermesgots/cli is published to npm, so the `gots link` row shows. */
+export const SHOW_GOTS_CLI_LINK = false
+
 const LINK_COMMANDS = [
-  { label: "Hermes", command: "hermes gots link" },
-  { label: "Gots CLI", command: "gots link" },
+  { label: "Hermes", command: "hermes gots link", cli: false },
+  { label: "Gots CLI", command: "gots link", cli: true },
 ] as const
 
 /** The commands that link a host, and inline entry for a host whose QR code isn't to hand. */
-export function LinkStep() {
+export function LinkStep({ showGotsCli = SHOW_GOTS_CLI_LINK }: { showGotsCli?: boolean }) {
+  const commands = LINK_COMMANDS.filter(({ cli }) => showGotsCli || !cli)
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-hidden rounded-[18px] bg-terminal font-mono text-xs leading-[1.75] text-terminal-foreground">
-        {LINK_COMMANDS.map(({ label, command }, index) => (
+        {commands.map(({ label, command }, index) => (
           <div
             key={command}
             className={`relative flex items-center gap-2 py-3 pr-[52px] pl-4 ${index > 0 ? "border-t border-terminal-foreground/15" : ""}`}
