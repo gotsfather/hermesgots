@@ -315,7 +315,9 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateResult> {
       }
       log("Installing it…")
       try {
-        await exec("npm", ["install", "-g", file])
+        // The package file carries its build, so its prepare script has nothing to do; npm 12
+        // would otherwise warn that it blocked it.
+        await exec("npm", ["install", "-g", "--ignore-scripts", file])
       } catch (err) {
         return { ok: false, message: `npm couldn't install it: ${failureText(err)}` }
       }

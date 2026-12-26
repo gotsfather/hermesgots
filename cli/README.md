@@ -14,27 +14,24 @@ Currently supports **Claude Code** via `@anthropic-ai/claude-agent-sdk` (tested 
 
 ## Install
 
-Run directly from GitHub without installing:
+One line, on Linux or macOS:
 
 ```bash
-npx https://github.com/gotsfather/hermesgots --help
-# or shorthand:
-npx github:gotsfather/hermesgots --help
-# or a specific branch before merge:
-npx https://github.com/gotsfather/hermesgots#<branch> --help
+curl -fsSL https://raw.githubusercontent.com/gotsfather/hermesgots/main/cli/install.sh | bash
 ```
 
-On npm 12+, `allow-git` defaults to `none` (`EALLOWGIT`); add `--allow-git=root` to fetch from GitHub (for example, `npx --allow-git=root https://github.com/gotsfather/hermesgots --help`).
+The script (`cli/install.sh`) checks Node, npm, git and that npm can write its global folder, then installs gots globally: from npm once `@hermesgots/cli` is published there, until then by packing the commit GitHub's `main` names now and installing that file. It records that commit for `gots --version` and prints the next steps. `GOTS_REF=<branch, tag or commit>` installs that ref from GitHub instead. Running it again installs over the copy that is there.
 
-Install globally (recommended before `gots service install`, so the service does not point inside npm's `_npx` cache):
+Later, `gots update` installs the newest version the same way and restarts the background service if you installed one. `--from github --ref <branch>` installs a branch, and a copy run from a checkout is told to `git pull` instead. `gots --version` prints the version and its commit (`Gots CLI v0.1.0 · abc1234`), when it was built and where it was installed from.
+
+By hand, the same as the script:
 
 ```bash
-npm install -g @hermesgots/cli
-# or from GitHub before npm publishing (add --allow-git=root on npm 12+):
-npm install -g https://github.com/gotsfather/hermesgots
+npm pack --allow-git=all github:gotsfather/hermesgots   # npm 12 refuses a git source without --allow-git
+npm install -g --ignore-scripts ./hermesgots-cli-*.tgz
 ```
 
-`gots --version` prints the version and its commit (`Gots CLI v0.1.0 · abc1234`), when it was built and where it was installed from. To update an installed gots later, run `gots update`. It installs the latest version, from GitHub until `@hermesgots/cli` is on npm and from npm after that, and restarts the background service if you installed one. `--from github --ref <branch>` installs a branch, and a copy run from a checkout is told to `git pull` instead.
+`npm install -g https://github.com/gotsfather/hermesgots` doesn't work: npm's nested build of a git dependency gets no dev dependencies, so the TypeScript build fails. Running it once without installing works (`npx --allow-git=root github:gotsfather/hermesgots --help`), but install it before `gots service install`, so the service doesn't point inside npm's `_npx` cache.
 
 From a local checkout:
 
@@ -58,10 +55,10 @@ npm link
 
 2. **Expose loopback port `8765` over HTTPS**:
 
-   - Tailscale Serve:
+   - Tailscale Serve, on a spare port so it leaves the machine's own address alone (then link with `--url https://<machine>.<tailnet>.ts.net:8443`):
 
      ```bash
-     tailscale serve --bg http://127.0.0.1:8765
+     tailscale serve --bg --https=8443 http://127.0.0.1:8765
      ```
 
    - Or Caddy:
@@ -111,6 +108,7 @@ gots project remove <project-id>
 ## Diagnostics and keys
 
 ```bash
+gots --version  # version and commit, build time, and where it was installed from
 gots status   # host URL, loopback health, agents/versions, live runs, next routine (never prints keys)
 gots doctor   # Node, agents, tested Claude version, Claude config, git, 0700/0600 permissions, health, HTTPS
 gots logs     # the last 50 requests, then new ones as they arrive (--lines N, --no-follow)
@@ -146,10 +144,17 @@ A project's own `.claude/skills` still load in its sessions, but aren't listed, 
 - Keys, prompts, replies, and full commands are never logged by diagnostics.
 - **Note on agent sign-in terms:** Gots drives your existing local agent sign-in and never stores agent credentials. Review Anthropic's and OpenAI's terms before redistributing or running this in a multi-user or hosted context.
 
-## Current limitations
+## What isn't there yet
 
-- Codex adapter (`codex app-server`) is deferred and not yet implemented.
-- Push notifications are not implemented yet (finished runs and waiting approvals appear when you open the app).
-- Attachments are explicitly refused on `/v1/runs` and upload routes.
-- GitHub PR state, AFK mode, repo cloning, canvases, research, meetings, rooms, and dictation are not included in this CLI host.
-- Windows is not supported.
+The CLI serves the part of the Hermes contract a local Claude Code needs (ADR 0344). Compared with a Hermes host, checked against `main`:
+
+- No push notifications: finished runs and waiting approvals show when you open the app.
+- Attachments are refused on `/v1/runs` and the upload routes, and the Previewer has no `media/url` route, so a file the bot names opens nothing.
+- `gots link` creates a Codex profile when `codex` is installed, but only the Claude adapter exists, so its runs fail with "Agent codex is not available". The `codex app-server` adapter is next.
+- Canvas, Research, Meetings and Shelf say to update the Gots plugin, and Rooms and Marketplace stay empty: none of their features are advertised.
+- A routine's `deliver` is stored as `local`, so its answer stays in run history.
+- `/v1/capabilities` reports `model_options: false`, so the composer has no thinking chip (the model picker works).
+- No GitHub to-dos, PR status or Merge on Projects, no subagent cards, no read aloud, calls or host dictation, and no Windows.
+- The host page compares the CLI's version with the plugin's and always says an update is available.
+
+The user guide is [docs/wiki/gots-cli.md](../docs/wiki/gots-cli.md).
