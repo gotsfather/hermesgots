@@ -35,6 +35,8 @@ export async function startServer(options: {
   afterRoutineClaim?: RoutineSchedulerOptions["afterClaimHook"]
   /** Set false to keep no request log. */
   accessLog?: boolean
+  /** Claude Code's config folder, whose skills a Claude profile lists; `~/.claude` by default. */
+  claudeConfigDir?: string
 }): Promise<RunningServer> {
   const releaseLock = await acquireServiceLock(lockPath(options.store.home))
   const clock = options.clock ?? SYSTEM_CLOCK
@@ -84,6 +86,7 @@ export async function startServer(options: {
     scheduler,
     keepaliveMs: options.keepaliveMs,
     accessLog,
+    claudeConfigDir: options.claudeConfigDir,
   })
   const port = options.port ?? 8765
 
