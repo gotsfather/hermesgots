@@ -241,3 +241,47 @@ test("doctor verifies node, agents, git, file permissions (fails on 0644), healt
     await rm(userHome, { recursive: true, force: true })
   }
 })
+
+test("service manager warns when installing a service pointing into npm _npx cache", async () => {
+  const userHome = await mkdtemp(path.join(os.tmpdir(), "gots-cli-t10-npx-"))
+  const home = path.join(userHome, ".gots")
+  const exec = async () => ({ stdout: "", stderr: "" })
+  try {
+    const installed = await runServiceCommand("install", {
+      platform: "linux",
+      userHome,
+      home,
+      port: 8765,
+      nodePath: "/usr/bin/node",
+      entryPath: "/home/alice/.npm/_npx/abc123/node_modules/@hermesgots/cli/cli/dist/main.js",
+      user: "alice",
+      exec,
+    })
+    assert.equal(installed.ok, true)
+    assert.match(installed.message, /_npx/)
+    assert.match(installed.message, /npm install -g/)
+  } finally {
+    await rm(userHome, { recursive: true, force: true })
+  }
+})
+
+test("root package.json enables npx <repo-url> and stays in sync with cli/package.json", async () => {
+  const rootPkgPath = new URL("../../package.json", import.meta.url)
+  const cliPkgPath = new URL("../package.json", import.meta.url)
+  const rootPkg = JSON.parse(await readFile(rootPkgPath, "utf8"))
+  const cliPkg = JSON.parse(await readFile(cliPkgPath, "utf8"))
+
+  assert.equal(rootPkg.private, true)
+  assert.equal(rootPkg.type, "module")
+  assert.deepEqual(rootPkg.bin, { gots: "./cli/dist/main.js" })
+  assert.ok(Array.isArray(rootPkg.files) && rootPkg.files.includes("cli/dist"))
+  assert.ok(rootPkg.files.includes("cli/README.md"))
+  assert.equal(typeof rootPkg.scripts?.prepare, "string")
+  assert.doesNotMatch(rootPkg.scripts.prepare, /\bpnpm\b/)
+  assert.equal(rootPkg.version, cliPkg.version)
+  assert.equal(rootPkg.engines?.node, cliPkg.engines?.node)
+  assert.deepEqual(rootPkg.dependencies, cliPkg.dependencies)
+
+  assert.equal(typeof cliPkg.scripts?.prepare, "string")
+  assert.doesNotMatch(cliPkg.scripts.prepare, /\bpnpm\b/)
+})

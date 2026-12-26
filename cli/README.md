@@ -14,8 +14,24 @@ Currently supports **Claude Code** via `@anthropic-ai/claude-agent-sdk` (tested 
 
 ## Install
 
+Run directly from GitHub without installing:
+
+```bash
+npx https://github.com/gotsfather/hermesgots --help
+# or shorthand:
+npx github:gotsfather/hermesgots --help
+# or a specific branch before merge:
+npx https://github.com/gotsfather/hermesgots#<branch> --help
+```
+
+On npm 12+, `allow-git` defaults to `none` (`EALLOWGIT`); add `--allow-git=root` to fetch from GitHub (for example, `npx --allow-git=root https://github.com/gotsfather/hermesgots --help`).
+
+Install globally (recommended before `gots service install`, so the service does not point inside npm's `_npx` cache):
+
 ```bash
 npm install -g @hermesgots/cli
+# or from GitHub before npm publishing (add --allow-git=root on npm 12+):
+npm install -g https://github.com/gotsfather/hermesgots
 ```
 
 From a local checkout:

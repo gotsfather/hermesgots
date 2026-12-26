@@ -24,6 +24,7 @@
     "typecheck": "node node_modules/typescript-7/bin/tsc -b",
     "test": "node --experimental-strip-types --test \"test/*.test.ts\" \"test/*.test.mjs\"",
     "build": "pnpm typecheck && tsc -p tsconfig.build.json && node -e \"import('node:fs').then(fs => fs.chmodSync('dist/main.js', 0o755))\"",
+    "prepare": "tsc -p tsconfig.build.json && node -e \"import('node:fs').then(fs => fs.chmodSync('dist/main.js', 0o755))\"",
     "format": "prettier --write src test",
     "format:check": "prettier --check src test"
   },

@@ -125,6 +125,14 @@ function currentUsername(): string {
   }
 }
 
+function npxCacheNote(entryPath: string): string | null {
+  if (!entryPath.includes(`${path.sep}_npx${path.sep}`)) return null
+  return (
+    "Warning: this service points inside npm's _npx cache, which can be cleared. " +
+    "For a permanent binary path, run: npm install -g https://github.com/gotsfather/hermesgots (or @hermesgots/cli)"
+  )
+}
+
 export async function runServiceCommand(
   action: ServiceAction,
   options: ServiceOptions,
@@ -133,6 +141,7 @@ export async function runServiceCommand(
   const userHome = options.userHome ?? os.homedir()
   const nodePath = options.nodePath ?? process.execPath
   const exec = options.exec ?? defaultExec
+  const npxNote = npxCacheNote(options.entryPath)
 
   if (platform === "linux") {
     const unitDir = path.join(userHome, ".config", "systemd", "user")
@@ -151,13 +160,15 @@ export async function runServiceCommand(
       await exec("systemctl", ["--user", "daemon-reload"])
       await exec("systemctl", ["--user", "enable", "--now", SYSTEMD_UNIT_NAME])
       // Never enable lingering silently; explain how the user can opt in.
+      const lines = [
+        `Installed and started ${unitPath}.`,
+        `Note: systemd user services stop on logout unless lingering is enabled.`,
+        `To keep Gots running when logged out, run: sudo loginctl enable-linger ${user}`,
+      ]
+      if (npxNote) lines.push(npxNote)
       return {
         ok: true,
-        message: [
-          `Installed and started ${unitPath}.`,
-          `Note: systemd user services stop on logout unless lingering is enabled.`,
-          `To keep Gots running when logged out, run: sudo loginctl enable-linger ${user}`,
-        ].join("\n"),
+        message: lines.join("\n"),
       }
     }
     if (action === "uninstall") {
@@ -201,7 +212,9 @@ export async function runServiceCommand(
       })
       await writeFile(plistPath, content, { mode: 0o644 })
       await exec("launchctl", ["load", "-w", plistPath])
-      return { ok: true, message: `Installed and loaded ${plistPath}.` }
+      const lines = [`Installed and loaded ${plistPath}.`]
+      if (npxNote) lines.push(npxNote)
+      return { ok: true, message: lines.join("\n") }
     }
     if (action === "uninstall") {
       try {
