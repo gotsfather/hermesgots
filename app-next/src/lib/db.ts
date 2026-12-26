@@ -6,6 +6,7 @@ import type { Row } from "@/chat-next/fold"
 import { removeCanvasWidgetBot, syncCanvasWidgetBot } from "@/lib/canvas-widget-native"
 import type { HeldForm } from "@/lib/clarify-form"
 import type { LiveTurn, MessageStats, SentSteer, Unsent } from "@/lib/chat-records"
+import type { DictationTest, OwnSample, SampleAudio } from "@/lib/dictation-test"
 import { faceOf, type Face } from "@/lib/face"
 import { newFace } from "@/lib/new-face"
 import type { RoomEvent } from "@/lib/room-log"
@@ -237,6 +238,9 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   sessionRows: Table<SessionRow, [string, string, number]>
   sessionStates: EntityTable<SessionState, "session">
   roomLog: Table<RoomLogRow, [string, number]>
+  dictationSamples: EntityTable<OwnSample, "id">
+  dictationAudio: EntityTable<SampleAudio, "sampleId">
+  dictationTests: EntityTable<DictationTest, "id">
 }
 
 db.version(1).stores({ settings: "key" })
@@ -302,6 +306,14 @@ db.version(10).stores({
 // A room's log as this device read it, so a visited room opens with its host away (ADR 0116).
 // Nothing already stored moves: the upgrade adds the table and no more.
 db.version(11).stores({ roomLog: "[roomId+seq], roomId" })
+
+// Developer's Dictation test: the samples made on this device, their sound and the tests run here.
+// Nothing already stored moves: the upgrade adds the three tables and no more.
+db.version(12).stores({
+  dictationSamples: "id, createdAt",
+  dictationAudio: "sampleId",
+  dictationTests: "id, createdAt",
+})
 
 db.conversations.hook("creating", (_primKey, obj) => {
   if (obj.room) obj._isRoom = 1
@@ -546,6 +558,9 @@ export async function clearDeviceData() {
       db.hostAnswers,
       db.sessionRows,
       db.sessionStates,
+      db.dictationSamples,
+      db.dictationAudio,
+      db.dictationTests,
     ],
     async () => {
       await Promise.all([
@@ -561,6 +576,9 @@ export async function clearDeviceData() {
         db.hostAnswers.clear(),
         db.sessionRows.clear(),
         db.sessionStates.clear(),
+        db.dictationSamples.clear(),
+        db.dictationAudio.clear(),
+        db.dictationTests.clear(),
       ])
     },
   )

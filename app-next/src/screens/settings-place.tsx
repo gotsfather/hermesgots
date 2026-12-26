@@ -32,7 +32,15 @@ import {
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import { AppearanceSettings, SoundSettings } from "@/components/appearance-settings"
 import { AccountSettings, SignInSettings } from "@/components/account-settings"
@@ -95,12 +103,19 @@ function LayoutSettings() {
   return (bots ?? 0) > 1 ? <LayoutPicker mode={layout} onPick={setLayout} /> : null
 }
 
+const DictationTestSettings = lazy(() =>
+  import("@/components/dictation-test-settings").then((m) => ({
+    default: m.DictationTestSettings,
+  })),
+)
+
 const TITLES: Record<SettingsSectionId, string> = {
   account: "Account",
   appearance: "Appearance",
   community: "Community",
   developer: "Developer",
   dictation: "Dictation",
+  "dictation-test": "Dictation test",
   hosts: "Hosts",
   "notification-categories": "Notification Categories",
   notifications: "Notifications",
@@ -292,7 +307,8 @@ export function SettingsPage({
 
   // A visit to Developer while the switch is off, or before the settings row has answered, is
   // the Settings list; nothing behind it is drawn or asked for.
-  const developerPage = section === "developer" || section === "speed-test"
+  const developerPage =
+    section === "developer" || section === "speed-test" || section === "dictation-test"
   if (developerPage && developer === undefined) return null
   if (section === "account" && account.status === "loading") return null
   if (section === "hosts" && hostUrl) {
@@ -301,7 +317,8 @@ export function SettingsPage({
   }
   // Account is a signed-in page; signed out, its address is the Settings list with the Sign in card.
   const current = developerPage
-    ? developer
+    ? // Dictation test runs this device's own models, so it is no page where there are none.
+      developer && (section !== "dictation-test" || liveLocalModelBridge.available())
       ? section
       : undefined
     : section === "account" && account.status !== "signed-in"
@@ -354,6 +371,10 @@ export function SettingsPage({
         <DeveloperPage onOpen={onOpen} />
       ) : current === "speed-test" ? (
         <SpeedTestSettings />
+      ) : current === "dictation-test" ? (
+        <Suspense fallback={null}>
+          <DictationTestSettings />
+        </Suspense>
       ) : (
         <SettingsList onOpen={onOpen} activeBotId={activeBotId} onHostStt={onHostStt} />
       )}
@@ -378,6 +399,9 @@ function DeveloperPage({ onOpen }: { onOpen: (id: SettingsSectionId) => void }) 
     <DeveloperPanel
       settings={settings}
       onSpeedTest={() => onOpen("speed-test")}
+      onDictationTest={
+        liveLocalModelBridge.available() ? () => onOpen("dictation-test") : undefined
+      }
       onSmartCleanup={(on) => void saveSettings({ smartCleanup: on })}
       smartEngines={liveLocalModelBridge.available()}
       onSmartEngine={(engine) => void saveSettings({ smartEngine: engine })}

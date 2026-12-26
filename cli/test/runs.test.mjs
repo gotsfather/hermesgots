@@ -427,3 +427,554 @@ test("capabilities, session metadata, pagination, chat cwd, instructions ignored
     await rt.cleanup()
   }
 })
+
+async function createCustomAgentRuntime(agent, extra = {}) {
+  const home = await mkdtemp(path.join(os.tmpdir(), "gots-cli-runs-custom-"))
+  await runLink({
+    home,
+    url: "https://box.example",
+    origins: [],
+    detectAgents: async () => [{ kind: "claude", path: "/usr/bin/claude", version: "2.1.346" }],
+  })
+  const store = await HostStore.open(home)
+  const keys = (await store.readKeys()).keys
+  const server = await startServer({
+    store,
+    port: 0,
+    agents: { claude: agent },
+    keepaliveMs: extra.keepaliveMs,
+    maxRunningAgents: extra.maxRunningAgents,
+    maxClientQueue: extra.maxClientQueue,
+  })
+  const url = `http://127.0.0.1:${server.port}`
+  const connection = { server: `${url}/v1`, key: keys.default }
+  return {
+    home,
+    store,
+    server,
+    url,
+    key: keys.default,
+    connection,
+    async cleanup() {
+      await server.close()
+      await rm(home, { recursive: true, force: true })
+    },
+  }
+}
+
+test("concurrent startRun enforces idempotency, session busy, and maxRunningAgents synchronously", async () => {
+  let starts = 0
+  const agent = {
+    kind: "fake",
+    startTurn(_req, cb) {
+      starts += 1
+      const done = (async () => {
+        await sleep(80)
+        await cb.emit({ type: "delta", text: "ok" })
+        await cb.emit({ type: "completed", output: "ok" })
+      })()
+      return { done, stop: async () => {} }
+    },
+    async shutdown() {},
+  }
+  const rt = await createCustomAgentRuntime(agent, { maxRunningAgents: 1 })
+  try {
+    // Same session + same Idempotency-Key fired concurrently -> same run_id, 1 agent start.
+    const sameKey = await Promise.all([
+      fetch(`${rt.url}/v1/runs`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${rt.key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": "concurrent-key-1",
+        },
+        body: JSON.stringify({ session_id: "sess-idem", input: [{ role: "user", content: "hi" }] }),
+      }),
+      fetch(`${rt.url}/v1/runs`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${rt.key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": "concurrent-key-1",
+        },
+        body: JSON.stringify({ session_id: "sess-idem", input: [{ role: "user", content: "hi" }] }),
+      }),
+    ])
+    assert.deepEqual(
+      sameKey.map((r) => r.status),
+      [200, 200],
+    )
+    const [b1, b2] = await Promise.all(sameKey.map((r) => r.json()))
+    assert.equal(b1.run_id, b2.run_id)
+    assert.equal(starts, 1)
+    await followRun(rt.connection, b1.run_id, () => {})
+
+    // Same session + different keys fired concurrently -> one 200, one 409 session_busy.
+    const sameSess = await Promise.all([
+      fetch(`${rt.url}/v1/runs`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${rt.key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": "diff-a",
+        },
+        body: JSON.stringify({ session_id: "sess-busy", input: [{ role: "user", content: "a" }] }),
+      }),
+      fetch(`${rt.url}/v1/runs`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${rt.key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": "diff-b",
+        },
+        body: JSON.stringify({ session_id: "sess-busy", input: [{ role: "user", content: "b" }] }),
+      }),
+    ])
+    const busyStatuses = sameSess.map((r) => r.status).sort((a, b) => a - b)
+    assert.deepEqual(busyStatuses, [200, 409])
+    const okRun = await sameSess.find((r) => r.status === 200).json()
+    await followRun(rt.connection, okRun.run_id, () => {})
+
+    // Wait briefly for the first run to clear; test maxRunningAgents: 1 across two sessions.
+    const twoSess = await Promise.all([
+      fetch(`${rt.url}/v1/runs`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${rt.key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": "cap-a",
+        },
+        body: JSON.stringify({ session_id: "sess-c1", input: [{ role: "user", content: "a" }] }),
+      }),
+      fetch(`${rt.url}/v1/runs`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${rt.key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": "cap-b",
+        },
+        body: JSON.stringify({ session_id: "sess-c2", input: [{ role: "user", content: "b" }] }),
+      }),
+    ])
+    const capStatuses = twoSess.map((r) => r.status).sort((a, b) => a - b)
+    assert.deepEqual(capStatuses, [200, 429])
+  } finally {
+    await rt.cleanup()
+  }
+})
+
+test("parallel approvals and parallel clarifies are both surfaced and answered independently", async () => {
+  const agent = {
+    kind: "fake",
+    startTurn(req, cb) {
+      const done = (async () => {
+        if (req.prompt === "two-approvals") {
+          const [c1, c2] = await Promise.all([
+            cb.requestApproval({ command: "cmd-one", choices: ["once", "deny"] }),
+            cb.requestApproval({ command: "cmd-two", choices: ["once", "deny"] }),
+          ])
+          const out = `${c1},${c2}`
+          await cb.emit({ type: "delta", text: out })
+          await cb.emit({ type: "completed", output: out })
+          return
+        }
+        const [a1, a2] = await Promise.all([
+          cb.requestClarify({ question: "q-one", choices: ["A", "B"], multiSelect: false }),
+          cb.requestClarify({ question: "q-two", choices: ["X", "Y"], multiSelect: false }),
+        ])
+        const out = `${a1}|${a2}`
+        await cb.emit({ type: "delta", text: out })
+        await cb.emit({ type: "completed", output: out })
+      })()
+      return { done, stop: async () => {} }
+    },
+    async shutdown() {},
+  }
+  const rt = await createCustomAgentRuntime(agent)
+  try {
+    const run1 = await postRun(
+      rt.connection,
+      { session_id: "sess-pa", input: [{ role: "user", content: "two-approvals" }] },
+      "idem-pa",
+    )
+    let snap1
+    for (let i = 0; i < 40; i++) {
+      snap1 = await readRunState(rt.connection, run1)
+      if (snap1.pending_controls.length === 2) break
+      await sleep(25)
+    }
+    assert.equal(snap1.pending_controls.length, 2)
+    // Answer out of order (second first, then first).
+    const [p1, p2] = snap1.pending_controls
+    const r2 = await fetch(`${rt.url}/v1/runs/${run1}/approval`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${rt.key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        request_id: p2.prompt_id,
+        execution_generation: p2.execution_generation,
+        choice: "deny",
+      }),
+    })
+    assert.equal(r2.status, 200)
+    const mid = await readRunState(rt.connection, run1)
+    assert.equal(mid.status, "waiting_for_approval")
+    assert.equal(mid.pending_controls.length, 1)
+    assert.equal(mid.pending_controls[0].prompt_id, p1.prompt_id)
+
+    const r1 = await fetch(`${rt.url}/v1/runs/${run1}/approval`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${rt.key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        request_id: p1.prompt_id,
+        execution_generation: p1.execution_generation,
+        choice: "once",
+      }),
+    })
+    assert.equal(r1.status, 200)
+    await followRun(rt.connection, run1, () => {})
+    const done1 = await readRunState(rt.connection, run1)
+    assert.equal(done1.status, "completed")
+    assert.equal(done1.output, "once,deny")
+
+    // Two parallel clarifies.
+    const run2 = await postRun(
+      rt.connection,
+      { session_id: "sess-pc", input: [{ role: "user", content: "two-clarifies" }] },
+      "idem-pc",
+    )
+    let snap2
+    for (let i = 0; i < 40; i++) {
+      snap2 = await readRunState(rt.connection, run2)
+      if (snap2.pending_controls.length === 2) break
+      await sleep(25)
+    }
+    assert.equal(snap2.pending_controls.length, 2)
+    const [q1, q2] = snap2.pending_controls
+    await fetch(`${rt.url}/v1/runs/${run2}/clarify`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${rt.key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        request_id: q2.prompt_id,
+        execution_generation: q2.execution_generation,
+        answer: "Y",
+      }),
+    })
+    await fetch(`${rt.url}/v1/runs/${run2}/clarify`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${rt.key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        request_id: q1.prompt_id,
+        execution_generation: q1.execution_generation,
+        answer: "A",
+      }),
+    })
+    await followRun(rt.connection, run2, () => {})
+    const done2 = await readRunState(rt.connection, run2)
+    assert.equal(done2.status, "completed")
+    assert.equal(done2.output, "A|Y")
+  } finally {
+    await rt.cleanup()
+  }
+})
+
+test("sync startTurn throw and finishTerminal write failure still release the session", async () => {
+  let attempt = 0
+  const agent = {
+    kind: "fake",
+    startTurn(_req, cb) {
+      attempt += 1
+      if (attempt === 1) {
+        throw new Error("Claude Code executable not found")
+      }
+      const done = (async () => {
+        await cb.emit({ type: "delta", text: "recovered" })
+        await cb.emit({ type: "completed", output: "recovered" })
+      })()
+      return { done, stop: async () => {} }
+    },
+    async shutdown() {},
+  }
+  const rt = await createCustomAgentRuntime(agent)
+  try {
+    const run1 = await postRun(
+      rt.connection,
+      { session_id: "sess-throw", input: [{ role: "user", content: "first" }] },
+      "idem-throw-1",
+    )
+    const state1 = await readRunState(rt.connection, run1)
+    assert.equal(state1.status, "failed")
+    assert.match(state1.error ?? "", /executable not found/i)
+
+    const run2 = await postRun(
+      rt.connection,
+      { session_id: "sess-throw", input: [{ role: "user", content: "second" }] },
+      "idem-throw-2",
+    )
+    await followRun(rt.connection, run2, () => {})
+    assert.equal((await readRunState(rt.connection, run2)).status, "completed")
+  } finally {
+    await rt.cleanup()
+  }
+
+  // Now verify write failure inside finishTerminal still releases the session.
+  const { RunStore } = await import("../src/runs/store.ts")
+  const { RunSupervisor } = await import("../src/runs/supervisor.ts")
+  const { SYSTEM_CLOCK } = await import("../src/model/runs.ts")
+  const home = await mkdtemp(path.join(os.tmpdir(), "gots-cli-finerr-"))
+  try {
+    await runLink({
+      home,
+      url: "https://box.example",
+      origins: [],
+      detectAgents: async () => [{ kind: "claude", path: "/usr/bin/claude", version: "2.1.346" }],
+    })
+    const hostStore = await HostStore.open(home)
+    const runStore = new RunStore(home, SYSTEM_CLOCK)
+    let failWrites = false
+    const origAppendRow = runStore.appendRow.bind(runStore)
+    runStore.appendRow = async (profile, sid, row) => {
+      if (failWrites && row.role === "assistant") throw new Error("disk full")
+      return origAppendRow(profile, sid, row)
+    }
+    const sup = new RunSupervisor({
+      hostStore,
+      runStore,
+      agents: {
+        claude: {
+          kind: "fake",
+          startTurn(_req, cb) {
+            const done = (async () => {
+              await cb.emit({ type: "delta", text: "hi" })
+              await cb.emit({ type: "completed", output: "hi" })
+            })()
+            return { done, stop: async () => {} }
+          },
+          async shutdown() {},
+        },
+      },
+      clock: SYSTEM_CLOCK,
+    })
+    failWrites = true
+    const r1 = await sup.startRun({
+      profile: "default",
+      sessionId: "sess-finerr",
+      prompt: "first",
+    })
+    await sleep(60)
+    assert.equal(sup.getLiveRuns("default").sessions["sess-finerr"], undefined)
+    failWrites = false
+    const r2 = await sup.startRun({
+      profile: "default",
+      sessionId: "sess-finerr",
+      prompt: "second",
+    })
+    assert.notEqual(r1.run_id, r2.run_id)
+    await sleep(60)
+    assert.equal((await sup.getRunState("default", r2.run_id)).status, "completed")
+    await sup.shutdown()
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test("recoverOnStartup tolerates corrupt meta.json, rebuilds partial text without duplicating pre-tool text, and skips reused PIDs", async () => {
+  const { mkdir, writeFile } = await import("node:fs/promises")
+  const home = await mkdtemp(path.join(os.tmpdir(), "gots-cli-recover-"))
+  let server
+  try {
+    await runLink({
+      home,
+      url: "https://box.example",
+      origins: [],
+      detectAgents: async () => [{ kind: "claude", path: "/usr/bin/claude", version: "2.1.346" }],
+    })
+    const runsDir = path.join(home, "profiles", "default", "runs")
+    // 1. Corrupt empty meta.json.
+    await mkdir(path.join(runsDir, "run_corrupt"), { recursive: true, mode: 0o700 })
+    await writeFile(path.join(runsDir, "run_corrupt", "meta.json"), "", { mode: 0o600 })
+
+    // 2. Plain interrupted run with streamed deltas in events.jsonl, empty meta.output.
+    await mkdir(path.join(runsDir, "run_plain"), { recursive: true, mode: 0o700 })
+    await writeFile(
+      path.join(runsDir, "run_plain", "meta.json"),
+      JSON.stringify({
+        schema: 1,
+        runId: "run_plain",
+        profile: "default",
+        sessionId: "sess-plain",
+        status: "running",
+        output: "",
+        startedAt: 1000,
+        lastSeq: 1,
+      }),
+      { mode: 0o600 },
+    )
+    await writeFile(
+      path.join(runsDir, "run_plain", "events.jsonl"),
+      [
+        JSON.stringify({
+          event: "message.delta",
+          run_id: "run_plain",
+          seq: 0,
+          timestamp: 1,
+          delta: "Half ",
+        }),
+        JSON.stringify({
+          event: "message.delta",
+          run_id: "run_plain",
+          seq: 1,
+          timestamp: 2,
+          delta: "reply",
+        }),
+      ].join("\n") + "\n",
+      { mode: 0o600 },
+    )
+
+    // 3. Tool-call run with cumulative meta.output and mismatched childPidStart pointing at our own PID.
+    await mkdir(path.join(runsDir, "run_tool"), { recursive: true, mode: 0o700 })
+    await writeFile(
+      path.join(runsDir, "run_tool", "meta.json"),
+      JSON.stringify({
+        schema: 1,
+        runId: "run_tool",
+        profile: "default",
+        sessionId: "sess-tool",
+        status: "waiting_for_approval",
+        output: "Before tool. After tool.",
+        childPid: process.pid,
+        childPidStart: "mismatched-start-id",
+        startedAt: 1000,
+        lastSeq: 2,
+      }),
+      { mode: 0o600 },
+    )
+    await writeFile(
+      path.join(runsDir, "run_tool", "events.jsonl"),
+      [
+        JSON.stringify({
+          event: "message.delta",
+          run_id: "run_tool",
+          seq: 0,
+          timestamp: 1,
+          delta: "Before tool. ",
+        }),
+        JSON.stringify({
+          event: "tool.started",
+          run_id: "run_tool",
+          seq: 1,
+          timestamp: 2,
+          tool: "Bash",
+          tool_call_id: "t1",
+        }),
+        JSON.stringify({
+          event: "message.delta",
+          run_id: "run_tool",
+          seq: 2,
+          timestamp: 3,
+          delta: "After tool.",
+        }),
+      ].join("\n") + "\n",
+      { mode: 0o600 },
+    )
+
+    const store = await HostStore.open(home)
+    server = await startServer({ store, port: 0, agents: { claude: new FakeAgent() } })
+    const keys = (await store.readKeys()).keys
+
+    const plainMsgs = await (
+      await fetch(`http://127.0.0.1:${server.port}/api/sessions/sess-plain/messages`, {
+        headers: { Authorization: `Bearer ${keys.default}` },
+      })
+    ).json()
+    assert.equal(plainMsgs.data.at(-1).content, "Half reply")
+
+    const toolMsgs = await (
+      await fetch(`http://127.0.0.1:${server.port}/api/sessions/sess-tool/messages`, {
+        headers: { Authorization: `Bearer ${keys.default}` },
+      })
+    ).json()
+    assert.equal(toolMsgs.data.at(-1).content, "After tool.")
+
+    const toolRun = await (
+      await fetch(`http://127.0.0.1:${server.port}/v1/runs/run_tool`, {
+        headers: { Authorization: `Bearer ${keys.default}` },
+      })
+    ).json()
+    assert.equal(toolRun.output, "Before tool. After tool.")
+    assert.equal(toolRun.status, "interrupted")
+  } finally {
+    await server?.close()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test("SSE slow-client backpressure drops stalled consumer without blocking run completion", async () => {
+  const { createApp } = await import("../src/api/app.ts")
+  const { RunStore } = await import("../src/runs/store.ts")
+  const { RunSupervisor } = await import("../src/runs/supervisor.ts")
+  const { SYSTEM_CLOCK } = await import("../src/model/runs.ts")
+  const home = await mkdtemp(path.join(os.tmpdir(), "gots-cli-slowsse-"))
+  try {
+    await runLink({
+      home,
+      url: "https://box.example",
+      origins: [],
+      detectAgents: async () => [{ kind: "claude", path: "/usr/bin/claude", version: "2.1.346" }],
+    })
+    const hostStore = await HostStore.open(home)
+    const keys = (await hostStore.readKeys()).keys
+    const runStore = new RunStore(home, SYSTEM_CLOCK)
+    let releaseEmit
+    const emitGate = new Promise((r) => {
+      releaseEmit = r
+    })
+    const sup = new RunSupervisor({
+      hostStore,
+      runStore,
+      maxClientQueue: 2,
+      agents: {
+        claude: {
+          kind: "fake",
+          startTurn(_req, cb) {
+            const done = (async () => {
+              await emitGate
+              for (let i = 0; i < 15; i++) {
+                await cb.emit({ type: "delta", text: `chunk-${i} ` })
+              }
+              await cb.emit({ type: "completed", output: "done" })
+            })()
+            return { done, stop: async () => {} }
+          },
+          async shutdown() {},
+        },
+      },
+      clock: SYSTEM_CLOCK,
+    })
+    const app = createApp({ store: hostStore, supervisor: sup })
+    const { run_id: runId } = await sup.startRun({
+      profile: "default",
+      sessionId: "sess-slow",
+      prompt: "flood",
+    })
+    const res = await app.fetch(
+      new Request(`http://127.0.0.1/v1/runs/${runId}/events?last_seq=-1`, {
+        headers: { Host: "127.0.0.1", Authorization: `Bearer ${keys.default}` },
+      }),
+    )
+    assert.equal(res.status, 200)
+    // Emit 15 frames + terminal while nobody pulls from res.body.
+    releaseEmit()
+    let finished
+    for (let i = 0; i < 40; i++) {
+      finished = await sup.getRunState("default", runId)
+      if (finished.status === "completed") break
+      await sleep(25)
+    }
+    assert.equal(finished.status, "completed")
+    const received = await res.text()
+    assert.ok(!received.includes("chunk-14"), "expected slow client to be dropped before chunk-14")
+    await sup.shutdown()
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})

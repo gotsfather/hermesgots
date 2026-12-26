@@ -5,6 +5,7 @@ export type SettingsSectionId =
   | "community"
   | "developer"
   | "dictation"
+  | "dictation-test"
   | "hosts"
   | "notification-categories"
   | "notifications"
@@ -17,6 +18,7 @@ export const isSettingsSection = (id: string | undefined): id is SettingsSection
   id === "developer" ||
   id === "speed-test" ||
   id === "dictation" ||
+  id === "dictation-test" ||
   id === "hosts" ||
   id === "notification-categories" ||
   id === "notifications"

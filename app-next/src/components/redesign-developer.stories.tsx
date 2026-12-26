@@ -1,4 +1,4 @@
-/** Settings › Developer, on its own: its Dictation (with a phone's Smart model row), Composer, External agents and Browser groups with their switches off and on. */
+/** Settings › Developer, on its own: its Dictation (with a phone's Smart model and Dictation test rows), Composer, External agents and Browser groups with their switches off and on. */
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { DeveloperSettings, SmartEngineSheet } from "./developer-settings"
@@ -44,6 +44,7 @@ export const On: Story = {
         onSmartCleanup={noop}
         smartEngines
         onSmartEngine={noop}
+        onDictationTest={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
@@ -77,6 +78,7 @@ export const SmartModel: Story = {
         onSmartCleanup={noop}
         smartEngines
         onSmartEngine={noop}
+        onDictationTest={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}
@@ -102,6 +104,7 @@ export const Wide: Story = {
         onSmartCleanup={noop}
         smartEngines
         onSmartEngine={noop}
+        onDictationTest={noop}
         onComposerModelPicker={noop}
         onOpenaiAnthropicAgents={noop}
         onKimiWebBridge={noop}

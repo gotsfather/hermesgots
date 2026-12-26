@@ -23,6 +23,7 @@ export async function startServer(options: {
   clock?: Clock
   maxRunningAgents?: number
   maxOpenStreams?: number
+  maxClientQueue?: number
 }): Promise<RunningServer> {
   const releaseLock = await acquireServiceLock(lockPath(options.store.home))
   const clock = options.clock ?? SYSTEM_CLOCK
@@ -34,6 +35,7 @@ export async function startServer(options: {
     clock,
     maxRunningAgents: options.maxRunningAgents,
     maxOpenStreams: options.maxOpenStreams,
+    maxClientQueue: options.maxClientQueue,
   })
 
   try {

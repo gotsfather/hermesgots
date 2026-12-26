@@ -650,6 +650,35 @@ test("L7: Host and Origin checks block DNS rebinding and unauthorized origins wi
       notFoundRes.headers.get("access-control-allow-origin"),
       "https://app.hermesgots.dev",
     )
+    assert.equal(notFoundRes.headers.get("vary"), "Origin")
+    assert.equal(goodHostRes.headers.get("vary"), "Origin")
+
+    // Unknown profile returns 401 (same as wrong/missing key on a real profile) to prevent enumeration.
+    const unknownProfRes = await fetch(`${url}/api/plugins/gots/p/nonexistent/info`, {
+      headers: { Origin: "https://app.hermesgots.dev" },
+    })
+    assert.equal(unknownProfRes.status, 401)
+    assert.equal(unknownProfRes.headers.get("vary"), "Origin")
+    const badKeyRealProfRes = await fetch(`${url}/api/plugins/gots/info`, {
+      headers: { Origin: "https://app.hermesgots.dev", Authorization: "Bearer wrong" },
+    })
+    assert.equal(badKeyRealProfRes.status, 401)
+    assert.equal(badKeyRealProfRes.headers.get("vary"), "Origin")
+
+    // Internal 500 responses must not leak filesystem paths or internal error messages.
+    const { mkdir, writeFile } = await import("node:fs/promises")
+    const path = await import("node:path")
+    const docsDir = path.join(home, "sync", "docs")
+    await mkdir(docsDir, { recursive: true, mode: 0o700 })
+    await writeFile(path.join(docsDir, "bots.json"), "{not-json", { mode: 0o600 })
+    const errRes = await fetch(`${url}/api/plugins/gots/sync/docs/bots`, {
+      headers: { Authorization: `Bearer ${link.defaultKey}` },
+    })
+    assert.equal(errRes.status, 500)
+    const errBody = await errRes.json()
+    assert.equal(errBody.error.message, "Internal server error")
+    assert.equal(errBody.error.code, "internal_error")
+    assert.ok(!JSON.stringify(errBody).includes(home))
   } finally {
     await server?.close()
     await rm(home, { recursive: true, force: true })
