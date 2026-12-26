@@ -77,19 +77,84 @@ async function publishedVersion(exec: UpdateExec): Promise<string | null> {
   }
 }
 
-/** The global install's version and the folder it lives in, as npm reports them. */
+/**
+ * The packed file's name from `npm pack --json`. npm 11 prints an array and npm 12 an object keyed
+ * by package name, and a git source's prepare script prints into the same stream first, so the
+ * JSON is the last value on stdout rather than all of it.
+ */
+export function packedFilename(stdout: string): string | null {
+  const lines = stdout.split("\n")
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*[[{]/.test(lines[i])) continue
+    let packed: unknown
+    try {
+      packed = JSON.parse(lines.slice(i).join("\n"))
+    } catch {
+      continue
+    }
+    const last = Array.isArray(packed)
+      ? packed.at(-1)
+      : packed && typeof packed === "object"
+        ? Object.values(packed).at(-1)
+        : undefined
+    const name = (last as { filename?: unknown } | undefined)?.filename
+    return typeof name === "string" && name ? name : null
+  }
+  return null
+}
+
+/**
+ * The global install's version and the folder it lives in, as npm reports them. A copy packed from
+ * GitHub is the repository's root package with the CLI under `cli/`, so the CLI's own manifest is
+ * read where there is one: the root's version is not the one the host reports.
+ */
 async function globalInstall(
   exec: UpdateExec,
 ): Promise<{ version: string | null; dir: string | null }> {
   try {
     const root = (await exec("npm", ["root", "-g"])).stdout.trim()
     const dir = path.join(root, PACKAGE_NAME)
-    const raw = await readFile(path.join(dir, "package.json"), "utf8")
+    const nested = path.join(dir, "cli", "package.json")
+    const raw = await readFile(existsSync(nested) ? nested : path.join(dir, "package.json"), "utf8")
     const version = (JSON.parse(raw) as { version?: unknown }).version
     return { version: typeof version === "string" ? version : null, dir }
   } catch {
     return { version: null, dir: null }
   }
+}
+
+function unquoteSystemd(token: string): string {
+  return token.replace(/%%/g, "%").replace(/\$\$/g, "$")
+}
+
+/** The entry file a service definition runs: the argument after node, as `gots service install` writes it. */
+export function serviceEntryPath(definition: string, platform: NodeJS.Platform): string | null {
+  if (platform === "linux") {
+    const line = definition.split("\n").find((l) => l.startsWith("ExecStart="))
+    if (!line) return null
+    const tokens: string[] = []
+    const rest = line.slice("ExecStart=".length)
+    const pattern = /"((?:[^"\\]|\\.)*)"|(\S+)/g
+    for (const match of rest.matchAll(pattern)) {
+      tokens.push(match[1] !== undefined ? match[1].replace(/\\(.)/g, "$1") : (match[2] as string))
+      if (tokens.length === 2) break
+    }
+    return tokens[1] ? unquoteSystemd(tokens[1]) : null
+  }
+  if (platform === "darwin") {
+    const block = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(definition)
+    if (!block) return null
+    const strings = [...block[1].matchAll(/<string>([\s\S]*?)<\/string>/g)].map((m) => m[1])
+    const entry = strings[1]
+    if (!entry) return null
+    return entry
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, "&")
+  }
+  return null
 }
 
 /** Restarts an installed background service so it runs the new copy; says what it did. */
@@ -107,9 +172,15 @@ async function restartService(
         ? path.join(userHome, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`)
         : null
   if (!definition || !existsSync(definition)) return null
-  // A service installed from npx's cache or a checkout would restart on its old copy.
-  if (installDir && !(await readFile(definition, "utf8")).includes(installDir)) {
+  // A service installed from npx's cache or a checkout would restart on its old copy, and one
+  // installed before a switch between GitHub and npm names an entry file the install replaced
+  // (`cli/dist/main.js` against `dist/main.js`), so it would restart onto nothing.
+  const entry = serviceEntryPath(await readFile(definition, "utf8"), platform)
+  if (!entry || !installDir || !entry.startsWith(installDir + path.sep)) {
     return "The background service runs another copy of gots; run 'gots service install' to move it onto this one."
+  }
+  if (!existsSync(entry)) {
+    return "The update moved gots' entry file, so the background service can't start it; run 'gots service install'."
   }
   if (platform === "linux") {
     await exec("systemctl", ["--user", "restart", SYSTEMD_UNIT_NAME])
@@ -182,10 +253,18 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateResult> {
       log(`Building gots from ${source}…`)
       let file: string
       try {
-        const { stdout } = await exec("npm", ["pack", source, "--pack-destination", dir, "--json"])
-        const packed = JSON.parse(stdout) as Array<{ filename?: unknown }>
-        const name = packed.at(-1)?.filename
-        if (typeof name !== "string" || !name) throw new Error("npm pack named no file.")
+        // npm 12 refuses a git source without --allow-git, and `root` doesn't cover a pack target;
+        // npm 11 accepts the flag too.
+        const { stdout } = await exec("npm", [
+          "pack",
+          "--allow-git=all",
+          source,
+          "--pack-destination",
+          dir,
+          "--json",
+        ])
+        const name = packedFilename(stdout)
+        if (!name) throw new Error("npm pack named no file.")
         file = path.join(dir, path.basename(name))
       } catch (err) {
         return { ok: false, message: `Couldn't build gots from GitHub: ${failureText(err)}` }

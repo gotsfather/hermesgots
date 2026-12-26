@@ -5,10 +5,15 @@ import path from "node:path"
 import test from "node:test"
 
 import { CLI_VERSION } from "../src/model/types.ts"
-import { installKind, runUpdate } from "../src/update/update.ts"
+import { installKind, packedFilename, runUpdate, serviceEntryPath } from "../src/update/update.ts"
 
 /** A stand-in for npm, systemctl and launchctl that records each call. */
-async function fakeTools({ published = null, installedVersion = "0.2.0", fail = {} } = {}) {
+async function fakeTools({
+  published = null,
+  installedVersion = "0.2.0",
+  npmMajor = 12,
+  fail = {},
+} = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), "gots-update-"))
   const globalRoot = path.join(root, "global", "node_modules")
   const installDir = path.join(globalRoot, "@hermesgots", "cli")
@@ -28,13 +33,33 @@ async function fakeTools({ published = null, installedVersion = "0.2.0", fail = 
     if (call === "npm root -g") return { stdout: `${globalRoot}\n`, stderr: "" }
     if (command === "npm" && args[0] === "pack") {
       const dest = args[args.indexOf("--pack-destination") + 1]
-      await writeFile(path.join(dest, "hermesgots-cli-0.2.0.tgz"), "tgz")
-      return { stdout: JSON.stringify([{ filename: "hermesgots-cli-0.2.0.tgz" }]), stderr: "" }
+      const filename = "hermesgots-cli-0.0.0.tgz"
+      await writeFile(path.join(dest, filename), "tgz")
+      // npm 11 prints an array, npm 12 an object keyed by package name; the prepare script's own
+      // output comes first on the same stream either way.
+      const entry = { name: "@hermesgots/cli", version: "0.0.0", filename }
+      const json = npmMajor >= 12 ? { "@hermesgots/cli": entry } : [entry]
+      return {
+        stdout: `> prepare\n> node scripts/root-prepare.mjs\n22\n${JSON.stringify(json, null, 2)}\n`,
+        stderr: "",
+      }
     }
     if (command === "npm" && args[0] === "install") {
-      await mkdir(installDir, { recursive: true })
+      // An install replaces the package's folder. A tarball packed from GitHub is the repository's
+      // root package with the CLI under cli/; the npm package is the CLI itself.
+      await rm(installDir, { recursive: true, force: true })
+      const fromGitHub = args.at(-1).endsWith(".tgz")
+      const cliDir = fromGitHub ? path.join(installDir, "cli") : installDir
+      await mkdir(path.join(cliDir, "dist"), { recursive: true })
+      await writeFile(path.join(cliDir, "dist", "main.js"), "")
+      if (fromGitHub) {
+        await writeFile(
+          path.join(installDir, "package.json"),
+          JSON.stringify({ name: "@hermesgots/cli", version: "0.0.0" }),
+        )
+      }
       await writeFile(
-        path.join(installDir, "package.json"),
+        path.join(cliDir, "package.json"),
         JSON.stringify({ name: "@hermesgots/cli", version: installedVersion }),
       )
     }
@@ -46,6 +71,7 @@ async function fakeTools({ published = null, installedVersion = "0.2.0", fail = 
     userHome,
     installDir,
     entry: path.join(installDir, "cli", "dist", "main.js"),
+    npmEntry: path.join(installDir, "dist", "main.js"),
     cleanup: () => rm(root, { recursive: true, force: true }),
   }
 }
@@ -68,7 +94,7 @@ test("how gots was installed is read from where it runs", () => {
 test("before npm publishing it builds from GitHub, installs the package file and restarts the service", async () => {
   const tools = await fakeTools()
   try {
-    await installUnit(tools.userHome, tools.entry)
+    await installUnit(tools.userHome, `"${tools.entry}"`)
     const result = await runUpdate({
       entryPath: tools.entry,
       exec: tools.exec,
@@ -77,9 +103,12 @@ test("before npm publishing it builds from GitHub, installs the package file and
     })
     assert.equal(result.ok, true, result.message)
     const pack = tools.calls.find((c) => c.startsWith("npm pack"))
-    assert.match(pack, /^npm pack github:gotsfather\/hermesgots --pack-destination \S+ --json$/)
+    assert.match(
+      pack,
+      /^npm pack --allow-git=all github:gotsfather\/hermesgots --pack-destination \S+ --json$/,
+    )
     const install = tools.calls.find((c) => c.startsWith("npm install -g"))
-    assert.match(install, /hermesgots-cli-0\.2\.0\.tgz$/)
+    assert.match(install, /hermesgots-cli-0\.0\.0\.tgz$/)
     assert.ok(tools.calls.includes("systemctl --user restart gots.service"))
     assert.match(result.message, /Updated gots to 0\.2\.0 from GitHub gotsfather\/hermesgots/)
     assert.match(result.message, /Restarted gots\.service/)
@@ -101,7 +130,11 @@ test("--ref picks a GitHub branch, and a failed build says why without installin
     })
     assert.equal(result.ok, false)
     assert.match(result.message, /could not find branch nope/)
-    assert.ok(tools.calls.some((c) => c.startsWith("npm pack github:gotsfather/hermesgots#nope")))
+    assert.ok(
+      tools.calls.some((c) =>
+        c.startsWith("npm pack --allow-git=all github:gotsfather/hermesgots#nope"),
+      ),
+    )
     assert.equal(
       tools.calls.some((c) => c.startsWith("npm install")),
       false,
@@ -199,7 +232,7 @@ test("a service on another copy is left alone with a pointer, and macOS restarts
     await mkdir(agents, { recursive: true })
     await writeFile(
       path.join(agents, "dev.hermesgots.cli.plist"),
-      `<string>${tools.entry}</string>`,
+      `<key>ProgramArguments</key>\n<array>\n<string>/usr/bin/node</string>\n<string>${tools.entry}</string>\n</array>`,
     )
     const mac = await runUpdate({
       entryPath: tools.entry,
@@ -211,6 +244,73 @@ test("a service on another copy is left alone with a pointer, and macOS restarts
     assert.equal(mac.ok, true)
     assert.ok(tools.calls.includes("launchctl kickstart -k gui/501/dev.hermesgots.cli"))
     assert.match(mac.message, /Restarted dev\.hermesgots\.cli/)
+  } finally {
+    await tools.cleanup()
+  }
+})
+
+test("npm pack's file name is read from npm 11's array or npm 12's object, past prepare output", () => {
+  const entry = { filename: "hermesgots-cli-0.0.0.tgz" }
+  assert.equal(packedFilename(JSON.stringify([entry], null, 2)), entry.filename)
+  assert.equal(
+    packedFilename(
+      `> prepare\n22\n{ not json\n${JSON.stringify({ "@hermesgots/cli": entry }, null, 2)}\n`,
+    ),
+    entry.filename,
+  )
+  assert.equal(packedFilename("> prepare\nno json here\n"), null)
+})
+
+test("the service's entry file is read from a unit or a plist, quoted or escaped", () => {
+  assert.equal(
+    serviceEntryPath(
+      '[Service]\nExecStart=/usr/bin/node "/home/a b/%%x/$$y/main.js" serve --port 8765\n',
+      "linux",
+    ),
+    "/home/a b/%x/$y/main.js",
+  )
+  assert.equal(
+    serviceEntryPath("ExecStart=/usr/bin/node /g/main.js serve\n", "linux"),
+    "/g/main.js",
+  )
+  const plist = `<key>Label</key>\n<string>dev.hermesgots.cli</string>\n<key>ProgramArguments</key>\n<array>\n<string>/usr/bin/node</string>\n<string>/g/R&amp;D/main.js</string>\n<string>serve</string>\n</array>`
+  assert.equal(serviceEntryPath(plist, "darwin"), "/g/R&D/main.js")
+  assert.equal(serviceEntryPath("[Service]\n", "linux"), null)
+})
+
+test("on npm 11 the GitHub path reads the array, and the version is the CLI's, not the root's", async () => {
+  const tools = await fakeTools({ npmMajor: 11, installedVersion: "0.3.1" })
+  try {
+    const result = await runUpdate({
+      entryPath: tools.entry,
+      exec: tools.exec,
+      platform: "linux",
+      userHome: tools.userHome,
+    })
+    assert.equal(result.ok, true, result.message)
+    assert.match(result.message, /Updated gots to 0\.3\.1 from GitHub/)
+  } finally {
+    await tools.cleanup()
+  }
+})
+
+test("a service whose entry file the install replaced is not restarted onto nothing", async () => {
+  // Installed from GitHub (cli/dist/main.js), then updated from npm, which ships dist/main.js.
+  const tools = await fakeTools({ published: "9.9.9", installedVersion: "9.9.9" })
+  try {
+    await installUnit(tools.userHome, tools.entry)
+    const result = await runUpdate({
+      entryPath: tools.entry,
+      exec: tools.exec,
+      platform: "linux",
+      userHome: tools.userHome,
+    })
+    assert.equal(result.ok, true, result.message)
+    assert.equal(
+      tools.calls.some((c) => c.startsWith("systemctl")),
+      false,
+    )
+    assert.match(result.message, /moved gots' entry file.*gots service install/)
   } finally {
     await tools.cleanup()
   }
