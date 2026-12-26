@@ -13,6 +13,8 @@
     "projects",
     "closes",
     "cron_runs",
-    "routine_edit"
+    "routine_edit",
+    "skills",
+    "skills_view"
   ]
 }
