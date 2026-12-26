@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
 import { existsSync } from "node:fs"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
@@ -12,6 +12,7 @@ export { installKind }
 
 export const PACKAGE_NAME = "@hermesgots/cli"
 export const GITHUB_SOURCE = "github:gotsfather/hermesgots"
+const GITHUB_URL = "https://github.com/gotsfather/hermesgots.git"
 
 export type UpdateExec = (
   command: string,
@@ -105,7 +106,7 @@ export function packedFilename(stdout: string): string | null {
  */
 async function globalInstall(
   exec: UpdateExec,
-): Promise<{ version: string | null; dir: string | null }> {
+): Promise<{ version: string | null; dir: string | null; cliDir: string | null }> {
   try {
     const root = (await exec("npm", ["root", "-g"])).stdout.trim()
     const dir = path.join(root, PACKAGE_NAME)
@@ -113,15 +114,47 @@ async function globalInstall(
     const cliDir = existsSync(path.join(nested, "package.json")) ? nested : dir
     const raw = await readFile(path.join(cliDir, "package.json"), "utf8")
     const version = (JSON.parse(raw) as { version?: unknown }).version
-    if (typeof version !== "string") return { version: null, dir }
-    // Named with its commit, as `gots --version` and the app's About line name theirs.
-    return {
-      version: versionLabel(version, readBuildInfo(path.join(cliDir, "dist", "main.js"))),
-      dir,
-    }
+    return { version: typeof version === "string" ? version : null, dir, cliDir }
   } catch {
-    return { version: null, dir: null }
+    return { version: null, dir: null, cliDir: null }
   }
+}
+
+/**
+ * The commit a GitHub ref names now, so the pack builds exactly that commit and the install can
+ * record it: npm fetches a GitHub source as a tarball, so its build has no git to ask.
+ */
+export async function resolveGitHubRef(
+  exec: UpdateExec,
+  ref: string | undefined,
+): Promise<string | null> {
+  if (ref && /^[0-9a-f]{40}$/i.test(ref)) return ref.toLowerCase()
+  try {
+    const { stdout } = await exec("git", ["ls-remote", GITHUB_URL, ref ?? "HEAD"])
+    const refs = new Map<string, string>()
+    for (const line of stdout.split("\n")) {
+      const [sha, name] = line.trim().split(/\s+/)
+      if (sha && name && /^[0-9a-f]{40}$/i.test(sha)) refs.set(name, sha.toLowerCase())
+    }
+    const names = ref
+      ? [`refs/heads/${ref}`, `refs/tags/${ref}^{}`, `refs/tags/${ref}`, ref]
+      : ["HEAD"]
+    for (const name of names) {
+      const sha = refs.get(name)
+      if (sha) return sha
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Records the commit in the installed copy's build info where its own build couldn't. */
+async function recordCommit(cliDir: string, sha: string): Promise<void> {
+  const file = path.join(cliDir, "dist", "build-info.json")
+  const info = readBuildInfo(path.join(cliDir, "dist", "main.js"))
+  if (info.commit) return
+  await writeFile(file, `${JSON.stringify({ ...info, commit: sha.slice(0, 7) })}\n`)
 }
 
 function unquoteSystemd(token: string): string {
@@ -241,6 +274,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateResult> {
   }
 
   const source = `${GITHUB_SOURCE}${options.ref ? `#${options.ref}` : ""}`
+  let commit: string | null = null
   if (from === "npm") {
     log(`Installing ${PACKAGE_NAME}@${latest} from npm…`)
     try {
@@ -249,6 +283,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateResult> {
       return { ok: false, message: `npm couldn't install it: ${failureText(err)}` }
     }
   } else {
+    commit = await resolveGitHubRef(exec, options.ref)
     const dir = await mkdtemp(path.join(os.tmpdir(), "gots-update-"))
     try {
       log(`Building gots from ${source}…`)
@@ -259,7 +294,7 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateResult> {
         const { stdout } = await exec("npm", [
           "pack",
           "--allow-git=all",
-          source,
+          commit ? `${GITHUB_SOURCE}#${commit}` : source,
           "--pack-destination",
           dir,
           "--json",
@@ -282,7 +317,20 @@ export async function runUpdate(options: UpdateOptions): Promise<UpdateResult> {
   }
 
   const installed = await globalInstall(exec)
-  const version = installed.version ?? latest ?? "the latest version"
+  if (commit && installed.cliDir) {
+    try {
+      await recordCommit(installed.cliDir, commit)
+    } catch {
+      // The install stands; --version says dev in place of the commit.
+    }
+  }
+  const version = installed.version
+    ? // Named with its commit, as `gots --version` and the app's About line name theirs.
+      versionLabel(
+        installed.version,
+        readBuildInfo(path.join(installed.cliDir ?? "", "dist", "main.js")),
+      )
+    : (latest ?? "the latest version")
   const lines = [
     `Updated gots to ${version} from ${from === "npm" ? "npm" : source.replace("github:", "GitHub ")}.`,
   ]

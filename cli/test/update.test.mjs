@@ -5,7 +5,13 @@ import path from "node:path"
 import test from "node:test"
 
 import { CLI_VERSION } from "../src/model/types.ts"
-import { installKind, packedFilename, runUpdate, serviceEntryPath } from "../src/update/update.ts"
+import {
+  installKind,
+  packedFilename,
+  resolveGitHubRef,
+  runUpdate,
+  serviceEntryPath,
+} from "../src/update/update.ts"
 
 /** A stand-in for npm, systemctl and launchctl that records each call. */
 async function fakeTools({
@@ -31,6 +37,13 @@ async function fakeTools({
       return { stdout: `${published}\n`, stderr: "" }
     }
     if (call === "npm root -g") return { stdout: `${globalRoot}\n`, stderr: "" }
+    if (command === "git" && args[0] === "ls-remote") {
+      const sha = "c0ffee0".padEnd(40, "1")
+      return {
+        stdout: `${sha}\tHEAD\n${"b".repeat(40)}\trefs/heads/main\n${sha}\trefs/heads/feature\n`,
+        stderr: "",
+      }
+    }
     if (command === "npm" && args[0] === "pack") {
       const dest = args[args.indexOf("--pack-destination") + 1]
       const filename = "hermesgots-cli-0.0.0.tgz"
@@ -52,9 +65,13 @@ async function fakeTools({
       const cliDir = fromGitHub ? path.join(installDir, "cli") : installDir
       await mkdir(path.join(cliDir, "dist"), { recursive: true })
       await writeFile(path.join(cliDir, "dist", "main.js"), "")
+      // npm fetches a GitHub source as a tarball, so that build knows no commit.
       await writeFile(
         path.join(cliDir, "dist", "build-info.json"),
-        JSON.stringify({ commit: "abc1234", builtAt: "2026-12-26T11:40:00.000Z" }),
+        JSON.stringify({
+          commit: fromGitHub ? null : "abc1234",
+          builtAt: "2026-12-26T11:40:00.000Z",
+        }),
       )
       if (fromGitHub) {
         await writeFile(
@@ -109,14 +126,14 @@ test("before npm publishing it builds from GitHub, installs the package file and
     const pack = tools.calls.find((c) => c.startsWith("npm pack"))
     assert.match(
       pack,
-      /^npm pack --allow-git=all github:gotsfather\/hermesgots --pack-destination \S+ --json$/,
+      /^npm pack --allow-git=all github:gotsfather\/hermesgots#c0ffee01{33} --pack-destination \S+ --json$/,
     )
     const install = tools.calls.find((c) => c.startsWith("npm install -g"))
     assert.match(install, /hermesgots-cli-0\.0\.0\.tgz$/)
     assert.ok(tools.calls.includes("systemctl --user restart gots.service"))
     assert.match(
       result.message,
-      /Updated gots to 0\.2\.0 · abc1234 from GitHub gotsfather\/hermesgots/,
+      /Updated gots to 0\.2\.0 · c0ffee0 from GitHub gotsfather\/hermesgots/,
     )
     assert.match(result.message, /Restarted gots\.service/)
   } finally {
@@ -139,7 +156,12 @@ test("--ref picks a GitHub branch, and a failed build says why without installin
     assert.match(result.message, /could not find branch nope/)
     assert.ok(
       tools.calls.some((c) =>
-        c.startsWith("npm pack --allow-git=all github:gotsfather/hermesgots#nope"),
+        c.startsWith("git ls-remote https://github.com/gotsfather/hermesgots.git nope"),
+      ),
+    )
+    assert.ok(
+      tools.calls.some((c) =>
+        c.startsWith("npm pack --allow-git=all github:gotsfather/hermesgots#nope "),
       ),
     )
     assert.equal(
@@ -295,7 +317,7 @@ test("on npm 11 the GitHub path reads the array, and the version is the CLI's, n
       userHome: tools.userHome,
     })
     assert.equal(result.ok, true, result.message)
-    assert.match(result.message, /Updated gots to 0\.3\.1 · abc1234 from GitHub/)
+    assert.match(result.message, /Updated gots to 0\.3\.1 · c0ffee0 from GitHub/)
   } finally {
     await tools.cleanup()
   }
@@ -321,4 +343,28 @@ test("a service whose entry file the install replaced is not restarted onto noth
   } finally {
     await tools.cleanup()
   }
+})
+
+test("a GitHub ref resolves to the commit it names now, a tag through its peeled commit", async () => {
+  const a = "a".repeat(40)
+  const t = "1".repeat(40)
+  const peeled = "2".repeat(40)
+  const calls = []
+  const exec = async (command, args) => {
+    calls.push([command, ...args].join(" "))
+    if (args.at(-1) === "broken") throw new Error("no network")
+    return {
+      stdout: `${a}\tHEAD\n${a}\trefs/heads/main\n${t}\trefs/tags/v1\n${peeled}\trefs/tags/v1^{}\n`,
+      stderr: "",
+    }
+  }
+  assert.equal(await resolveGitHubRef(exec, undefined), a)
+  assert.equal(await resolveGitHubRef(exec, "main"), a)
+  assert.equal(await resolveGitHubRef(exec, "v1"), peeled)
+  assert.equal(await resolveGitHubRef(exec, "gone"), null)
+  assert.equal(await resolveGitHubRef(exec, "broken"), null)
+  const full = "F".repeat(40)
+  const before = calls.length
+  assert.equal(await resolveGitHubRef(exec, full), full.toLowerCase())
+  assert.equal(calls.length, before, "a full commit needs no lookup")
 })
