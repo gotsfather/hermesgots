@@ -83,6 +83,23 @@ class LocalSttModelsTest {
     }
 
     @Test
+    fun eachEngineIsNamedByAnIdOfItsOwnWhicheverSmartIsOn() {
+        for (engine in LocalSttModels.SMART_ENGINES) {
+            val id = LocalSttModels.engineModelId(engine)
+            assertEquals("smart:${engine.id}", id)
+            assertEquals(engine, LocalSttModels.engineOf(id))
+            val model = LocalSttModels.model(id)!!
+            assertEquals(id, model.id)
+            assertEquals(engine.title, model.title)
+            assertEquals("cleanup", model.kind)
+            assertEquals(listOf(engine.file), model.files)
+        }
+        assertNull(LocalSttModels.engineOf("smart"))
+        assertNull(LocalSttModels.engineOf("muesli"))
+        assertNull(LocalSttModels.model("smart:nope"))
+    }
+
+    @Test
     fun cleanupKeepsRoomForALongTake() {
         val long = List(1362) { "word" }.joinToString(" ")
         assertTrue(LocalSttModels.cleanupTokens(long) > 1024)

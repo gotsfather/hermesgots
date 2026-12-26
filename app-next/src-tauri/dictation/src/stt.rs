@@ -67,6 +67,11 @@ impl Engine {
         self.loaded.is_some()
     }
 
+    /// The model in memory, by its id.
+    pub fn loaded(&self) -> Option<&'static str> {
+        self.loaded.as_ref().map(|one| one.id)
+    }
+
     /// Releases the model; the runtime stays loaded, since a library can't be unloaded safely.
     pub fn close(&mut self) {
         self.loaded = None;
@@ -79,8 +84,9 @@ impl Engine {
         folder: &Path,
         samples: &[f32],
     ) -> Result<Heard, String> {
-        let started = Instant::now();
         let loaded = self.ensure_loaded(id, folder)?;
+        // As the phone counts it: hearing, not loading.
+        let started = Instant::now();
         let mut texts = Vec::new();
         for (start, count) in audio::windows(samples.len()) {
             let text = window(loaded, samples, start, count)?;

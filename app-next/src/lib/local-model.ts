@@ -166,7 +166,11 @@ export interface LocalModelsState {
   cleanup: CleanupMode
   /** Which model stands behind Smart on this device (Developer › Smart model). */
   smartEngine?: SmartEngineId
+  /** Every Smart model by its own id, whichever one Smart is on (Developer › Dictation test). */
+  engines?: SmartEngineStatus[]
 }
+
+export type SmartEngineStatus = Omit<LocalModelStatus, "id"> & { id: SmartEngineId }
 
 /** A model Smart can run, picked in Developer: Smart stays one row wherever a reader sees it. */
 export type SmartEngineId = "coot" | "muesli" | "emberon" | "speakoflow"
