@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process"
 import { existsSync } from "node:fs"
+import { appendFile, mkdir, readFile } from "node:fs/promises"
 import path from "node:path"
 import { promisify } from "node:util"
 
@@ -15,13 +16,30 @@ export function sanitizedGitEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJ
   return out
 }
 
-export async function runGit(cwd: string, args: string[]): Promise<string> {
+export async function runGit(
+  cwd: string,
+  args: string[],
+  options: { timeoutMs?: number; env?: NodeJS.ProcessEnv } = {},
+): Promise<string> {
   const { stdout } = await execFileAsync("git", args, {
     cwd,
-    env: sanitizedGitEnv(),
-    timeout: GIT_TIMEOUT_MS,
+    env: { ...sanitizedGitEnv(), ...options.env },
+    timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
   })
   return stdout.trim()
+}
+
+/** git's own complaint, without the command line execFile puts in front of it. */
+export function gitErrorMessage(err: unknown): string {
+  const stderr = (err as { stderr?: unknown })?.stderr
+  const text = typeof stderr === "string" && stderr.trim() ? stderr : ""
+  const line = text
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => l.length > 0)
+  if (line) return line.replace(/^(fatal|error):\s*/i, "")
+  if ((err as { killed?: boolean })?.killed) return "git took too long to answer."
+  return "git could not complete the request."
 }
 
 export function slugify(input: string, fallback = "session"): string {
@@ -102,17 +120,78 @@ export async function pickUniqueBranch(
   throw new Error(`Could not find a free branch name for '${clean}'.`)
 }
 
+const FETCH_TIMEOUT_MS = 15_000
+
+/**
+ * Where a new session branch starts: the remote's latest `origin/<base>` after a best-effort
+ * fetch, or the local branch when offline or without a remote. `sha` is the commit it names.
+ */
+export async function resolveStartPoint(
+  repoRoot: string,
+  baseBranch: string | null,
+): Promise<{ ref: string; sha: string }> {
+  let ref = baseBranch ?? "HEAD"
+  if (baseBranch) {
+    try {
+      await runGit(repoRoot, ["fetch", "--quiet", "--no-tags", "origin", baseBranch], {
+        timeoutMs: FETCH_TIMEOUT_MS,
+        env: { GIT_TERMINAL_PROMPT: "0" },
+      })
+    } catch {
+      // Offline, no origin, or no access: the local copy is the best there is.
+    }
+    if (await refExists(repoRoot, `refs/remotes/origin/${baseBranch}`)) {
+      ref = `origin/${baseBranch}`
+    }
+  }
+  const sha = await runGit(repoRoot, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])
+  return { ref, sha }
+}
+
 export async function createWorktree(
   repoRoot: string,
   targetPath: string,
   branch: string,
-  baseBranch?: string | null,
+  startPoint?: string | null,
 ): Promise<void> {
-  const args = ["worktree", "add", "-b", branch, targetPath]
-  if (baseBranch) {
-    args.push(baseBranch)
+  // --no-track: a session branch is compared with its base when closing, not with an upstream.
+  const args = ["worktree", "add", "--no-track", "-b", branch, targetPath]
+  if (startPoint) {
+    args.push(startPoint)
   }
   await runGit(repoRoot, args)
+}
+
+/** Deletes a branch only while it still points at `sha`, so work added since is never lost. */
+export async function deleteBranchIfAt(
+  repoRoot: string,
+  branch: string,
+  sha: string,
+): Promise<void> {
+  await runGit(repoRoot, ["update-ref", "-d", `refs/heads/${branch}`, sha])
+}
+
+/** `git branch -d`: git refuses when the branch holds commits not merged anywhere it knows. */
+export async function deleteMergedBranch(repoRoot: string, branch: string): Promise<void> {
+  await runGit(repoRoot, ["branch", "-d", branch])
+}
+
+/** Keeps `entry` out of `git status` for this repository and its worktrees. */
+export async function excludeFromGit(worktreePath: string, entry: string): Promise<void> {
+  const excludePath = path.resolve(
+    worktreePath,
+    await runGit(worktreePath, ["rev-parse", "--git-common-dir"]),
+    "info",
+    "exclude",
+  )
+  const current = await readFile(excludePath, "utf8").catch(() => "")
+  if (current.split("\n").includes(entry)) return
+  await mkdir(path.dirname(excludePath), { recursive: true })
+  await appendFile(
+    excludePath,
+    `${current && !current.endsWith("\n") ? "\n" : ""}${entry}\n`,
+    "utf8",
+  )
 }
 
 async function refExists(repoRoot: string, ref: string): Promise<boolean> {
@@ -128,9 +207,19 @@ export async function checkWorktreeClean(
   worktreePath: string,
   baseBranch?: string | null,
 ): Promise<{ clean: boolean; reason?: string }> {
-  const status = await runGit(worktreePath, ["status", "--porcelain"])
-  if (status.length > 0) {
+  const status = await runGit(worktreePath, ["status", "--porcelain", "--ignored"])
+  const lines = status.split("\n").filter((line) => line.length > 0)
+  if (lines.some((line) => !line.startsWith("!! "))) {
     return { clean: false, reason: "Uncommitted changes in worktree." }
+  }
+  // A wholly ignored folder (dependencies, build output) can be made again; an ignored file such
+  // as `.env` may be the only copy, so it keeps the worktree.
+  const ignoredFiles = lines.map((line) => line.slice(3)).filter((entry) => !entry.endsWith("/"))
+  if (ignoredFiles.length > 0) {
+    return {
+      clean: false,
+      reason: `Ignored files would be deleted: ${ignoredFiles.slice(0, 3).join(", ")}${ignoredFiles.length > 3 ? "…" : ""}.`,
+    }
   }
   try {
     const ahead = Number(await runGit(worktreePath, ["rev-list", "--count", "@{u}..HEAD"]))

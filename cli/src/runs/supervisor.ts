@@ -514,6 +514,8 @@ export class RunSupervisor {
         if (this.#projectStore) {
           try {
             workspace = await this.#projectStore.resolveTurnWorkspace(profile, sessionId)
+            // A new turn answers a waiting plan.
+            if (workspace) await this.#projectStore.setPlanPending(profile, sessionId, false)
           } catch (err) {
             if (err instanceof ProjectError) {
               throw new RunError(err.message, err.status, err.code)
@@ -645,6 +647,9 @@ export class RunSupervisor {
 
             if (status !== "completed") {
               await this.#queueStore.setPaused(profile, sessionId, true)
+            } else if (workspace?.mode === "plan" && this.#projectStore) {
+              // A finished plan-mode turn leaves its plan waiting for the user.
+              await this.#projectStore.setPlanPending(profile, sessionId, true)
             }
             await this.#runStore.writeRunMeta(profile, active.meta)
             await this.#emit(active, {
@@ -824,10 +829,19 @@ export class RunSupervisor {
                 ? { additionalDirectories: workspace.additionalDirectories }
                 : {}),
               ...(workspace ? { mode: workspace.mode } : {}),
+              // The body's own `instructions` carry Hermes's tool hints and stay unused; the
+              // workspace's branch sentence is the part the agent needs.
+              ...(workspace ? { instructions: workspace.instructions } : {}),
             },
             {
               emit: handleAgentEvent,
               isStopping: () => active.stopping,
+              ...(workspace && this.#projectStore
+                ? {
+                    savePlan: (plan: string) =>
+                      this.#projectStore!.savePlan(profile, sessionId, plan),
+                  }
+                : {}),
               requestApproval: (approvalPrompt) =>
                 new Promise<ApprovalChoice>((resolve) => {
                   if (active.stopping || active.terminalEmitted) {

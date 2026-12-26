@@ -1,22 +1,41 @@
 import { randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
-import { realpath, stat } from "node:fs/promises"
+import { readdir, realpath, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { PermissionMode } from "../agents/types.ts"
 import {
   checkWorktreeClean,
   createWorktree,
+  deleteBranchIfAt,
+  deleteMergedBranch,
   detectBaseBranch,
   detectOriginRepo,
+  excludeFromGit,
+  gitErrorMessage,
   isGitRepo,
   pickUniqueBranch,
   removeWorktree,
+  resolveStartPoint,
   slugify,
 } from "../git/git.ts"
 import type { Clock } from "../model/runs.ts"
 import { SCHEMA_VERSION } from "../model/types.ts"
-import { ensurePrivateDir, readSchemaJson, writeJsonAtomic, WriteQueue } from "../store/fs.ts"
-import { closesPath, projectsPath, workspacesPath, worktreePath } from "../store/paths.ts"
+import {
+  ensurePrivateDir,
+  readSchemaJson,
+  withFileLock,
+  writeJsonAtomic,
+  WriteQueue,
+} from "../store/fs.ts"
+import {
+  closesPath,
+  legacyProjectsPath,
+  profilesRoot,
+  projectsLockPath,
+  projectsPath,
+  workspacesPath,
+  worktreePath,
+} from "../store/paths.ts"
 
 export type WorkspaceMode = "plan" | "accept_edits" | "auto"
 
@@ -82,9 +101,13 @@ interface WorkspacesFile {
 
 const VALID_MODES = new Set<WorkspaceMode>(["plan", "accept_edits", "auto"])
 
-function normalizeMode(raw: unknown): WorkspaceMode {
-  if (raw === "plan" || raw === "accept_edits" || raw === "auto") return raw
-  return "auto"
+const PLANS_DIR = "plans"
+
+/** The mode a workspace starts in: `auto` when none is given, and never a guess for a typo. */
+function parseMode(raw: unknown): WorkspaceMode {
+  if (raw === undefined || raw === null) return "auto"
+  if (typeof raw === "string" && VALID_MODES.has(raw as WorkspaceMode)) return raw as WorkspaceMode
+  throw new ProjectError("Mode must be plan, accept_edits, or auto.", 400, "invalid_request")
 }
 
 function repoDirNames(folders: Array<{ path: string; label: string | null }>): string[] {
@@ -96,12 +119,39 @@ function repoDirNames(folders: Array<{ path: string; label: string | null }>): s
   })
 }
 
-async function readProjectsFile(home: string, profile: string): Promise<ProjectsFile> {
-  return (
-    (await readSchemaJson<ProjectsFile>(projectsPath(home, profile), SCHEMA_VERSION)) ?? {
-      schema: SCHEMA_VERSION,
-      projects: [],
+async function readProjectsFile(home: string): Promise<ProjectsFile> {
+  const shared = await readSchemaJson<ProjectsFile>(projectsPath(home), SCHEMA_VERSION)
+  if (shared) return shared
+  // Projects used to be copied into each profile; the first read gathers those copies.
+  const projects: ProjectRecord[] = []
+  const names = await readdir(profilesRoot(home)).catch(() => [] as string[])
+  for (const name of names.sort()) {
+    let legacy: ProjectsFile | null = null
+    try {
+      legacy = await readSchemaJson<ProjectsFile>(legacyProjectsPath(home, name), SCHEMA_VERSION)
+    } catch {
+      continue
     }
+    for (const project of legacy?.projects ?? []) {
+      if (!projects.some((p) => p.id === project.id)) projects.push(project)
+    }
+  }
+  return { schema: SCHEMA_VERSION, projects }
+}
+
+/** One change to the shared project list, serialized in this process and across processes. */
+async function mutateProjects<T>(
+  home: string,
+  task: (file: ProjectsFile) => Promise<T>,
+): Promise<T> {
+  const target = projectsPath(home)
+  return sharedQueue.run(target, () =>
+    withFileLock(projectsLockPath(home), async () => {
+      const file = await readProjectsFile(home)
+      const result = await task(file)
+      await writeJsonAtomic(target, file)
+      return result
+    }),
   )
 }
 
@@ -116,9 +166,19 @@ async function readWorkspacesFile(home: string, profile: string): Promise<Worksp
 
 const sharedQueue = new WriteQueue()
 
+/** Undoes a worktree and branch made moments ago by a request that then failed. */
+async function discardNewWorktree(
+  repoRoot: string,
+  target: string,
+  branch: string,
+  sha: string,
+): Promise<void> {
+  if (existsSync(target)) await removeWorktree(repoRoot, target).catch(() => {})
+  await deleteBranchIfAt(repoRoot, branch, sha).catch(() => {})
+}
+
 export async function addProject(
   home: string,
-  profiles: string[],
   input: { paths: string[]; name?: string; description?: string },
 ): Promise<ProjectRecord> {
   if (!input.paths.length) {
@@ -141,17 +201,9 @@ export async function addProject(
   const nowSec = Math.floor(Date.now() / 1000)
   const id = `proj_${randomUUID().replace(/-/g, "").slice(0, 16)}`
 
-  const primaryProfile = profiles[0] ?? "default"
-  const primaryFile = await readProjectsFile(home, primaryProfile)
-  let slug = slugBase
-  let n = 2
-  while (primaryFile.projects.some((p) => p.slug === slug)) {
-    slug = `${slugBase}-${n++}`
-  }
-
   const record: ProjectRecord = {
     id,
-    slug,
+    slug: slugBase,
     name,
     description: input.description?.trim() || null,
     created_at: nowSec,
@@ -164,103 +216,126 @@ export async function addProject(
     })),
   }
 
-  for (const profile of profiles) {
-    const target = projectsPath(home, profile)
-    await sharedQueue.run(target, async () => {
-      const file = await readProjectsFile(home, profile)
-      file.projects.push(record)
-      await writeJsonAtomic(target, file)
-    })
-  }
+  await mutateProjects(home, async (file) => {
+    let n = 2
+    while (file.projects.some((p) => p.slug === record.slug)) {
+      record.slug = `${slugBase}-${n++}`
+    }
+    file.projects.push(record)
+  })
   return record
 }
 
-export async function removeProject(
-  home: string,
-  profiles: string[],
-  projectId: string,
-): Promise<boolean> {
-  let removed = false
-  for (const profile of profiles) {
-    const target = projectsPath(home, profile)
-    await sharedQueue.run(target, async () => {
-      const file = await readProjectsFile(home, profile)
-      const next = file.projects.filter((p) => p.id !== projectId)
-      if (next.length !== file.projects.length) {
-        removed = true
-        await writeJsonAtomic(target, { ...file, projects: next })
-      }
-    })
-  }
-  return removed
+export async function removeProject(home: string, projectId: string): Promise<boolean> {
+  return mutateProjects(home, async (file) => {
+    const before = file.projects.length
+    file.projects = file.projects.filter((p) => p.id !== projectId)
+    return file.projects.length !== before
+  })
 }
 
 export interface TurnWorkspaceContext {
   cwd: string
   additionalDirectories: string[]
   mode: PermissionMode
+  /** The sentence that names the session's branch and repositories, for the agent. */
+  instructions: string
 }
 
 export class ProjectStore {
   readonly home: string
   #clock: Clock
   #queue = sharedQueue
+  #isSessionBusy: (profile: string, sessionId: string) => boolean = () => false
 
   constructor(home: string, clock: Clock) {
     this.home = home
     this.#clock = clock
   }
 
-  async #findProject(profile: string, projectId: string): Promise<ProjectRecord | undefined> {
-    const file = await readProjectsFile(this.home, profile)
+  /** Lets closing refuse a session whose turn is still running in its worktree. */
+  setBusyCheck(check: (profile: string, sessionId: string) => boolean): void {
+    this.#isSessionBusy = check
+  }
+
+  async #findProject(_profile: string, projectId: string): Promise<ProjectRecord | undefined> {
+    const file = await readProjectsFile(this.home)
     return file.projects.find((p) => p.id === projectId)
   }
 
-  async listProjects(profile: string) {
-    const file = await readProjectsFile(this.home, profile)
-    const projects = await Promise.all(
-      file.projects.map(async (project) => {
-        const folders = await Promise.all(
-          project.folders.map(async (folder) => {
-            const exists = existsSync(folder.path)
-            const git = exists && isGitRepo(folder.path)
-            const repo = git ? await detectOriginRepo(folder.path) : null
-            const branch = git ? await detectBaseBranch(folder.path) : null
-            return {
-              path: folder.path,
-              label: folder.label,
-              is_primary: folder.is_primary,
-              git,
-              repo,
-              branch,
-            }
-          }),
-        )
+  async createProject(input: { name?: unknown; description?: unknown; paths?: unknown }) {
+    const paths = input.paths
+    if (!Array.isArray(paths) || paths.length === 0) {
+      throw new ProjectError("Add at least one folder.", 400, "invalid_request")
+    }
+    if (!paths.every((p) => typeof p === "string" && path.isAbsolute(p))) {
+      throw new ProjectError(
+        "This host adds folders already on this computer, by their full path.",
+        400,
+        "invalid_path",
+      )
+    }
+    if (input.name !== undefined && typeof input.name !== "string") {
+      throw new ProjectError("name must be a string.", 400, "invalid_request")
+    }
+    if (
+      input.description !== undefined &&
+      input.description !== null &&
+      typeof input.description !== "string"
+    ) {
+      throw new ProjectError("description must be a string.", 400, "invalid_request")
+    }
+    const record = await addProject(this.home, {
+      paths: paths as string[],
+      name: input.name as string | undefined,
+      description: (input.description as string | null | undefined) ?? undefined,
+    })
+    return this.#publicProject(record)
+  }
+
+  async #publicProject(project: ProjectRecord) {
+    const folders = await Promise.all(
+      project.folders.map(async (folder) => {
+        const exists = existsSync(folder.path)
+        const git = exists && isGitRepo(folder.path)
+        const repo = git ? await detectOriginRepo(folder.path) : null
+        const branch = git ? await detectBaseBranch(folder.path) : null
         return {
-          id: project.id,
-          slug: project.slug,
-          name: project.name,
-          description: project.description,
-          created_at: project.created_at,
-          last_active: null,
-          status: "ready",
-          archived: project.archived,
-          pinned_at: project.pinned_at,
-          folders,
+          path: folder.path,
+          label: folder.label,
+          is_primary: folder.is_primary,
+          git,
+          repo,
+          branch,
         }
       }),
     )
+    return {
+      id: project.id,
+      slug: project.slug,
+      name: project.name,
+      description: project.description,
+      created_at: project.created_at,
+      last_active: null,
+      status: "ready",
+      archived: project.archived,
+      pinned_at: project.pinned_at,
+      folders,
+    }
+  }
+
+  async listProjects(_profile: string) {
+    const file = await readProjectsFile(this.home)
+    const projects = await Promise.all(file.projects.map((project) => this.#publicProject(project)))
     return { object: "gots.projects", projects }
   }
 
   async updateProject(
-    profile: string,
+    _profile: string,
     projectId: string,
     patch: { name?: unknown; description?: unknown; archived?: unknown; pinned?: unknown },
   ): Promise<ProjectRecord> {
-    const target = projectsPath(this.home, profile)
-    return this.#queue.run(target, async () => {
-      const file = await readProjectsFile(this.home, profile)
+    return mutateProjects(this.home, async (file) => {
       const project = file.projects.find((p) => p.id === projectId)
       if (!project) {
         throw new ProjectError("Project not found.", 404, "not_found")
@@ -294,7 +369,6 @@ export class ProjectStore {
           ? (project.pinned_at ?? Math.floor(this.#clock.now() / 1000))
           : null
       }
-      await writeJsonAtomic(target, file)
       return project
     })
   }
@@ -337,6 +411,18 @@ export class ProjectStore {
     input: { projectId?: unknown; task?: unknown; mode?: unknown; repos?: unknown },
   ) {
     const wsFilePath = workspacesPath(this.home, profile)
+    // One session's requests take turns, so two at once get the same workspace.
+    return this.#queue.run(`${wsFilePath}#session:${sessionId}`, () =>
+      this.#ensureWorkspace(profile, sessionId, input),
+    )
+  }
+
+  async #ensureWorkspace(
+    profile: string,
+    sessionId: string,
+    input: { projectId?: unknown; task?: unknown; mode?: unknown; repos?: unknown },
+  ) {
+    const wsFilePath = workspacesPath(this.home, profile)
     const existingFile = await readWorkspacesFile(this.home, profile)
     const existing = existingFile.workspaces[sessionId]
     if (existing) {
@@ -344,8 +430,8 @@ export class ProjectStore {
       if (blocked) {
         throw new ProjectError(blocked, 409, "workspace_blocked")
       }
-      if (input.mode !== undefined && VALID_MODES.has(input.mode as WorkspaceMode)) {
-        existing.mode = input.mode as WorkspaceMode
+      if (input.mode !== undefined) {
+        existing.mode = parseMode(input.mode)
         await this.#queue.run(wsFilePath, async () => {
           const fresh = await readWorkspacesFile(this.home, profile)
           if (fresh.workspaces[sessionId]) {
@@ -362,6 +448,7 @@ export class ProjectStore {
       }
     }
 
+    const mode = parseMode(input.mode)
     if (typeof input.projectId !== "string" || !input.projectId.trim()) {
       throw new ProjectError("project_id is required.", 400, "invalid_request")
     }
@@ -412,13 +499,27 @@ export class ProjectStore {
     )
     const dirNames = repoDirNames(selectedFolders)
     const repoRecords: WorkspaceRepoRecord[] = []
+    const created: Array<{ repoRoot: string; target: string; sha: string }> = []
 
     for (let i = 0; i < selectedFolders.length; i++) {
       const folder = selectedFolders[i]
       const target = worktreePath(this.home, project.slug, sessionSlug, dirNames[i])
-      await ensurePrivateDir(path.dirname(target))
-      const baseBranch = await detectBaseBranch(folder.path)
-      await createWorktree(folder.path, target, branch, baseBranch)
+      try {
+        await ensurePrivateDir(path.dirname(target))
+        const start = await resolveStartPoint(folder.path, await detectBaseBranch(folder.path))
+        created.push({ repoRoot: folder.path, target, sha: start.sha })
+        await createWorktree(folder.path, target, branch, start.ref)
+      } catch (err) {
+        // Leave nothing behind: a retry would otherwise take a `-2` name beside the orphans.
+        for (const made of created.reverse()) {
+          await discardNewWorktree(made.repoRoot, made.target, branch, made.sha)
+        }
+        throw new ProjectError(
+          `Couldn't start a worktree in ${folder.label || path.basename(folder.path)}: ${gitErrorMessage(err)}`,
+          409,
+          "worktree_failed",
+        )
+      }
       const originRepo = await detectOriginRepo(folder.path)
       repoRecords.push({
         name: originRepo ?? (folder.label || path.basename(folder.path)),
@@ -435,7 +536,7 @@ export class ProjectStore {
       repo_root: repoRecords[0].repo_root,
       path: repoRecords[0].path,
       branch,
-      mode: normalizeMode(input.mode),
+      mode,
       plan_pending: false,
       plan_file: null,
       created_at: Math.floor(this.#clock.now() / 1000),
@@ -456,6 +557,65 @@ export class ProjectStore {
     }
   }
 
+  /** Changes one session's workspace record, if it has one; returns the record as written. */
+  async #mutateWorkspace(
+    profile: string,
+    sessionId: string,
+    change: (record: WorkspaceRecord) => boolean,
+  ): Promise<WorkspaceRecord | null> {
+    const wsFilePath = workspacesPath(this.home, profile)
+    return this.#queue.run(wsFilePath, async () => {
+      const file = await readWorkspacesFile(this.home, profile)
+      const record = file.workspaces[sessionId]
+      if (!record) return null
+      if (change(record)) await writeJsonAtomic(wsFilePath, file)
+      return record
+    })
+  }
+
+  async setPlanPending(profile: string, sessionId: string, pending: boolean): Promise<void> {
+    await this.#mutateWorkspace(profile, sessionId, (record) => {
+      if (record.plan_pending === pending) return false
+      record.plan_pending = pending
+      return true
+    })
+  }
+
+  /**
+   * Files a plan written in plan mode under `plans/` in the session's worktree, kept out of git,
+   * and remembers it on the workspace so the app can offer to start on it.
+   */
+  async savePlan(profile: string, sessionId: string, plan: string): Promise<string | null> {
+    const file = await readWorkspacesFile(this.home, profile)
+    const record = file.workspaces[sessionId]
+    if (!record || !existsSync(record.path)) return null
+    const now = new Date(this.#clock.now())
+    const pad = (n: number) => String(n).padStart(2, "0")
+    const stamp =
+      `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-` +
+      `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+    const branchSlug = record.branch.split("/").slice(1).join("/") || "session"
+    const planFile = `${PLANS_DIR}/${slugify(branchSlug)}-${stamp}.md`
+    await ensurePrivateDir(path.join(record.path, PLANS_DIR))
+    await excludeFromGit(record.path, `${PLANS_DIR}/`).catch(() => {})
+    const frontMatter = [
+      "---",
+      `session: ${sessionId}`,
+      `branch: ${record.branch}`,
+      `created: ${now.toISOString()}`,
+      "---",
+    ].join("\n")
+    await writeFile(path.join(record.path, planFile), `${frontMatter}\n\n${plan.trim()}\n`, {
+      encoding: "utf8",
+      mode: 0o600,
+    })
+    await this.#mutateWorkspace(profile, sessionId, (fresh) => {
+      fresh.plan_file = planFile
+      return true
+    })
+    return planFile
+  }
+
   async resolveTurnWorkspace(
     profile: string,
     sessionId: string,
@@ -463,6 +623,9 @@ export class ProjectStore {
     const file = await readWorkspacesFile(this.home, profile)
     const record = file.workspaces[sessionId]
     if (!record) return null
+    if (this.#runningCloses.has(`${profile}\0${sessionId}`)) {
+      throw new ProjectError("This session is closing.", 409, "workspace_closing")
+    }
     const blocked = await this.#blockedReason(profile, record)
     if (blocked) {
       throw new ProjectError(blocked, 409, "workspace_unavailable")
@@ -471,6 +634,7 @@ export class ProjectStore {
       cwd: record.path,
       additionalDirectories: record.repos.slice(1).map((r) => r.path),
       mode: record.mode,
+      instructions: this.#instructionsFor(record),
     }
   }
 
@@ -527,9 +691,13 @@ export class ProjectStore {
   #spawnClose(profile: string, sessionId: string, repos: WorkspaceRepoRecord[]): void {
     const key = `${profile}\0${sessionId}`
     if (this.#runningCloses.has(key)) return
-    const task = this.#runClose(profile, sessionId, repos).finally(() => {
-      this.#runningCloses.delete(key)
-    })
+    const task = this.#runClose(profile, sessionId, repos)
+      .catch((err) => {
+        console.error("[gots] closing a session failed:", err)
+      })
+      .finally(() => {
+        this.#runningCloses.delete(key)
+      })
     this.#runningCloses.set(key, task)
   }
 
@@ -565,6 +733,8 @@ export class ProjectStore {
         try {
           await removeWorktree(repo.repo_root, repo.path)
           results.push({ name: repo.name, removed: true })
+          // Its commits are pushed, so git lets the branch go unless they exist nowhere else.
+          await deleteMergedBranch(repo.repo_root, repo.branch).catch(() => {})
         } catch (err) {
           const reason = err instanceof Error ? err.message : "Could not remove worktree."
           kept.push({ name: repo.name, path: repo.path, reason })
@@ -572,37 +742,56 @@ export class ProjectStore {
         }
       }
 
-      if (kept.length === 0) {
-        const wsFilePath = workspacesPath(this.home, profile)
-        await this.#queue.run(wsFilePath, async () => {
-          const file = await readWorkspacesFile(this.home, profile)
-          if (file.workspaces[sessionId]) {
-            delete file.workspaces[sessionId]
-            await writeJsonAtomic(wsFilePath, file)
-          }
-        })
-      }
+      const wsFilePath = workspacesPath(this.home, profile)
+      await this.#queue.run(wsFilePath, async () => {
+        const file = await readWorkspacesFile(this.home, profile)
+        const record = file.workspaces[sessionId]
+        if (!record) return
+        if (kept.length === 0) {
+          delete file.workspaces[sessionId]
+        } else {
+          // Keep only the repositories still on disk, so the kept work can be opened again.
+          const keptPaths = new Set(kept.map((k) => k.path))
+          const remaining = record.repos.filter((r) => keptPaths.has(r.path))
+          if (remaining.length === record.repos.length || remaining.length === 0) return
+          record.repos = remaining
+          record.repo_root = remaining[0].repo_root
+          record.path = remaining[0].path
+        }
+        await writeJsonAtomic(wsFilePath, file)
+      })
     } catch (err) {
       error = err instanceof Error ? err.message : String(err)
     }
 
-    const existing = (await this.#readClosesFile(profile)).closes[sessionId]
-    const finished: CloseRecord = {
-      session_id: sessionId,
-      project_id: existing?.project_id ?? null,
-      state: "done",
-      started_at: existing?.started_at ?? this.#clock.now(),
-      ended_at: this.#clock.now(),
-      repos: existing?.repos ?? repos,
-      removed: kept.length === 0 && error === null,
-      kept,
-      results,
-      error,
+    try {
+      const existing = (await this.#readClosesFile(profile)).closes[sessionId]
+      const finished: CloseRecord = {
+        session_id: sessionId,
+        project_id: existing?.project_id ?? null,
+        state: "done",
+        started_at: existing?.started_at ?? this.#clock.now(),
+        ended_at: this.#clock.now(),
+        repos: existing?.repos ?? repos,
+        removed: kept.length === 0 && error === null,
+        kept,
+        results,
+        error,
+      }
+      await this.#writeCloseRecord(profile, finished)
+    } catch (err) {
+      console.error("[gots] could not record a finished close:", err)
     }
-    await this.#writeCloseRecord(profile, finished)
   }
 
   async startClose(profile: string, sessionId: string) {
+    if (this.#isSessionBusy(profile, sessionId)) {
+      throw new ProjectError(
+        "Stop the running turn before closing this session.",
+        409,
+        "session_busy",
+      )
+    }
     const file = await this.#readClosesFile(profile)
     const existing = file.closes[sessionId]
     const wsFile = await readWorkspacesFile(this.home, profile)

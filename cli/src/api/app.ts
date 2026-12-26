@@ -925,6 +925,23 @@ export function createApp(options: CreateAppOptions): Hono {
       return handleRunError(c, err)
     }
   }
+  const handleCreateProject = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const ps = requireProjectStore(c)
+    if (ps instanceof Response) return ps
+    try {
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      const project = await ps.createProject({
+        name: body.name,
+        description: body.description,
+        paths: body.paths ?? body.repos,
+      })
+      return c.json({ object: "gots.project", ...project }, 201)
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
   const handleUpdateProject = async (c: Context, profileName: string, projectId: string) => {
     const auth = await requireProfileKey(c, profileName)
     if (!auth.ok) return auth.response
@@ -973,6 +990,10 @@ export function createApp(options: CreateAppOptions): Hono {
   app.get(`${PLUGIN_PREFIX}/projects`, (c) => handleListProjects(c, "default"))
   app.get(`${PLUGIN_PREFIX}/p/:profile/projects`, (c) =>
     handleListProjects(c, c.req.param("profile")),
+  )
+  app.post(`${PLUGIN_PREFIX}/projects`, (c) => handleCreateProject(c, "default"))
+  app.post(`${PLUGIN_PREFIX}/p/:profile/projects`, (c) =>
+    handleCreateProject(c, c.req.param("profile")),
   )
   app.post(`${PLUGIN_PREFIX}/projects/:id`, (c) =>
     handleUpdateProject(c, "default", c.req.param("id")),

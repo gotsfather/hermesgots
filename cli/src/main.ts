@@ -169,7 +169,7 @@ async function cmdProject(args: string[]): Promise<number> {
       )
       return 2
     }
-    const created = await addProject(home, profiles, {
+    const created = await addProject(home, {
       paths,
       name: firstFlag(rest, "--name"),
       description: firstFlag(rest, "--description"),
@@ -204,7 +204,7 @@ async function cmdProject(args: string[]): Promise<number> {
       process.stderr.write("Usage: gots project remove <id>\n")
       return 2
     }
-    const removed = await removeProject(home, profiles, id)
+    const removed = await removeProject(home, id)
     if (!removed) {
       process.stderr.write(`Project not found: ${id}\n`)
       return 1

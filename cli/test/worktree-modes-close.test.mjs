@@ -109,7 +109,7 @@ test("W3: mode route validation, SDK permissionMode mapping, and plan mode write
   const rt = await createRuntime()
   try {
     const { repo } = await initRepoWithBareOrigin(rt.reposDir, "modes")
-    const proj = await addProject(rt.home, ["default"], { paths: [repo], name: "Modes" })
+    const proj = await addProject(rt.home, { paths: [repo], name: "Modes" })
 
     // No workspace yet -> 404.
     const missing = await apiJson(rt, "/api/plugins/gots/sessions/gots-w3/mode", {
@@ -200,7 +200,7 @@ test("W5: safe close removes clean worktrees, keeps dirty and unpushed ones, and
     assert.equal(closeIn(neverClosed.body).state, "none")
 
     const { repo } = await initRepoWithBareOrigin(rt.reposDir, "closer")
-    const proj = await addProject(rt.home, ["default"], { paths: [repo], name: "Closer" })
+    const proj = await addProject(rt.home, { paths: [repo], name: "Closer" })
 
     // 1. Clean worktree -> removed on close, workspace cleared.
     const cleanWs = await apiJson(rt, "/api/plugins/gots/sessions/gots-clean/workspace", {

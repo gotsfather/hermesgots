@@ -58,6 +58,8 @@ export interface TurnRequest {
   resumeSessionId?: string
   mode?: PermissionMode
   model?: string
+  /** Appended to the agent's system prompt, such as a workspace's branch and repositories. */
+  instructions?: string
 }
 
 export interface TurnCallbacks {
@@ -65,6 +67,8 @@ export interface TurnCallbacks {
   requestApproval(prompt: ApprovalPrompt): Promise<ApprovalChoice>
   requestClarify(prompt: ClarifyQuestionPrompt): Promise<string | null>
   isStopping(): boolean
+  /** Keeps a plan written in plan mode for the user; returns where it was filed, if anywhere. */
+  savePlan?(plan: string): Promise<string | null>
 }
 
 export interface AgentModelInfo {

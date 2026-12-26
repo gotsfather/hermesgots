@@ -93,7 +93,7 @@ test("W1: local project lists through projectsIn, first turn creates worktree, m
     const repo = await initRepo(rt.reposDir, "alpha", "https://github.com/acme/alpha.git")
     const mainHead = await git(repo, ["rev-parse", "HEAD"])
 
-    const created = await addProject(rt.home, ["default"], {
+    const created = await addProject(rt.home, {
       paths: [repo],
       name: "Alpha Project",
     })
@@ -162,7 +162,7 @@ test("W2: two-repo project creates two worktrees and supports repos subset filte
   try {
     const repoA = await initRepo(rt.reposDir, "repo-a", "https://github.com/acme/repo-a.git")
     const repoB = await initRepo(rt.reposDir, "repo-b", "https://github.com/acme/repo-b.git")
-    const proj = await addProject(rt.home, ["default"], {
+    const proj = await addProject(rt.home, {
       paths: [repoA, repoB],
       name: "Dual Repo",
     })
@@ -207,7 +207,7 @@ test("W4: archived project, removed project, and missing folder refuse with 409 
   const rt = await createRuntime()
   try {
     const repo = await initRepo(rt.reposDir, "gamma", "https://github.com/acme/gamma.git")
-    const proj = await addProject(rt.home, ["default"], {
+    const proj = await addProject(rt.home, {
       paths: [repo],
       name: "Gamma",
     })
@@ -236,7 +236,7 @@ test("W4: archived project, removed project, and missing folder refuse with 409 
       method: "POST",
       body: JSON.stringify({ archived: false }),
     })
-    await removeProject(rt.home, ["default"], proj.id)
+    await removeProject(rt.home, proj.id)
     assert.equal(await git(repo, ["branch", "--show-current"]), "main")
 
     const afterRemoveWs = await apiJson(rt, "/api/plugins/gots/sessions/gots-w4-gone/workspace", {
@@ -257,7 +257,7 @@ test("W4: archived project, removed project, and missing folder refuse with 409 
 
     // Missing repo folder on disk returns 409.
     const tempRepo = await initRepo(rt.reposDir, "ephemeral")
-    const proj2 = await addProject(rt.home, ["default"], {
+    const proj2 = await addProject(rt.home, {
       paths: [tempRepo],
       name: "Ephemeral",
     })
@@ -279,7 +279,7 @@ test("W6: taken branch name gets a numeric suffix without resetting existing bra
     const origSha = await git(repo, ["rev-parse", "HEAD"])
     await git(repo, ["branch", "gots/taken-name", origSha])
 
-    const proj = await addProject(rt.home, ["default"], { paths: [repo], name: "Delta" })
+    const proj = await addProject(rt.home, { paths: [repo], name: "Delta" })
     const wsRes = await apiJson(rt, "/api/plugins/gots/sessions/gots-w6/workspace", {
       method: "POST",
       body: JSON.stringify({ project_id: proj.id, task: "taken name" }),
@@ -302,7 +302,7 @@ test("project rename/description/pin, GIT_* stripping, and unknown workspace ret
     assert.equal(unknown.body.workspace, null)
 
     const repo = await initRepo(rt.reposDir, "epsilon")
-    const proj = await addProject(rt.home, ["default"], { paths: [repo], name: "Old Name" })
+    const proj = await addProject(rt.home, { paths: [repo], name: "Old Name" })
 
     const patchRes = await apiJson(rt, `/api/plugins/gots/projects/${proj.id}`, {
       method: "POST",

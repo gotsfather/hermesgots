@@ -44,8 +44,22 @@ export function queuePath(home: string, profileName: string): string {
   return path.join(profileDir(home, profileName), "queue.json")
 }
 
-export function projectsPath(home: string, profileName: string): string {
+/** Projects are the machine's folders, so every profile reads the one list. */
+export function projectsPath(home: string): string {
+  return path.join(home, "projects.json")
+}
+
+export function projectsLockPath(home: string): string {
+  return path.join(home, "projects.lock")
+}
+
+/** Where projects were kept per profile before they were shared; read once to carry them over. */
+export function legacyProjectsPath(home: string, profileName: string): string {
   return path.join(profileDir(home, profileName), "projects.json")
+}
+
+export function profilesRoot(home: string): string {
+  return path.join(home, "profiles")
 }
 
 export function workspacesPath(home: string, profileName: string): string {

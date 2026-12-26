@@ -57,6 +57,7 @@ export async function startServer(options: {
     approvalTimeoutMs: options.routineApprovalTimeoutMs,
     afterClaimHook: options.afterRoutineClaim,
   })
+  projectStore.setBusyCheck((profile, sessionId) => supervisor.isSessionActive(profile, sessionId))
 
   try {
     await supervisor.recoverOnStartup()

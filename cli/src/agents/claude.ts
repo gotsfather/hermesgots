@@ -5,6 +5,7 @@ import {
   type Options,
   type PermissionMode as ClaudePermissionMode,
   type PermissionResult,
+  type HookCallback,
   type PermissionUpdate,
   type Query,
   type SDKMessage,
@@ -117,6 +118,55 @@ const READ_ONLY_GIT_SUBCOMMANDS = new Set([
   "blame",
   "tag",
 ])
+// `git branch` and `git tag` only list when every flag is one of these and no name is given.
+const GIT_LIST_FLAGS = new Set([
+  "--list",
+  "-l",
+  "-r",
+  "--remotes",
+  "--all",
+  "-v",
+  "-vv",
+  "--verbose",
+  "--show-current",
+  "--column",
+  "--no-column",
+  "--ignore-case",
+  "-i",
+])
+const GIT_LIST_FLAGS_WITH_VALUE = new Set([
+  "--contains",
+  "--no-contains",
+  "--merged",
+  "--no-merged",
+  "--points-at",
+  "--sort",
+  "--format",
+])
+// Options that write a file or run another program, even under a reading subcommand.
+const GIT_WRITING_OPTION = /^(--output(=|$)|--ext-diff$|-O|--open-files-in-pager)/
+const FIND_WRITING_OPTION = /^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/
+
+function isGitListing(sub: string, args: string[]): boolean {
+  const listMode = args.includes("--list") || args.includes("-l")
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (!arg.startsWith("-")) {
+      if (listMode) continue
+      return false
+    }
+    const flag = arg.split("=", 1)[0]
+    if (GIT_LIST_FLAGS_WITH_VALUE.has(flag)) {
+      if (!arg.includes("=") && args[i + 1] !== undefined && !args[i + 1].startsWith("-")) i++
+      continue
+    }
+    // `-a` lists every branch, but annotates a new tag.
+    if (arg === "-a" && sub === "branch") continue
+    if (sub === "tag" && /^-n\d*$/.test(arg)) continue
+    if (!GIT_LIST_FLAGS.has(arg)) return false
+  }
+  return true
+}
 
 export function isReadOnlyShellCommand(command: string): boolean {
   const trimmed = command.trim()
@@ -126,13 +176,46 @@ export function isReadOnlyShellCommand(command: string): boolean {
   const bin = tokens[0]
   if (bin === "git") {
     const sub = tokens[1]
-    return typeof sub === "string" && READ_ONLY_GIT_SUBCOMMANDS.has(sub)
+    if (typeof sub !== "string" || !READ_ONLY_GIT_SUBCOMMANDS.has(sub)) return false
+    const args = tokens.slice(2)
+    if (args.some((tok) => GIT_WRITING_OPTION.test(tok))) return false
+    if (sub === "branch" || sub === "tag") return isGitListing(sub, args)
+    return true
   }
   if (!READ_ONLY_COMMANDS.has(bin)) return false
-  if (bin === "find" && tokens.some((tok) => tok === "-delete" || tok.startsWith("-exec"))) {
+  if (bin === "find" && tokens.some((tok) => FIND_WRITING_OPTION.test(tok))) return false
+  if (bin === "rg" && tokens.some((tok) => tok === "--pre" || tok.startsWith("--pre="))) {
     return false
   }
   return true
+}
+
+const PLAN_SAVED_MESSAGE =
+  "The plan is saved for the user to review. Stop here and end your turn; the user will switch " +
+  "out of plan mode and tell you to go ahead."
+
+/**
+ * What plan mode refuses, or null. ExitPlanMode hands the plan to the host, which keeps it for the
+ * user, and is refused so the turn ends in plan mode rather than starting work unasked.
+ */
+async function planModeRefusal(
+  toolName: string,
+  input: Record<string, unknown>,
+  callbacks: TurnCallbacks | undefined,
+): Promise<string | null> {
+  if (PLAN_DENIED_TOOLS.has(toolName)) return "Plan mode does not allow modifying files."
+  if (toolName === "Bash") {
+    const cmd = typeof input.command === "string" ? input.command : ""
+    if (!isReadOnlyShellCommand(cmd)) return "Plan mode only allows read-only commands."
+  }
+  if (toolName === "ExitPlanMode") {
+    const plan = typeof input.plan === "string" ? input.plan : ""
+    if (plan.trim() && callbacks?.savePlan) {
+      await callbacks.savePlan(plan).catch(() => null)
+    }
+    return PLAN_SAVED_MESSAGE
+  }
+  return null
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -296,6 +379,7 @@ interface WarmSession {
   key: string
   cwd: string
   additionalDirsKey: string
+  instructions: string
   mode: PermissionMode
   model?: string
   agentSessionId?: string
@@ -413,6 +497,7 @@ export class ClaudeAgent implements Agent {
       key,
       cwd: request.cwd,
       additionalDirsKey,
+      instructions: request.instructions ?? "",
       mode,
       model: request.model,
       agentSessionId: resumeId,
@@ -539,15 +624,8 @@ export class ClaudeAgent implements Agent {
       }
 
       if (session.mode === "plan") {
-        if (PLAN_DENIED_TOOLS.has(toolName)) {
-          return { behavior: "deny", message: "Plan mode does not allow modifying files." }
-        }
-        if (toolName === "Bash") {
-          const cmd = typeof input.command === "string" ? input.command : ""
-          if (!isReadOnlyShellCommand(cmd)) {
-            return { behavior: "deny", message: "Plan mode only allows read-only commands." }
-          }
-        }
+        const refusal = await planModeRefusal(toolName, input, turn.callbacks)
+        if (refusal) return { behavior: "deny", message: refusal }
       }
 
       const canSession =
@@ -582,6 +660,24 @@ export class ClaudeAgent implements Agent {
       return { behavior: "allow", updatedInput: input }
     }
 
+    // canUseTool is skipped for calls an allow rule or auto mode approves, so plan mode's refusals
+    // also run as a PreToolUse hook, which always runs.
+    const planGuard: HookCallback = async (hookInput) => {
+      if (session.mode !== "plan" || hookInput.hook_event_name !== "PreToolUse") return {}
+      const toolInput = isPlainRecord(hookInput.tool_input) ? hookInput.tool_input : {}
+      const turn = session.activeTurn
+      const callbacks = turn && !turn.settled ? turn.callbacks : undefined
+      const refusal = await planModeRefusal(hookInput.tool_name, toolInput, callbacks)
+      if (!refusal) return {}
+      return {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: refusal,
+        },
+      }
+    }
+
     const queryOptions: Options = {
       cwd: request.cwd,
       includePartialMessages: true,
@@ -594,8 +690,18 @@ export class ClaudeAgent implements Agent {
       ...(request.additionalDirectories?.length
         ? { additionalDirectories: request.additionalDirectories }
         : {}),
+      ...(request.instructions
+        ? {
+            systemPrompt: {
+              type: "preset" as const,
+              preset: "claude_code" as const,
+              append: request.instructions,
+            },
+          }
+        : {}),
       abortController,
       canUseTool,
+      hooks: { PreToolUse: [{ hooks: [planGuard], onFailure: "block" }] },
       env: {
         ...process.env,
         CLAUDE_CODE_ENABLE_TODO_TOOLS: process.env.CLAUDE_CODE_ENABLE_TODO_TOOLS ?? "1",
@@ -1004,6 +1110,7 @@ export class ClaudeAgent implements Agent {
       session.closed ||
       session.cwd !== request.cwd ||
       session.additionalDirsKey !== additionalDirsKey ||
+      session.instructions !== (request.instructions ?? "") ||
       session.mode !== mode ||
       session.model !== request.model
     ) {
