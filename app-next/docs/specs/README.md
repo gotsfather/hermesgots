@@ -13,6 +13,7 @@ is [lineup.md](../lineup.md).
 | Bot profile | [profile.md](profile.md) | `Redesign/Screens/Bot profile` |
 | Menu and sidebar | [menu.md](menu.md) | `Redesign/Screens/Menu and sidebar` |
 | Projects | [projects.md](projects.md) | `Redesign/Screens/Projects` |
+| Project tasks | [project-tasks.md](project-tasks.md) | `Redesign/Screens/Project tasks`, one group per step |
 | Code | [code.md](code.md) | `Redesign/Screens/Code` |
 | Routines | [routines.md](routines.md) | `Redesign/Screens/Routines` |
 | Meetings | [meetings.md](meetings.md) | `Redesign/Screens/Meetings` |
