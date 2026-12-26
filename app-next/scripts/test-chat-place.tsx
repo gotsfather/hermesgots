@@ -60,6 +60,7 @@ function host({
   hangModelOptions = false,
   thinking = false,
   features,
+  runtime,
   projects,
   rows: initialRows = [] as unknown[],
 }: {
@@ -79,6 +80,8 @@ function host({
   thinking?: boolean
   /** What `/info` advertises, for screens behind a plugin feature such as Code. */
   features?: string[]
+  /** The runtime a Gots CLI host names in `/info`; absent for Hermes. */
+  runtime?: "claude" | "codex"
   /** What `/api/plugins/gots/projects` lists. */
   projects?: unknown[]
   rows?: unknown[]
@@ -110,6 +113,7 @@ function host({
             : {}),
         },
         ...(features ? { features } : {}),
+        ...(runtime ? { runtime } : {}),
       })
     if (url.endsWith("/api/plugins/gots/projects")) return json({ projects: projects ?? [] })
     if (method === "POST" && url.endsWith("/dictation/warm")) return json({ ok: true })
@@ -1616,6 +1620,46 @@ test("a reply ends on Copy, Read it aloud and Make it a thread, then how long ag
       /> Yes, at 3:12\./,
       "the thread opens quoting the message",
     )
+  })
+  await db.conversations.clear()
+  await db.profiles.clear()
+})
+
+test("on a Gots CLI host a reply ends on Copy and Make it a thread, with no Read it aloud", async () => {
+  // Its own host path, so the plugin info another case cached doesn't answer for it.
+  await db.profiles.put({ ...profile, baseUrl: `${HOST}/cli/v1` })
+  await db.conversations.put({
+    id: "c1",
+    profileId: "p1",
+    hermesSessionId: "s1",
+    title: "Backup",
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const fake = host({ runtime: "claude", features: ["chats", "continuous_talk"] })
+  fake.setRows([
+    { id: 1, role: "user", content: "Is the backup done?", timestamp: 1 },
+    { id: 2, role: "assistant", content: "Yes, at 3:12.", finish_reason: "stop", timestamp: 2 },
+  ])
+  await mount(screen, async () => {
+    await settle()
+    await until(
+      () => fake.seen.some((one) => one.endsWith("/info")),
+      "the chat read what the host offers",
+    )
+    await settle()
+    const labels = () =>
+      [...document.querySelectorAll('[data-slot="reply-actions"] button')].map((one) =>
+        one.getAttribute("aria-label"),
+      )
+    await until(() => labels().length > 0, "the reply ends on its symbols")
+    assert.deepEqual(
+      labels(),
+      ["Copy this text", "Make it a thread"],
+      "Copy and the thread symbol, with no Read it aloud",
+    )
+    assert.equal(find('[aria-label="Read it aloud"]'), null, "nothing in the chat reads aloud")
+    assert.equal(find('[aria-label="Start a call"]'), null, "and the composer offers no call")
   })
   await db.conversations.clear()
   await db.profiles.clear()

@@ -14,7 +14,7 @@ import type { Bot } from "./bots"
 import type { TalkCapability } from "@/lib/continuous-talk-api"
 import type { TourAction, TalkOnboardingProps } from "./continuous-talk-onboarding"
 import type { TalkController } from "@/lib/continuous-talk-controller"
-import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { hostSpeaks, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { tell } from "@/lib/tell"
 import { pluginCall } from "@/lib/plugin-info"
 import { readSyncServer } from "@/lib/link-host"
@@ -42,7 +42,8 @@ export function useContinuousTalk(bot: Bot, host: HostConnection | undefined) {
   const baseUrl = host?.baseUrl,
     apiKey = host?.apiKey
   const info = usePluginInfo(host)
-  const supported = Boolean(info?.features.includes("continuous_talk"))
+  // A call speaks every reply, so a host that can't speak offers none, whatever it advertises.
+  const supported = Boolean(info?.features.includes("continuous_talk")) && hostSpeaks(info)
   const [ready, setReady] = useState<{ key: string; capability: TalkCapability }>()
   const key = `${baseUrl}\n${apiKey}`
   useEffect(() => {

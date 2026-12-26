@@ -759,7 +759,8 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     () => (server !== undefined && key !== undefined ? { server, key } : undefined),
     [server, key],
   )
-  const speaks = hostSpeaks(usePluginInfo(host))
+  const info = usePluginInfo(host)
+  const speaks = hostSpeaks(info)
   const speaker = useMemo<Speaker | undefined>(
     () =>
       server !== undefined && key !== undefined && speaks
@@ -924,7 +925,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         plusAnchor={plusAnchor}
         plusOpen={plus}
         onTalk={voiceTake.onTalk}
-        onContinuousTalk={voiceTake.voice || !speaks ? undefined : launchTalk}
+        onContinuousTalk={voiceTake.voice ? undefined : launchTalk}
         onTalkPress={voiceTake.onTalkPress}
         micOff={voiceTake.micOff}
         micGuideAnchor={practising ? "host-stt-mic" : undefined}
