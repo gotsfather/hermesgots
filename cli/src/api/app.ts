@@ -78,7 +78,6 @@ export function createApp(options: CreateAppOptions): Hono {
       if (!matchedOrigin) {
         return errorJson(c, "Origin not allowed", 403, { code: "forbidden_origin" })
       }
-      applyCorsHeaders(c.res.headers, matchedOrigin)
     }
 
     if (c.req.method === "OPTIONS") {
@@ -94,7 +93,10 @@ export function createApp(options: CreateAppOptions): Hono {
   })
 
   app.notFound((c) => errorJson(c, "Not found", 404, { code: "not_found" }))
-  app.onError((err, c) => errorJson(c, err.message || "Internal server error", 500))
+  app.onError((err, c) => {
+    console.error("[gots] unhandled error:", err)
+    return errorJson(c, "Internal server error", 500, { code: "internal_error" })
+  })
 
   const requireProfileKey = async (
     c: Context,
@@ -102,13 +104,10 @@ export function createApp(options: CreateAppOptions): Hono {
   ): Promise<{ ok: true; profileName: string } | { ok: false; response: Response }> => {
     const config = await store.readConfig()
     const profile = config?.profiles.find((p) => p.name === profileName)
-    if (!profile) {
-      return { ok: false, response: errorJson(c, "Profile not found", 404, { code: "not_found" }) }
-    }
     const token = bearerTokenOf(c.req.header("authorization"))
     const keysFile = await store.readKeys()
-    const expected = keysFile.keys[profileName]
-    if (!token || !expected || !constantTimeEqual(token, expected)) {
+    const expected = profile ? keysFile.keys[profileName] : undefined
+    if (!profile || !token || !expected || !constantTimeEqual(token, expected)) {
       return {
         ok: false,
         response: errorJson(c, "Invalid or missing API key", 401, { code: "unauthorized" }),

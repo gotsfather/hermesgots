@@ -1,6 +1,21 @@
+import { execFile } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { chmod, mkdir, open, readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises"
+import {
+  chmod,
+  link,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+  unlink,
+  writeFile,
+} from "node:fs/promises"
 import path from "node:path"
+import { promisify } from "node:util"
+
+const execFileAsync = promisify(execFile)
 
 export class StorageCorruptionError extends Error {
   constructor(message: string) {
@@ -147,42 +162,121 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
-async function tryTakeLock(lockFilePath: string): Promise<boolean> {
+export async function readProcessStartId(pid: number): Promise<string | null> {
+  if (!Number.isInteger(pid) || pid <= 0) return null
   try {
-    const handle = await open(lockFilePath, "wx", 0o600)
-    try {
-      await handle.writeFile(JSON.stringify({ pid: process.pid, startedAt: Date.now() }), "utf8")
-    } finally {
-      await handle.close()
+    if (process.platform === "linux") {
+      const raw = await readFile(`/proc/${pid}/stat`, "utf8")
+      const closeParen = raw.lastIndexOf(")")
+      if (closeParen < 0) return null
+      const fields = raw
+        .slice(closeParen + 1)
+        .trim()
+        .split(/\s+/)
+      // Field 22 in /proc/<pid>/stat is starttime (index 19 after comm + ')').
+      const start = fields[19]
+      return start && start.length > 0 ? start : null
     }
+    if (process.platform === "darwin") {
+      const { stdout } = await execFileAsync("ps", ["-o", "lstart=", "-p", String(pid)])
+      const trimmed = stdout.trim()
+      return trimmed.length > 0 ? trimmed : null
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+async function tryTakeLock(lockFilePath: string, token: string): Promise<boolean> {
+  const dir = path.dirname(lockFilePath)
+  const tmpPath = path.join(
+    dir,
+    `.${path.basename(lockFilePath)}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`,
+  )
+  const procStart = await readProcessStartId(process.pid)
+  const payload = JSON.stringify({
+    pid: process.pid,
+    startedAt: Date.now(),
+    ...(procStart ? { procStart } : {}),
+    token,
+  })
+  const handle = await open(tmpPath, "w", 0o600)
+  try {
+    await handle.writeFile(payload, "utf8")
+  } finally {
+    await handle.close()
+  }
+  try {
+    // Hard-link atomically publishes the fully written lockfile or fails with EEXIST.
+    await link(tmpPath, lockFilePath)
     return true
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EEXIST") return false
     throw err
+  } finally {
+    await unlink(tmpPath).catch(() => {})
   }
+}
+
+interface LockFileData {
+  pid?: unknown
+  procStart?: unknown
+  token?: unknown
+}
+
+async function readLockFileWithRetry(lockFilePath: string): Promise<LockFileData | null> {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const info = await stat(lockFilePath)
+      if (!info.isFile()) return null
+      return JSON.parse(await readFile(lockFilePath, "utf8")) as LockFileData
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return null
+      if (i === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        continue
+      }
+      return null
+    }
+  }
+  return null
 }
 
 export async function acquireServiceLock(lockFilePath: string): Promise<() => Promise<void>> {
   await ensurePrivateDir(path.dirname(lockFilePath))
+  const token = randomBytes(16).toString("hex")
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (await tryTakeLock(lockFilePath)) {
+    if (await tryTakeLock(lockFilePath, token)) {
       let released = false
       return async () => {
         if (released) return
         released = true
-        await deleteIfExists(lockFilePath)
+        try {
+          const current = JSON.parse(await readFile(lockFilePath, "utf8")) as LockFileData
+          if (current.token === token) {
+            await deleteIfExists(lockFilePath)
+          }
+        } catch {
+          // Lock vanished or replaced; do not unlink another owner's lockfile.
+        }
       }
     }
-    let ownerPid: number | undefined
-    try {
-      const info = await stat(lockFilePath)
-      if (!info.isFile()) break
-      const parsed = JSON.parse(await readFile(lockFilePath, "utf8")) as { pid?: unknown }
-      if (typeof parsed.pid === "number") ownerPid = parsed.pid
-    } catch {
-      // Unreadable or vanished lockfile; retry takeover once.
-    }
+    const parsed = await readLockFileWithRetry(lockFilePath)
+    const ownerPid = typeof parsed?.pid === "number" ? parsed.pid : undefined
     if (ownerPid !== undefined && isPidAlive(ownerPid)) {
+      const recordedStart =
+        typeof parsed?.procStart === "string" && parsed.procStart.length > 0
+          ? parsed.procStart
+          : undefined
+      if (recordedStart) {
+        const currentStart = await readProcessStartId(ownerPid)
+        if (currentStart !== null && currentStart !== recordedStart) {
+          // PID was reused by an unrelated process after a crash or reboot.
+          await deleteIfExists(lockFilePath)
+          continue
+        }
+      }
       throw new Error(`Another gots service is already running (pid ${ownerPid})`)
     }
     await deleteIfExists(lockFilePath)

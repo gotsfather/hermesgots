@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-import os from "node:os"
 import readline from "node:readline/promises"
 import { startServer } from "./api/serve.ts"
-import { rotateKeys, runLink } from "./link/link.ts"
+import { resolveLinkUrl, rotateKeys, runLink } from "./link/link.ts"
 import type { AgentKind } from "./model/types.ts"
 import { HostStore } from "./store/host-store.ts"
 import { defaultGotsHome } from "./store/paths.ts"
@@ -33,12 +32,10 @@ function firstFlag(args: string[], flag: string): string | undefined {
   return flagValues(args, flag)[0]
 }
 
-async function promptLine(question: string, fallback: string): Promise<string> {
-  if (!process.stdin.isTTY) return fallback
+async function promptLine(question: string): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
   try {
-    const answer = (await rl.question(`${question} [${fallback}]: `)).trim()
-    return answer || fallback
+    return (await rl.question(question)).trim()
   } finally {
     rl.close()
   }
@@ -53,10 +50,18 @@ async function cmdLink(args: string[]): Promise<number> {
     return 2
   }
 
-  const fallbackUrl = `http://${os.hostname()}:8765`
-  const url =
-    firstFlag(args, "--url") ??
-    (assumeYes ? fallbackUrl : await promptLine("Public HTTPS URL for this host", fallbackUrl))
+  let url: string
+  try {
+    url = await resolveLinkUrl({
+      explicitUrl: firstFlag(args, "--url"),
+      assumeYes,
+      isTTY: Boolean(process.stdin.isTTY),
+      prompt: promptLine,
+    })
+  } catch (err) {
+    process.stderr.write(`Error: ${err instanceof Error ? err.message : String(err)}\n`)
+    return 2
+  }
 
   const result = await runLink({
     home,
