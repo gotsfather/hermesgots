@@ -39,7 +39,7 @@ import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, refreshRuns, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { openLink } from "@/lib/open-link"
-import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { updateTarget, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { dayWords, prsIn, sessionRepos, startable } from "@/lib/project-board"
 import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { answerWait, branchOf } from "@/lib/session-host"
@@ -584,9 +584,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     </>
   )
 
-  // A Gots CLI host names its runtime; Hermes runs the plugin.
-  const updating = info?.runtime ? "Update gots" : "Update the Gots plugin"
-  const updateWords = `${updating} on ${bot.host} to start a code session.`
+  const updateWords = `Update ${updateTarget(info)} on ${bot.host} to start a code session.`
   return {
     body: newSession
       ? info && !canStart

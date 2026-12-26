@@ -41,6 +41,14 @@ export interface PluginInfo {
   roomSeats?: string[]
 }
 
+/**
+ * What a notice tells an out-of-date host to update: gots on a Gots CLI host, which names its
+ * runtime, and the Gots plugin on Hermes. Every "Update … on <host>" notice reads it from here.
+ */
+export function updateTarget(info: Pick<PluginInfo, "runtime"> | null | undefined): string {
+  return info?.runtime ? "gots" : "the Gots plugin"
+}
+
 const answers = new Map<string, { at: number; info: Promise<PluginInfo | undefined> }>()
 
 /**

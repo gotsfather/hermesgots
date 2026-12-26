@@ -79,6 +79,8 @@ function host(
   wrote: { url: string; body: unknown }[],
   rows: unknown[] | ((offset: number) => unknown[]) = [],
   ended: Record<string, number> = {},
+  /** More of the `/info` answer, such as a Gots CLI host's `runtime`. */
+  info: Record<string, unknown> = {},
 ) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -94,7 +96,7 @@ function host(
       return new Response(JSON.stringify({ ok: true }))
     }
     if (path === "/info")
-      return new Response(JSON.stringify({ features, dictation: { ready: true } }))
+      return new Response(JSON.stringify({ features, dictation: { ready: true }, ...info }))
     if (path === "/projects") return new Response(JSON.stringify({ projects }))
     if (path === "/runs/live")
       return new Response(
@@ -490,25 +492,31 @@ test("a Gots CLI host's Code board draws its composer, and New code session draw
   }
 })
 
-test("a host without session workspaces says what to update on New code session", async () => {
-  const realFetch = globalThis.fetch
-  globalThis.fetch = host(["projects", "closes"], PROJECTS, [])
-  try {
-    await db.conversations.clear()
-    await db.profiles.put(profile("code-old"))
-    await onCode(async () => {
-      await until(
-        () => /Update the Gots plugin on .* to start a code session/.test(document.body.textContent ?? ""),
-        "the update notice draws",
-      )
-      assert.equal(find(CODE_BOX), null, "no box that couldn't start a session")
-    }, "/bot/p1/code/new")
-  } finally {
-    globalThis.fetch = realFetch
-    await db.conversations.clear()
-    await db.profiles.clear()
-  }
-})
+for (const [kind, info, words] of [
+  ["Hermes", {}, "Update the Gots plugin on"],
+  ["Gots CLI", { runtime: "claude" }, "Update gots on"],
+] as const) {
+  test(`a ${kind} host without session workspaces says what to update on New code session`, async () => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = host(["projects", "closes"], PROJECTS, [], [], {}, info)
+    try {
+      await db.conversations.clear()
+      await db.profiles.put(profile(`code-old-${kind === "Hermes" ? "hermes" : "cli"}`))
+      await onCode(async () => {
+        await until(
+          () => (document.body.textContent ?? "").includes(words),
+          `the notice says ${words}`,
+        )
+        assert.match(document.body.textContent ?? "", /to start a code session\./)
+        assert.equal(find(CODE_BOX), null, "no box that couldn't start a session")
+      }, "/bot/p1/code/new")
+    } finally {
+      globalThis.fetch = realFetch
+      await db.conversations.clear()
+      await db.profiles.clear()
+    }
+  })
+}
 
 test("a blank New code session draws only a Back button that returns to its opener", async () => {
   const realFetch = globalThis.fetch
