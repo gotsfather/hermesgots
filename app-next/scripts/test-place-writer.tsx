@@ -6,20 +6,14 @@ import { usePlaceWriter } from "@/components/place-writer"
 import { StartBox, StartSend } from "@/components/start-box"
 import { click, find, mount, until } from "./component-kit"
 
-test("place launcher hides context, opens existing draft without sending, and returns with it", async () => {
+test("place row keeps the full box's controls, opens the start page without sending, and returns with the draft", async () => {
   let sent = 0
   const width = window.innerWidth
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
   function Place() {
     const [text, setText] = useState("A saved draft")
     const [kind, setKind] = useState("learn")
-    const writer = usePlaceWriter({
-      enabled: true,
-      scope: "p1",
-      title: "Canvas",
-      text,
-      placeholder: "Make something…",
-    })
+    const writer = usePlaceWriter({ enabled: true, scope: "p1", title: "Canvas" })
     const shown = writer.present(
       <StartBox
         choices={[
@@ -34,7 +28,8 @@ test("place launcher hides context, opens existing draft without sending, and re
         onSend={() => {
           sent++
         }}
-        after={(typed) => <StartSend typed={typed} />}
+        after={(typed) => <StartSend label="Start research" typed={typed} />}
+        launcher={writer.launcher}
       />,
       null,
     )
@@ -49,7 +44,9 @@ test("place launcher hides context, opens existing draft without sending, and re
     await mount(<Place />, async () => {
       assert.ok(find("[data-place-launcher]"))
       assert.equal(find("[data-start-row]"), null)
-      await click(find('button[aria-label="Review and send"]'))
+      // The row offers what the full box does: its own end button, and no + it doesn't have.
+      assert.equal(find('[data-place-launcher] button[aria-label*="Add"]'), null)
+      await click(find('[data-place-launcher] button[aria-label="Start research"]'))
       await until(
         () => Boolean(find('[role="dialog"][aria-label="Canvas composer"]')),
         "writer opens",

@@ -49,7 +49,10 @@ export function PageHead({
       className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}
     >
       <BackButton to={backLabel ?? "Meetings"} onClick={onBack} />
-      <CoinFace coin={coin} size={phone ? 32 : 40} label={`${coin.name}’s profile`} />
+      {/* Where a start page's coin lands as a question opens this meeting. */}
+      <span data-thread-coin className="inline-flex shrink-0">
+        <CoinFace coin={coin} size={phone ? 32 : 40} label={`${coin.name}’s profile`} />
+      </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-lg font-semibold">{title}</span>
         <span className="block truncate text-sm text-muted-foreground">{meta}</span>

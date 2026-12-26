@@ -114,10 +114,11 @@ function Page({
         ))}
         empty={!views.length}
       />
-      <PlaceWriterSlots slots={slots} enabled={able.length > 0} scope="lineup-canvas" title="Canvas" text={text} placeholder="Make something…" hasFiles={files.length > 0} onPlus={() => setSheet("start")} dock={<>
+      <PlaceWriterSlots slots={slots} enabled={able.length > 0} scope="lineup-canvas" title="Canvas" bot={faces.bot} dock={(launcher) => <>
         {able.length > 0 && (
           <PlaceBox
             faces={faces}
+            launcher={launcher}
             choices={CANVAS_CHOICES}
             value={kind}
             onChoice={setKind}

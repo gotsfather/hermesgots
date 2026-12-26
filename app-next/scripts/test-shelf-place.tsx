@@ -181,7 +181,6 @@ test("Shelf draws the pick for your time, what was just saved and everything rea
   await withHost("home", ["shelf"], async () => {
     await on("/bot/p1/shelf", async () => {
       await settled()
-      await openPlaceWriter()
       assert.match(main(), /1 saved · 1 unread/)
       const just = find('section[aria-label="Just saved"]')?.textContent ?? ""
       assert.match(just, /Agent tool design.*Reading…/)
@@ -190,6 +189,7 @@ test("Shelf draws the pick for your time, what was just saved and everything rea
         find('section[aria-label="Everything saved"]')?.textContent ?? "",
         /Local-first software/,
       )
+      await openPlaceWriter()
       // No shelf_ask: the row offers Save and Upload, with no Ask.
       const startChoices = [
         ...document.querySelectorAll(
@@ -423,24 +423,33 @@ test("Save on the home keeps a link, words or a file", async () => {
         ].find((b) => b.textContent?.trim() === name) ?? null
       const save = () => click(find('form button[type="submit"]'))
       const box = () => find('textarea[aria-label="Save to Shelf"]') as HTMLTextAreaElement | null
+      // Saved from the start page, the item opens in its place; Back is the list again.
+      const opened = async () => {
+        assert.equal(box(), null, "the start page has given way to the item")
+        await click(find('button[aria-label="Back to Shelf"]'))
+        await settled()
+        await openPlaceWriter()
+      }
 
       assert.ok(box())
       assert.equal(box()?.placeholder, "Paste a link or some words")
       await typeInto(box(), "https://example.com/a")
       await save()
       await settled()
-      assert.deepEqual(wrote.at(-1), {
+      assert.deepEqual(wrote.filter((w) => w.url === "/shelf").at(-1), {
         url: "/shelf",
         body: { url: "https://example.com/a", why: "", how: "app" },
       })
+      await opened()
 
       await typeInto(box(), "Ask Dana about the sync bug")
       await save()
       await settled()
-      assert.deepEqual(wrote.at(-1), {
+      assert.deepEqual(wrote.filter((w) => w.url === "/shelf").at(-1), {
         url: "/shelf",
         body: { text: "Ask Dana about the sync bug", why: "", how: "app" },
       })
+      await opened()
 
       await click(startRadio("Upload"))
       await settled()
@@ -457,10 +466,15 @@ test("Save on the home keeps a link, words or a file", async () => {
         picker.dispatchEvent(new Event("change", { bubbles: true }))
       })
       await settled()
-      assert.deepEqual(wrote.at(-1), {
-        url: "/shelf/upload?name=plan.txt",
-        body: { bytes: "plan", type: "text/plain" },
-      })
+      assert.deepEqual(
+        wrote.find((w) => w.url === "/shelf/upload?name=plan.txt"),
+        {
+          url: "/shelf/upload?name=plan.txt",
+          body: { bytes: "plan", type: "text/plain" },
+        },
+      )
+      // The file opens as its item, read as it lands.
+      assert.deepEqual(wrote.at(-1), { url: "/shelf/f1", body: { opened: true } })
     })
   })
 })

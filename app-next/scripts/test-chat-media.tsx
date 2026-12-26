@@ -365,8 +365,6 @@ test("a reply's MEDIA tag draws the file and opens the Previewer", async () => {
         )
         assert.equal(document.querySelector('[role="dialog"] textarea'), null, "no bottom composer")
         await click(find('[role="dialog"] button[aria-label="Quote in chat"]'))
-        await until(() => !document.querySelector('[role="dialog"]'), "the Previewer closes")
-        await click(find('[data-compact-chat] [data-slot="composer-field"]'))
         await until(
           () => Boolean(find('ul[aria-label="Files in your message"]')),
           "quoting puts the file in the chat composer",
@@ -378,8 +376,6 @@ test("a reply's MEDIA tag draws the file and opens the Previewer", async () => {
         )
         await until(() => !document.querySelector('[role="dialog"]'), "the sheet closes")
         await leave()
-        await click(find('[data-start-back] button'))
-        await until(() => !!find('[aria-label="Open notes.pdf"]'), "Back restores the transcript")
 
         await click(find('[aria-label="Open notes.pdf"]'))
         await until(

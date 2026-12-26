@@ -1,11 +1,25 @@
 /** One resting phone composer: review in the existing writer, never submit from here. */
 import { ArrowUpIcon, MicIcon, PaperclipIcon, PlusIcon, SquareIcon } from "lucide-react"
-import { useCallback, useEffect, useRef, type KeyboardEvent, type RefObject } from "react"
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { pastedFiles } from "@/lib/attachment-caps"
 import { afterPageMoves } from "@/lib/motion"
 import type { SessionMode } from "@/lib/session-work"
 import { cn } from "@/lib/utils"
 import { ModeBadge } from "./mode-badge"
+
+/** What a resting single-row box opens: the place's start page, named for the field's label. */
+export interface PlaceLauncher {
+  label: string
+  onOpen: () => void
+  opener?: RefObject<HTMLButtonElement | null>
+}
 
 export interface CompactComposerPlus {
   label: string
@@ -34,7 +48,13 @@ interface CompactComposerLauncherProps {
   /** A known file count, or true where the existing place only reports whether it has files. */
   files?: number | boolean
   ready?: boolean
-  plus: CompactComposerPlus
+  /** The + that opens this place's add sheet; left out where the full box has no +. */
+  plus?: CompactComposerPlus
+  /** The full box's own leading controls, in place of `plus`, so the row offers what the box does. */
+  lead?: ReactNode
+  /** The full box's own end controls, in place of the launcher's Send, mic or Stop. A submit among
+   * them opens the writer for review rather than sending. */
+  trail?: ReactNode
   onOpen: () => void
   opener?: RefObject<HTMLButtonElement | null>
   activatingField?: ActivatingField
@@ -56,6 +76,8 @@ export function CompactComposerLauncher({
   files,
   ready,
   plus,
+  lead,
+  trail,
   onOpen,
   opener,
   activatingField,
@@ -99,21 +121,26 @@ export function CompactComposerLauncher({
       className="flex h-[52px] shrink-0 items-center gap-1 px-1 py-1"
       onSubmit={(event) => {
         event.preventDefault()
-        if (held) onOpen()
+        if (held || trail !== undefined) onOpen()
       }}
     >
-      <button
-        ref={plus.anchor}
-        type="button"
-        aria-label={plus.label}
-        aria-haspopup="dialog"
-        aria-expanded={plus.open}
-        onClick={plus.onClick}
-        className={cn(round, "relative text-muted-foreground hover:bg-accent")}
-      >
-        <PlusIcon aria-hidden className="size-5" />
-        {plus.mode && <ModeBadge mode={plus.mode} />}
-      </button>
+      {lead ??
+        (plus ? (
+          <button
+            ref={plus.anchor}
+            type="button"
+            aria-label={plus.label}
+            aria-haspopup="dialog"
+            aria-expanded={plus.open}
+            onClick={plus.onClick}
+            className={cn(round, "relative text-muted-foreground hover:bg-accent")}
+          >
+            <PlusIcon aria-hidden className="size-5" />
+            {plus.mode && <ModeBadge mode={plus.mode} />}
+          </button>
+        ) : (
+          <span aria-hidden className="w-2 shrink-0" />
+        ))}
       {activatingField ? (
         <div data-slot="composer-field" className={field}>
           {attachment}
@@ -187,8 +214,10 @@ export function CompactComposerLauncher({
       )}
       {/* A draft always opens review, then an empty working conversation can stop, then a confirmed
           microphone can talk. Everything else has a disabled Send. No hidden target is submitted. */}
-      <span data-slot="composer-controls" className="inline-flex shrink-0 items-center">
-        {!held && stop ? (
+      <span data-slot="composer-controls" className="inline-flex shrink-0 items-center gap-1">
+        {trail !== undefined ? (
+          trail
+        ) : !held && stop ? (
           <button
             type="button"
             aria-label={stop.label}

@@ -30,8 +30,6 @@ import type { ProfileTab } from "@/components/profile-parts"
 import { Hub, HubScreen } from "@/components/hub"
 import { InSlot, type Slots } from "@/components/lineup-gather"
 import { FaceButton } from "@/components/face-button"
-import { StartEmpty } from "@/components/start-empty"
-import { useWide } from "@/lib/media"
 import type { ThreadStartCarry } from "@/lib/thread-start-carry"
 import { FaceBar, StartBack, ThreadBar } from "@/components/thread-bar"
 import { Mark, Redirect } from "@/components/mark"
@@ -120,6 +118,8 @@ const isProfileTab = (sub: string | undefined): sub is ProfileTab =>
 
 /** The places drawn by `Place` from their first visit, rather than by the hub on every draw. */
 const HOSTED = ["profile", "projects", "code", "meetings", "research", "canvas", "shelf"] as const
+/** Places whose main screen's box opens a start page at `<place>/new`, as Threads and Code do. */
+const START_PLACES: ReadonlySet<Page> = new Set(["research", "meetings", "shelf", "canvas", "routines"])
 const isHosted = (page: Page): page is (typeof HOSTED)[number] =>
   (HOSTED as readonly Page[]).includes(page)
 
@@ -363,29 +363,11 @@ function BotHubFor({
   const pointerDown = useRef(false)
   const backPage = (pattern: PagePattern = "back") => changePage(back, pattern, -1)
   const newCode = page === "code" && thread === "new"
+  /** A place's blank start page: Back over the coin and greeting, its full box at the foot. */
+  const placeNew = START_PLACES.has(page) && thread === "new"
+  /** The item open on a place's page, never its start page's `new`. */
+  const placeOpen = placeNew ? undefined : thread
   const opens = page === "threads" && thread ? (thread === "new" ? null : thread) : undefined
-  const wideCompose = useWide()
-  const narrowCompose = device === "phone" && !wideCompose
-  const canComposeHere = page === "chat" || (page === "threads" && Boolean(thread) && opens !== null)
-  const composeOpen = narrowCompose && canComposeHere && new URLSearchParams(location.search).get("compose") === "1"
-  const openCompose = () => {
-    if (composeOpen) return
-    const query = new URLSearchParams(location.search)
-    query.set("compose", "1")
-    boxPage(() => navigate(`${location.pathname}?${query}${location.hash}`, {
-      state: { ...location.state, compactComposerOpened: true },
-    }))
-  }
-  const closeCompose = () => {
-    if (location.state?.compactComposerOpened) return void back()
-    // A directly restored writer may have no same-conversation history entry to pop.
-    const query = new URLSearchParams(location.search)
-    query.delete("compose")
-    const search = query.toString()
-    boxPage(() => navigate(`${location.pathname}${search ? `?${search}` : ""}${location.hash}`, {
-      replace: true, state: location.state,
-    }))
-  }
   const pagePlace: HubPlaceId | null = isHubPlace(page) ? page : null
   const pageHome = pagePlace !== null
   const threadsHome = page === ALL_THREADS && opens === undefined && pageHome
@@ -424,9 +406,6 @@ function BotHubFor({
   const fromLauncher = starting?.compactCarry === true && opens === null
   const chat = useChatPlace(bot, {
     opens,
-    composeOpen,
-    onOpenCompose: narrowCompose && canComposeHere ? openCompose : undefined,
-    onCloseCompose: closeCompose,
     threadCarry: fromLauncher ? threadCarry : undefined,
     onScreen: !passing && (page === "chat" || (page === "threads" && Boolean(thread))),
     onAgent: (agent) => openAgentRef.current(agent.session),
@@ -596,6 +575,16 @@ function BotHubFor({
       : openCanvasPlace && order.includes(openCanvasPlace)
         ? openCanvasPlace
         : pagePlace
+  /** What a place's start page is handed: the box glides in from the list, and what the start
+   * makes opens in the start page's place with the coin flying into its header. */
+  const startOptions = (here: Page, path: string) => ({
+    starting: page === here && placeNew,
+    onStartPage: () => boxPage(() => navigate(`${path}/new`)),
+    onMade: (id: string) => madeAt(`${path}/${encodeURIComponent(id)}`),
+    onStarted: () => void back(),
+  })
+  const madeAt = (to: string) =>
+    moved(morphCoin, () => navigate(to, { replace: true }))
   const boardOpener = (path: string) => (id?: string) => {
     if (id) turnPage(() => navigate(`${path}/${encodeURIComponent(id)}`), "forward", 1)
     else backPage()
@@ -641,7 +630,8 @@ function BotHubFor({
   const routinesPage = useRoutinesPlace(bot, {
     onScreen: !passing && page === "routines",
     homeRow: routinesHome,
-    open: page === "routines" ? thread : undefined,
+    open: page === "routines" ? placeOpen : undefined,
+    ...startOptions("routines", routinesPath),
     openRun: page === "routines" ? runId : undefined,
     backTo,
     onOpenRun: (id) => turnPage(() => navigate(`${routinesPath}/run/${encodeURIComponent(id)}`), "forward"),
@@ -658,8 +648,9 @@ function BotHubFor({
   const meetingsPath = botPath(bot.id, "meetings")
   const useMeetingsRun = () => useMeetingsPlace(bot, {
     onScreen: !passing && page === "meetings",
-    homeRow: pageHome,
-    open: page === "meetings" ? thread : undefined,
+    homeRow: pageHome && !placeNew,
+    open: page === "meetings" ? placeOpen : undefined,
+    ...startOptions("meetings", meetingsPath),
     onOpen: boardOpener(meetingsPath),
     backTo,
     onBack: () => backPage("top"),
@@ -671,8 +662,9 @@ function BotHubFor({
   const researchPath = botPath(bot.id, "research")
   const useResearchRun = () => useResearchPlace(bot, {
     onScreen: !passing && page === "research",
-    homeRow: pageHome,
-    open: page === "research" ? thread : undefined,
+    homeRow: pageHome && !placeNew,
+    open: page === "research" ? placeOpen : undefined,
+    ...startOptions("research", researchPath),
     onOpen: boardOpener(researchPath),
     backTo,
     onBack: () => backPage("top"),
@@ -684,8 +676,9 @@ function BotHubFor({
     page === "canvas" && Boolean(thread) && standsAlone(new URLSearchParams(location.search))
   const useCanvasRun = () => useCanvasPlace(bot, {
     onScreen: !passing && page === "canvas",
-    homeRow: pageHome,
-    open: page === "canvas" ? thread : undefined,
+    homeRow: pageHome && !placeNew,
+    open: page === "canvas" ? placeOpen : undefined,
+    ...startOptions("canvas", canvasPath),
     standalone: canvasStandalone,
     onOpen: boardOpener(canvasPath),
     backTo,
@@ -697,8 +690,10 @@ function BotHubFor({
   const shelfPath = botPath(bot.id, "shelf")
   const useShelfRun = () => useShelfPlace(bot, {
     onScreen: !passing && page === "shelf",
-    homeRow: pageHome,
-    open: page === "shelf" ? thread : undefined,
+    homeRow: pageHome && !placeNew,
+    open: page === "shelf" ? placeOpen : undefined,
+    ...startOptions("shelf", shelfPath),
+    onAnswerMade: (id) => madeAt(`${shelfPath}?ask=${encodeURIComponent(id)}`),
     backTo,
     onBack: () => backPage("top"),
     onSearch: openSearch,
@@ -1055,10 +1050,10 @@ function BotHubFor({
   const blankNew = opens === null && starting?.send === undefined && !chat.said
 
   const head =
-    composeOpen || newCode || blankNew ? (
+    newCode || blankNew || placeNew ? (
       // Back is a plain history step: the pop picks its move from where it lands, the box gliding
       // up only onto the list it came from (`popMotionFor`), so header and system Back agree.
-      <StartBack phone={device === "phone"} backTo={backTo} onBack={composeOpen ? closeCompose : () => void back()} />
+      <StartBack phone={device === "phone"} backTo={backTo} onBack={() => void back()} />
     ) : opens !== undefined && !blankNew ? (
       <ThreadBar
         bot={bot}
@@ -1159,16 +1154,17 @@ function BotHubFor({
           page === "profile" ||
           page === "market" ||
           opens !== undefined ||
-          composeOpen ||
           newCode ||
           detailed)
       }
-      noRow={composeOpen || (lineup && page === "chat") || detailed || opens !== undefined || page === "settings" || page === "profile"}
+      noRow={(lineup && page === "chat") || detailed || opens !== undefined || page === "settings" || page === "profile"}
       wide={
         page === "projects"
           ? thread ? "fill" : "scroll"
           : page === "code"
             ? newCode ? "fill" : "scroll"
+            : placeNew
+              ? "fill"
             : page === "routines"
               ? routinesPage.wide
               : page === "canvas"
@@ -1303,9 +1299,7 @@ function BotHubFor({
       }
     >
       <TopOnNewPage page={opens !== undefined ? `${page}:open` : location.pathname} />
-      {passing ? null : composeOpen ? (
-        <StartEmpty bot={bot} failed={opens ? `Reply in ${openChat?.title || "this conversation"}` : `Message ${bot.name} in Main chat`} />
-      ) : page === "chat" ? (
+      {passing ? null : page === "chat" ? (
         chat.log
       ) : opens !== undefined ? (
         chat.log

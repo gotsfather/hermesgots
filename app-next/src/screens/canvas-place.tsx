@@ -1,4 +1,4 @@
-import { usePlaceWriter } from "@/components/place-writer"
+import { placeRoute, usePlaceWriter, type PlaceStartOptions } from "@/components/place-writer"
 /**
  * Canvas, with a real bot: its host's canvases (`plugin/canvases.py`, `builds.py`,
  * `canvas_checks.py`). The home lists this bot's canvases, pinned first, each as its card or, where
@@ -172,7 +172,7 @@ function CanvasPageSkeleton({ label }: { label: string }) {
   )
 }
 
-export interface CanvasPlaceOptions {
+export interface CanvasPlaceOptions extends PlaceStartOptions {
   onScreen: boolean
   /** The canvas whose page is open, by its id. */
   open?: string
@@ -444,7 +444,9 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
       taken()
       setSheet("")
       setHurryUntil(Date.now() + HURRY_MS)
-      onOpen(made.id)
+      // Made from its own page, the canvas opens with the coin flying into its header.
+      if (options.starting && options.onMade) options.onMade(made.id)
+      else onOpen(made.id)
     })
   }
 
@@ -868,6 +870,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
         {!standalone && (
           <PageHeader
             canvas={current}
+            bot={bot}
             historyOpen={phone ? historySheet : paneOpen}
             backLabel={backTo}
             onBack={() => onOpen(undefined)}
@@ -1243,6 +1246,7 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
   })
 
   const loadingCanvas = host && offered && !read.list && !read.failed
+  const writer = usePlaceWriter({ enabled: Boolean(onScreen && !record && host && offered && read.list && !lineup), scope: bot.id, title: "Canvas", bot, route: placeRoute(options) })
   const dock =
     !record && host && offered && (read.list || loadingCanvas) ? (
       <div
@@ -1278,15 +1282,14 @@ export function useCanvasPlace(bot: Bot, options: CanvasPlaceOptions) {
             </button>
           }
           after={(typed) => <StartSend typed={typed} />}
+          launcher={writer.launcher}
         />
       </div>
     ) : undefined
 
-  const writer = usePlaceWriter({ enabled: Boolean(onScreen && !record && dock && !loadingCanvas && !lineup), scope: bot.id, title: "Canvas", text: ask, placeholder: "Make something…", bot, hasFiles: startFiles.length > 0, onPlus: () => setStartPlus(true) })
-  const presented = writer.present(dock, over)
+  const presented = writer.present(dock, over, body)
   return {
     handOn,
-    body,
     ...presented,
     wide: (record ? "fill" : "scroll") as "fill" | "scroll",
     /** Canvases whose plan waits on the person, for the sidebar's line. */

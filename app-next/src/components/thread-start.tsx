@@ -404,21 +404,13 @@ export function useThreadStart({
   const wide = useWide()
   const compactLauncher = !wide && !!onActivate && !faces && !talkInPlace
   const lineupLauncher = !wide && !!faces && shown
-  const voiceReady = useComposerDictationReady(
-    connection,
-    (compactLauncher && shown) || lineupLauncher,
-  )
+  const voiceReady = useComposerDictationReady(connection, compactLauncher && shown)
   const launcherMic = voiceReady && (!codeOn || (!!code?.project && !code.blocked))
   const lineupWriter = usePlaceWriter({
     enabled: !!faces && shown,
     scope: scope ?? "lineup:threads",
     title: fixedCode ? "Code" : "Threads",
-    text: draft.get(),
-    placeholder: fixedCode ? "What should it do?" : "Start a new thread",
     bot: faces?.bot,
-    hasFiles: staged.length > 0,
-    onPlus: () => setPlus(true),
-    onTalk: lineupLauncher && launcherMic && faces?.bot ? take.onTalk : undefined,
   })
   const openLineupWriter = useEffectEvent(() => lineupWriter.open())
   useEffect(() => {
@@ -594,6 +586,7 @@ export function useThreadStart({
           : undefined
       }
       launcherMic={launcherMic}
+      launcher={lineupWriter.launcher}
       before={
         <>
           {plusButton}

@@ -12,6 +12,7 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { BOTS, type Bot } from "./bots"
 import { ComposerBox, PromptForm } from "./composer"
+import { CompactComposerLauncher, type PlaceLauncher } from "./compact-composer-launcher"
 import { useDevice } from "./responsive"
 import { FloatButton } from "./float-button"
 import { FloatingFoot, useHeight } from "./floating-foot"
@@ -271,6 +272,7 @@ export function AskBox({
   before,
   after,
   send,
+  launcher,
   className,
 }: {
   label: string
@@ -281,25 +283,46 @@ export function AskBox({
   after?: ReactNode
   /** Replaces the send button, as a working session's Stop does. */
   send?: ReactNode
+  /** A place's main screen on a phone: one row with the same controls, opening its start page. */
+  launcher?: PlaceLauncher
   className?: string
 }) {
   return (
     <FootSlot className={className}>
       <ComposerBox>
-        <PromptForm
-          multiline
-          value={value}
-          onChange={onChange}
-          onSend={onSend}
-          label={label}
-          before={before}
-          after={(typed) => (
-            <>
-              {after}
-              {send ?? <SendButton typed={typed} />}
-            </>
-          )}
-        />
+        {launcher ? (
+          <div data-place-launcher="" className="contents">
+            <CompactComposerLauncher
+              text={value}
+              placeholder={label}
+              fieldLabel={launcher.label}
+              lead={before}
+              trail={
+                <>
+                  {after}
+                  {send ?? <SendButton typed={Boolean(value.trim())} />}
+                </>
+              }
+              onOpen={launcher.onOpen}
+              opener={launcher.opener}
+            />
+          </div>
+        ) : (
+          <PromptForm
+            multiline
+            value={value}
+            onChange={onChange}
+            onSend={onSend}
+            label={label}
+            before={before}
+            after={(typed) => (
+              <>
+                {after}
+                {send ?? <SendButton typed={typed} />}
+              </>
+            )}
+          />
+        )}
       </ComposerBox>
     </FootSlot>
   )

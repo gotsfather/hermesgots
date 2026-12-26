@@ -298,7 +298,7 @@ test("a bot's run route opens the run as a page and its back returns to Main cha
       const back = find('button[aria-label="Back to Main chat"]')
       await click(back)
       for (let i = 0; i < 3; i++) await settle()
-      assert.ok(find('[data-compact-chat] button[aria-label="Message Hermes. Open full composer"]'), "back lands on Main chat")
+      assert.ok(find('textarea[aria-label="Message Hermes"]'), "back lands on Main chat, with its full box")
     })
   } finally {
     globalThis.fetch = realFetch

@@ -593,12 +593,7 @@ test("the empty home's start box pastes and picks files before creating the canv
     "emptyfiles",
     ["canvas", "canvas_widget_local", "canvas_builds"],
     async () => {
-      await openPlaceWriter()
-      await until(
-        () => Boolean(find('textarea[aria-label="Make something…"]')),
-        "the start box sits on the empty home",
-      )
-      assert.match(main(), /No canvases yet\./)
+      await until(() => /No canvases yet\./.test(main()), "the empty home")
       assert.equal(
         [...document.querySelectorAll("button")].some(
           (b) => b.textContent?.trim() === "Make a canvas",
@@ -607,6 +602,11 @@ test("the empty home's start box pastes and picks files before creating the canv
         "there is no Make a canvas button",
       )
       assert.equal(find('textarea[aria-label="What should it be?"]'), null, "no New canvas sheet")
+      await openPlaceWriter()
+      await until(
+        () => Boolean(find('textarea[aria-label="Make something…"]')),
+        "the start box sits on the start page",
+      )
       const field = find('textarea[aria-label="Make something…"]')
       const pastedFile = new File(["hello"], "notes.txt", { type: "text/plain" })
       const event = await paste(field, [pastedFile])

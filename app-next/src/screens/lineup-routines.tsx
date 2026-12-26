@@ -178,10 +178,11 @@ function Page({
       <RoutineList name="Paused" dot="bg-muted-foreground/50" rows={paused}>
         {drawn}
       </RoutineList>
-      <PlaceWriterSlots slots={slots} enabled={!picking.bar} scope="lineup-routines" title="Routines" text={text} placeholder="What, and when?" dock={<>
+      <PlaceWriterSlots slots={slots} enabled={!picking.bar} scope="lineup-routines" title="Routines" bot={faces.bot} dock={(launcher) => <>
         {picking.bar ?? (
           <PlaceBox
             faces={faces}
+            launcher={launcher}
             value=""
             text={text}
             onText={setText}

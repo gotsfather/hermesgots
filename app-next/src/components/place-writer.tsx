@@ -1,100 +1,125 @@
-/** A place without a separate start route keeps its controller and presents its existing dock
- * in a phone-only full-page writer. Nothing is submitted from the collapsed launcher. */
+/**
+ * A place's start on a phone. Its main screen rests the box as one row (`StartBox`'s `launcher`),
+ * and the row opens the place's start page: the blank new-thread page's own parts, Back over the
+ * bot's coin and greeting, with the place's full box at the foot. In a bot's hub that page is the
+ * place's `/new` address, so the box glides in and the coin flies into what the start opens; Lineup,
+ * which has no such address, draws the same page over its list.
+ */
 import { Dialog } from "@base-ui/react/dialog"
 import { useRef, useState, useEffect, type ReactNode } from "react"
 import { useWide } from "@/lib/media"
 import { afterPageMoves, morphBox } from "@/lib/motion"
 import type { Bot } from "./bots"
-import { ComposerBox } from "./composer"
-import { CompactComposerLauncher } from "./compact-composer-launcher"
 import { HubScope } from "./hub-scope"
 import { InSlot, type Slots } from "./lineup-gather"
 import { OverlayFrameContext, useOverlayLayer } from "./overlay"
+import type { PlaceLauncher } from "./start-box"
+import { StartEmpty } from "./start-empty"
 import { StartBack } from "./thread-bar"
 
+/** The hub's own start page for a place: the row opens it, and while it shows the place draws it. */
+export interface PlaceStartRoute {
+  /** The place's `/new` address is the page. */
+  starting: boolean
+  open: () => void
+}
+
+/** What a bot's hub hands a place for its start page. */
+export interface PlaceStartOptions {
+  /** The place's `/new` start page is showing. */
+  starting?: boolean
+  /** Opens the place's start page from the resting row. */
+  onStartPage?: () => void
+  /** Opens what the start page just made, the coin flying into that page's header. */
+  onMade?: (id: string) => void
+  /** Leaves the start page for the list, where what it began shows while it lands. */
+  onStarted?: () => void
+}
+
+/** The route a place's writer takes from its hub options; none in Lineup. */
+// oxlint-disable-next-line react/only-export-components
+export const placeRoute = ({ starting, onStartPage }: PlaceStartOptions) =>
+  onStartPage ? { starting: Boolean(starting), open: onStartPage } : undefined
+
 export interface PlaceWriterOptions {
+  /** The place's main screen shows its start box: the row rests there below 768 px. */
   enabled: boolean
   scope: string
   title: string
-  text: string
-  placeholder: string
   bot?: Bot
-  hasFiles?: boolean
+  /** Puts the cursor in the words field once the start page has landed; on by default. */
   focus?: boolean
-  onPlus?: () => void
-  /** Pass only an affirmatively ready, existing voice action. */
-  onTalk?: () => void
+  route?: PlaceStartRoute
 }
 
 // oxlint-disable-next-line react/only-export-components
 export function usePlaceWriter(options: PlaceWriterOptions) {
-  const { enabled, scope, title, text, placeholder, bot, hasFiles, onTalk } = options
+  const { enabled, scope, title, bot, route } = options
   const wide = useWide()
-  const compact = enabled && !wide
+  const starting = Boolean(route?.starting)
+  const compact = enabled && !wide && !starting
   const [opened, setOpened] = useState<string>()
   const [portal, setPortal] = useState<HTMLDivElement | null>(null)
   const frame = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
-  const action = useRef<"focus" | "plus" | "talk" | undefined>(undefined)
-  const recent = useRef(options)
+  const focus = useRef(options.focus)
   useEffect(() => {
-    recent.current = options
-  }, [options])
-  const showing = compact && opened === scope
-  if (opened !== undefined && (!compact || opened !== scope)) {
+    focus.current = options.focus
+  }, [options.focus])
+  const showing = !route && compact && opened === scope
+  if (opened !== undefined && (route || !compact || opened !== scope)) {
     setOpened(undefined)
   }
-  const open = (intent: "focus" | "plus" | "talk" = "focus") => {
-    action.current = intent
+  const open = () => {
+    if (route) return route.open()
     morphBox(() => setOpened(scope))
   }
   const close = () => {
-    action.current = undefined
     morphBox(() => setOpened(undefined))
     afterPageMoves(() => opener.current?.focus({ preventScroll: true }))
   }
   useOverlayLayer(showing, close)
+  const landed = starting || (showing && Boolean(portal))
   useEffect(() => {
-    if (!showing || !portal) return
+    if (!landed) return
     return afterPageMoves(() => {
-      const intent = action.current
-      action.current = undefined
-      if (intent === "plus" && recent.current.onPlus) recent.current.onPlus()
-      else if (intent === "talk" && recent.current.onTalk) recent.current.onTalk()
-      else if (intent === "focus" && recent.current.focus !== false)
-        frame.current
-          ?.querySelector<HTMLTextAreaElement>("textarea")
-          ?.focus({ preventScroll: true })
+      if (focus.current === false) return
+      frame.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true })
     })
-  }, [showing, portal])
+  }, [landed])
+  const launcher: PlaceLauncher | undefined =
+    compact && !showing ? { label: `Open ${title} composer`, onOpen: open, opener } : undefined
   return {
     showing,
+    starting,
+    launcher,
     open,
     close,
-    present(dock: ReactNode, over: ReactNode) {
-      if (!compact || !dock) return { dock, over }
-      const launcher = (
-        <div className="px-4" data-place-launcher="" data-start-box="">
-          <ComposerBox>
-            <CompactComposerLauncher
-              text={text.trim()}
-              placeholder={hasFiles ? "Files attached" : placeholder}
-              fieldLabel={`Open ${title} composer`}
-              files={hasFiles}
-              plus={{ label: `Open ${title} actions`, onClick: () => open("plus") }}
-              onOpen={() => open("focus")}
-              opener={opener}
-              onTalk={onTalk ? () => open("talk") : undefined}
-            />
-          </ComposerBox>
-        </div>
-      )
-      if (!showing) return { dock: launcher, over }
+    present(dock: ReactNode, over: ReactNode, body?: ReactNode) {
+      if (starting)
+        return {
+          dock: dock ? (
+            <div ref={frame} className="contents">
+              {dock}
+            </div>
+          ) : (
+            dock
+          ),
+          over,
+          body: bot ? <StartEmpty bot={bot} /> : body,
+        }
+      if (!showing) return { dock, over, body }
       const content = (
         <div ref={frame} className="flex h-full flex-col">
           <StartBack phone backTo={title} onBack={close} />
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
-            <h1 className="text-xl font-semibold">{title}</h1>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
+            {bot ? (
+              <StartEmpty bot={bot} />
+            ) : (
+              <div className="flex flex-1 items-center justify-center text-center">
+                <h1 className="text-xl font-semibold">{title}</h1>
+              </div>
+            )}
           </div>
           <div className="shrink-0 pb-[max(0.5rem,var(--safe-bottom))]">{dock}</div>
           {over}
@@ -102,6 +127,7 @@ export function usePlaceWriter(options: PlaceWriterOptions) {
       )
       return {
         dock: undefined,
+        body,
         over: (
           <div ref={setPortal} className="contents">
             {portal && (
@@ -139,6 +165,8 @@ export function usePlaceWriter(options: PlaceWriterOptions) {
     },
   }
 }
+
+/** Lineup's places: the start box, given the row's `launcher`, in the hub's dock and layer. */
 export function PlaceWriterSlots({
   slots,
   dock,
@@ -146,11 +174,11 @@ export function PlaceWriterSlots({
   ...options
 }: PlaceWriterOptions & {
   slots: Slots
-  dock: ReactNode
+  dock: (launcher: PlaceLauncher | undefined) => ReactNode
   over: ReactNode
 }) {
   const writer = usePlaceWriter(options)
-  const parts = writer.present(dock, over)
+  const parts = writer.present(dock(writer.launcher), over)
   return (
     <>
       <InSlot slot={slots.dock}>{parts.dock}</InSlot>

@@ -13,7 +13,7 @@ The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file hol
 particular to this screen.
 
 
-Below 768px the resting Canvas start is the shared compact launcher. Its full-page writer retains the original page/widget choices and controller; only explicit existing actions create or change a Canvas.
+Below 768px the Canvas home rests its box as one row: + and Send, as the full box has them. The field opens Canvas's start page at `canvas/new`: Back over the bot's coin and greeting, with the full box (Page or Widget, staged files) at its foot. The canvas a start makes opens in the start page's place, the coin flying to the bot's coin beside its mark in the header.
 
 ## Moments
 

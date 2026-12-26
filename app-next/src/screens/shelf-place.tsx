@@ -1,4 +1,4 @@
-import { usePlaceWriter } from "@/components/place-writer"
+import { placeRoute, usePlaceWriter, type PlaceStartOptions } from "@/components/place-writer"
 /**
  * Shelf, with a real bot: its host's shelf (`plugin/shelf.py`), which every bot on the host saves to
  * and answers from. The home opens on one pick for the time you have, the box that asks the shelf,
@@ -74,7 +74,9 @@ import { cn } from "@/lib/utils"
 import { useProfile } from "@/lib/shared-records"
 import { useHostList, type ListCache } from "@/screens/host-list"
 
-export interface ShelfPlaceOptions {
+export interface ShelfPlaceOptions extends PlaceStartOptions {
+  /** Opens an answer asked from the start page, the coin flying into its header. */
+  onAnswerMade?: (id: string) => void
   onScreen: boolean
   /** The item whose page is open, by its id. */
   open?: string
@@ -250,7 +252,8 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     try {
       const next = await askShelf(host, q)
       setAsking(next)
-      onAnswer(next.id)
+      if (options.starting && options.onAnswerMade) options.onAnswerMade(next.id)
+      else onAnswer(next.id)
     } catch (error) {
       tell.error(said(error, `Couldn’t reach ${bot.host}`))
     }
@@ -354,28 +357,42 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     { id: "upload" as const, label: "Upload", icon: UploadIcon },
   ]
   const [choice, setChoice] = useStartChoice(bot.id, "shelf", startChoices)
+  /** Saved from the start page: the item opens, the coin flying into its header. */
+  const madeHere = (made: HostShelfItem | undefined) => {
+    if (!options.starting) return
+    if (made && options.onMade) options.onMade(made.id)
+    else options.onStarted?.()
+  }
   const saveText = (typed: string, taken: () => void) => {
     const words = typed.trim()
     if (!host || !words || busy) return
+    let made: HostShelfItem | undefined
     void write(
-      () =>
-        saveToShelf(
+      async () =>
+        (made = await saveToShelf(
           host,
           /^https?:\/\/\S+$/i.test(words)
             ? { url: words, why: "", how: "app" }
             : { text: words, why: "", how: "app" },
-        ),
+        )),
       `Saved. ${bot.name} is reading it.`,
     ).then((ok) => {
       if (ok) taken()
+      if (ok) madeHere(made)
     })
   }
   const uploadFile = (picked: File | undefined, taken = () => {}) => {
     if (!picked || !host) return
     if (picked.size > FILE_MOST) return tell.error("Files up to 10 MB", "warning")
-    void write(() => uploadToShelf(host, picked, picked.name), `Saved. ${bot.name} is reading it.`).then(
-      (ok) => ok && taken(),
-    )
+    let made: HostShelfItem | undefined
+    void write(
+      async () => (made = await uploadToShelf(host, picked, picked.name)),
+      `Saved. ${bot.name} is reading it.`,
+    ).then((ok) => {
+      if (!ok) return
+      taken()
+      madeHere(made)
+    })
   }
   const startPlaceholder =
     choice === "ask"
@@ -510,7 +527,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
 
   const answerPage = answer && (
     <>
-      <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} />
+      <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} coin={bot} />
       <AnswerPage
         answer={answer}
         waiting={asking?.state === "asking"}
@@ -525,8 +542,9 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
   const body =
     itemPage ||
     answerPage ||
-    (answerId ? <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} /> : home)
+    (answerId ? <ShelfPageHead onBack={() => onOpen(undefined)} backTo={backTo} coin={bot} /> : home)
 
+  const writer = usePlaceWriter({ enabled: Boolean(onScreen && body === home && host && offered && !missing && !loadingShelf && !lineup), scope: bot.id, title: "Shelf", bot, focus: choice !== "upload", route: placeRoute(options) })
   const startBox =
     host && offered && (!missing || loadingShelf) ? (
       <div
@@ -534,6 +552,7 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
         className={loadingShelf ? "pointer-events-none opacity-55" : undefined}
       >
         <StartBox
+          launcher={writer.launcher}
           choices={startChoices}
           value={choice}
           onChoice={setChoice}
@@ -705,11 +724,9 @@ export function useShelfPlace(bot: Bot, options: ShelfPlaceOptions) {
     reread: read.reread,
   })
 
-  const writer = usePlaceWriter({ enabled: Boolean(onScreen && body === home && startBox && !lineup), scope: bot.id, title: "Shelf", text: startText, placeholder: choice === "ask" ? "Ask what you saved…" : choice === "upload" ? "A file, up to 10 MB" : "Paste a link or some words", bot, focus: choice !== "upload" })
-  const presented = writer.present(dock, over)
+  const presented = writer.present(dock, over, body)
   return {
     board,
-    body,
     ...presented,
     wide: "scroll" as const,
     /** What hasn't been read, for the sidebar's line. */

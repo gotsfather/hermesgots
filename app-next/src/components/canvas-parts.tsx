@@ -35,7 +35,8 @@ import {
 import type { Face } from "@/lib/face"
 import { tick, type Corner } from "@/lib/corners"
 import { cn } from "@/lib/utils"
-import { botById } from "./bots"
+import { botById, type Bot } from "./bots"
+import { HeadCoin } from "./thread-bar"
 import {
   TILE_PX,
   cardLine,
@@ -800,7 +801,10 @@ export function CanvasHead({
   historyOpen,
   onHistory,
   onMore,
+  bot,
 }: {
+  /** The bot's coin beside the mark, where a start page's coin lands as the canvas opens. */
+  bot?: Bot
   title: string
   /** When it was last updated; left out before its first version. */
   line?: string
@@ -822,6 +826,7 @@ export function CanvasHead({
           <ArrowLeftIcon aria-hidden />
         </FloatButton>
         <div className="flex h-12 max-w-full min-w-0 items-center gap-2 justify-self-center rounded-full bg-background/85 py-1.5 pr-4 pl-2 shadow-sm ring-1 ring-border backdrop-blur-md">
+          {bot && <HeadCoin bot={bot} size={32} />}
           <CanvasMark mark={mark} hue={hue} size={32} />
           <div className="min-w-0">
             <h2 className="truncate text-sm leading-tight font-semibold">{title}</h2>
@@ -843,6 +848,7 @@ export function CanvasHead({
   return (
     <header className="flex shrink-0 items-center gap-3 px-7 pt-5 pb-2">
       <BackButton to={back} onClick={onBack} />
+      {bot && <HeadCoin bot={bot} />}
       <CanvasMark mark={mark} hue={hue} size={40} />
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-lg font-semibold">{title}</h2>

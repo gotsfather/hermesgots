@@ -9,7 +9,7 @@ The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file hol
 particular to this screen.
 
 
-Below 768px the resting Research start is the shared compact launcher. Its full-page writer retains the original mission type, target, attachments and controller; only explicit existing actions start research.
+Below 768px the Research home rests its box as one row: no +, since the full box has none, and its own Start research button. The field opens Research's start page at `research/new`: Back over the bot's coin and greeting, with the full box (the kinds, the words) at its foot. A started mission opens in the start page's place, the coin flying into the mission's header.
 
 ## Moments
 

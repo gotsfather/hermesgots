@@ -12,7 +12,7 @@ The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file hol
 particular to this screen.
 
 
-Below 768px the resting Shelf start is the shared compact launcher. Its full-page writer retains existing add/ask choices, target and attachments.
+Below 768px the Shelf home rests its box as one row with the full box's own end button: Save, Ask or Choose. The field opens Shelf's start page at `shelf/new`: Back over the bot's coin and greeting, with the full box (Save, Upload, Ask) at its foot. What it saves opens as its item, and a question as its answer, the coin flying into the page's header.
 
 ## Moments
 
