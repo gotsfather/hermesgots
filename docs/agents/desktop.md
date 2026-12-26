@@ -76,6 +76,9 @@ that needs a *Mac* native call is a new line in `desktop.ts` and a command in `a
 - `app-next/hold.html` and `app-next/src/hold/` are the overlay page; `app-next/src/lib/desktop-dictation.ts`
   is the page's side of the commands, and `liveLocalModelBridge` sends the model sheet and the
   composer's local takes to it on a Mac.
+- **Dictation test** (ADR 0343) calls `dictation_test_clean`, `dictation_test_hear` and
+  `dictation_test_done`, the phone's `testClean`, `testHear` and `testDone`. Each names its model, so
+  none touches what the Mac dictates with, and a time never includes loading the model.
 - `llama-cpp-2` is pinned to a git revision: the llama.cpp in its newest release refuses Coot Scribe's
   GGUF, and that failure only ever showed as takes landing as heard. No gate builds the `smart`
   feature with real weights, so after moving the pin run the four models by hand, on Linux or a Mac:

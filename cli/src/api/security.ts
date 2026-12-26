@@ -52,7 +52,16 @@ export function isAllowedOrigin(originHeader: string, extraOrigins: string[]): s
 
 export function applyCorsHeaders(headers: Headers, origin: string): void {
   headers.set("Access-Control-Allow-Origin", origin)
-  headers.append("Vary", "Origin")
+  const existingVary = headers.get("Vary")
+  if (
+    !existingVary ||
+    !existingVary
+      .split(",")
+      .map((part) => part.trim().toLowerCase())
+      .includes("origin")
+  ) {
+    headers.append("Vary", "Origin")
+  }
   headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
   headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key")
   headers.set("Access-Control-Max-Age", "600")

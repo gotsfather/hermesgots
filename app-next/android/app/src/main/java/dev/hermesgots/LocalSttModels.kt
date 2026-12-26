@@ -11,6 +11,7 @@ object LocalSttModels {
     const val COOT_REPO = "Coot-AI/coot-scribe-0.8b"
     const val REVISION = "main"
     const val SMART_ID = "smart"
+    private const val ENGINE_PREFIX = "$SMART_ID:"
     const val CLEANUP_CONTEXT_SIZE = 4096
     const val CLEANUP_MIN_TOKENS = 64
     const val CLEANUP_MAX_TOKENS = 2048
@@ -195,7 +196,18 @@ object LocalSttModels {
     /** The `f16` set runs on GPU/NPU and the `i8` set on the CPU. */
     val isGpu: (SttModel) -> Boolean = { it.id == "full" }
 
-    fun model(id: String?): SttModel? = MODELS.firstOrNull { it.id == id }
+    /** The engine an id like `smart:coot` names, whichever engine Smart is on; null for any other id. */
+    fun engineOf(id: String?): SmartEngine? =
+        id?.takeIf { it.startsWith(ENGINE_PREFIX) }
+            ?.removePrefix(ENGINE_PREFIX)
+            ?.let { name -> SMART_ENGINES.firstOrNull { it.id == name } }
+
+    /** The id one Smart engine is downloaded, deleted and read by, whichever engine Smart is on. */
+    fun engineModelId(engine: SmartEngine): String = ENGINE_PREFIX + engine.id
+
+    fun model(id: String?): SttModel? =
+        engineOf(id)?.let { smartModel(it).copy(id = engineModelId(it), title = it.title) }
+            ?: MODELS.firstOrNull { it.id == id }
 
     fun recommendedId(totalMemoryBytes: Long): String =
         if (totalMemoryBytes > 0 && totalMemoryBytes < LITE_UNDER_BYTES) "lite" else "full"
@@ -248,5 +260,7 @@ object LocalSttModels {
         val selected: String?,
         val models: List<ModelStatus>,
         val cleanup: String,
+        /** Every Smart engine by its own id, whichever one Smart is on. */
+        val engines: List<ModelStatus>,
     )
 }

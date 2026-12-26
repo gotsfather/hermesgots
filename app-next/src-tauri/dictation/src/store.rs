@@ -55,6 +55,8 @@ pub struct ModelsState {
     pub cleanup: &'static str,
     /// The engine standing behind Smart, whose file its row speaks for.
     pub smart_engine: &'static str,
+    /// Every Smart engine by its own id, whichever one Smart is on.
+    pub engines: Vec<ModelStatus>,
 }
 
 /// What is being fetched, by the folder it lands in: each Smart engine has its own, so one stopped by
@@ -167,7 +169,7 @@ impl Store {
         self.model(id).is_some_and(|model| self.holds(model))
     }
 
-    fn holds(&self, model: &Model) -> bool {
+    pub fn holds(&self, model: &Model) -> bool {
         let folder = self.dir(model);
         folder.join(VERIFIED).is_file()
             && model.files.iter().all(|file| {
@@ -233,8 +235,13 @@ impl Store {
 
     pub fn status(&self, id: &'static str) -> ModelStatus {
         let folder = self.model(id).map_or(id, |model| model.folder);
+        self.said(id, folder, self.is_ready(id))
+    }
+
+    /// What is said of the model landing in `folder`, under the name `id`.
+    fn said(&self, id: &'static str, folder: &str, ready: bool) -> ModelStatus {
         let live = self.live.lock().unwrap();
-        if self.is_ready(id) {
+        if ready {
             ModelStatus {
                 id,
                 phase: "ready",
@@ -279,6 +286,10 @@ impl Store {
             models,
             cleanup: self.cleanup(),
             smart_engine: self.smart_engine().id,
+            engines: catalogue::SMART_ENGINES
+                .iter()
+                .map(|one| self.said(one.id, one.model.folder, self.holds(&one.model)))
+                .collect(),
         }
     }
 
@@ -304,7 +315,10 @@ impl Store {
         if choices.selected.as_deref() == Some(model.id) {
             self.change_choices(|choices| choices.selected = None)?;
         }
-        if model.id == catalogue::SMART_ID && choices.cleanup.as_deref() == Some("smart") {
+        // Only the engine Smart is on takes Smart cleanup with it.
+        if model.folder == self.smart_engine().model.folder
+            && choices.cleanup.as_deref() == Some("smart")
+        {
             self.change_choices(|choices| choices.cleanup = Some("normal".into()))?;
         }
         Ok(())
@@ -650,6 +664,37 @@ mod tests {
             .unwrap();
         fs::write(folder.join(VERIFIED), "smart\n").unwrap();
         folder
+    }
+
+    #[test]
+    fn an_engine_smart_is_not_on_is_read_and_deleted_by_its_own_id() {
+        let store = store();
+        store.set_smart_switch(true).unwrap();
+        store.set_smart_engine("emberon").unwrap();
+        plant(&store);
+        store.set_smart_engine("muesli").unwrap();
+        plant(&store);
+        store.set_cleanup("smart").unwrap();
+        let phases = || -> Vec<_> {
+            let engines = store.state().engines;
+            engines.iter().map(|one| (one.id, one.phase)).collect()
+        };
+        assert_eq!(
+            phases(),
+            [
+                ("muesli", "ready"),
+                ("coot", "missing"),
+                ("emberon", "ready"),
+                ("speakoflow", "missing")
+            ]
+        );
+        store.remove("smart:emberon").unwrap();
+        assert_eq!(phases()[2], ("emberon", "missing"));
+        assert_eq!(store.cleanup(), "smart", "Smart is on another engine");
+        store.remove("smart:muesli").unwrap();
+        assert_eq!(store.cleanup(), "normal", "Smart lost its engine");
+        assert!(store.download("smart:gone", |_| {}).is_err());
+        let _ = fs::remove_dir_all(&store.root);
     }
 
     #[test]

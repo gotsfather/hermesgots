@@ -760,7 +760,7 @@ How much Cleanup may change in one bot's takes: **None**, **Light**, **Medium** 
 _Avoid_: cleanup tier, style, strength, aggressiveness, mode, preset
 
 **Developer settings**:
-This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default, and, on a phone or in the Mac app while it is on, the **Smart model** row. The unlock, each switch and the Smart model stay on the device and never sync (ADR 0279, ADR 0318).
+This device's app-side feature switches, hidden until five quick taps on the version at the foot of Settings reveal a **Developer** group at the end of the list. Its first group is **Dictation**, holding the **Smart Cleanup** switch, off by default, and, on a phone or in the Mac app while it is on, the **Smart model** row, then **Dictation test** wherever a local model can run. The unlock, each switch and the Smart model stay on the device and never sync (ADR 0279, ADR 0318).
 _Avoid_: labs, experiments, feature toggles
 
 **Smart Cleanup**:
@@ -770,6 +770,14 @@ _Avoid_: Smart mode, AI cleanup, local cleaning
 **Smart model**:
 Which model stands behind **Smart Cleanup** on this phone or Mac, picked in Developer settings: Muesli Cleanup (the default), Coot Scribe, Emberon-2 or SpeakoFlow Mini. Each is a download of its own, and everywhere else the model is named *Smart*, with the size of the one picked (ADR 0318).
 _Avoid_: cleanup engine, Smart version
+
+**Dictation test**:
+Runs the same **Test samples** through every local model on this phone or Mac and says which came out right most often, from Developer settings. It says *Too close to call* where the samples can't tell the first two apart, and scores the words **As heard** beside the models, since a cleanup that doesn't beat them isn't worth running (ADR 0343).
+_Avoid_: benchmark, bench, eval, model race
+
+**Test sample**:
+The words a take was heard as and the words that should have been typed, for a **Dictation test**. Some are built in; the rest are made on this device from a recording, a recent **Dictation** or typed words, and never leave it. One with sound also holds what was said, word for word, and may carry the speaker's country and first language, never a name.
+_Avoid_: test case, fixture, example
 
 **Vocabulary**:
 The words a bot's speech-to-text leans towards: names, product words, jargon. A short list, the bot's own, edited in its Speech-to-text settings; it is spelled as listed in the cleanup of every take, and it also biases what the host hears, since every local take is heard with the bot's **Hearing prompt**.
