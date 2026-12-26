@@ -1,3 +1,4 @@
+import { PlaceWriterSlots } from "@/components/place-writer"
 /**
  * Shelf in Lineup: what every host's shelf holds, as one. A host keeps one shelf for all its bots, so
  * only its first bot reads it; the bot on the send button is the one that reads what you save, or
@@ -9,7 +10,6 @@ import { useMemo, useRef, useState, type ReactNode } from "react"
 import { hostKeyOf, type Bot } from "@/components/bots"
 import {
   Gather,
-  InSlot,
   LineupWide,
   PlaceBox,
   boardOf,
@@ -213,7 +213,7 @@ function Page({
           />
         ))}
       />
-      <InSlot slot={slots.dock}>
+      <PlaceWriterSlots slots={slots} enabled={able.length > 0} scope="lineup-shelf" title="Shelf" text={text} placeholder={choice === "ask" ? "Ask what you saved…" : choice === "upload" ? "A file, up to 10 MB" : "Paste a link or some words"} focus={choice !== "upload"} dock={<>
         {able.length > 0 && (
           <PlaceBox
             faces={faces}
@@ -270,7 +270,7 @@ function Page({
             if (file && to) boardOf(boards, to)?.upload(file, saved(to))
           }}
         />
-      </InSlot>
+      </>} over={<></>} />
     </>
   )
 }

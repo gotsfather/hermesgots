@@ -14,8 +14,11 @@ import { BOTS } from "@/components/bots"
 import { Coins } from "@/components/market-parts"
 import { db, type Profile } from "@/lib/db"
 import { MARKET_JOB_MS } from "@/lib/freshness"
+import { setLayout } from "@/lib/layout-choice"
+import { LineupScreen } from "@/screens/lineup-hub"
+import { marketHeld, marketKey, marketSnapshot } from "@/lib/market-store"
 import { marketAt } from "@/lib/market-features"
-import { marketItem } from "@/lib/market-host"
+import { marketItem, marketJobs } from "@/lib/market-host"
 import { deliverSignIn, handedOver, handoffFor, returnOf, startSignIn } from "@/lib/mcp-access"
 import { BotHubScreen } from "@/screens/bot-hub"
 import { MarketPlace } from "@/screens/market-place"
@@ -127,6 +130,11 @@ function host(ends: Record<string, Raw>, features = ["market", "market_skills", 
   }) as typeof fetch
   return {
     writes,
+    giveJob: (job: Raw, who = "p1") => {
+      const mine = hosts.get(who) ?? { added: [], jobs: [] }
+      mine.jobs.push(job)
+      hosts.set(who, mine)
+    },
     /** Something the first bot had already. */
     give: (item: Raw) => {
       const mine = hosts.get("p1") ?? { added: [], jobs: [] }
@@ -206,7 +214,8 @@ async function place(
             says("Notion") ||
             says("pinned") ||
             says("Pocket") ||
-            says("can’t add"),
+            says("can’t add") ||
+            (address === "downloads" && says("Downloads")),
           "the place is read",
         )
         await body(base)
@@ -529,6 +538,8 @@ test("a canvas's page shows its screenshots, each asked of the host in the app's
   URL.createObjectURL = (() => "blob:screen") as typeof URL.createObjectURL
   try {
     for (const theme of ["light", "dark"] as const) {
+      // These are two different installations. Let the previous hub release its shared profile query.
+      await settle()
       const before = at.of("/market/screen").length
       await place(
         `item?id=${encodeURIComponent(CANVAS.id)}`,
@@ -608,4 +619,209 @@ test("a host that can't hold canvases shows no Canvases pill", async () => {
     assert.ok(!pills.includes("Canvases"))
     assert.ok(!says("Import a canvas file"))
   })
+})
+
+test("Canvas jobs parse only actual nonnegative bytes and supported stages", () => {
+  const [job] = marketJobs([
+    {
+      id: CANVAS.id,
+      state: "adding",
+      download: {
+        phase: "downloading",
+        title: "Pocket",
+        total: 4096,
+        received: 1024,
+      },
+    },
+  ])
+  assert.equal(job.download?.received, 1024)
+  assert.equal(job.download?.total, 4096)
+  assert.equal(
+    marketJobs([
+      {
+        id: CANVAS.id,
+        state: "adding",
+        download: { phase: "downloading", total: -1, received: 3 },
+      },
+    ])[0].download?.received,
+    undefined,
+  )
+  assert.equal(marketJobs([{ id: CANVAS.id, state: "adding" }])[0].download, undefined)
+})
+
+test("Downloads reopens running host jobs and retries only the failed bot", async () => {
+  const progress = {
+    phase: "downloading",
+    title: "Pocket",
+    total: 8 * 1024 * 1024,
+    received: 2 * 1024 * 1024,
+  }
+  const ends = { [CANVAS.id]: { state: "adding", download: progress } }
+  const at = host(ends, CANVAS_HOST)
+  at.giveJob({ id: CANVAS.id, state: "adding", download: progress })
+  at.giveJob({ id: CANVAS.id, state: "failed", reason: "Connection lost" }, "p2")
+  await place(
+    "downloads",
+    async () => {
+      await until(() => says("25%") && says("Connection lost"), "the host's jobs are shown")
+      assert.equal(
+        document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow"),
+        "25",
+      )
+      assert.ok(says("2 MB / 8 MB"))
+      assert.ok(says("Hermes") && says("Scout"))
+      await click(button("Retry Pocket for Scout"))
+      assert.deepEqual(at.of("/market/add"), [
+        { id: CANVAS.id, values: {}, anyway: false, profile_id: "p2" },
+      ])
+      await until(
+        () =>
+          document.querySelector('ul[aria-label="Downloading"]')?.children.length === 2 &&
+          !button("Retry Pocket for Scout"),
+        "retry is tracked",
+      )
+    },
+    [BOT, SCOUT],
+  )
+})
+
+test("Downloads button advertises running Canvas jobs without counting skills", async () => {
+  const at = host({}, CANVAS_HOST)
+  at.giveJob({ id: CANVAS.id, state: "adding" })
+  at.giveJob({ id: SKILL.id, state: "adding" })
+  await place("?tab=canvases", async () => {
+    await until(() => Boolean(button("Downloads, 1 active")), "one Canvas job is in the indicator")
+    assert.ok(!button("Downloads, 2 active"))
+  })
+})
+
+test("the actual Marketplace opens Downloads, follows bytes and sees the host finish", async () => {
+  const end: Record<string, Raw> = {
+    [CANVAS.id]: {
+      state: "adding",
+      download: { phase: "downloading", title: "Pocket", total: 4096, received: 1024 },
+    },
+  }
+  const at = host(end, CANVAS_HOST)
+  at.giveJob({ id: CANVAS.id, ...end[CANVAS.id] })
+  await db.profiles.put(profile("marketdownloadhub"))
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/bot/p1/market"]}>
+        <Routes>
+          <Route path="/bot/:botId/*" element={<BotHubScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(button("Downloads, 1 active")), "the host job reaches the dock")
+        await click(button("Downloads, 1 active"))
+        await until(
+          () => document.querySelector("main h1")?.textContent === "Downloads",
+          "real nested route",
+        )
+        await until(() => says("25%"), "live byte progress")
+        end[CANVAS.id] = {
+          state: "adding",
+          download: { phase: "downloading", title: "Pocket", total: 4096, received: 3072 },
+        }
+        await ended(() => says("75%"), "progress advances from jobs")
+        end[CANVAS.id] = { state: "added" }
+        await ended(
+          () => says("Recently installed") && !document.querySelector('[role="progressbar"]'),
+          "the host completes",
+        )
+        assert.equal(at.of("/market/add").length, 0, "opening Downloads issues no installs")
+      },
+    )
+  } finally {
+    await db.profiles.clear()
+  }
+})
+
+test("older inventory cannot erase a newer jobs response; pending starts cannot be replayed", () => {
+  const key = marketKey({ baseUrl: "https://fixture.invalid", apiKey: "one" })
+  assert.notEqual(key, marketKey({ baseUrl: "https://fixture.invalid", apiKey: "two" }))
+  const [active] = marketJobs([{ id: CANVAS.id, state: "adding", download: { phase: "checking" } }])
+  const [failed] = marketJobs([{ id: CANVAS.id, state: "failed" }])
+  const held = {
+    ...marketHeld(key),
+    jobsAt: 2,
+    starting: [active.id],
+    added: { items: [], jobs: [active] },
+  }
+  assert.deepEqual(marketSnapshot(held, 1, [], []).added?.jobs, [active])
+  assert.deepEqual(marketSnapshot(held, 3, [failed]).added?.jobs, [active])
+  assert.deepEqual(marketSnapshot({ ...held, starting: [] }, 3, [failed]).added?.jobs, [failed])
+})
+
+test("a lost Canvas start response reconciles with the host without reporting failure or starting it again", async () => {
+  const at = host({}, CANVAS_HOST)
+  at.giveJob({ id: CANVAS.id, state: "failed", reason: "Offline" })
+  const served = globalThis.fetch
+  let release!: () => void
+  const pause = new Promise<void>((go) => {
+    release = go
+  })
+  globalThis.fetch = async (input, init) => {
+    const response = await served(input, init)
+    if (String(input).endsWith("/market/add")) {
+      await pause
+      throw new TypeError("Lost start response")
+    }
+    return response
+  }
+  await place("downloads", async () => {
+    await until(() => Boolean(button("Retry Pocket for Hermes")), "initial failure")
+    const retry = button("Retry Pocket for Hermes")!
+    await act(async () => {
+      retry.click()
+      retry.click()
+    })
+    await until(() => says("Preparing"), "the slow start stays reserved")
+    assert.equal(at.of("/market/add").length, 1)
+    await act(async () => release())
+    await until(() => says("Installing…"), "the host confirms the older plugin's active job")
+    assert.ok(!says("Lost start response"))
+    assert.ok(!document.querySelector('[role="progressbar"]'), "no made-up percentage")
+    assert.ok(!button("Retry Pocket for Hermes"))
+  })
+})
+
+test("Lineup's Marketplace opens Downloads for all bots and retries only the owner", async () => {
+  const at = host({}, CANVAS_HOST)
+  at.giveJob({ id: CANVAS.id, state: "failed", reason: "Offline" }, "p2")
+  at.giveJob({
+    id: "canvas:roam",
+    state: "adding",
+    download: { phase: "downloading", title: "Roam", total: 100, received: 42 },
+  })
+  await db.profiles.bulkPut([
+    profile("downloadslineup"),
+    profile("downloadslineup-p2", "p2", "Scout"),
+  ])
+  setLayout("lineup")
+  try {
+    await mount(
+      <MemoryRouter initialEntries={["/all/market?tab=canvases"]}>
+        <Routes>
+          <Route path="/all/*" element={<LineupScreen />} />
+        </Routes>
+      </MemoryRouter>,
+      async () => {
+        await until(() => Boolean(button("Downloads, 1 active")), "Lineup's Downloads action")
+        await click(button("Downloads, 1 active"))
+        await until(
+          () => says("42%") && Boolean(button("Retry Pocket for Scout")),
+          "one feed, two owners",
+        )
+        await click(button("Retry Pocket for Scout"))
+        assert.deepEqual(at.of("/market/add"), [
+          { id: CANVAS.id, values: {}, anyway: false, profile_id: "p2" },
+        ])
+      },
+    )
+  } finally {
+    setLayout("spotlight")
+    await db.profiles.clear()
+  }
 })

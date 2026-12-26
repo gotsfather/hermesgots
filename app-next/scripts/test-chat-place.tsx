@@ -278,8 +278,14 @@ function host({
   }
 }
 
+async function openWriter() {
+  const field = find('[data-compact-chat] button[data-slot="composer-field"]')
+  if (field) { await click(field); await settle() }
+}
+
 /** Types into the composer as a person would, so React hears it. */
 async function type(text: string) {
+  await openWriter()
   const input = find("form textarea") as HTMLTextAreaElement
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set
@@ -660,6 +666,7 @@ test("a chat shows its to-do list from the transcript with no plugin route", asy
   })
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     assert.match(document.body.textContent ?? "", /1 of 2 to-dos done/)
     assert.ok(!fake.seen.some((line) => line.includes("/todos")), "the plugin route is not read")
   })
@@ -727,7 +734,7 @@ test("a command waiting on your OK takes the composer's place, and your answer g
       choice: "once",
     })
     assert.match(log(), /You allowed it once/)
-    assert.ok(find("form textarea"), "the composer is back")
+    assert.ok(find('[data-compact-chat] button[data-slot="composer-field"]') ?? find("form textarea"), "the composer is back")
   })
   await db.conversations.clear()
   await db.profiles.clear()
@@ -934,6 +941,7 @@ test("a file picked from + is saved on the host and named in the message", async
   }) as typeof fetch
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     await click(find('[aria-label="Add a photo, file or skill"]'))
     const sheet = find('[role="dialog"][aria-label="Add to your message"]')
     assert.ok(sheet, "the sheet opens")
@@ -971,6 +979,7 @@ test("a pasted file stages in the chat composer and rides the next send", async 
   }) as typeof fetch
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     const field = find("form textarea") as HTMLTextAreaElement
     const file = new File(["hello"], "notes.txt", { type: "text/plain" })
     const event = await paste(field, [file])
@@ -1052,6 +1061,7 @@ test("no model pill sits in the composer until the Model selector switch is on",
   host()
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     assert.equal(find('[aria-label^="Model:"]'), null)
   })
   await db.conversations.clear()
@@ -1073,6 +1083,7 @@ test("the Developer switch shows the composer's model pill, and a pick rides the
   const fake = host()
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     const pill = () => find('[aria-label^="Model:"]')
     await until(
       () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: deepseek-v3.2"),
@@ -1135,6 +1146,7 @@ test("choosing the bot's own model clears this chat's pick to the empty marker",
   const fake = host()
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     const pill = () => find('[aria-label^="Model:"]')
     await until(
       () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: claude-opus-4-5"),
@@ -1179,6 +1191,7 @@ test("the model selector hides the thinking pill and carries the thinking levels
   const fake = host({ thinking: true })
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     const pill = () => find('[aria-label^="Model:"]')
     await until(
       () => (pill()?.getAttribute("aria-label") ?? "").startsWith("Model: deepseek-v3.2"),
@@ -1270,6 +1283,7 @@ test("with the model selector off, the thinking pill stays beside +", async () =
   const fake = host({ thinking: true })
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     await until(
       () => fake.seen.some((line) => line.includes("/v1/capabilities")),
       "the host is asked whether it reads run options",
@@ -1297,6 +1311,7 @@ test("the model selector keeps the thinking pill hidden when the host lists no m
   const fake = host({ thinking: true, modelOptions: false })
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     await until(
       () => fake.seen.some((line) => line.includes("/v1/capabilities")),
       "the host is asked whether it reads run options",
@@ -1328,6 +1343,7 @@ test("a host whose model options route never answers draws no pill", async () =>
   const fake = host({ hangModelOptions: true })
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     await until(
       () => fake.seen.some((line) => line.includes("/api/model/options")),
       "the host is asked for its models",
@@ -1384,13 +1400,17 @@ test("a new chat's own row keeps the empty marker when its first send makes the 
   await db.profiles.clear()
 })
 
-test("the Threads list box draws the model pill and starts its chat on the pick", async () => {
+test("the Threads launcher keeps model selection in its new-thread writer and starts on that pick", async () => {
   await db.hostAnswers.clear()
   await db.profiles.put(profile)
   await saveSettings({ developer: true, composerModelPicker: true })
   const fake = host()
   try {
     await mount(atRoute("/bot/p1/threads"), async () => {
+      await settle()
+      await until(() => !!find("[data-start-box] textarea"), "the compact launcher loads")
+      assert.equal(find('[aria-label^="Model:"]'), null, "model controls stay in the expanded writer")
+      await click(find("[data-start-box] textarea"))
       await settle()
       const pill = () => find('[aria-label^="Model:"]')
       await until(
@@ -1433,6 +1453,10 @@ test("a start without a pick creates a chat with no modelChoice", async () => {
   try {
     await mount(atRoute("/bot/p1/threads"), async () => {
       await settle()
+      await until(() => !!find("[data-start-box] textarea"), "the compact launcher loads")
+      assert.equal(find('[aria-label^="Model:"]'), null, "model controls stay in the expanded writer")
+      await click(find("[data-start-box] textarea"))
+      await settle()
       await until(() => find('[aria-label^="Model:"]') !== null, "the model pill draws")
       await type("Plain start")
       await submit()
@@ -1447,7 +1471,7 @@ test("a start without a pick creates a chat with no modelChoice", async () => {
   }
 })
 
-test("the Code board box draws the model pill and starts its chat on the pick", async () => {
+test("the Code launcher keeps model selection in its native start writer and starts on that pick", async () => {
   await db.hostAnswers.clear()
   await db.profiles.put(codeProfile)
   await saveSettings({ developer: true, composerModelPicker: true })
@@ -1457,6 +1481,10 @@ test("the Code board box draws the model pill and starts its chat on the pick", 
   })
   try {
     await mount(atRoute("/bot/p1/code"), async () => {
+      await settle()
+      await until(() => !!find("[data-start-box] textarea"), "the compact launcher loads")
+      assert.equal(find('[aria-label^="Model:"]'), null, "model controls stay in the expanded writer")
+      await click(find("[data-start-box] textarea"))
       await settle()
       await settle()
       await settle()
@@ -1639,11 +1667,14 @@ test("/thread in Main starts a side thread off screen and leaves a card where it
     await settle()
     await type("/thread Plan my Lisbon weekend")
     await submit()
+    await openWriter()
     assert.equal(
       (find("form textarea") as HTMLTextAreaElement).value,
       "",
       "the words leave the box",
     )
+    await click(find('button[aria-label^="Back to"]'))
+    await settle()
     const card = [...document.querySelectorAll("button")].find((one) =>
       /Plan my Lisbon weekend/.test(one.textContent ?? ""),
     )
@@ -1825,6 +1856,7 @@ test("the mic opens the voice bar, and Stop puts the host's words in the box", a
   mic()
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     await click(find('[aria-label="Talk"]'))
     await settle()
     assert.ok(voiceBar(), "the voice bar takes the box's place, as in today's app")
@@ -2014,6 +2046,7 @@ test("selected live cloud provider uses the real Dune and immediately permits an
   try {
     await mount(screen, async () => {
       await settle()
+    await openWriter()
       await click(find('[aria-label="Talk"]'))
       await settle()
       assert.ok(
@@ -2072,6 +2105,7 @@ test("words in the box keep the mic beside Send, and Stop lands them at the care
   mic()
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     await type("Before after")
     assert.ok(find('[aria-label="Talk"]'), "the mic stays on screen with words in the box")
     assert.ok(find('[aria-label="Send"]'), "Send is beside it")
@@ -2103,6 +2137,7 @@ test("Send on the voice bar sends the words straight to the bot", async () => {
   mic()
   await mount(screen, async () => {
     await settle()
+    await openWriter()
     await click(find('[aria-label="Talk"]'))
     await settle()
     await click(inBar("Send"))
@@ -2111,6 +2146,7 @@ test("Send on the voice bar sends the words straight to the bot", async () => {
       fake.seen.some((line) => line === "POST /v1/runs"),
       "the words went as a message",
     )
+    await openWriter()
     assert.equal((find("form textarea") as HTMLTextAreaElement).value, "")
   })
   await db.conversations.clear()
@@ -2178,6 +2214,7 @@ for (const [name, x] of [
     try {
       await mount(screen, async () => {
         await settle()
+        await openWriter()
         await holdMic(x, (ms) => (clock += ms))
         assert.equal(voiceBar(), null, "letting go ends the take")
         if (x === 0) {

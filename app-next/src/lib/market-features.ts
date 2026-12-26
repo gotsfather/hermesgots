@@ -24,6 +24,7 @@ export type MarketAt =
   | { on: "shelf"; tab: MarketTab; shelf: string }
   | { on: "item"; id: string }
   | { on: "yours" }
+  | { on: "downloads" }
 
 const TABS: readonly MarketTab[] = ["discover", "skills", "mcp", "plugins", "canvases"]
 
@@ -35,6 +36,7 @@ export function marketAt(under: string | undefined, search: string): MarketAt | 
   const id = query.get("id")
   if (!under) return { on: "home", tab }
   if (under === "added") return { on: "yours" }
+  if (under === "downloads") return { on: "downloads" }
   if (under === "shelf" && shelf) return { on: "shelf", tab, shelf }
   if (under === "item" && id) return { on: "item", id }
   return undefined

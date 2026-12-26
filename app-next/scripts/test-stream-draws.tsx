@@ -63,6 +63,7 @@ test("a streamed word draws the log, not the hub around it", async () => {
     </MemoryRouter>,
     async () => {
       await settle()
+      await click(find('[data-compact-chat] button[data-slot="composer-field"]'))
       const box = find('textarea[aria-label="Message Hermes"]') as HTMLTextAreaElement
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(

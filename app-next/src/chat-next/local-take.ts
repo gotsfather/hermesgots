@@ -7,7 +7,7 @@
  * switch is on. The words reach the box the same way a hosted take's do, and a failed piece is
  * asked for again on Retry.
  */
-import { bubbleState } from "@/lib/bubble"
+import { bubbleState, bubbleAvailable } from "@/lib/bubble"
 import { isDesktop } from "@/lib/desktop"
 import { holdLocal, liveHoldBridge } from "@/lib/desktop-dictation"
 import { getSettings } from "@/lib/device-settings"
@@ -47,6 +47,7 @@ export async function localTranscriptionOn(): Promise<boolean> {
     return holdLocal(settings, models)
   }
   const state = await bubbleState()
+  if (bubbleAvailable() && !state) throw new Error("Couldn’t read transcription settings.")
   return state?.localTranscription === true
 }
 
@@ -58,12 +59,16 @@ export async function localTakeSetup(
   bridge: LocalModelBridge = liveLocalModelBridge,
   switchedOn: () => Promise<boolean> = localTranscriptionOn,
 ): Promise<{ local: boolean; problem?: string }> {
-  if (!(await switchedOn())) return { local: false }
-  if (!bridge.available())
-    return { local: true, problem: "Local transcription isn’t available here." }
-  const state = await bridge.state()
-  if (!chosenModelId(state)) return { local: true, problem: "Choose a transcription model first." }
-  return { local: true }
+  try {
+    if (!(await switchedOn())) return { local: false }
+    if (!bridge.available())
+      return { local: true, problem: "Local transcription isn’t available here." }
+    const state = await bridge.state()
+    if (!chosenModelId(state)) return { local: true, problem: "Choose a transcription model first." }
+    return { local: true }
+  } catch {
+    return { local: true, problem: "Couldn’t read transcription settings." }
+  }
 }
 
 export class LocalTake {

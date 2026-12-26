@@ -1,3 +1,4 @@
+import { PlaceWriterSlots } from "@/components/place-writer"
 /**
  * Research in Lineup: every bot's missions together, what needs you first, each naming its bot. The
  * box picks a kind, and the bot on the send button runs it.
@@ -9,7 +10,6 @@ import { Skeleton } from "@/components/skeleton"
 import type { Bot } from "@/components/bots"
 import {
   Gather,
-  InSlot,
   LineupWide,
   PlaceBox,
   boardOf,
@@ -184,8 +184,8 @@ function Page({
             </EmptyState>
           )}
       </section>
-      <InSlot slot={slots.over}>{picking.over}</InSlot>
-      <InSlot slot={slots.dock}>
+
+      <PlaceWriterSlots slots={slots} enabled={!picking.bar && able.length > 0} scope="lineup-research" title="Research" text={ask} placeholder={KINDS[kind].ex} dock={<>
         {picking.bar ??
           (able.length > 0 && (
             <PlaceBox
@@ -200,7 +200,7 @@ function Page({
               onSend={(bot, words) => boardOf(boards, bot)?.begin(words, kind, () => setAsk(""))}
             />
           ))}
-      </InSlot>
+      </>} over={<>{picking.over}</>} />
     </LineupWide>
   )
 }

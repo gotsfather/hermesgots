@@ -1,3 +1,4 @@
+import { usePlaceWriter } from "@/components/place-writer"
 /**
  * Routines, with a real bot: its host's cron jobs as a day plan. What keeps failing leads, then what
  * runs next, large, then the rest by when it runs, and what's paused. A routine's page shows what it
@@ -967,17 +968,13 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     }
   }
 
+  const writer = usePlaceWriter({ enabled: Boolean(onScreen && !current && !openRun && dock && !picking.bar && !lineup), scope: bot.id, title: "Routines", text, placeholder: "What, and when?", bot, onPlus: () => setSheet("new") })
+  const presented = writer.present(dock, <>{over}{picking.over}</>)
   return {
     board,
     head: runHead,
     body,
-    over: (
-      <>
-        {over}
-        {picking.over}
-      </>
-    ),
-    dock,
+    ...presented,
     aside: runAside,
     wide: "scroll" as const,
   }

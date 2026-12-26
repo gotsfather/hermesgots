@@ -231,7 +231,7 @@ test("a code start held back for a repository says so and keeps the words", asyn
   )
 })
 
-test("the shared start box draws the thinking chip and a disabled Send before typing", async () => {
+test("the full writer draws the Thinking chip and a disabled Send before typing", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input))
@@ -291,8 +291,8 @@ test("a code start box activates its composer on click or focus", async () => {
         <LinkedStarter onActivate={() => (opened += 1)} />
       </DeviceProvider>,
       async () => {
-        const chipSel = 'button[aria-label^="How hard it thinks"]'
-        await until(() => Boolean(find(chipSel)), "the thinking chip draws")
+        await until(() => Boolean(find("textarea")), "the compact field draws")
+        assert.equal(find('button[aria-label^="How hard it thinks"]'), null, "thinking stays in the full writer")
         assert.equal(
           find("textarea")?.getAttribute("inputmode"),
           "none",
@@ -319,7 +319,7 @@ test("a code start box activates its composer on click or focus", async () => {
   }
 })
 
-test("the shared start box pulls the thinking chip in against + in Code and Threads", async () => {
+test("the full Code and Threads writers pull the Thinking chip in against +", async () => {
   const realFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input))
@@ -335,7 +335,7 @@ test("the shared start box pulls the thinking chip in against + in Code and Thre
     for (const fixedCode of [true, false]) {
       await mount(
         <DeviceProvider device="phone">
-          <LinkedStarter fixedCode={fixedCode} onActivate={() => undefined} />
+          <LinkedStarter fixedCode={fixedCode} />
         </DeviceProvider>,
         async () => {
           await until(() => Boolean(find(chipSel)), "the thinking chip draws beside +")

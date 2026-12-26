@@ -1,3 +1,4 @@
+import { usePlaceWriter } from "@/components/place-writer"
 /**
  * Research, with a real bot: its host's missions (`plugin/research.py`). The home opens on the ask
  * box, then what needs you (a brief or an outline you can pass right on its card, or a mission that
@@ -1027,16 +1028,12 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     }
   }
 
+  const writer = usePlaceWriter({ enabled: Boolean(onScreen && host && !x && !waiting && startBox && ready && !picking.bar && !lineup), scope: bot.id, title: "Research", text: ask, placeholder: KINDS[kind].ex, bot })
+  const presented = writer.present(host && !x && !waiting ? (picking.bar ?? startBox) : undefined, <>{over}{picking.over}</>)
   return {
     board,
     body,
-    over: (
-      <>
-        {over}
-        {picking.over}
-      </>
-    ),
-    dock: host && !x && !waiting ? (picking.bar ?? startBox) : undefined,
+    ...presented,
     wide: "scroll" as const,
     /** Missions that wait on the person, for the sidebar's line. */
     needs: needs.length,

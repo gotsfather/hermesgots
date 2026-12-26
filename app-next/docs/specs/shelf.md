@@ -11,6 +11,9 @@ Save and Upload. It is one of the places: its place in the shortcut order affect
 The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file holds what is
 particular to this screen.
 
+
+Below 768px the resting Shelf start is the shared compact launcher. Its full-page writer retains existing add/ask choices, target and attachments.
+
 ## Moments
 
 Each moment is one Screens story. A line reads: the story's name in bold, the screen's

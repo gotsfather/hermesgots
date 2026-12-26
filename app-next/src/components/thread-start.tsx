@@ -1,19 +1,22 @@
 /** The shared first-message composer for Threads, Code and New code session. */
 import { CodeXmlIcon, FolderGit2Icon, FolderIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from "react"
 import type { Connection } from "@/chat-next/api"
+import { useWide } from "@/lib/media"
+import { afterPageMoves } from "@/lib/motion"
 import { stage, type Staged } from "@/chat-next/attach"
 import { pickMarks, pickToken, withPick } from "@/chat-next/pick-token"
 import { Draft, useDraftWith } from "@/lib/draft"
 import { updateProfile, type ModelChoice } from "@/lib/db"
 import type { Mention } from "@/lib/mention-marker"
-import { storedPick, withRecent } from "@/lib/model-pick"
+import type { ThreadStartCarry } from "@/lib/thread-start-carry"
+import { chosenOf, storedPick, withRecent } from "@/lib/model-pick"
 import { DEFAULT_MODE, MODE_WORDS, type SessionMode } from "@/lib/session-work"
 import { useComposerModelPickerShown } from "@/lib/use-developer-settings"
 import { useModelMenu } from "@/lib/use-model-menu"
 import { useThinking } from "@/lib/use-thinking"
 import { usePicks } from "@/screens/use-picks"
-import { useVoiceTake } from "@/screens/use-voice-take"
+import { useComposerDictationReady, useVoiceTake } from "@/screens/use-voice-take"
 import { cn } from "@/lib/utils"
 import { useProfile } from "@/lib/shared-records"
 import type { Bot } from "./bots"
@@ -21,6 +24,7 @@ import { COMPOSER_CONTROLS_PAD, EdgeNote } from "./composer"
 import { ModelChooser, ModelPill } from "./model-picker"
 import { ModeBadge } from "./mode-badge"
 import { PickMenu } from "./pick-menu"
+import { usePlaceWriter } from "./place-writer"
 import { usePickKeys } from "./use-pick-keys"
 import { Presence } from "./presence"
 import { BottomSheet, PlusSheet, ProjectSheet, RepoSheet } from "./sheets"
@@ -31,6 +35,9 @@ import { play } from "@/lib/sounds"
 import type { SoundName } from "tonette"
 
 export interface ThreadsSend {
+  /** Unsent compact launcher words carried into the real new-thread page, not a send. */
+  draft?: string
+  compactCarry?: true
   files?: File[]
   mentions?: Mention[]
   projectName?: string
@@ -75,7 +82,7 @@ interface ThreadStartOptions {
    */
   faces?: FaceChoice
   onNew: (text: string, extra?: ThreadsSend, to?: Bot) => void
-  onStartWith?: (how: "talk", text: string) => void
+  onStartWith?: (how: "talk", text: string, extra?: ThreadsSend) => void
   code?: StartCode
   shown?: boolean
   start?: string
@@ -85,6 +92,7 @@ interface ThreadStartOptions {
   talkInPlace?: boolean
   /** Opens the full start when the reader clicks or focuses the box. */
   onActivate?: (extra?: ThreadsSend) => void
+  carry?: RefObject<ThreadStartCarry | undefined>
   /** Puts the cursor in the words field when the box appears. */
   autoFocus?: boolean
   scope?: string
@@ -104,6 +112,7 @@ export function useThreadStart({
   fixedCode = false,
   talkInPlace = false,
   onActivate,
+  carry: carryRef,
   autoFocus,
   scope = botId,
 }: ThreadStartOptions) {
@@ -114,6 +123,11 @@ export function useThreadStart({
   const plusAnchor = useRef<HTMLButtonElement>(null)
   const fieldRef = useRef<HTMLTextAreaElement>(null)
   const [plus, setPlus] = useState(false)
+  const [codeLauncherTalk, setCodeLauncherTalk] = useState(false)
+  const launcherTake = useRef<{ entered: boolean; started: boolean } | undefined>(undefined)
+  useEffect(() => {
+    launcherTake.current = undefined
+  }, [scope])
   const [staged, setStaged] = useState<Staged[]>([])
   const [mentions, setMentions] = useState<Mention[]>([])
   const [mode, setMode] = useState<SessionMode>(DEFAULT_MODE)
@@ -160,6 +174,7 @@ export function useThreadStart({
   const [seenScope, setSeenScope] = useState(scope)
   if (seenScope !== scope) {
     setSeenScope(scope)
+    setCodeLauncherTalk(false)
     setDraft(new Draft(""))
     setStaged([])
     setMentions([])
@@ -171,6 +186,19 @@ export function useThreadStart({
     setModelOpen(false)
     setModelPick(undefined)
   }
+  // Only the real Threads board consumes its writer's returned unsent draft.
+  useEffect(() => {
+    if (!shown || !carryRef || carryRef.current?.botId !== botId) return
+    const held = carryRef.current
+    carryRef.current = undefined
+    if (!held) return
+    draft.set(held.text)
+    // A native writer has closed: reconcile its external draft snapshot into this board.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setStaged(stage([], held.files).staged)
+    setMentions(held.mentions)
+    setModelPick(held.modelChoice ? { used: true, pick: chosenOf(held.modelChoice) } : undefined)
+  }, [shown, carryRef, botId, draft])
   const sendFace = useSendFace(faces)
   // The model belongs to the bot it was picked on, so another bot starts on its own.
   const [seenBot, setSeenBot] = useState(botId)
@@ -245,6 +273,27 @@ export function useThreadStart({
         }
       : {}),
   })
+  // Code's compact mic enters its own existing full-page start first, so the project and
+  // repository scope are visible while recording. The same take controller starts after morph.
+  const talkAfterLauncher = useEffectEvent(() => take.onTalk())
+  useEffect(() => {
+    const request = launcherTake.current
+    if (!codeLauncherTalk || !request) return
+    if (!talkInPlace) {
+      if (request.entered) {
+        launcherTake.current = undefined
+        setCodeLauncherTalk(false)
+      }
+      return
+    }
+    request.entered = true
+    if (!shown || request.started) return
+    return afterPageMoves(() => {
+      if (launcherTake.current !== request || request.started) return
+      request.started = true
+      talkAfterLauncher()
+    })
+  }, [codeLauncherTalk, talkInPlace, shown])
   /** The mic was pressed for a bot just picked: it starts once this box is on that bot's host. */
   const [talkTo, setTalkTo] = useState<{ id: string }>()
   const talked = useRef<{ id: string }>(undefined)
@@ -352,6 +401,42 @@ export function useThreadStart({
         onPick={pick}
       />
     ) : null
+  const wide = useWide()
+  const compactLauncher = !wide && !!onActivate && !faces && !talkInPlace
+  const lineupLauncher = !wide && !!faces && shown
+  const voiceReady = useComposerDictationReady(
+    connection,
+    (compactLauncher && shown) || lineupLauncher,
+  )
+  const launcherMic = voiceReady && (!codeOn || (!!code?.project && !code.blocked))
+  const lineupWriter = usePlaceWriter({
+    enabled: !!faces && shown,
+    scope: scope ?? "lineup:threads",
+    title: fixedCode ? "Code" : "Threads",
+    text: draft.get(),
+    placeholder: fixedCode ? "What should it do?" : "Start a new thread",
+    bot: faces?.bot,
+    hasFiles: staged.length > 0,
+    onPlus: () => setPlus(true),
+    onTalk: lineupLauncher && launcherMic && faces?.bot ? take.onTalk : undefined,
+  })
+  const openLineupWriter = useEffectEvent(() => lineupWriter.open())
+  useEffect(() => {
+    if (lineupLauncher && autoFocus) openLineupWriter()
+  }, [lineupLauncher, autoFocus])
+  const hadLineupWriter = useRef(false)
+  const leaveLineupWriter = useEffectEvent(() => {
+    take.cancel()
+    setPlus(false)
+    setModelOpen(false)
+    setPickingCode(false)
+    setPickingRepos(false)
+    sendFace.openFan(undefined)
+  })
+  useEffect(() => {
+    if (hadLineupWriter.current && !lineupWriter.showing && (!wide || !shown)) leaveLineupWriter()
+    hadLineupWriter.current = lineupWriter.showing
+  }, [lineupWriter.showing, wide, shown])
   const sendTyped = (typed: boolean) =>
     faces ? (
       sendFace.face(typed, onFace)
@@ -391,6 +476,24 @@ export function useThreadStart({
     ) : undefined
   const repos = code?.project && code.repos && code.repos.list.length > 1 ? code.repos : undefined
   const repoWords = repos && repoChipWords(repos.list, repos.selected)
+  const plusButton = (
+    <button
+      ref={plusAnchor}
+      type="button"
+      aria-label={
+        codeOn
+          ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+          : "Add a photo, file or skill"
+      }
+      aria-haspopup="dialog"
+      aria-expanded={plus}
+      onClick={() => setPlus((open) => !open)}
+      className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+    >
+      <PlusIcon className="size-5" />
+      {codeOn && <ModeBadge mode={mode} />}
+    </button>
+  )
   const box = (
     <DraftStartBox
       draft={draft}
@@ -416,20 +519,44 @@ export function useThreadStart({
         onActivate
           ? () => {
               const files = staged.map((one) => one.file)
+              if (compactLauncher && !fixedCode && carryRef && botId) {
+                carryRef.current = {
+                  botId,
+                  text: draft.get(),
+                  files,
+                  mentions,
+                  modelChoice: pickExtra()?.modelChoice,
+                }
+              }
               const extra: ThreadsSend = {
                 ...(files.length ? { files } : {}),
                 ...pickExtra(),
+                ...(compactLauncher && !fixedCode
+                  ? {
+                      compactCarry: true,
+                      draft: draft.get(),
+                      ...(mentions.length ? { mentions } : {}),
+                    }
+                  : {}),
               }
               setModelOpen(false)
-              onActivate(files.length || extra.modelChoice !== undefined ? extra : undefined)
+              onActivate(
+                files.length ||
+                  extra.modelChoice !== undefined ||
+                  extra.draft ||
+                  extra.compactCarry ||
+                  extra.mentions?.length
+                  ? extra
+                  : undefined,
+              )
             }
           : undefined
       }
-      autoFocus={autoFocus}
+      autoFocus={autoFocus && !codeLauncherTalk && !lineupLauncher}
       onSend={() => send(draft.get())}
       note={codeOn && !code?.project ? "Choose a project first" : undefined}
       fieldRef={fieldRef}
-      placeholder={placeholder}
+      placeholder={compactLauncher && !codeOn ? "Start a new thread" : placeholder}
       label={codeOn ? "Start a code session" : placeholder}
       target={
         code ? (
@@ -453,24 +580,23 @@ export function useThreadStart({
           </>
         ) : undefined
       }
+      launcherPlus={
+        compactLauncher
+          ? {
+              label: codeOn
+                ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
+                : "Add a photo, file or skill",
+              anchor: plusAnchor,
+              open: plus,
+              onClick: () => setPlus((open) => !open),
+              mode: codeOn ? mode : undefined,
+            }
+          : undefined
+      }
+      launcherMic={launcherMic}
       before={
         <>
-          <button
-            ref={plusAnchor}
-            type="button"
-            aria-label={
-              codeOn
-                ? `Add a photo, file or skill. Mode: ${MODE_WORDS[mode]}`
-                : "Add a photo, file or skill"
-            }
-            aria-haspopup="dialog"
-            aria-expanded={plus}
-            onClick={() => setPlus((open) => !open)}
-            className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-          >
-            <PlusIcon className="size-5" />
-            {codeOn && <ModeBadge mode={mode} />}
-          </button>
+          {plusButton}
           {connection && !modelPicker && thinking.offered && (
             // A two-control row pulls the chip in against +, as the chat composer does.
             <span className="mr-1 -ml-1.5 flex shrink-0 items-center">
@@ -490,6 +616,15 @@ export function useThreadStart({
           : onStartWith
             ? () => {
                 if (codeOn) {
+                  // Do not record against a concealed repository scope. The real Code start
+                  // restores its existing pills and repository list before voice begins.
+                  if (compactLauncher && onActivate) {
+                    if (!code?.project || code.blocked || launcherTake.current) return
+                    launcherTake.current = { entered: false, started: false }
+                    setCodeLauncherTalk(true)
+                    onActivate()
+                    return
+                  }
                   if (!code?.project) return
                   if (code.blocked) {
                     tell(code.blocked, "warning")
@@ -505,7 +640,20 @@ export function useThreadStart({
                   })
                   setModelPick(undefined)
                   setModelOpen(false)
-                } else onStartWith("talk", draft.get())
+                } else {
+                  if (compactLauncher && carryRef && botId) {
+                    carryRef.current = {
+                      botId,
+                      text: draft.get(),
+                      files: [],
+                      mentions: [],
+                      modelChoice: pickExtra()?.modelChoice,
+                    }
+                    onStartWith("talk", draft.get(), { ...pickExtra(), compactCarry: true })
+                    return
+                  }
+                  onStartWith("talk", draft.get())
+                }
                 setText("")
                 setStaged([])
                 setMentions([])
@@ -606,7 +754,7 @@ export function useThreadStart({
       </Presence>
     </>
   )
-  return { dock, over }
+  return faces ? lineupWriter.present(dock, over) : { dock, over }
 }
 
 /**

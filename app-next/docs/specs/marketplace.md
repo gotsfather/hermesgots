@@ -68,6 +68,14 @@ phone). `scripts/test-redesign-screens.tsx` reads this list.
 
 ### Adding
 
+- **Downloads indicator** · `download-active` · Works today
+  A round icon next to the floating search on phones and beside search on larger displays, with the number of active Canvas installs. It opens Downloads.
+- **Downloads** · `downloads` · Works today
+  A page of host jobs, with the mark, name, owning bot, actual downloaded bytes and percentage when reported. Preparation, verification and installation are distinct, indeterminate stages. Failed installs can be retried for their original bot; recently installed canvases are kept in a separate section.
+  Like the rest of Marketplace, each group is a set of flat rows, not cards. They follow the Marketplace row-grid measure: one column, two from 640px of pane width, three from 1000px. A host that reports a phase without bytes gets a status, never a full-looking progress bar.
+- **No downloads** · `download-empty` · Works today
+  The empty Downloads page.
+
 - **Adding** · `adding` · Works today
   The plus turns into a spinner while the host scans and installs.
 - **Added** · `added` · Works today
@@ -160,6 +168,7 @@ Checked against Hermes main `764e5cc` on 2026-12-23.
 - What a bot has is switched and removed on the listing's page, bot by bot, and removing asks first.
 - An add for several bots runs on each bot's own host. A value it asks for is typed once and given to all of them, the same scan finding is asked about once, and each bot signs in for itself, one after another.
 - Plugins Hermes puts on every install aren't counted as added.
+- Downloads use each bot's existing Marketplace jobs, so an install continues with the app closed. The host reports progress from actual bytes read against the pinned size; old hosts report only the install state. Closing Marketplace stops polling, not the download; re-entering reads jobs again. Terminal jobs are held for 24 hours in the running host, not across a host restart. A failed read leaves last-known status unavailable, not a fictional percentage.
 - A canvas is installed by the Gallery's own install, from the bytes its index pins, and runs locked down until it is trusted. It has no switch and isn't removed here: Delete is Canvas's, since it ends the canvas's chat and session too. Installed lists each canvas a bot has from this host's store, one row each.
 - A canvas file is imported under Canvases, as a server of your own is added under MCP servers; in Lineup it asks which bots first.
 - Signing in to a server ends at `/mcp/callback/<server>` on the Gots site. In a browser that is the app itself; for the Android and Mac apps that page has Open Gots, which hands the answer over through `gots://mcp` (ADR 0324).

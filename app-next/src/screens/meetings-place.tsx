@@ -1,3 +1,4 @@
+import { usePlaceWriter } from "@/components/place-writer"
 /**
  * Meetings, with a real bot: its host's meetings (`plugin/meetings.py`). The home opens on the
  * Record card, then what is still being written up (an unfinished recording on this device among
@@ -1444,16 +1445,12 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     over,
   })
 
+  const writer = usePlaceWriter({ enabled: Boolean(onScreen && !open && startBox && !picking.bar && !lineup && recorder.state === "idle"), scope: bot.id, title: "Meetings", text: startText, placeholder: startChoice === "ask" ? "Ask about this meeting" : startChoice === "upload" ? "A recording or a transcript" : "Record a meeting", bot, focus: startChoice === "ask" })
+  const presented = writer.present(dock, <>{over}{picking.over}</>)
   return {
     board,
     body,
-    over: (
-      <>
-        {over}
-        {picking.over}
-      </>
-    ),
-    dock,
+    ...presented,
     wide: "scroll" as const,
   }
 }
