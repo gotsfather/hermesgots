@@ -17,6 +17,7 @@ import {
 } from "../model/runs.ts"
 import { CLI_VERSION, MAX_SYNC_DOC_BYTES, PLUGIN_PREFIX } from "../model/types.ts"
 import { ProjectError, type ProjectStore } from "../projects/store.ts"
+import type { AccessLog } from "./access-log.ts"
 import { RoutineError, ScheduleError, type RoutineScheduler } from "../routines/scheduler.ts"
 import { RunError, type RunSupervisor } from "../runs/supervisor.ts"
 import { checkSyncDocName, HostStore, SyncError } from "../store/host-store.ts"
@@ -56,6 +57,8 @@ export interface CreateAppOptions {
   projectStore?: ProjectStore
   scheduler?: RoutineScheduler
   keepaliveMs?: number
+  /** Where each request's method, path, status and time are written for `gots logs`. */
+  accessLog?: AccessLog
 }
 
 async function readBoundedJson(c: Context, maxBytes: number): Promise<Record<string, unknown>> {
@@ -96,6 +99,23 @@ function handleSyncError(c: Context, err: unknown): Response {
 export function createApp(options: CreateAppOptions): Hono {
   const { store } = options
   const app = new Hono()
+
+  // Outermost, so refused and failed requests are logged too. The path alone: query strings,
+  // headers and bodies can carry keys, so they never reach the log.
+  if (options.accessLog) {
+    const accessLog = options.accessLog
+    app.use("*", async (c, next) => {
+      const started = performance.now()
+      await next()
+      accessLog.record({
+        at: new Date().toISOString(),
+        method: c.req.method,
+        path: c.req.path,
+        status: c.res.status,
+        ms: Math.round(performance.now() - started),
+      })
+    })
+  }
 
   // Enforce Host (DNS rebinding guard) and CORS on every response, including errors and 404s.
   app.use("*", async (c, next) => {
