@@ -45,13 +45,12 @@ async function readRange(filePath: string, start: number, end: number): Promise<
   }
 }
 
-/** The last `count` requests in the log, oldest first; none when there is no log yet. */
-export async function readRecentAccess(filePath: string, count: number): Promise<AccessEntry[]> {
+async function readTail(filePath: string): Promise<AccessEntry[]> {
   const size = await stat(filePath).then(
     (info) => info.size,
     () => -1,
   )
-  if (size <= 0 || count <= 0) return []
+  if (size <= 0) return []
   const start = Math.max(0, size - TAIL_READ_BYTES)
   const lines = (await readRange(filePath, start, size)).split("\n")
   // A read that starts mid-file begins mid-line.
@@ -61,7 +60,18 @@ export async function readRecentAccess(filePath: string, count: number): Promise
     .filter(Boolean)
     .map(parseEntry)
     .filter((entry): entry is AccessEntry => entry !== null)
-    .slice(-count)
+}
+
+/**
+ * The last `count` requests, oldest first; none when there is no log yet. Just after a rollover
+ * the current file holds only a few, so the rolled-over `.1` file fills in the older ones.
+ */
+export async function readRecentAccess(filePath: string, count: number): Promise<AccessEntry[]> {
+  if (count <= 0) return []
+  const current = await readTail(filePath)
+  if (current.length >= count) return current.slice(-count)
+  const older = await readTail(`${filePath}.1`)
+  return [...older, ...current].slice(-count)
 }
 
 /**
@@ -79,35 +89,40 @@ export async function followAccess(
     () => 0,
   )
   let partial = ""
-  while (!options.signal.aborted) {
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, intervalMs)
-      options.signal.addEventListener(
-        "abort",
-        () => {
+  // One listener for the whole follow, so a long-running `gots logs` doesn't gather one per tick.
+  let wake: (() => void) | undefined
+  const onAbort = () => wake?.()
+  options.signal.addEventListener("abort", onAbort, { once: true })
+  try {
+    while (!options.signal.aborted) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, intervalMs)
+        wake = () => {
           clearTimeout(timer)
           resolve()
-        },
-        { once: true },
+        }
+      })
+      wake = undefined
+      if (options.signal.aborted) break
+      const size = await stat(filePath).then(
+        (info) => info.size,
+        () => 0,
       )
-    })
-    if (options.signal.aborted) break
-    const size = await stat(filePath).then(
-      (info) => info.size,
-      () => 0,
-    )
-    if (size < offset) {
-      offset = 0
-      partial = ""
+      if (size < offset) {
+        offset = 0
+        partial = ""
+      }
+      if (size === offset) continue
+      const text = partial + (await readRange(filePath, offset, size))
+      offset = size
+      const lines = text.split("\n")
+      partial = lines.pop() ?? ""
+      for (const line of lines) {
+        const entry = parseEntry(line.trim())
+        if (entry) onEntry(entry)
+      }
     }
-    if (size === offset) continue
-    const text = partial + (await readRange(filePath, offset, size))
-    offset = size
-    const lines = text.split("\n")
-    partial = lines.pop() ?? ""
-    for (const line of lines) {
-      const entry = parseEntry(line.trim())
-      if (entry) onEntry(entry)
-    }
+  } finally {
+    options.signal.removeEventListener("abort", onAbort)
   }
 }

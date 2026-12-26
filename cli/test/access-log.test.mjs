@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
+import { getEventListeners } from "node:events"
 import { existsSync } from "node:fs"
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import os from "node:os"
@@ -117,6 +118,41 @@ test("reading shows the last requests, and following shows only new ones, throug
       seen,
       [3, 4, 5, 6, 7, 8].map((n) => `/v1/runs/run_${n}`),
     )
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("the last requests still come back just after a rollover", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "gots-cli-logs-recent-"))
+  try {
+    const file = path.join(dir, "access.log")
+    const log = new AccessLog(file, { maxBytes: 500 })
+    for (let n = 0; n < 50; n++) log.record(entry(n))
+    await log.flush()
+    const recent = await readRecentAccess(file, 8)
+    assert.deepEqual(
+      recent.map((e) => e.path),
+      [42, 43, 44, 45, 46, 47, 48, 49].map((n) => `/v1/runs/run_${n}`),
+    )
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("following keeps one abort listener however long it runs", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "gots-cli-logs-listeners-"))
+  try {
+    const stop = new AbortController()
+    const following = followAccess(path.join(dir, "access.log"), () => {}, {
+      signal: stop.signal,
+      intervalMs: 5,
+    })
+    await sleep(100)
+    assert.equal(getEventListeners(stop.signal, "abort").length, 1)
+    stop.abort()
+    await following
+    assert.equal(getEventListeners(stop.signal, "abort").length, 0)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
