@@ -14,6 +14,7 @@ import { SYSTEM_CLOCK } from "./model/runs.ts"
 import type { AgentKind } from "./model/types.ts"
 import { addProject, ProjectStore, removeProject } from "./projects/store.ts"
 import { runServiceCommand, type ServiceAction } from "./service/manager.ts"
+import { runUpdate } from "./update/update.ts"
 import { HostStore } from "./store/host-store.ts"
 import { accessLogPath, defaultGotsHome } from "./store/paths.ts"
 
@@ -40,6 +41,8 @@ Commands:
       Show the service's recent requests (method, status, time, path), then follow new ones.
   key rotate
       Replace all profile API keys. Linked devices must link again.
+  update [--from npm|github] [--ref REF] [--force]
+      Install the latest gots (from GitHub until it is on npm) and restart the service.
 `
 
 function flagValues(args: string[], flag: string): string[] {
@@ -297,6 +300,24 @@ async function cmdDoctor(args: string[]): Promise<number> {
   return report.ok ? 0 : 1
 }
 
+async function cmdUpdate(args: string[]): Promise<number> {
+  const from = firstFlag(args, "--from")
+  if (from !== undefined && from !== "npm" && from !== "github") {
+    process.stderr.write("Usage: gots update [--from npm|github] [--ref REF] [--force]\n")
+    return 2
+  }
+  const result = await runUpdate({
+    entryPath: fileURLToPath(import.meta.url),
+    from,
+    ref: firstFlag(args, "--ref"),
+    force: args.includes("--force"),
+    log: (line) => process.stdout.write(`${line}\n`),
+  })
+  const stream = result.ok ? process.stdout : process.stderr
+  stream.write(`${result.message}\n`)
+  return result.ok ? 0 : 1
+}
+
 async function cmdKey(args: string[]): Promise<number> {
   if (args[0] !== "rotate") {
     process.stderr.write("Usage: gots key rotate\n")
@@ -342,6 +363,10 @@ async function main(): Promise<void> {
   }
   if (command === "key") {
     process.exitCode = await cmdKey(rest)
+    return
+  }
+  if (command === "update") {
+    process.exitCode = await cmdUpdate(rest)
     return
   }
   if (command === "logs") {
