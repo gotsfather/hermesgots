@@ -1,15 +1,19 @@
 #!/usr/bin/env node
 import os from "node:os"
 import readline from "node:readline/promises"
+import { fileURLToPath } from "node:url"
 import { ClaudeAgent } from "./agents/claude.ts"
 import { FakeAgent } from "./agents/fake.ts"
 import type { Agent } from "./agents/types.ts"
 import { startServer } from "./api/serve.ts"
+import { formatDoctor, runDoctor } from "./diagnostics/doctor.ts"
+import { collectStatus, formatStatus } from "./diagnostics/status.ts"
 import { detectInstalledAgents } from "./link/agents.ts"
 import { rotateKeys, runLink } from "./link/link.ts"
 import { SYSTEM_CLOCK } from "./model/runs.ts"
 import type { AgentKind } from "./model/types.ts"
 import { addProject, ProjectStore, removeProject } from "./projects/store.ts"
+import { runServiceCommand, type ServiceAction } from "./service/manager.ts"
 import { HostStore } from "./store/host-store.ts"
 import { defaultGotsHome } from "./store/paths.ts"
 
@@ -20,12 +24,18 @@ Commands:
       Find installed agents, generate keys, save host config, and print a link + QR code.
   serve [--port 8765]
       Run the loopback HTTP service in the foreground.
+  service <install|uninstall|start|stop|status> [--port 8765]
+      Manage the user background service (systemd on Linux, launchd on macOS).
   project add <path> [more-paths...] [--name NAME] [--description DESC]
       Register a local folder or multi-repo project.
   project list
       List registered local projects.
   project remove <id>
       Unregister a project without deleting files on disk.
+  status [--port 8765]
+      Show host URL, service health, agents, live runs, and next routine.
+  doctor [--port 8765]
+      Check Node, agent versions, sign-in, git, permissions, health, and HTTPS.
   key rotate
       Replace all profile API keys. Linked devices must link again.
 `
@@ -202,6 +212,55 @@ async function cmdProject(args: string[]): Promise<number> {
   return 2
 }
 
+function parsePort(args: string[]): number | null {
+  const portRaw = firstFlag(args, "--port") ?? "8765"
+  const port = Number(portRaw)
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    process.stderr.write(`Error: invalid port ${portRaw}\n`)
+    return null
+  }
+  return port
+}
+
+const SERVICE_ACTIONS = new Set<ServiceAction>(["install", "uninstall", "start", "stop", "status"])
+
+async function cmdService(args: string[]): Promise<number> {
+  const action = args[0] as ServiceAction | undefined
+  if (!action || !SERVICE_ACTIONS.has(action)) {
+    process.stderr.write(
+      "Usage: gots service <install|uninstall|start|stop|status> [--port 8765]\n",
+    )
+    return 2
+  }
+  const port = parsePort(args.slice(1))
+  if (port === null) return 2
+  const entryPath = fileURLToPath(import.meta.url)
+  const result = await runServiceCommand(action, {
+    home: defaultGotsHome(),
+    port,
+    entryPath,
+  })
+  const stream = result.ok ? process.stdout : process.stderr
+  stream.write(`${result.message}\n`)
+  return result.ok ? 0 : 1
+}
+
+async function cmdStatus(args: string[]): Promise<number> {
+  const port = parsePort(args)
+  if (port === null) return 2
+  const report = await collectStatus({ home: defaultGotsHome(), port })
+  process.stdout.write(formatStatus(report))
+  return 0
+}
+
+async function cmdDoctor(args: string[]): Promise<number> {
+  const port = parsePort(args)
+  if (port === null) return 2
+  const report = await runDoctor({ home: defaultGotsHome(), port })
+  process.stdout.write(formatDoctor(report))
+  return report.ok ? 0 : 1
+}
+
 async function cmdKey(args: string[]): Promise<number> {
   if (args[0] !== "rotate") {
     process.stderr.write("Usage: gots key rotate\n")
@@ -229,8 +288,20 @@ async function main(): Promise<void> {
     process.exitCode = await cmdServe(rest)
     return
   }
+  if (command === "service") {
+    process.exitCode = await cmdService(rest)
+    return
+  }
   if (command === "project") {
     process.exitCode = await cmdProject(rest)
+    return
+  }
+  if (command === "status") {
+    process.exitCode = await cmdStatus(rest)
+    return
+  }
+  if (command === "doctor") {
+    process.exitCode = await cmdDoctor(rest)
     return
   }
   if (command === "key") {

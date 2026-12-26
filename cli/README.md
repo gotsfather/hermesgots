@@ -1,0 +1,123 @@
+# `@hermesgots/cli`
+
+Run local coding agents behind the Gots host API without installing Hermes Agent. Link your machine to Gots with a QR code, chat with streaming replies and approvals, run coding sessions in isolated git worktrees, and schedule routines that keep running while the app is closed.
+
+Currently supports **Claude Code** via `@anthropic-ai/claude-agent-sdk` (tested pairing: `claude` `2.1.346`). **Codex** (`codex app-server`) is planned next.
+
+## Requirements
+
+- Node.js `>= 22.12.0`
+- Linux or macOS
+- `git` on `PATH`
+- Claude Code installed and signed in (`claude`)
+- An HTTPS reverse proxy (such as [Tailscale Serve](https://tailscale.com/kb/1242/tailscale-serve) or [Caddy](https://caddyserver.com/)) so the Gots web app and mobile apps can reach your machine over HTTPS
+
+## Install
+
+```bash
+npm install -g @hermesgots/cli
+```
+
+From a local checkout:
+
+```bash
+cd cli
+pnpm install && pnpm build
+npm link
+```
+
+## Quick start
+
+1. **Link your host** (replace the URL with the HTTPS address your phone or browser reaches):
+
+   ```bash
+   gots link --url https://my-machine.ts.net
+   ```
+
+   Pass `--origin <url>` (repeatable) if you open Gots from a custom origin. Default allowed origins are `https://app.hermesgots.dev`, `https://localhost`, and `tauri://localhost`.
+
+   > The printed `gots://link?...` URL and QR code contain your host API key. Treat them like a password.
+
+2. **Expose loopback port `8765` over HTTPS**:
+
+   - Tailscale Serve:
+
+     ```bash
+     tailscale serve --bg http://127.0.0.1:8765
+     ```
+
+   - Or Caddy:
+
+     ```caddyfile
+     my-machine.example.com {
+         reverse_proxy 127.0.0.1:8765
+     }
+     ```
+
+3. **Run Gots as a background service** (or run `gots serve` in the foreground):
+
+   ```bash
+   gots service install
+   ```
+
+   - **Linux**: Installs `~/.config/systemd/user/gots.service` and starts it. Systemd user services stop when you log out unless lingering is enabled. Gots never enables lingering silently; to keep it running after logout, run:
+
+     ```bash
+     sudo loginctl enable-linger "$USER"
+     ```
+
+   - **macOS**: Installs `~/Library/LaunchAgents/dev.hermesgots.cli.plist` with logs under `~/.gots/logs/`.
+
+   Manage the service with `gots service start|stop|status|uninstall`.
+
+4. **Scan the QR code in Gots** (or enter the host address and key manually) and send your first message.
+
+## Projects and worktrees
+
+Only folders registered locally with `gots project add` are reachable by the app; the app cannot send arbitrary filesystem paths.
+
+```bash
+gots project add /path/to/repo --name "My App"
+gots project add /path/to/api /path/to/web --name "Full Stack"
+gots project list
+gots project remove <project-id>
+```
+
+- Worktrees are created under `~/.gots/worktrees/<project>/<slug>/<repo>` on branches named `gots/<slug>`. Your main checkout is left untouched.
+- Closing a session never passes `--force`; dirty or unpushed worktrees are kept on disk and reported in `kept`.
+- `gots project remove` only removes the registration and never deletes files on disk.
+- Supported worktree modes: `plan` (read-only guard denying writes and mutating shell commands), `accept_edits` (`acceptEdits`), and `auto` (Claude's guarded `auto` mode — never `bypassPermissions`).
+
+## Diagnostics and keys
+
+```bash
+gots status   # host URL, loopback health, agents/versions, live runs, next routine (never prints keys)
+gots doctor   # Node, agents, tested Claude version, sign-in hint, git, 0700/0600 permissions, health, HTTPS
+gots key rotate
+```
+
+Rotating keys replaces all profile API keys immediately; linked devices must link again.
+
+## Routines behavior
+
+- Accepts intervals (`30m`, `2h`), relative one-shots (`in 10m`), future ISO timestamps, and 5-field cron expressions in the host's time zone.
+- Each run starts on a fresh session (`gots-cron-...`). Overlapping runs are skipped.
+- If the machine sleeps or is restarted: a job missed by up to **2 hours** runs once; older misses are skipped and advance to the next future slot.
+- Claims are recorded before starting so a restart never re-runs the same slot.
+- Unanswered approvals in a routine are auto-denied after **1 hour**, recorded in both the run history and transcript.
+
+## Storage and security
+
+- All state lives under `~/.gots` (override with `GOTS_HOME`), directory mode `0700` and secret/config files mode `0600`.
+- `gots serve` binds strictly to `127.0.0.1` (loopback only), checks `Host` headers against loopback and linked addresses, and enforces CORS on every response.
+- Each profile uses a separate 256-bit Bearer key compared in constant time.
+- Keys, prompts, replies, and full commands are never logged by diagnostics.
+- **Note on agent sign-in terms:** Gots drives your existing local agent sign-in and never stores agent credentials. Review Anthropic's and OpenAI's terms before redistributing or running this in a multi-user or hosted context.
+
+## Current limitations
+
+- Codex adapter (`codex app-server`) is deferred and not yet implemented.
+- Push notifications are not implemented yet (finished runs and waiting approvals appear when you open the app).
+- Attachments are explicitly refused on `/v1/runs` and upload routes.
+- GitHub PR state, AFK mode, repo cloning, canvases, research, meetings, rooms, and dictation are not included in this CLI host.
+- Windows is not supported.

@@ -1,0 +1,29 @@
+# Gots CLI
+
+Guidance for changing `cli/` (`@hermesgots/cli`), the standalone local host service that runs Claude Code (and later Codex) behind the subset of Hermes and Gots plugin routes used by `app-next/`.
+
+Paths below are relative to `cli/` unless prefixed with `app-next/` or `docs/`. The root `AGENTS.md` is where a run starts.
+
+## Architecture
+
+- **`src/main.ts`**: CLI entry point (`link`, `serve`, `service`, `project`, `status`, `doctor`, `key rotate`).
+- **`src/api/{app,security,serve}.ts`**: Hono HTTP server bound strictly to `127.0.0.1`, constant-time per-profile Bearer auth, DNS rebinding `Host` guard, CORS on every response (including errors, 404s, SSE), and startup/shutdown lifecycle.
+- **`src/agents/{types,claude,fake}.ts`**: Shared `Agent` interface. `ClaudeAgent` wraps `@anthropic-ai/claude-agent-sdk` (pinned exact version), enforces plan-mode write denials and session-only suggestion rewriting, translates `AskUserQuestion` to sequential `clarify` prompts, and translates `TodoWrite` to `todo_list` rows. `CodexAgent` (Task 5) is deferred.
+- **`src/runs/{store,supervisor,queue}.ts`**: Per-profile append-only JSONL run event log and session transcripts, write-before-send SSE replay (`last_seq`), crash recovery (`run.interrupted`), message queueing/steering, and optional `approvalTimeoutMs` auto-denial (1h for routines).
+- **`src/git/git.ts` & `src/projects/store.ts`**: Local project registry (`projects.json`), sanitized git worktree management (`workspaces.json`, unique `gots/<slug>` branches, `GIT_*` stripping), worktree modes (`plan`, `accept_edits`, `auto`), and safe async closing (`closes.json`, never `--force`).
+- **`src/routines/{schedule,scheduler}.ts`**: `croner`-backed DST-aware scheduling (intervals, one-shots, 5-field cron), atomic `jobs.json`, claim-before-start crash recovery, overlap skip, and 2h missed-run window.
+- **`src/service/manager.ts`**: Linux systemd user unit (`gots.service`) and macOS launchd plist (`dev.hermesgots.cli.plist`). Never invokes `loginctl`.
+- **`src/diagnostics/{status,doctor}.ts`**: Read-only health, agent version pairing (`TESTED_CLAUDE_VERSION`), `git`, permission (`0700`/`0600`), and HTTPS reachability checks.
+
+## Contract and tests
+
+- `app-next/` parsers are the contract authority. Only `.mjs` tests under `cli/test/` import `app-next/src/` parsers directly (`cli/src/` must never import from `app-next/`).
+- Features advertised on `/api/plugins/gots/info`: `sync_host`, `profiles_list`, `chats`, `read_sync`, `draft_text`, `projects`, `closes`, `cron_runs`, `routine_edit` (plus `runtime: "claude" | "codex"`).
+- Default-profile-only routes: `GET P/profiles` and all `P/sync/*` routes.
+- Run gates from `cli/`: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm format:check`. Always remove `cli/tsconfig.tsbuildinfo` before committing.
+
+## Related docs
+
+- `cli/README.md`: user install and operations guide.
+- `docs/adr/0343-gots-cli-serves-local-agents-over-the-hermes-contract.md`: design rationale.
+- `docs/agents/linking-bots.md`: how both Hermes and Gots CLI hosts link to `app-next/`.
