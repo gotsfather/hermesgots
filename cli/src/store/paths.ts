@@ -20,6 +20,10 @@ export function lockPath(home: string): string {
   return path.join(home, "service.lock")
 }
 
+export function accessLogPath(home: string): string {
+  return path.join(home, "logs", "access.log")
+}
+
 export function chatsWorkDir(home: string, sessionId: string): string {
   return safeChildPath(path.join(home, "chats"), sessionId)
 }
