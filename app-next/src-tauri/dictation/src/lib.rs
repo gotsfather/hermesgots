@@ -20,6 +20,7 @@ pub mod tokenizer;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use apple::Apple;
 use room::{Memory, SPEECH_WORK_BYTES};
@@ -32,6 +33,15 @@ pub use store::{ModelsState, Store};
 pub struct Cleaned {
     pub text: String,
     pub smart: bool,
+}
+
+/// One sample of Developer's Dictation test through one model: the words, whether the model answered,
+/// and how long it took once loaded.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Tested {
+    pub text: String,
+    pub answered: bool,
+    pub ms: u64,
 }
 
 pub struct Dictation {
@@ -96,8 +106,21 @@ impl Dictation {
 
     /// Hears one 16 kHz mono 16-bit WAV.
     pub fn transcribe_wav(&self, wav: &[u8]) -> Result<String, String> {
+        let model = self
+            .store
+            .selected()
+            .ok_or("Choose a transcription model first.")?;
+        self.hear_with(model, wav).map(|(text, _)| text)
+    }
+
+    /// Hears a WAV with `model`, and how long that took once it was loaded.
+    fn hear_with(
+        &self,
+        model: &'static catalogue::Model,
+        wav: &[u8],
+    ) -> Result<(String, Duration), String> {
         let samples = audio::float_from_wav(wav)?;
-        if let (Some(model), Some(apple)) = (self.store.selected(), self.apple.as_ref())
+        if let Some(apple) = self.apple.as_ref()
             && model.id == catalogue::APPLE_ID
         {
             // Apple's model is macOS's own process, which says nothing of its size: Smart stays on the
@@ -111,18 +134,11 @@ impl Dictation {
             }
             drop(engines);
             if samples.len() < audio::MIN_SAMPLES {
-                return Ok(String::new());
+                return Ok((String::new(), Duration::ZERO));
             }
-            return apple.transcribe(wav);
+            let started = Instant::now();
+            return apple.transcribe(wav).map(|text| (text, started.elapsed()));
         }
-        self.transcribe(&samples)
-    }
-
-    pub fn transcribe(&self, samples: &[f32]) -> Result<String, String> {
-        let model = self
-            .store
-            .selected()
-            .ok_or("Choose a transcription model first.")?;
         if model.id == catalogue::APPLE_ID {
             return Err("Apple Speech hears a take through `transcribe_wav`.".into());
         }
@@ -138,7 +154,8 @@ impl Dictation {
             apple.release();
         }
         let folder = self.store.dir(model);
-        Ok(engines.stt.transcribe(model.id, &folder, samples)?.text)
+        let heard = engines.stt.transcribe(model.id, &folder, &samples)?;
+        Ok((heard.text, Duration::from_millis(heard.elapsed_ms)))
     }
 
     /// Tidies a finished take's words when Smart is switched on, chosen and ready; otherwise, or when
@@ -154,6 +171,22 @@ impl Dictation {
         // Read once: Developer can pick another engine mid-take, and one take's weights and turn have to
         // be the same engine's.
         let chosen = self.store.smart_engine();
+        match self.run_smart(chosen, words) {
+            Ok((Some(text), _)) => Cleaned { text, smart: true },
+            Ok((None, _)) => heard,
+            Err(error) => {
+                eprintln!("[gots] Smart cleanup failed; the take keeps its heard words: {error}");
+                heard
+            }
+        }
+    }
+
+    /// Runs `words` through `chosen`, making room for it first.
+    fn run_smart(
+        &self,
+        chosen: &'static catalogue::SmartEngine,
+        words: &str,
+    ) -> Result<(Option<String>, Duration), String> {
         let path = self
             .store
             .dir(&chosen.model)
@@ -169,13 +202,55 @@ impl Dictation {
                 }
             }
         }
-        match engines.smart.clean(chosen, &path, words) {
-            Ok(Some(text)) => Cleaned { text, smart: true },
-            Ok(None) => heard,
-            Err(error) => {
-                eprintln!("[gots] Smart cleanup failed; the take keeps its heard words: {error}");
-                heard
-            }
+        engines.smart.clean(chosen, &path, words)
+    }
+
+    /// Developer › Dictation test: one sample's words through the engine named, whichever one Smart is
+    /// on. The choices this Mac dictates with don't change.
+    pub fn test_clean(&self, engine: &str, words: &str) -> Result<Tested, String> {
+        let chosen = catalogue::SMART_ENGINES
+            .iter()
+            .find(|one| one.id == engine)
+            .ok_or("Unknown Smart model.")?;
+        if !self.store.holds(&chosen.model) {
+            return Err("Download the model first.".into());
+        }
+        let (text, took) = self.run_smart(chosen, words)?;
+        Ok(Tested {
+            answered: text.is_some(),
+            text: text.unwrap_or_else(|| words.to_string()),
+            ms: took.as_millis() as u64,
+        })
+    }
+
+    /// Developer › Dictation test: one sample's audio through the transcription model named.
+    pub fn test_hear(&self, model: &str, wav: &[u8]) -> Result<Tested, String> {
+        let model = catalogue::model(model)
+            .filter(|one| one.kind == catalogue::Kind::Speech)
+            .ok_or("Unknown transcription model.")?;
+        if !self.store.is_ready(model.id) {
+            return Err(format!("Download {} first.", model.title));
+        }
+        let (text, took) = self.hear_with(model, wav)?;
+        Ok(Tested {
+            text,
+            answered: true,
+            ms: took.as_millis() as u64,
+        })
+    }
+
+    /// The test stopped or finished: only the models this Mac dictates with may stay in memory.
+    pub fn test_done(&self) {
+        self.release_left_engine();
+        let selected = self.store.selected().map(|model| model.id);
+        let mut engines = self.engines.lock().unwrap();
+        if engines.stt.loaded() != selected {
+            engines.stt.close();
+        }
+        if selected != Some(catalogue::APPLE_ID)
+            && let Some(apple) = self.apple.as_ref()
+        {
+            apple.release();
         }
     }
 
@@ -276,6 +351,26 @@ esac
             dictation.store.remove("apple").is_err(),
             "the system keeps Apple's model"
         );
+    }
+
+    #[test]
+    fn a_test_names_its_model_and_changes_no_choice() {
+        let _turn = apple::FORKING
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        let (dictation, _) = dictation("test", READY);
+        let heard = dictation.test_hear("apple", &wav(16_000)).unwrap();
+        assert_eq!(heard.text, "Hello there.");
+        assert_eq!(dictation.store.state().selected, None);
+        assert_eq!(
+            dictation.test_hear("lite", &wav(16_000)).unwrap_err(),
+            "Download Fluid Speech Pro Lite first."
+        );
+        assert!(dictation.test_hear("smart", &wav(16_000)).is_err());
+        assert!(dictation.test_clean("gone", "hello").is_err());
+        assert!(dictation.test_clean("coot", "hello").is_err());
+        dictation.test_done();
+        assert_eq!(dictation.store.state().smart_engine, "muesli");
     }
 
     #[test]

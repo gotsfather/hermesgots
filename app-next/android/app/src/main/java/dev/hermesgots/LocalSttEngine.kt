@@ -33,8 +33,8 @@ object LocalSttEngine {
     private var loaded: Loaded? = null
 
     /** Whether a model is ready on the phone; false says what is missing. */
-    fun ready(context: Context): Result<Unit> {
-        val id = LocalModelStore.selected(context)
+    fun ready(context: Context, model: String? = LocalModelStore.selected(context)): Result<Unit> {
+        val id = model
             ?: return Result.failure(IllegalStateException("Choose a transcription model first."))
         val model = LocalSttModels.model(id)
             ?: return Result.failure(IllegalStateException("Choose a transcription model first."))
@@ -48,13 +48,20 @@ object LocalSttEngine {
 
     /** Hears a recording's words locally and answers the text. */
     @Synchronized
-    fun transcribeWav(context: Context, wav: ByteArray): SttResult =
-        transcribe(context, LocalSttAudio.floatFromWav(wav))
+    fun transcribeWav(
+        context: Context,
+        wav: ByteArray,
+        model: String? = LocalModelStore.selected(context),
+    ): SttResult = transcribe(context, LocalSttAudio.floatFromWav(wav), model)
 
+    /** Hears the samples with `model`: the chosen one, unless Developer's Dictation test names another. */
     @Synchronized
-    fun transcribe(context: Context, samples: FloatArray): SttResult {
-        val id = LocalModelStore.selected(context)
-            ?: throw IllegalStateException("Choose a transcription model first.")
+    fun transcribe(
+        context: Context,
+        samples: FloatArray,
+        model: String? = LocalModelStore.selected(context),
+    ): SttResult {
+        val id = model ?: throw IllegalStateException("Choose a transcription model first.")
         val active = ensureLoaded(context, id)
         val started = System.nanoTime()
         val texts = ArrayList<String>()
@@ -91,9 +98,9 @@ object LocalSttEngine {
      * Smart model holds another 0.5–1.3 GB: the Smart model stays loaded from the last take only while
      * the phone has room for both ([ModelRoom]), and is released first otherwise.
      */
-    fun makeRoom(context: Context) {
+    fun makeRoom(context: Context, model: String? = LocalModelStore.selected(context)) {
         if (loaded() || !LocalSmartEngine.isLoaded()) return
-        val bytes = LocalModelStore.selected(context)
+        val bytes = model
             ?.let { LocalSttModels.model(it) }
             ?.let { LocalSttModels.totalBytes(it) + ModelRoom.SPEECH_WORK_BYTES }
             ?: return
@@ -131,13 +138,19 @@ object LocalSttEngine {
         environment = null
     }
 
+    /** Releases the model where it is not `id`: the test is over, so its weights only take room. */
+    @Synchronized
+    fun closeUnless(id: String?) {
+        if (loaded != null && loaded?.id != id) close()
+    }
+
     private fun ensureLoaded(context: Context, id: String): Loaded {
         loaded?.let { if (it.id == id) return it }
         loaded?.close()
         loaded = null
         val model = LocalSttModels.model(id)
             ?: throw IllegalStateException("Choose a transcription model first.")
-        ready(context).getOrThrow()
+        ready(context, id).getOrThrow()
         val folder = LocalModelStore.dir(context, id)
         val tokenizer = LocalSttTokenizer.fromFile(File(folder, TOKENIZER))
         val env = environment ?: createEnvironment(context).also { environment = it }

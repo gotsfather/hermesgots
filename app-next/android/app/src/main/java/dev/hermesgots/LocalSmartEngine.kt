@@ -71,19 +71,34 @@ object LocalSmartEngine {
         if (engine != null && engineId != id) close()
     }
 
+    /** The words an engine wrote, and how long it read and wrote for: loading its weights isn't counted. */
+    data class Tidied(val text: String, val ms: Long)
+
     /**
      * Tidies `words` with the engine Developer picked, and the pass around it. Returns the tidied words, or `null`
      * when the model cannot answer or answers nothing. Every `null` says why in the log as it is
      * taken: a take types its heard words either way, and a cleanup that went missing with no line
      * written is the one failure nobody can see.
      */
+    // Read once: Developer can pick another engine mid-take, and one take's weights and turn format have
+    // to be the same engine's.
+    fun clean(context: Context, words: String): String? =
+        try {
+            cleanWith(context, BubbleConfig.smartEngine(context), words)?.text
+        } catch (error: Throwable) {
+            // Nothing here may cost a take its words, so the failure is logged and they stand.
+            Log.w(TAG, "Smart cleanup failed; the take keeps its heard words.", error)
+            null
+        }
+
+    /**
+     * [clean] through the engine named, whichever one Smart is on. A model that can't run throws here,
+     * so Developer's Dictation test can tell it from one that answered nothing usable, which is `null`.
+     */
     @Synchronized
-    fun clean(context: Context, words: String): String? {
+    fun cleanWith(context: Context, chosen: LocalSttModels.SmartEngine, words: String): Tidied? {
         if (words.isBlank()) return null
-        // Read once: Developer can pick another engine mid-take, and one take's weights and turn
-        // format have to be the same engine's.
-        val chosen = BubbleConfig.smartEngine(context)
-        if (!LocalModelStore.isReady(context, LocalSttModels.SMART_ID)) {
+        if (!LocalModelStore.isReady(context, LocalSttModels.engineModelId(chosen))) {
             Log.w(TAG, "Smart cleanup was asked for a take, but the model is not on this phone.")
             return null
         }
@@ -119,13 +134,14 @@ object LocalSmartEngine {
             }
             // The digits come last: Coot writes a counted run back to words often enough that a
             // number written before it does not survive.
-            SmartPass.settle(words, shaped, answered)
+            Tidied(
+                SmartPass.settle(words, shaped, answered),
+                reply.promptEvalTimeMs + reply.generateTimeMs,
+            )
         } catch (error: Throwable) {
-            // Nothing here may cost a take its words, so the failure is logged and the engine closed:
-            // the next take loads the model again rather than reusing one that just failed.
-            Log.w(TAG, "Smart cleanup failed; the take keeps its heard words.", error)
+            // The next run loads the model again rather than reusing one that just failed.
             close()
-            null
+            throw error
         }
     }
 
