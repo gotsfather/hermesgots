@@ -117,7 +117,7 @@ export function HostDetailPlace({
         id: profile.id,
         name: profile.name,
         glyph: profile.name.slice(0, 1).toUpperCase() || "H",
-        face: faceOf(profile.face, profile.id),
+        face: faceOf(profile.face, profile.id, profile.runtime),
         presence: "idle",
         host: label,
         shown: !profile.disabled,

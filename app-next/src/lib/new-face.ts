@@ -14,14 +14,15 @@ import {
 /**
  * Two hues can map to the same drawn accent (Ember and Red, for example). Rotating an outline
  * scarcely distinguishes a coin and has no effect on a circle. Neon ignores tone when drawn.
- * Those are not different coin types merely because their stored values differ.
+ * Those are not different coin types merely because their stored values differ. An agent's outline
+ * replaces the edge, so its bumps are no part of its type.
  */
 export function faceType(face: Face): string {
   return [
     accentKeyFor(face.hue),
     face.eyes,
     face.finish,
-    face.lobes,
+    face.shape ?? face.lobes,
     face.finish === "neon" ? "solid" : face.tone,
   ].join(":")
 }
@@ -63,7 +64,8 @@ export function newFace(id: string, others: readonly Face[], preferReady = true)
 /** Shuffle avoids both other bots and the current type when possible, without ever preferring a
  * twin over the only unused current type. The caller supplies the random seed. */
 export function shuffledFace(seed: string, current: Face, others: readonly Face[]): Face {
-  const away = newFace(seed, [...others, current], false)
+  const keep = (face: Face): Face => (current.shape ? { ...face, shape: current.shape } : face)
+  const away = keep(newFace(seed, [...others, current], false))
   const used = new Set(others.map(faceType))
-  return used.has(faceType(away)) ? newFace(seed, others, false) : away
+  return used.has(faceType(away)) ? keep(newFace(seed, others, false)) : away
 }

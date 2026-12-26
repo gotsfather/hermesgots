@@ -338,6 +338,8 @@ test("L4: both agents yield two bots and default profile stays sticky across res
     assert.equal(profilesBody.profiles.length, 2)
     assert.equal(profilesBody.profiles[0].base_url, "https://box.example/v1")
     assert.equal(profilesBody.profiles[1].base_url, "https://box.example/p/codex/v1")
+    assert.equal(profilesBody.profiles[0].runtime, fixture.profiles[0].runtime)
+    assert.equal(profilesBody.profiles[1].runtime, fixture.profiles[1].runtime)
     assert.notEqual(profilesBody.profiles[0].api_key, profilesBody.profiles[1].api_key)
 
     // Secondary /info matches fixture and omits sync_host / profiles_list.

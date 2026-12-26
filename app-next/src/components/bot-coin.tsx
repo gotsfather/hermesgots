@@ -1,13 +1,14 @@
 import { useId, useMemo } from "react"
 import { useTheme } from "next-themes"
 
-import { accentForHue, coinPath } from "@/components/coin"
+import { accentForHue, eyeLineOf, outlineOf, TERMINAL_BAR, TERMINAL_DOTS } from "@/components/coin"
 import { CATPPUCCIN } from "@/lib/catppuccin"
 import type { Face } from "@/lib/face"
 
 /**
  * A bot's coin, drawn from its face (`lib/face.ts`) as the design canvas's BotCoin draws it: a
- * lobed edge, two eyes (or one visor), a surface, and a pose for what the bot is doing. The motion
+ * lobed edge (or an agent's own outline), two eyes (or one visor), a surface, and a pose for what
+ * the bot is doing. The motion
  * lives in `index.css` under `.bc` and stops for reduced motion.
  */
 
@@ -170,8 +171,8 @@ export function BotCoin({
   const dark = darkSurface ?? resolvedTheme === "dark"
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
   const d = useMemo(
-    () => coinPath(face.lobes, face.turn, face.lobes ? 0.075 : 0),
-    [face.lobes, face.turn],
+    () => outlineOf({ lobes: face.lobes, turn: face.turn, shape: face.shape }),
+    [face.lobes, face.turn, face.shape],
   )
 
   const { hue, finish } = face
@@ -210,9 +211,10 @@ export function BotCoin({
           : col.white
   const grain = light ? col.main : col.white
   const single = face.eyes === "visor"
+  const line = eyeLineOf(face)
   const eyes = single
-    ? [eye(face, state, 24, 22.4)]
-    : [eye(face, state, 18.8, 22.4), eye(face, state, 29.2, 22.4)]
+    ? [eye(face, state, 24, line)]
+    : [eye(face, state, 18.8, line), eye(face, state, 29.2, line)]
   const working =
     state === "thinking" || state === "writing" || state === "tool" || state === "working"
   const id = (name: string) => `${uid}-${name}`
@@ -365,6 +367,14 @@ export function BotCoin({
           />
         )}
         {finish === "clay" && fine && <path d={d} fill="#000" filter={`url(#${id("clay")})`} />}
+        {face.shape === "terminal" && (
+          <g>
+            <path d={TERMINAL_BAR} fill="#000" fillOpacity="0.2" />
+            {TERMINAL_DOTS.map((cx) => (
+              <circle key={cx} cx={cx} cy="13" r="1.2" fill={ink} fillOpacity="0.8" />
+            ))}
+          </g>
+        )}
         <g className="bc-look">
           {eyes.map((e, i) => (
             <g key={i} className="bc-lid" style={{ transformOrigin: `${e.cx}px ${e.cy}px` }}>
@@ -423,11 +433,12 @@ export function BotCoin({
 
 /** A navigation mark, not a presence indicator: the bot's own silhouette and eyes in pure monochrome. */
 export function StaticBotMark({ face, size = 20 }: { face: Face; size?: number }) {
-  const shape = coinPath(face.lobes, face.turn, face.lobes ? 0.075 : 0)
+  const shape = outlineOf(face)
+  const line = eyeLineOf(face)
   const eyes =
     face.eyes === "visor"
-      ? [eye(face, "ready", 24, 22.4)]
-      : [eye(face, "ready", 18.8, 22.4), eye(face, "ready", 29.2, 22.4)]
+      ? [eye(face, "ready", 24, line)]
+      : [eye(face, "ready", 18.8, line), eye(face, "ready", 29.2, line)]
   return (
     <svg
       data-static-bot-mark

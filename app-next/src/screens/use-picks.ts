@@ -156,7 +156,7 @@ export function usePicks(
               host: hostLabel(one.baseUrl),
               sameHost: Boolean(bot?.hostId && one.hostId === bot.hostId),
               leading: createElement(CoinFace, {
-                coin: { name: one.name, face: faceOf(one.face, one.id) },
+                coin: { name: one.name, face: faceOf(one.face, one.id, one.runtime) },
                 size: 24,
               }),
             },

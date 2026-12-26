@@ -256,6 +256,7 @@ export function createApp(options: CreateAppOptions): Hono {
     const rows = config.profiles.map((p) => ({
       name: p.name,
       display_name: p.displayName,
+      runtime: p.agent,
       base_url: profileBaseUrl(config.url, p.name),
       api_key: keysFile.keys[p.name] ?? "",
       previous_names: p.previousNames,

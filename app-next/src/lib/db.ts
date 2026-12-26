@@ -7,7 +7,7 @@ import { removeCanvasWidgetBot, syncCanvasWidgetBot } from "@/lib/canvas-widget-
 import type { HeldForm } from "@/lib/clarify-form"
 import type { LiveTurn, MessageStats, SentSteer, Unsent } from "@/lib/chat-records"
 import type { DictationTest, OwnSample, SampleAudio } from "@/lib/dictation-test"
-import { faceOf, type Face } from "@/lib/face"
+import { agentStart, faceOf, type AgentRuntime, type Face } from "@/lib/face"
 import { newFace } from "@/lib/new-face"
 import type { RoomEvent } from "@/lib/room-log"
 import { mediaKeyPrefix } from "@/lib/media-key"
@@ -50,6 +50,8 @@ export interface Profile {
   face?: Face
   /** The linked host that registered it. */
   hostId?: string
+  /** The agent its host runs it on, where the host says (`/info`, `/profiles`); none is Hermes. */
+  runtime?: AgentRuntime
   muted?: boolean
   modelChoice?: ModelChoice
   recentModels?: ModelChoice[]
@@ -388,9 +390,12 @@ export async function saveLocalProfile(profile: Profile, { firstLink = false } =
       profile.face ??
       previous?.face ??
       (!previous && !onboarding
-        ? newFace(
-            profile.id,
-            profiles.map((one) => faceOf(one.face, one.id)),
+        ? agentStart(
+            newFace(
+              profile.id,
+              profiles.map((one) => faceOf(one.face, one.id, one.runtime)),
+            ),
+            profile.runtime,
           )
         : undefined)
     await db.profiles.put({ ...profile, ...(face ? { face } : {}) })

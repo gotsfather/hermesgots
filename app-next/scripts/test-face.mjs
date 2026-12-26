@@ -3,13 +3,17 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  AGENT_SHAPES,
   EYES,
   FINISHES,
   LOBES,
   READY_FACES,
+  agentShape,
+  agentStart,
   defaultFace,
   faceOf,
   sameFace,
+  savedFace,
 } from "../src/lib/face.ts"
 import { faceType, newFace, shuffledFace } from "../src/lib/new-face.ts"
 import { HUES } from "../src/lib/face-colours.ts"
@@ -102,4 +106,38 @@ test("a duplicate is impossible until all maker types are occupied", () => {
     faceType(missing),
     "shuffle keeps the last unique type rather than selecting a twin",
   )
+})
+
+test("a Claude or Codex bot wears its agent's outline, which a saved record can't claim", () => {
+  const { name: _name, ...pine } = READY_FACES[4]
+  assert.equal(faceOf(pine, "bot-1", "claude").shape, AGENT_SHAPES.claude)
+  assert.equal(faceOf(pine, "bot-1", "codex").shape, AGENT_SHAPES.codex)
+  assert.equal(faceOf(pine, "bot-1").shape, undefined, "a Hermes bot has no agent outline")
+  assert.equal(faceOf({ ...pine, shape: "terminal" }, "bot-1").shape, undefined)
+  assert.equal(faceOf(pine, "bot-1", "gemini").shape, undefined)
+  assert.equal(agentShape("claude"), "terminal")
+  assert.equal(agentShape("codex"), "dewdrop")
+})
+
+test("an agent bot keeps every other pick as saved, and its outline is never saved", () => {
+  const { name: _name, ...plum } = READY_FACES[8]
+  const face = faceOf(plum, "bot-1", "codex")
+  assert.ok(sameFace(savedFace(face), plum), "colour, eyes, finish and tone stay the owner's")
+  assert.equal("shape" in savedFace(face), false)
+  assert.equal(sameFace(face, plum), false, "the outline tells it apart from a disc")
+})
+
+test("an agent bot with no face starts in its agent's finish", () => {
+  assert.equal(faceOf(undefined, "bot-1", "claude").finish, "clay")
+  assert.equal(faceOf(undefined, "bot-1", "codex").finish, "matte")
+  assert.equal(agentStart(defaultFace("bot-1"), "codex").finish, "matte")
+  assert.deepEqual(agentStart(defaultFace("bot-1"), undefined), defaultFace("bot-1"))
+})
+
+test("an agent's outline is its own type, so it is no twin of a round coin", () => {
+  const { name: _name, ...pine } = READY_FACES[4]
+  assert.notEqual(faceType(faceOf(pine, "a", "claude")), faceType(pine))
+  assert.notEqual(faceType(faceOf(pine, "a", "claude")), faceType(faceOf(pine, "a", "codex")))
+  const shuffled = shuffledFace("seed", faceOf(pine, "a", "codex"), [])
+  assert.equal(shuffled.shape, "dewdrop", "a shuffle keeps the outline")
 })
