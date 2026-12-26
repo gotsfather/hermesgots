@@ -102,8 +102,10 @@ test("setup links a host without identity buttons, vault steps or a leaderboard"
       const start = buttons().find((button) => button.textContent?.trim() === "Link a host")
       await click(start ?? null)
       await until(
-        () => (document.body.textContent ?? "").includes("hermes gots link"),
-        "the link step shows the host command",
+        () =>
+          Boolean(find('button[aria-label="Copy hermes gots link"]')) &&
+          Boolean(find('button[aria-label="Copy gots link"]')),
+        "the link step shows both hermes gots link and gots link",
       )
       assert.ok(
         find('input[aria-label="Host address"]'),

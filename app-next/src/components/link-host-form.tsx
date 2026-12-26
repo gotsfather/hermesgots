@@ -50,7 +50,7 @@ export function LinkHostForm({ onLinked }: { onLinked?: () => void }) {
             autoComplete="off"
             spellCheck={false}
             value={url}
-            placeholder="https://hermes.example"
+            placeholder="https://host.example"
             onChange={(event) => {
               setUrl(event.target.value)
               setError(undefined)

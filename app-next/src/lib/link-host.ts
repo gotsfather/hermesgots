@@ -165,6 +165,7 @@ function objectOf(value: unknown, what: string): Record<string, unknown> {
 interface HostInfo {
   profile: string
   displayName: string
+  runtime?: "claude" | "codex"
   features: string[]
 }
 
@@ -173,9 +174,11 @@ function readHostInfo(value: unknown): HostInfo {
   const features = Array.isArray(info.features)
     ? info.features.filter((item): item is string => typeof item === "string")
     : []
+  const runtime = info.runtime === "claude" || info.runtime === "codex" ? info.runtime : undefined
   return {
     profile: typeof info.profile === "string" ? info.profile : "",
     displayName: typeof info.display_name === "string" ? info.display_name.trim() : "",
+    ...(runtime ? { runtime } : {}),
     features,
   }
 }
@@ -202,11 +205,11 @@ function readGroupAnswer(value: unknown): GroupAnswer {
 async function checkHost(connect: HostLinkConnect, host: HostLinkHost): Promise<HostInfo> {
   const info = readHostInfo(await connect(host, "/info", { method: "GET" }))
   if (info.profile !== "default")
-    throw new HostLinkError("Only the default Hermes profile can link.", {
+    throw new HostLinkError("Only the default profile can link.", {
       code: "not_default_profile",
     })
   if (!info.features.includes("sync_host"))
-    throw new HostLinkError("This host can't hold sync. Update the Gots plugin.", {
+    throw new HostLinkError("This host can't hold sync. Update Gots on the host.", {
       code: "not_sync_host",
     })
   return info
@@ -257,11 +260,17 @@ async function joinSyncServer(
   return { hostId, server: updated }
 }
 
+function defaultBotName(runtime?: "claude" | "codex"): string {
+  if (runtime === "claude") return "Claude"
+  if (runtime === "codex") return "Codex"
+  return "Bot"
+}
+
 function botRow(address: string, key: string, info: HostInfo, hostId: string | undefined): Profile {
   const at = Date.now()
   return {
     id: hostBotId(address),
-    name: info.displayName || "Hermes",
+    name: info.displayName || defaultBotName(info.runtime),
     baseUrl: `${address}/v1`,
     apiKey: key,
     model: "hermes-agent",
@@ -283,7 +292,7 @@ export async function linkHost(
 ): Promise<LinkedHost> {
   const address = normalizeHostAddress(input.url)
   if (!address)
-    throw new HostLinkError("Enter a host address like https://hermes.example.", {
+    throw new HostLinkError("Enter a host address like https://host.example.", {
       code: "invalid_address",
     })
   const key = input.key.trim()

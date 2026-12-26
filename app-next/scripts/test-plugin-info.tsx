@@ -1,0 +1,29 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { forgetPluginInfo, pluginInfo } from "@/lib/plugin-info"
+
+test("pluginInfo reads optional runtime claude or codex and ignores absent or unknown values", async () => {
+  const realFetch = globalThis.fetch
+  const cases = [
+    { key: "claude", body: { features: ["sync_host"], runtime: "claude" }, expected: "claude" },
+    { key: "codex", body: { features: ["sync_host"], runtime: "codex" }, expected: "codex" },
+    { key: "absent", body: { features: ["sync_host"] }, expected: undefined },
+    { key: "unknown", body: { features: ["sync_host"], runtime: "other" }, expected: undefined },
+  ]
+  try {
+    for (const one of cases) {
+      forgetPluginInfo()
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify(one.body), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })) as typeof fetch
+      const info = await pluginInfo({ baseUrl: `https://${one.key}.example/v1`, apiKey: "k" })
+      assert.equal(info?.runtime, one.expected, `runtime case ${one.key}`)
+    }
+  } finally {
+    forgetPluginInfo()
+    globalThis.fetch = realFetch
+  }
+})

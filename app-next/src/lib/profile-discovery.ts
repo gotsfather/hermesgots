@@ -53,7 +53,7 @@ function listed(value: unknown): ListedProfile[] {
 }
 
 function botName(one: ListedProfile): string {
-  return one.displayName || (one.name.toLowerCase() === "default" ? "Hermes" : one.name)
+  return one.displayName || (one.name.toLowerCase() === "default" ? "Bot" : one.name)
 }
 
 /** A profile's API base on the host this device dialled. */
