@@ -124,6 +124,15 @@ Rotating keys replaces all profile API keys immediately; linked devices must lin
 - Claims are recorded before starting so a restart never re-runs the same slot.
 - Unanswered approvals in a routine are auto-denied after **1 hour**, recorded in both the run history and transcript.
 
+## Skills
+
+A Claude profile lists Claude Code's own skills in the app's Skills page and the composer's `/` menu, and opens each one's `SKILL.md`:
+
+- your skills under `~/.claude/skills/<name>/SKILL.md` (or `$CLAUDE_CONFIG_DIR/skills`), and
+- the skills of plugins installed at user scope and switched on in `~/.claude/settings.json` (`enabledPlugins`), named `<plugin>:<skill>`.
+
+A project's own `.claude/skills` still load in its sessions, but aren't listed, since they belong to that project rather than to the profile. Skills are read-only here: switching one off or removing one is done in Claude Code.
+
 ## Storage and security
 
 - All state lives under `~/.gots` (override with `GOTS_HOME`), directory mode `0700` and secret/config files mode `0600`.
