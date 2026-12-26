@@ -13,6 +13,7 @@ import {
 } from "../../app-next/src/lib/link-host.ts"
 import { mergeDocs } from "../../app-next/src/lib/merge.ts"
 import { pluginRequest, readRefusal } from "../../app-next/src/lib/plugin-request.ts"
+import { startsCode } from "../../app-next/src/lib/session-work.ts"
 import { hostDocs } from "../../app-next/src/lib/sync-server.ts"
 
 import { rotateKeys, runLink } from "../src/link/link.ts"
@@ -122,7 +123,9 @@ test("L1: linkHost links a fresh host as sync server and sync docs/chats/reads w
       headers: { Authorization: `Bearer ${linkedCli.defaultKey}` },
     })
     assert.equal(infoRes.status, 200)
-    assert.deepEqual(await infoRes.json(), infoFixture)
+    const info = await infoRes.json()
+    assert.deepEqual(info, infoFixture)
+    assert.ok(startsCode(info.features), "the app's Code draws its start composer for this host")
 
     // Verify app-next's hostDocs works end-to-end against real HTTP server.
     const docs = hostDocs(linked.server)
@@ -335,6 +338,8 @@ test("L4: both agents yield two bots and default profile stays sticky across res
     assert.equal(profilesBody.profiles.length, 2)
     assert.equal(profilesBody.profiles[0].base_url, "https://box.example/v1")
     assert.equal(profilesBody.profiles[1].base_url, "https://box.example/p/codex/v1")
+    assert.equal(profilesBody.profiles[0].runtime, fixture.profiles[0].runtime)
+    assert.equal(profilesBody.profiles[1].runtime, fixture.profiles[1].runtime)
     assert.notEqual(profilesBody.profiles[0].api_key, profilesBody.profiles[1].api_key)
 
     // Secondary /info matches fixture and omits sync_host / profiles_list.
@@ -347,6 +352,7 @@ test("L4: both agents yield two bots and default profile stays sticky across res
     assert.deepEqual(codexInfo, await loadFixture("info-secondary.json"))
     assert.equal(codexInfo.features.includes("sync_host"), false)
     assert.equal(codexInfo.features.includes("profiles_list"), false)
+    assert.ok(startsCode(codexInfo.features), "a second profile's Code can start sessions too")
 
     // Restart server and verify default is unchanged.
     await server.close()

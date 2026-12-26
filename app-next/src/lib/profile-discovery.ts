@@ -14,7 +14,7 @@ import { db, rekeyProfile, saveLocalProfile, updateProfile, type Profile } from 
 import { isDefaultProfile } from "@/lib/hermes"
 import { defaultBotName, hostBotId } from "@/lib/link-host"
 import { hostOriginUrl, profileSlugOf, serverRoot } from "@/lib/host-url"
-import { pluginCall, pluginFeatures, type HostConnection } from "@/lib/plugin-info"
+import { pluginCall, pluginInfo, type HostConnection } from "@/lib/plugin-info"
 
 /** The feature the host advertises when it can list the profiles it serves. */
 export const PROFILES_LIST_FEATURE = "profiles_list"
@@ -79,6 +79,7 @@ function botRow(one: ListedProfile, host: string, hostId: string | undefined): P
     model: "hermes-agent",
     botId: "bubble",
     ...(hostId ? { hostId } : {}),
+    ...(one.runtime ? { runtime: one.runtime } : {}),
     hermesProfile: one.name,
     createdAt: now,
     updatedAt: now,
@@ -137,6 +138,7 @@ async function apply(
     if (held.baseUrl !== `${base}/v1`) changes.baseUrl = `${base}/v1`
     if (held.apiKey !== one.apiKey) changes.apiKey = one.apiKey
     if (held.hermesProfile !== one.name) changes.hermesProfile = one.name
+    if (one.runtime && held.runtime !== one.runtime) changes.runtime = one.runtime
     if (!Object.keys(changes).length) return false
     await updateProfile(held.id, changes)
     return true
@@ -191,11 +193,13 @@ export async function discoverProfiles(): Promise<boolean> {
     // `profiles_list`, and a named row can still carry the shared default key that reaches it.
     // Try each row's key before giving up, since a row with its own key is refused at the root.
     let connection: HostConnection | undefined
+    let rootRuntime: ListedProfile["runtime"]
     for (const candidate of ordered) {
       const probe: HostConnection = { baseUrl: `${host}/v1`, apiKey: candidate.apiKey }
-      const features = await pluginFeatures(probe).catch(() => undefined)
-      if (features?.includes(PROFILES_LIST_FEATURE)) {
+      const info = await pluginInfo(probe).catch(() => undefined)
+      if (info?.features.includes(PROFILES_LIST_FEATURE)) {
         connection = probe
+        rootRuntime = info.runtime
         break
       }
     }
@@ -203,7 +207,12 @@ export async function discoverProfiles(): Promise<boolean> {
     const answer = await pluginCall<{ profiles?: unknown }>(connection, "/profiles").catch(
       () => undefined,
     )
-    const served = listed(answer?.profiles)
+    // A listing that names no runtime still has its default profile's, from the root's own `/info`.
+    const served = listed(answer?.profiles).map((one) =>
+      !one.runtime && rootRuntime && one.name.toLowerCase() === "default"
+        ? { ...one, runtime: rootRuntime }
+        : one,
+    )
     const listedNames = new Set(served.map((one) => one.name.toLowerCase()))
     const claimed = new Set<string>()
     for (const one of served) {

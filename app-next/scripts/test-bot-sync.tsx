@@ -53,7 +53,13 @@ const json = (body: unknown, status = 200) =>
 
 function fakeHost(
   initial: Record<string, Record<string, unknown>> = {},
-  options: { features?: string[]; profileFeatures?: string[]; rootKey?: string; profiles?: unknown[] } = {},
+  options: {
+    features?: string[]
+    profileFeatures?: string[]
+    rootKey?: string
+    profiles?: unknown[]
+    runtime?: string
+  } = {},
 ) {
   const docs = new Map<string, { etag: string; data: Record<string, unknown> }>(
     Object.entries(initial).map(([doc, data]) => [doc, { etag: `e0-${doc}`, data }]),
@@ -78,6 +84,7 @@ function fakeHost(
         name: "gots",
         profile: named ? "zero" : "default",
         display_name: named ? "Zero" : "Hermes",
+        ...(!named && options.runtime ? { runtime: options.runtime } : {}),
         features: named
           ? (options.profileFeatures ?? options.features ?? ["sync_host"])
           : (options.features ?? ["sync_host"]),
@@ -732,6 +739,42 @@ test("a stale root row merges its chats into the named profile that already exis
     assert.equal((await db.profiles.get(root))?.hermesProfile, "default")
     assert.equal((await db.profiles.get(zero))?.name, "Zero")
     assert.equal((await db.conversations.get("chat-zero"))?.profileId, zero)
+  } finally {
+    globalThis.fetch = realFetch
+    await clearDevice()
+  }
+})
+
+test("discovery records each bot's agent, and its coin takes that agent's outline", async () => {
+  await clearDevice()
+  const key = "k-agents"
+  const root = hostBotId("https://agents.example")
+  const codex = hostBotId("https://agents.example/p/codex")
+  const realFetch = globalThis.fetch
+  fakeHost(
+    {},
+    {
+      features: ["sync_host", "profiles_list"],
+      runtime: "claude",
+      profiles: [
+        { name: "default", display_name: "Claude", base_url: "https://agents.example", api_key: key, previous_names: [] },
+        { name: "codex", display_name: "Codex", runtime: "codex", base_url: "https://agents.example/p/codex", api_key: key, previous_names: [] },
+      ],
+    },
+  )
+  try {
+    await db.profiles.put({ ...profile(root, "Claude"), baseUrl: "https://agents.example/v1", apiKey: key })
+
+    await discoverProfiles()
+
+    const claude = await db.profiles.get(root)
+    const added = await db.profiles.get(codex)
+    assert.equal(claude?.runtime, "claude", "the default row takes the root's own runtime")
+    assert.equal(added?.runtime, "codex", "a listed row takes the listing's runtime")
+    assert.equal(faceOf(claude?.face, root, claude?.runtime).shape, "terminal")
+    assert.equal(faceOf(added?.face, codex, added?.runtime).shape, "dewdrop")
+    assert.equal(added?.face?.finish, "matte", "a new Codex coin starts matte")
+    assert.equal(added?.face?.shape, undefined, "the outline is never saved with the face")
   } finally {
     globalThis.fetch = realFetch
     await clearDevice()

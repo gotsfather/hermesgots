@@ -31,6 +31,7 @@ import {
   DONE_FIRST,
   DONE_PAGE,
   needWords,
+  startsCode,
   type CodeCard,
   type CodeSession,
 } from "@/lib/session-work"
@@ -427,7 +428,7 @@ function ProjectsReader({
   const has = (feature: string) => Boolean(info?.features.includes(feature))
   const { projects, failed } = useProjectList(host, has(F.list), `code:${id}`)
   const prs = has(F.prs)
-  const starts = has("sessions") && has(F.list)
+  const starts = startsCode(info?.features)
   // A host that can't answer at all has nothing more to wait for.
   const down = failed || info === null
   useEffect(() => {

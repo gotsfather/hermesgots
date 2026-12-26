@@ -9,6 +9,7 @@
     "read_sync",
     "draft_text",
     "projects",
+    "sessions",
     "closes",
     "cron_runs",
     "routine_edit"

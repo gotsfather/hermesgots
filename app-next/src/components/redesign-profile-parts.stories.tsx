@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { BellOffIcon, BrainIcon, CpuIcon, HeartIcon, Trash2Icon, UserIcon } from "lucide-react"
 import { useState } from "react"
 
+import { faceOf } from "@/lib/face"
+
 import { BOTS } from "./bots"
 import { FaceMaker } from "./face-maker"
 import { HubScope } from "./hub-scope"
@@ -55,12 +57,25 @@ export const Files: Story = {
 export const Settings: Story = {
   render: () => <SettingsDemo />,
 }
-/** Make its face: a colour, eyes, a finish, a shape and a tone. */
+/** Make its face: a colour, eyes, a finish, a shape and a tone (no shape for a Claude or Codex bot). */
 export const FaceMakerSheet: Story = {
   render: () => (
     <FaceMaker
       name={hermes.name}
       face={hermes.face}
+      others={BOTS.slice(1)}
+      onSave={() => undefined}
+      onCancel={() => undefined}
+    />
+  ),
+}
+
+/** A Claude or Codex bot wears its agent's outline, so its maker offers no shape. */
+export const FaceMakerAgentSheet: Story = {
+  render: () => (
+    <FaceMaker
+      name="Claude"
+      face={faceOf(hermes.face, "claude", "claude")}
       others={BOTS.slice(1)}
       onSave={() => undefined}
       onCancel={() => undefined}

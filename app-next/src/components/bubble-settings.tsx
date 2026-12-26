@@ -260,7 +260,7 @@ export function BubbleSettings({
 
   if (!available || !state) return null
   const bot = bubbleBot
-    ? { name: bubbleBot.name, face: faceOf(bubbleBot.face, bubbleBot.id) }
+    ? { name: bubbleBot.name, face: faceOf(bubbleBot.face, bubbleBot.id, bubbleBot.runtime) }
     : undefined
   const modelName = modelRowValue(models.state, models.pending)
   const chosenCleanupName = cleanupRowValue(models.state, smartOn, models.pending)
