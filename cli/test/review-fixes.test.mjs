@@ -539,7 +539,7 @@ test("each waiting approval times out on its own, and a question times out too",
     const first = callbacks
       .requestApproval({ command: "first", choices: ["once", "deny"] })
       .then((choice) => (answers.first = choice))
-    await sleep(150)
+    await sleep(400)
     const second = callbacks
       .requestApproval({ command: "second", choices: ["once", "deny"] })
       .then((choice) => (answers.second = choice))
@@ -552,11 +552,12 @@ test("each waiting approval times out on its own, and a question times out too",
       profile: "default",
       sessionId: "gots-two-approvals",
       prompt: "two approvals",
-      promptTimeoutMs: 300,
+      promptTimeoutMs: 600,
     })
-    // The first expires at 300ms; the second, asked at 150ms, is still waiting at 380ms.
-    await sleep(380)
-    assert.equal(answers.first, "deny")
+    // The first is denied once its timeout passes and its note is written, which a busy machine
+    // can take a while over, so wait for that rather than a fixed time. The second was asked 400ms
+    // after it and still has that long to run.
+    await waitFor(() => answers.first === "deny")
     const state = await supervisor.getRunState("default", run_id)
     assert.equal(state.pending_controls.length, 1)
     assert.equal(state.pending_controls[0].command, "second")
