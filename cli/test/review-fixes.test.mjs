@@ -440,7 +440,11 @@ test("a plan from plan mode is filed in the worktree and waits for the user afte
     // The workspace sentence reaches the agent; the body's Hermes hints do not.
     assert.match(agent.requests[0].instructions, /Work in branch gots\/gots-plan/)
 
-    const after = (await apiJson(rt, "/api/plugins/gots/sessions/gots-plan/workspace")).body
+    // The run reads as completed a moment before its last writes, the waiting plan among them.
+    const after = await waitFor(async () => {
+      const body = (await apiJson(rt, "/api/plugins/gots/sessions/gots-plan/workspace")).body
+      return body.workspace.plan_pending ? body : null
+    })
     assert.equal(after.workspace.plan_pending, true)
     assert.match(after.workspace.plan_file, /^plans\/gots-plan-\d{8}-\d{6}\.md$/)
     const planText = await readFile(

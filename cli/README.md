@@ -111,8 +111,11 @@ gots project remove <project-id>
 ```bash
 gots status   # host URL, loopback health, agents/versions, live runs, next routine (never prints keys)
 gots doctor   # Node, agents, tested Claude version, Claude config, git, 0700/0600 permissions, health, HTTPS
+gots logs     # the last 50 requests, then new ones as they arrive (--lines N, --no-follow)
 gots key rotate
 ```
+
+`gots logs` reads `~/.gots/logs/access.log`, where the service writes one line per request: the time, method, path, status and how long it took. Query strings, headers and bodies are never written, so keys stay out of it. The file rolls over to `access.log.1` at 5 MB.
 
 Rotating keys replaces all profile API keys immediately; linked devices must link again.
 
