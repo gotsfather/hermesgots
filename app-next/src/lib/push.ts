@@ -10,7 +10,7 @@ import { giveLinkedHostCredentials } from "@/lib/account-hosts"
 import { isSignedIn, subscribeAccount } from "@/lib/account-state"
 import { db, updateProfile, type Profile } from "@/lib/db"
 import { getSettings, saveSettings, type DeviceSettings } from "@/lib/device-settings"
-import { faceOf, savedFace } from "@/lib/face"
+import { faceOf } from "@/lib/face"
 import { onAppLink } from "@/lib/native"
 import { keyMoves } from "@/lib/notice-keys"
 import { noteArrivals, readTrayPresses } from "@/lib/notice-news"
@@ -1332,7 +1332,7 @@ async function syncMutes() {
     if (!bot.apiKey || !bot.baseUrl.trim()) continue
     const id = connectionKey(bot)
     const muted = Boolean(bot.muted)
-    const face = savedFace(faceOf(bot.face, bot.id, bot.runtime))
+    const face = faceOf(bot.face, bot.id)
     const told = `${muted}:${JSON.stringify(face)}`
     if (toldMuted.get(id) === told) continue
     try {
@@ -1352,10 +1352,7 @@ function startMutes() {
   }
   liveQuery(async () =>
     (await listProfiles())
-      .map((bot) => {
-        const face = savedFace(faceOf(bot.face, bot.id, bot.runtime))
-        return `${bot.id}:${bot.muted}:${JSON.stringify(face)}`
-      })
+      .map((bot) => `${bot.id}:${bot.muted}:${JSON.stringify(faceOf(bot.face, bot.id))}`)
       .join(),
   ).subscribe(soon)
   document.addEventListener("visibilitychange", () => {

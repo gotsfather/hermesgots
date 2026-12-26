@@ -1,13 +1,7 @@
 import { useId, useMemo } from "react"
 import { useTheme } from "next-themes"
 
-import {
-  accentForHue,
-  eyeLineOf,
-  outlineOf,
-  TERMINAL_BAR,
-  TERMINAL_DOTS,
-} from "@/components/coin"
+import { accentForHue, eyeLineOf, outlineOf, TERMINAL_BAR, TERMINAL_DOTS } from "@/components/coin"
 import { CATPPUCCIN } from "@/lib/catppuccin"
 import type { Face } from "@/lib/face"
 
