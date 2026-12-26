@@ -39,7 +39,7 @@ import { db, type Profile } from "@/lib/db"
 import { NO_RUNS, refreshRuns, useLiveRuns } from "@/lib/live-runs"
 import { endedWith, useNoticeNews } from "@/lib/notice-news"
 import { openLink } from "@/lib/open-link"
-import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { updateTarget, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { dayWords, prsIn, sessionRepos, startable } from "@/lib/project-board"
 import { PROJECT_FEATURES as F } from "@/lib/projects-host"
 import { answerWait, branchOf } from "@/lib/session-host"
@@ -50,6 +50,7 @@ import {
   DONE_PAGE,
   needWords,
   RESTING_MS,
+  startsCode,
   type CodeCard,
   type CodeSession,
 } from "@/lib/session-work"
@@ -533,7 +534,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       },
     },
   })
-  const canStart = has("sessions") && has(F.list)
+  const canStart = startsCode(info?.features)
   const canClose = has("closes") || has("close")
   const pickedChats = sessions.filter((c) => sel.has(c.id))
   const archive = (ids: string[]) =>
@@ -583,10 +584,11 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     </>
   )
 
+  const updateWords = `Update ${updateTarget(info)} on ${bot.host} to start a code session.`
   return {
     body: newSession
       ? info && !canStart
-        ? <p className="px-4 py-8 text-center text-muted-foreground">Update the Gots plugin on {bot.host} to start a code session.</p>
+        ? <p className="px-4 py-8 text-center text-muted-foreground">{updateWords}</p>
         : <StartEmpty bot={bot} repos={projectRepos} selected={selectedRepos} onToggle={toggleRepo} />
       : <SelectionScope value={sel}>{body}</SelectionScope>,
     dock, over, wide: newSession ? ("fill" as const) : ("scroll" as const),

@@ -31,6 +31,8 @@ import {
   isAllowedOrigin,
 } from "./security.ts"
 
+// `sessions` is the plugin's name for a session's workspace and mode routes, which the app's Code
+// needs beside `projects` before it draws the composer that starts a session.
 const DEFAULT_FEATURES = [
   "sync_host",
   "profiles_list",
@@ -38,6 +40,7 @@ const DEFAULT_FEATURES = [
   "read_sync",
   "draft_text",
   "projects",
+  "sessions",
   "closes",
   "cron_runs",
   "routine_edit",
@@ -47,6 +50,7 @@ const SECONDARY_FEATURES = [
   "read_sync",
   "draft_text",
   "projects",
+  "sessions",
   "closes",
   "cron_runs",
   "routine_edit",

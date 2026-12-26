@@ -54,7 +54,7 @@ import { Skeleton } from "@/components/skeleton"
 import { READ_TIMEOUT_MS, ROUTINES_MS } from "@/lib/freshness"
 import { onReconnect } from "@/lib/reach"
 import { useOnline } from "@/lib/use-reach"
-import { usePluginInfo, type HostConnection } from "@/lib/plugin-info"
+import { updateTarget, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { words as said } from "@/lib/profile-words"
 import {
   PRESET_DEFAULT,
@@ -644,7 +644,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       </RoutineList>
       {noPlugin && routines && routines.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          Update the Gots plugin on {bot.host} to see each routine’s runs.
+          Update {updateTarget(info)} on {bot.host} to see each routine’s runs.
         </p>
       )}
     </div>

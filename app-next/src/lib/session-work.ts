@@ -46,6 +46,17 @@ export function modeOf(raw: unknown): SessionMode {
 }
 
 /**
+ * What a host advertises before Code offers to start a session on it: its projects, and the
+ * `sessions` routes each turn's workspace is made through. Both a Hermes plugin and the Gots CLI
+ * advertise them; a host missing either draws no composer.
+ */
+export const CODE_START_FEATURES = ["projects", "sessions"] as const
+
+export function startsCode(features: readonly string[] | undefined): boolean {
+  return CODE_START_FEATURES.every((feature) => features?.includes(feature) ?? false)
+}
+
+/**
  * The project folder paths a coding session was started in, carried on every workspace call: the
  * set the first turn asks the host to make worktrees in. Undefined for a record with no list of
  * paths, which asks for every repository of the project.
