@@ -67,7 +67,7 @@ import { recordRead } from "@/lib/read-sync"
 import { fileNameOf } from "@/lib/media-kind"
 import { mediaImages } from "@/lib/media-parts"
 import { routineRunPath } from "@/lib/legacy-paths"
-import { type HostConnection } from "@/lib/plugin-info"
+import { hostSpeaks, usePluginInfo, type HostConnection } from "@/lib/plugin-info"
 import { useContinuousTalk } from "@/components/continuous-talk-provider"
 import type { ModeControl } from "@/lib/session-work"
 import { randomId } from "@/lib/utils"
@@ -759,12 +759,14 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     () => (server !== undefined && key !== undefined ? { server, key } : undefined),
     [server, key],
   )
+  const info = usePluginInfo(host)
+  const speaks = hostSpeaks(info)
   const speaker = useMemo<Speaker | undefined>(
     () =>
-      server !== undefined && key !== undefined
+      server !== undefined && key !== undefined && speaks
         ? { speak: (text) => speak({ server, key }, text) }
         : undefined,
-    [server, key],
+    [server, key, speaks],
   )
 
   const practising = Boolean(hostSttPractice && opens === null && onScreen)
