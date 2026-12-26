@@ -78,7 +78,9 @@ is not `default` (`not_default_profile`) or that does not advertise `sync_host`
 `syncNow` (`app-next/src/lib/sync.ts`) runs `discoverProfiles`
 (`app-next/src/lib/profile-discovery.ts`). For each linked host whose default-profile row it holds,
 it asks `GET /api/plugins/gots/profiles` where the host advertises `profiles_list`. The plugin
-answers every profile with its name, display name, address, key and previous names. The app adds a
+answers every profile with its name, display name, address, key and previous names, and the gots CLI
+also with its `runtime` (`claude` or `codex`). The app keeps that runtime on the row; where a
+listing names none, the default profile takes the root's own `/info` runtime. The app adds a
 bot row for each profile the device lacks (unless it holds a `bot:<id>` tombstone) and updates a
 row it already has. A profile renamed on the host outside the app keeps its row id: the app matches
 it by the host and the key first, then by the current address's id, then by a previous name's

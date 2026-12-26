@@ -9,7 +9,15 @@ import { HelloArt, LinkArt, MeetArt } from "@/components/setup/setup-art"
 import { Spinner } from "@/components/ui/spinner"
 import { renameBot, useHostAnswers, hostLabel } from "@/lib/bots"
 import { db, updateProfile, writeSetting, type Profile } from "@/lib/db"
-import { READY_FACES, faceOf, readyFace, sameFace, type Face } from "@/lib/face"
+import {
+  READY_FACES,
+  agentStart,
+  faceOf,
+  readyFace,
+  sameFace,
+  savedFace,
+  type Face,
+} from "@/lib/face"
 import { faceType, newFace } from "@/lib/new-face"
 import { useSyncServer } from "@/lib/link-host-runtime"
 import { setupFlow, setupStep, type Step } from "@/lib/setup-step"
@@ -88,13 +96,15 @@ export function Setup() {
     .filter((p) => p.id !== first?.id)
     .map((p) => faceOf(p.face, p.id, p.runtime))
   const used = new Set(otherFaces.map(faceType))
+  // A face as the first bot will wear it: a Claude or Codex bot draws its agent's outline.
+  const wear = (face: Face) => (first ? faceOf(face, first.id, first.runtime) : face)
   const pickFace =
     first && firstView
       ? first.face
         ? firstView.face
-        : coin !== undefined && !used.has(faceType(readyFace(coin)))
-          ? readyFace(coin)
-          : newFace(first.id, otherFaces)
+        : coin !== undefined && !used.has(faceType(wear(readyFace(coin))))
+          ? wear(readyFace(coin))
+          : wear(agentStart(newFace(first.id, otherFaces), first.runtime))
       : undefined
   const botName = nameDraft ?? first?.name ?? "Bot"
 
@@ -116,8 +126,9 @@ export function Setup() {
     setBusy(true)
     setRenameError(undefined)
     try {
-      if (pickFace && !(first.face && sameFace(faceOf(first.face, first.id), pickFace))) {
-        await updateProfile(first.id, { face: pickFace })
+      const worn = first.face && faceOf(first.face, first.id, first.runtime)
+      if (pickFace && !(worn && sameFace(worn, pickFace))) {
+        await updateProfile(first.id, { face: savedFace(pickFace) })
       }
       const name = nameDraft?.trim()
       if (name && name !== first.name) await renameBot(first, name)
@@ -246,8 +257,9 @@ export function Setup() {
               className="grid grid-cols-5 justify-between gap-1.5"
             >
               {READY_FACES.map((f, i) => {
-                const on = sameFace(f, pickFace)
-                const taken = used.has(faceType(f)) && !on
+                const face = wear(readyFace(i))
+                const on = sameFace(face, pickFace)
+                const taken = used.has(faceType(face)) && !on
                 return (
                   <button
                     key={f.name}
@@ -259,7 +271,7 @@ export function Setup() {
                     onClick={() => setCoin(i)}
                     className={`flex size-[52px] items-center justify-center justify-self-center rounded-full disabled:opacity-40 ${on ? "ring-[3px] ring-primary" : ""}`}
                   >
-                    <BotCoin face={f} label={f.name} size={44} still />
+                    <BotCoin face={face} label={f.name} size={44} still />
                   </button>
                 )
               })}
