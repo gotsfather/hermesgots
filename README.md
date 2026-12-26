@@ -43,6 +43,12 @@ Then [get the app](docs/wiki/get-the-app.md) for web, Android or Mac, and enter 
 
 **Never done this before?** The [Quick start](docs/wiki/quick-start.md) explains every step, and how to reach your computer from your phone.
 
+**Already use Claude Code?** The [gots CLI](docs/wiki/gots-cli.md) links it to Gots without Hermes, on Mac or Linux. It does less than Hermes for now:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/gotsfather/hermesgots/main/cli/install.sh | bash
+```
+
 ## Read more
 
 The [wiki](docs/wiki/README.md) has everything else. It's also at [hermesgots.dev/wiki](https://hermesgots.dev/wiki), with search.

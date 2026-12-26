@@ -94,7 +94,9 @@ test("before npm publishing it packs the commit GitHub names now and records it"
     assert.ok(calls.includes("git ls-remote https://github.com/gotsfather/hermesgots.git HEAD"))
     const pack = calls.find((c) => c.startsWith("npm pack"))
     assert.match(pack, new RegExp(`^npm pack --allow-git=all github:gotsfather/hermesgots#${SHA} `))
-    assert.ok(calls.some((c) => /^npm install -g \S+hermesgots-cli-0\.1\.0\.tgz$/.test(c)))
+    assert.ok(
+      calls.some((c) => /^npm install -g --ignore-scripts \S+hermesgots-cli-0\.1\.0\.tgz$/.test(c)),
+    )
     const info = JSON.parse(await readFile(path.join(tools.pkg, "cli", "dist", "build-info.json")))
     assert.equal(info.commit, "c0ffee0")
     assert.match(result.stdout, /Gots CLI v0\.1\.0/)

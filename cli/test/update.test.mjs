@@ -133,7 +133,7 @@ test("before npm publishing it builds from GitHub, installs the package file and
       /^npm pack --allow-git=all github:gotsfather\/hermesgots#c0ffee01{33} --pack-destination \S+ --json$/,
     )
     const install = tools.calls.find((c) => c.startsWith("npm install -g"))
-    assert.match(install, /hermesgots-cli-0\.0\.0\.tgz$/)
+    assert.match(install, /^npm install -g --ignore-scripts \S+hermesgots-cli-0\.0\.0\.tgz$/)
     assert.ok(tools.calls.includes("systemctl --user restart gots.service"))
     assert.match(
       result.message,

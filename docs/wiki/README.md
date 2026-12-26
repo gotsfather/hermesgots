@@ -14,6 +14,7 @@ Everything you need to set up Gots, use it, and fix it when something goes wrong
 
 - [Get the app](get-the-app.md): web, Android and Mac, and what is available today.
 - [Reach your host from anywhere](reach-your-host.md): let your phone talk to your computer safely.
+- [The gots CLI](gots-cli.md): use Claude Code on your computer from Gots, without Hermes.
 - [Bots and hosts](bots-and-hosts.md): add a bot, link another computer, remove one.
 - [Notifications](notifications.md): hear about it when a bot needs you.
 - [Your account](account.md): optional, and what it's for.

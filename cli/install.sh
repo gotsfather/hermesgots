@@ -127,7 +127,9 @@ install_from_github() {
   [ -n "$file" ] || fail "npm pack made no package file."
 
   say "Installing it…"
-  npm install -g "$file"
+  # The package file carries its build, so its prepare script has nothing to do; npm 12 would
+  # otherwise warn that it blocked it.
+  npm install -g --ignore-scripts "$file"
 
   # Record the commit where the build couldn't, for `gots --version`.
   if [ -n "$commit" ]; then
