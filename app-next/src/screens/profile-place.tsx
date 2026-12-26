@@ -334,7 +334,7 @@ export function useProfilePlace(bot: Bot, bots: Bot[], options: ProfilePlaceOpti
   const otherFaces = allProfiles
     ? allProfiles
         .filter((one) => one.id !== bot.id)
-        .map((one) => ({ name: one.name, face: faceOf(one.face, one.id) }))
+        .map((one) => ({ name: one.name, face: faceOf(one.face, one.id, one.runtime) }))
     : others
   // Unlinking a host removes every bot it linked, so the hub can only move to a bot on another host.
   const hostOf = allProfiles && new Map(allProfiles.map((one) => [one.id, one.hostId]))

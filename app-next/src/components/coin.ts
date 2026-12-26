@@ -11,6 +11,7 @@
 import type { CSSProperties } from "react"
 
 import { CATPPUCCIN } from "../lib/catppuccin.ts"
+import type { AgentShape } from "../lib/face.ts"
 import { accentForHue } from "../lib/face-colours.ts"
 
 export { ACCENTS, HUES, accentForHue, accentKeyFor, type AccentName } from "../lib/face-colours.ts"
@@ -98,6 +99,33 @@ export function coinPath(lobes: number, phase: number, amp = 0.075): string {
   }
   return `M${points.join(" L")} Z`
 }
+
+/**
+ * The two outlines only an agent's coin wears (`AGENT_SHAPES` in lib/face.ts), on the same 48 unit
+ * box: Claude's terminal, a window whose title bar holds three dots, and Codex's dewdrop, a soft drop
+ * pointing up. Each says where its eyes sit, since neither body is centred like a disc.
+ */
+export const AGENT_OUTLINES: Record<AgentShape, { d: string; eyeY: number }> = {
+  terminal: { d: "M12 9H36Q41 9 41 14V34Q41 39 36 39H12Q7 39 7 34V14Q7 9 12 9Z", eyeY: 27.4 },
+  dewdrop: {
+    d: "M22.8 8.5Q24 7 25.2 8.5C30.2 14.6 38 20 38 27A14 14 0 0 1 10 27C10 20 17.8 14.6 22.8 8.5Z",
+    eyeY: 25.6,
+  },
+}
+
+/** The terminal's title bar, drawn over its body in a shade of the coin and dotted in its ink. */
+export const TERMINAL_BAR = "M7 17V14Q7 9 12 9H36Q41 9 41 14V17Z"
+export const TERMINAL_DOTS = [11.6, 15.4, 19.2]
+
+/** A face's outline: its agent's own where it has one, else its lobed or plain disc. */
+export function outlineOf(face: { lobes: number; turn: number; shape?: AgentShape }): string {
+  if (face.shape) return AGENT_OUTLINES[face.shape].d
+  return coinPath(face.lobes, face.turn, face.lobes ? 0.075 : 0)
+}
+
+/** Where a face's eyes sit on the 48 unit box. */
+export const eyeLineOf = (face: { shape?: AgentShape }) =>
+  face.shape ? AGENT_OUTLINES[face.shape].eyeY : 22.4
 
 const fix = (v: number) => v.toFixed(3)
 

@@ -34,7 +34,7 @@ npm install -g @hermesgots/cli
 npm install -g https://github.com/gotsfather/hermesgots
 ```
 
-To update an installed gots later, run `gots update`. It installs the latest version, from GitHub until `@hermesgots/cli` is on npm and from npm after that, and restarts the background service if you installed one. `--from github --ref <branch>` installs a branch, and a copy run from a checkout is told to `git pull` instead.
+`gots --version` prints the version and its commit (`Gots CLI v0.1.0 · abc1234`), when it was built and where it was installed from. To update an installed gots later, run `gots update`. It installs the latest version, from GitHub until `@hermesgots/cli` is on npm and from npm after that, and restarts the background service if you installed one. `--from github --ref <branch>` installs a branch, and a copy run from a checkout is told to `git pull` instead.
 
 From a local checkout:
 

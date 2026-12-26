@@ -12,6 +12,19 @@ export type Finish = (typeof FINISHES)[number]
 
 export const LOBES = [0, 5, 6, 7, 8, 9] as const
 
+/** The agent a bot runs on, where its host says: none is Hermes. */
+export type AgentRuntime = "claude" | "codex"
+
+/**
+ * The outlines no ordinary coin can take: each belongs to one agent, so a Claude or Codex bot reads
+ * as one at a glance. The bot's runtime gives it, never a pick, so it is never saved with the face.
+ */
+export const AGENT_SHAPES = { claude: "terminal", codex: "dewdrop" } as const
+export type AgentShape = (typeof AGENT_SHAPES)[AgentRuntime]
+
+/** The finish an agent's coin starts with; the owner can change it like any other bot's. */
+const AGENT_FINISHES: Record<AgentRuntime, Finish> = { claude: "clay", codex: "matte" }
+
 export interface Face {
   /** 0–359, the coin's colour. */
   hue: number
@@ -22,6 +35,26 @@ export interface Face {
   turn: number
   eyes: Eyes
   finish: Finish
+  /** An agent's own outline, from the bot's runtime; it replaces `lobes` and is never saved. */
+  shape?: AgentShape
+}
+
+/** The agent's outline for a runtime, or none for a Hermes bot. */
+export function agentShape(runtime: unknown): AgentShape | undefined {
+  return runtime === "claude" || runtime === "codex" ? AGENT_SHAPES[runtime] : undefined
+}
+
+/** A new face for a bot on a runtime: an agent's coin starts in that agent's finish. */
+export function agentStart(face: Face, runtime: unknown): Face {
+  return runtime === "claude" || runtime === "codex"
+    ? { ...face, finish: AGENT_FINISHES[runtime] }
+    : face
+}
+
+/** The face as it is saved: its runtime's outline is drawn, not kept. */
+export function savedFace(face: Face): Face {
+  const { shape: _shape, ...saved } = face
+  return saved
 }
 
 /** A ready face without its palette name, so only face fields are ever saved. */
@@ -56,9 +89,18 @@ export function defaultFace(id: string): Face {
   return readyFace(hashId(id) % READY_FACES.length)
 }
 
-/** A synced value read field by field, so a record from another build can never draw a broken coin. */
-export function faceOf(value: unknown, id: string): Face {
-  const fallback = defaultFace(id)
+/**
+ * A synced value read field by field, so a record from another build can never draw a broken coin.
+ * A Claude or Codex bot's runtime gives it its agent's outline: a saved record can never claim one.
+ */
+export function faceOf(value: unknown, id: string, runtime?: unknown): Face {
+  const shape = agentShape(runtime)
+  const read = readFace(value, id, runtime)
+  return shape ? { ...read, shape } : read
+}
+
+function readFace(value: unknown, id: string, runtime: unknown): Face {
+  const fallback = agentStart(defaultFace(id), runtime)
   if (!value || typeof value !== "object") return fallback
   const v = value as Record<string, unknown>
   const num = (x: unknown, min: number, max: number) =>
@@ -84,6 +126,7 @@ export function sameFace(a: Face, b: Face) {
     a.lobes === b.lobes &&
     a.turn === b.turn &&
     a.eyes === b.eyes &&
-    a.finish === b.finish
+    a.finish === b.finish &&
+    a.shape === b.shape
   )
 }

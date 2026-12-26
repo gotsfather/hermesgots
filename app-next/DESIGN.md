@@ -661,6 +661,11 @@ One base radius, `0.625rem`, and the steps the redesign uses:
   `{rounded.2xl}` 16px for the work line and a menu.
 - A bot's coin is a circle, or a scalloped disc with 5 to 9 lobes. Its shape is part of the bot's
   look, not a radius token.
+- A Claude or Codex bot wears its agent's own outline instead, which no other coin can take:
+  Claude's is a terminal window with a title bar of three dots, and Codex's a dewdrop pointing up.
+  The outline comes from the bot's runtime as its host reports it, so the face maker offers no shape
+  for those bots; colour, eyes, finish and tone stay the owner's. A new Claude coin starts in clay
+  and a new Codex coin in matte.
 
 ## Navigation history
 

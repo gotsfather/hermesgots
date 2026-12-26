@@ -194,7 +194,7 @@ export function GuidesBotPicker({
           key={p.id}
           title={p.name}
           sub={hostLabel(p.baseUrl)}
-          lead={<BotCoin face={faceOf(p.face, p.id)} label={p.name} size={36} still />}
+          lead={<BotCoin face={faceOf(p.face, p.id, p.runtime)} label={p.name} size={36} still />}
           onClick={() => onPick(p)}
         />
       ))}

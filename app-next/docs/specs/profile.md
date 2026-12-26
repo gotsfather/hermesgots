@@ -127,6 +127,8 @@ The board's own measures and rules for this screen, as the canvas wrote them.
 - The same coin as every other screen: a lobed disc in the bot’s colour with eyes (DESIGN.md, Bot coins).
 - A colour, eyes, a finish, a shape and a tone, each a row of 44 px or larger radios with a name.
 - Shuffle picks a new look and also turns the coin’s edge.
+- A Claude or Codex bot wears its agent’s own outline, a terminal or a dewdrop, so its maker has no
+  shape row and Shuffle keeps the outline; its colour, eyes, finish and tone are picked as on any coin.
 - A look another bot already wears says so, since a new look should be one no other bot has.
 - Save keeps it on the bot’s profile, synced to every device. Cancel leaves it as it was.
 
