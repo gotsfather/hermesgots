@@ -4,9 +4,12 @@ import {
   DEFAULT_MAX_CLIENT_QUEUE,
   DEFAULT_MAX_OPEN_STREAMS,
   DEFAULT_MAX_RUNNING_AGENTS,
+  InvalidRunInputError,
+  UnsupportedAttachmentError,
   isTerminalEventName,
   isTerminalRunStatus,
   pageTranscriptRows,
+  parseRunInput,
   titleFromOpener,
   type ApprovalChoice,
   type Clock,
@@ -23,6 +26,7 @@ import {
 } from "../model/runs.ts"
 import { readProcessStartId } from "../store/fs.ts"
 import { HostStore } from "../store/host-store.ts"
+import { QueueStore, type QueuedAttachment, type QueuedItem } from "./queue.ts"
 import { RunStore } from "./store.ts"
 
 export class RunError extends Error {
@@ -84,6 +88,7 @@ export interface RunSnapshotResponse {
 export interface RunSupervisorOptions {
   hostStore: HostStore
   runStore: RunStore
+  queueStore?: QueueStore
   agents: Partial<Record<"claude" | "codex", Agent>>
   clock: Clock
   maxRunningAgents?: number
@@ -128,9 +133,13 @@ function runKey(profile: string, runId: string): string {
   return `${profile}\0${runId}`
 }
 
+const TODO_TOOLS = new Set(["todo_list", "todo"])
+const TODO_STATUSES = new Set(["pending", "in_progress", "completed", "cancelled"])
+
 export class RunSupervisor {
   #hostStore: HostStore
   #runStore: RunStore
+  #queueStore: QueueStore
   #agents: Partial<Record<"claude" | "codex", Agent>>
   #clock: Clock
   #maxRunningAgents: number
@@ -144,11 +153,13 @@ export class RunSupervisor {
   #reservedSessions = new Set<string>()
   #reservedSlots = 0
   #endedByProfile = new Map<string, Map<string, number>>()
+  #dispatching = new Set<string>()
   #openStreams = 0
 
   constructor(options: RunSupervisorOptions) {
     this.#hostStore = options.hostStore
     this.#runStore = options.runStore
+    this.#queueStore = options.queueStore ?? new QueueStore(options.runStore.home, options.clock)
     this.#agents = options.agents
     this.#clock = options.clock
     this.#maxRunningAgents = options.maxRunningAgents ?? DEFAULT_MAX_RUNNING_AGENTS
@@ -239,10 +250,12 @@ export class RunSupervisor {
           lastSeq: nextSeq,
         }
         await this.#runStore.writeRunMeta(profile, updated)
+        await this.#queueStore.setPaused(profile, meta.sessionId, true)
         this.#recordEnded(profile, meta.sessionId, now)
       }
     }
     await this.pruneOldEvents()
+    await this.#sweepWaitingQueues()
   }
 
   async pruneOldEvents(): Promise<number> {
@@ -446,6 +459,7 @@ export class RunSupervisor {
             await this.#runStore.setIdempotencyRun(profile, idempotencyKey, runId)
           }
           await this.#runStore.appendRow(profile, sessionId, { role: "user", content: prompt })
+          await this.#queueStore.setPaused(profile, sessionId, false)
           if (idempotencyKey && idemKey) {
             this.#idempotencyCache.set(idemKey, runId)
           }
@@ -509,6 +523,9 @@ export class RunSupervisor {
               }
             }
 
+            if (status !== "completed") {
+              await this.#queueStore.setPaused(profile, sessionId, true)
+            }
             await this.#runStore.writeRunMeta(profile, active.meta)
             await this.#emit(active, {
               event: eventName,
@@ -527,6 +544,14 @@ export class RunSupervisor {
             }
             this.#activeBySession.delete(sKey)
             this.#activeByRun.delete(runKey(profile, runId))
+            void (async () => {
+              if (status === "completed") {
+                await this.#dispatchNext(profile, sessionId)
+              }
+              await this.#sweepWaitingQueues()
+            })().catch((err) => {
+              console.error("[gots] failed to sweep waiting queues:", err)
+            })
           }
         }
 
@@ -577,6 +602,33 @@ export class RunSupervisor {
                 tool_call_id: ev.toolCallId,
                 ...(ev.preview !== undefined ? { preview: ev.preview } : {}),
               })
+              return
+            case "tool_batch_started":
+              if (ev.calls.length === 0) return
+              await this.#runStore.appendRow(profile, sessionId, {
+                role: "assistant",
+                content: active.pendingText,
+                tool_calls: ev.calls.map((call) => ({
+                  id: call.toolCallId,
+                  function: {
+                    name: call.tool,
+                    arguments: call.argumentsJson,
+                  },
+                })),
+                ...(active.pendingReasoning ? { reasoning: active.pendingReasoning } : {}),
+                finish_reason: "tool_calls",
+              })
+              active.emittedAssistantRow = true
+              active.pendingText = ""
+              active.pendingReasoning = ""
+              for (const call of ev.calls) {
+                await this.#emit(active, {
+                  event: "tool.started",
+                  tool: call.tool,
+                  tool_call_id: call.toolCallId,
+                  ...(call.preview !== undefined ? { preview: call.preview } : {}),
+                })
+              }
               return
             case "tool_completed":
               await this.#runStore.appendRow(profile, sessionId, {
@@ -1040,6 +1092,251 @@ export class RunSupervisor {
       waking: {},
       ran_out: {},
     }
+  }
+
+  async #sweepWaitingQueues(): Promise<void> {
+    for (const profile of await this.#profiles()) {
+      if (this.#activeByRun.size + this.#reservedSlots >= this.#maxRunningAgents) break
+      const sessions = await this.#queueStore.listWaitingSessions(profile)
+      for (const sessionId of sessions) {
+        if (this.#activeByRun.size + this.#reservedSlots >= this.#maxRunningAgents) return
+        const sKey = sessionKey(profile, sessionId)
+        if (this.#activeBySession.has(sKey) || this.#reservedSessions.has(sKey)) continue
+        await this.#dispatchNext(profile, sessionId)
+      }
+    }
+  }
+
+  async #dispatchNext(profile: string, sessionId: string): Promise<void> {
+    const sKey = sessionKey(profile, sessionId)
+    if (this.#dispatching.has(sKey) || this.#activeBySession.has(sKey)) return
+    this.#dispatching.add(sKey)
+    try {
+      const { head, paused } = await this.#queueStore.peekHead(profile, sessionId)
+      if (!head || paused || this.#activeBySession.has(sKey)) return
+      let prompt: string
+      try {
+        prompt = parseRunInput(head.body)
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Invalid queued message."
+        await this.#queueStore.markError(profile, sessionId, head.id, msg, true)
+        return
+      }
+      const model =
+        typeof head.body.model === "string" && head.body.model.trim()
+          ? head.body.model.trim()
+          : undefined
+      try {
+        const { run_id } = await this.startRun({
+          profile,
+          sessionId,
+          prompt,
+          idempotencyKey: head.id,
+          model,
+        })
+        await this.#queueStore.markSent(profile, sessionId, head.id, run_id)
+      } catch (err) {
+        if (err instanceof RunError && (err.code === "session_busy" || err.status === 429)) {
+          return
+        }
+        const msg = err instanceof Error ? err.message : "Could not start queued message."
+        await this.#queueStore.markError(profile, sessionId, head.id, msg, true)
+      }
+    } finally {
+      this.#dispatching.delete(sKey)
+    }
+  }
+
+  async #statusOfRun(profile: string, runId: string): Promise<RunStatus | undefined> {
+    const active = this.#activeByRun.get(runKey(profile, runId))
+    if (active) return active.meta.status
+    const stored = await this.#runStore.readRunMeta(profile, runId)
+    return stored?.status
+  }
+
+  async getQueue(profile: string, sessionId: string) {
+    const found = await this.#queueStore.readQueue(profile, sessionId)
+    const sent = await Promise.all(
+      found.sent.map(async (item) => ({
+        ...item,
+        run_status: item.run_id ? ((await this.#statusOfRun(profile, item.run_id)) ?? null) : null,
+      })),
+    )
+    return {
+      object: "gots.queue",
+      items: found.items,
+      sent,
+      paused: found.paused,
+    }
+  }
+
+  async enqueueMessage(
+    profile: string,
+    sessionId: string,
+    text: string,
+    attachments: QueuedAttachment[],
+    body: Record<string, unknown>,
+  ): Promise<QueuedItem> {
+    const item = await this.#queueStore.enqueue(profile, sessionId, text, attachments, body)
+    if (!this.#activeBySession.has(sessionKey(profile, sessionId))) {
+      void this.#dispatchNext(profile, sessionId)
+    }
+    return item
+  }
+
+  async removeQueued(profile: string, sessionId: string, itemId: string): Promise<boolean> {
+    return this.#queueStore.remove(profile, sessionId, itemId)
+  }
+
+  async promoteQueued(profile: string, sessionId: string, itemId: string): Promise<boolean> {
+    const ok = await this.#queueStore.promote(profile, sessionId, itemId)
+    if (ok && !this.#activeBySession.has(sessionKey(profile, sessionId))) {
+      void this.#dispatchNext(profile, sessionId)
+    }
+    return ok
+  }
+
+  async steerRun(
+    profile: string,
+    runId: string,
+    text: string,
+  ): Promise<{ steered: boolean; requeued?: boolean }> {
+    const trimmed = text.trim()
+    if (!trimmed) {
+      throw new RunError("Steer text cannot be empty.", 400, "invalid_request")
+    }
+    const active = this.#activeByRun.get(runKey(profile, runId))
+    if (!active || active.terminalEmitted || active.meta.status !== "running") {
+      throw new RunError("The reply isn't running, so it can't be steered.", 409, "not_running")
+    }
+    const accepted = active.handle?.steer ? await active.handle.steer(trimmed) : false
+    if (!accepted) {
+      await this.#queueStore.requeueUnreadSteer(profile, active.meta.sessionId, runId, trimmed)
+      return { steered: false, requeued: true }
+    }
+    await this.#runStore.appendRow(profile, active.meta.sessionId, {
+      role: "user",
+      content: trimmed,
+    })
+    return { steered: true }
+  }
+
+  async steerQueued(profile: string, sessionId: string, itemId: string) {
+    const active = this.#activeBySession.get(sessionKey(profile, sessionId))
+    if (!active || active.terminalEmitted || active.meta.status !== "running") {
+      throw new RunError("The reply isn't running, so it can't be steered.", 409, "not_running")
+    }
+    const item = await this.#queueStore.take(profile, sessionId, itemId)
+    if (!item) {
+      throw new RunError("That message isn't waiting any more.", 404, "not_found")
+    }
+    let said: string
+    try {
+      said = item.text.trim() || parseRunInput(item.body).trim()
+    } catch (err) {
+      await this.#queueStore.putBack(profile, sessionId, item)
+      if (err instanceof UnsupportedAttachmentError || err instanceof InvalidRunInputError) {
+        throw new RunError("Only text can steer a reply.", 409, "invalid_steer")
+      }
+      throw err
+    }
+    try {
+      const outcome = await this.steerRun(profile, active.meta.runId, said)
+      return {
+        object: "gots.queue.steered",
+        id: item.id,
+        run_id: active.meta.runId,
+        text: said,
+        ...(outcome.requeued ? { requeued: true } : {}),
+      }
+    } catch (err) {
+      await this.#queueStore.putBack(profile, sessionId, item)
+      throw err
+    }
+  }
+
+  async listModels(profile: string) {
+    const profileCfg = await this.#hostStore.getProfile(profile)
+    if (!profileCfg) {
+      throw new RunError("Profile not found.", 404, "not_found")
+    }
+    const agent = this.#agents[profileCfg.agent]
+    const listed = agent?.listModels ? await agent.listModels() : []
+    const models = listed.map((m) => m.id)
+    const defaultModel = listed.find((m) => m.isDefault)?.id ?? models[0]
+    const name = profileCfg.agent === "claude" ? "Claude" : "Codex"
+    return {
+      model: defaultModel,
+      provider: profileCfg.agent,
+      providers: models.length > 0 ? [{ slug: profileCfg.agent, name, models }] : [],
+    }
+  }
+
+  async getSessionTodos(profile: string, sessionId: string) {
+    const rows = await this.#runStore.readRows(profile, sessionId)
+    let calls = new Map<string, boolean>()
+    let found: {
+      revision: number
+      todos: Array<{ id: string; content: string; status: string; parent?: string; depth: number }>
+      progress: { done: number; total: number }
+    } | null = null
+    for (const row of rows) {
+      if (row.role === "user") {
+        calls = new Map()
+        continue
+      }
+      if (row.role === "assistant") {
+        calls = new Map()
+        for (const call of row.tool_calls ?? []) {
+          if (call.id && TODO_TOOLS.has(call.function.name)) {
+            calls.set(call.id, true)
+          }
+        }
+        continue
+      }
+      if (row.role !== "tool" || !row.tool_call_id || !calls.get(row.tool_call_id)) continue
+      try {
+        const parsed = JSON.parse(row.content) as {
+          todos?: unknown
+          revision?: unknown
+        }
+        if (!Array.isArray(parsed.todos)) continue
+        const todos = parsed.todos.flatMap((raw) => {
+          if (!raw || typeof raw !== "object") return []
+          const rec = raw as Record<string, unknown>
+          const id = rec.id
+          const content = rec.content
+          const status = rec.status
+          if (
+            (typeof id !== "string" && typeof id !== "number") ||
+            typeof content !== "string" ||
+            typeof status !== "string" ||
+            !TODO_STATUSES.has(status)
+          ) {
+            return []
+          }
+          return [
+            {
+              id: String(id),
+              content,
+              status,
+              ...(typeof rec.parent === "string" || typeof rec.parent === "number"
+                ? { parent: String(rec.parent) }
+                : {}),
+              depth: 0,
+            },
+          ]
+        })
+        const counted = todos.filter((t) => t.status !== "cancelled")
+        const done = counted.filter((t) => t.status === "completed").length
+        const revision =
+          typeof parsed.revision === "number" && parsed.revision >= 0 ? parsed.revision : 0
+        found = { revision, todos, progress: { done, total: counted.length } }
+      } catch {
+        // Ignore unparseable tool results.
+      }
+    }
+    return found ?? { revision: null, todos: null, progress: null }
   }
 
   async shutdown(): Promise<void> {

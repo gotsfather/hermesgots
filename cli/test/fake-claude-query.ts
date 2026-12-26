@@ -17,6 +17,7 @@ export interface RecordedClaudeCall {
   settingSources?: string[]
   includePartialMessages?: boolean
   persistSession?: boolean
+  env?: Record<string, string | undefined>
 }
 
 export interface RecordedPermissionResponse {
@@ -160,19 +161,27 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
       settingSources: opts.settingSources ? [...opts.settingSources] : undefined,
       includePartialMessages: opts.includePartialMessages,
       persistSession: opts.persistSession,
+      env: opts.env ? { ...opts.env } : undefined,
     })
 
     const out = new AsyncMessageQueue()
     let closed = false
     let interruptWake: (() => void) | undefined
     let interruptedThisTurn = false
+    let runningTurn = false
+    let inputDone = false
+    const pendingSteers: string[] = []
+    const incomingTurns: string[] = []
+    let wakeInput: (() => void) | undefined
     activeSessions += 1
 
     const finishSession = () => {
       if (closed) return
       closed = true
+      inputDone = true
       activeSessions = Math.max(0, activeSessions - 1)
       interruptWake?.()
+      wakeInput?.()
       out.end()
     }
 
@@ -521,8 +530,166 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
           total += chunk
           emitTextDelta(chunk, msgId)
           await sleep(fakeOptions.slowDelayMs ?? 40)
+          while (pendingSteers.length > 0) {
+            const steerText = pendingSteers.shift()!
+            const addon = ` [steered: ${steerText}]`
+            total += addon
+            emitTextDelta(addon, msgId)
+          }
         }
         if (!closed && !interruptedThisTurn) emitSuccessResult(total)
+        return
+      }
+
+      if (prompt.includes("todo-check")) {
+        const toolUseId = `toolu_${randomUUID().slice(0, 8)}`
+        emitToolUseAndResult(
+          toolUseId,
+          "TodoWrite",
+          {
+            todos: [
+              { content: "Read code", status: "completed", activeForm: "Reading code" },
+              { content: "Write tests", status: "in_progress", activeForm: "Writing tests" },
+              { content: "Ship PR", status: "pending", activeForm: "Shipping PR" },
+            ],
+          },
+          "Todos have been modified successfully.",
+        )
+        const reply = "Updated task list."
+        emitTextDelta(reply, msgId)
+        emitSuccessResult(reply)
+        return
+      }
+
+      if (prompt === "late-steer-queued-turn") {
+        emitTextDelta("First half.", msgId)
+        out.push({
+          type: "result",
+          subtype: "success",
+          is_error: false,
+          duration_ms: 10,
+          duration_api_ms: 10,
+          num_turns: 1,
+          result: "First half.",
+          queued_turn_count: 1,
+          stop_reason: "end_turn",
+          total_cost_usd: 0,
+          session_id: sessionId,
+          usage: {
+            input_tokens: 10,
+            cache_creation_input_tokens: 0,
+            cache_read_input_tokens: 0,
+            output_tokens: 5,
+          },
+          modelUsage: {},
+          permission_denials: [],
+          uuid: randomUUID(),
+        } as unknown as SDKMessage)
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        const msgId2 = `msg_${randomUUID().slice(0, 8)}`
+        emitTextDelta(" Steered half.", msgId2)
+        out.push({
+          type: "result",
+          subtype: "success",
+          is_error: false,
+          duration_ms: 10,
+          duration_api_ms: 10,
+          num_turns: 1,
+          result: " Steered half.",
+          queued_turn_count: 0,
+          stop_reason: "end_turn",
+          total_cost_usd: 0,
+          session_id: sessionId,
+          usage: {
+            input_tokens: 5,
+            cache_creation_input_tokens: 0,
+            cache_read_input_tokens: 0,
+            output_tokens: 4,
+          },
+          modelUsage: {},
+          permission_denials: [],
+          uuid: randomUUID(),
+        } as unknown as SDKMessage)
+        return
+      }
+
+      if (prompt === "task-tools-check") {
+        emitToolUseAndResult(
+          `toolu_${randomUUID().slice(0, 8)}`,
+          "TaskCreate",
+          { subject: "Build feature" },
+          "Task #1 created successfully.",
+        )
+        emitToolUseAndResult(
+          `toolu_${randomUUID().slice(0, 8)}`,
+          "TaskCreate",
+          { subject: "Write docs" },
+          "Task #2 created successfully.",
+        )
+        emitToolUseAndResult(
+          `toolu_${randomUUID().slice(0, 8)}`,
+          "TaskUpdate",
+          { taskId: "1", status: "completed" },
+          "Updated task #1 status.",
+        )
+        const reply = "Tasks updated."
+        emitTextDelta(reply, msgId)
+        emitSuccessResult(reply)
+        return
+      }
+
+      if (prompt === "parallel-todo-and-bash") {
+        const todoId = `toolu_${randomUUID().slice(0, 8)}`
+        const bashId = `toolu_${randomUUID().slice(0, 8)}`
+        out.push({
+          type: "assistant",
+          message: {
+            id: msgId,
+            type: "message",
+            role: "assistant",
+            model: opts.model ?? "claude-opus-5-5",
+            content: [
+              {
+                type: "tool_use",
+                id: todoId,
+                name: "TodoWrite",
+                input: {
+                  todos: [
+                    { content: "Parallel step 1", status: "completed" },
+                    { content: "Parallel step 2", status: "pending" },
+                  ],
+                },
+              },
+              {
+                type: "tool_use",
+                id: bashId,
+                name: "Bash",
+                input: { command: "echo hi" },
+              },
+            ],
+            stop_reason: "tool_use",
+            stop_sequence: null,
+          },
+          parent_tool_use_id: null,
+          uuid: randomUUID(),
+          session_id: sessionId,
+        } as unknown as SDKMessage)
+        out.push({
+          type: "user",
+          message: {
+            role: "user",
+            content: [
+              { type: "tool_result", tool_use_id: todoId, content: "Todos updated." },
+              { type: "tool_result", tool_use_id: bashId, content: "hi" },
+            ],
+          },
+          parent_tool_use_id: null,
+          uuid: randomUUID(),
+          session_id: sessionId,
+        } as unknown as SDKMessage)
+        const reply = "Done"
+        emitTextDelta(reply, `msg_${randomUUID().slice(0, 8)}`)
+        emitSuccessResult(reply)
         return
       }
 
@@ -700,12 +867,47 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
     void (async () => {
       try {
         if (typeof params.prompt === "string") {
+          runningTurn = true
           await runTurn(params.prompt)
+          runningTurn = false
         } else {
-          for await (const msg of params.prompt) {
-            if (closed) break
-            await runTurn(userTextOf(msg))
+          const promptStream = params.prompt
+          const readerDone = (async () => {
+            try {
+              for await (const msg of promptStream) {
+                if (closed) break
+                const text = userTextOf(msg)
+                if (runningTurn) {
+                  pendingSteers.push(text)
+                } else {
+                  incomingTurns.push(text)
+                  wakeInput?.()
+                }
+              }
+            } finally {
+              inputDone = true
+              wakeInput?.()
+            }
+          })()
+
+          while (!closed) {
+            if (incomingTurns.length === 0) {
+              if (inputDone) break
+              await new Promise<void>((resolve) => {
+                wakeInput = resolve
+              })
+              wakeInput = undefined
+              continue
+            }
+            const nextPrompt = incomingTurns.shift()!
+            runningTurn = true
+            try {
+              await runTurn(nextPrompt)
+            } finally {
+              runningTurn = false
+            }
           }
+          await readerDone
         }
       } catch (err) {
         out.fail(err)
@@ -733,6 +935,34 @@ export function createFakeClaudeQuery(fakeOptions: FakeClaudeOptions = {}) {
         interruptedThisTurn = true
         interruptWake?.()
         return undefined
+      },
+      async supportedModels() {
+        return [
+          {
+            value: "default",
+            resolvedModel: "claude-opus-5-5",
+            displayName: "Default (recommended)",
+            description: "Opus 5.5",
+          },
+          {
+            value: "opus",
+            resolvedModel: "claude-opus-5-5",
+            displayName: "Opus 5.5",
+            description: "For complex work",
+          },
+          {
+            value: "sonnet",
+            resolvedModel: "claude-sonnet-5",
+            displayName: "Sonnet",
+            description: "Balanced",
+          },
+          {
+            value: "haiku",
+            resolvedModel: "claude-haiku-5-5",
+            displayName: "Haiku",
+            description: "Fast",
+          },
+        ]
       },
       close() {
         finishSession()

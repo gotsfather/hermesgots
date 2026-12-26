@@ -40,6 +40,10 @@ export function idempotencyPath(home: string, profileName: string): string {
   return path.join(profileDir(home, profileName), "idempotency.json")
 }
 
+export function queuePath(home: string, profileName: string): string {
+  return path.join(profileDir(home, profileName), "queue.json")
+}
+
 export function sessionsRoot(home: string, profileName: string): string {
   return path.join(profileDir(home, profileName), "sessions")
 }

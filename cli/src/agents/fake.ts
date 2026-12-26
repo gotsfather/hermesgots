@@ -13,8 +13,11 @@ export class FakeAgent implements Agent {
   startTurn(request: TurnRequest, callbacks: TurnCallbacks): AgentTurnHandle {
     this.lastRequest = request
     let stopped = false
+    let finished = false
     let child: ChildProcess | undefined
     let finishWait: (() => void) | undefined
+    const pendingSteers: string[] = []
+    const canSteer = !request.prompt.includes("slow-no-steer")
 
     const killChild = () => {
       if (child && !child.killed) {
@@ -31,6 +34,11 @@ export class FakeAgent implements Agent {
       stopped = true
       killChild()
       finishWait?.()
+    }
+    const steer = async (text: string): Promise<boolean> => {
+      if (!canSteer || finished || stopped || callbacks.isStopping()) return false
+      pendingSteers.push(text)
+      return true
     }
     this.#activeStops.add(stop)
 
@@ -90,7 +98,7 @@ export class FakeAgent implements Agent {
           return
         }
 
-        if (prompt === "slow-stream") {
+        if (prompt === "slow-stream" || prompt === "slow-no-steer") {
           const chunks = ["Part 1. ", "Part 2. ", "Part 3. ", "Part 4."]
           let out = ""
           for (const chunk of chunks) {
@@ -101,6 +109,12 @@ export class FakeAgent implements Agent {
             out += chunk
             await callbacks.emit({ type: "delta", text: chunk })
             await sleep(40)
+            while (pendingSteers.length > 0) {
+              const s = pendingSteers.shift()!
+              const addon = ` [steered: ${s}]`
+              out += addon
+              await callbacks.emit({ type: "delta", text: addon })
+            }
           }
           await callbacks.emit({
             type: "completed",
@@ -155,12 +169,20 @@ export class FakeAgent implements Agent {
           sessionId: agentSessionId,
         })
       } finally {
+        finished = true
         killChild()
         this.#activeStops.delete(stop)
       }
     })()
 
-    return { done, stop }
+    return { done, stop, steer }
+  }
+
+  async listModels() {
+    return [
+      { id: "fake-default", displayName: "Fake Default", isDefault: true },
+      { id: "fake-fast", displayName: "Fake Fast" },
+    ]
   }
 
   async shutdown(): Promise<void> {

@@ -372,7 +372,7 @@ export function createApp(options: CreateAppOptions): Hono {
         run_submission: Boolean(supervisor),
         run_events_sse: Boolean(supervisor),
         run_stop: Boolean(supervisor),
-        run_steer: false,
+        run_steer: Boolean(supervisor),
         model_options: false,
         chat_completions: false,
         chat_completions_streaming: false,
@@ -678,6 +678,191 @@ export function createApp(options: CreateAppOptions): Hono {
   app.post(`${PLUGIN_PREFIX}/sessions/:id/attachments`, (c) => handleRefuseAttachment(c, "default"))
   app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/attachments`, (c) =>
     handleRefuseAttachment(c, c.req.param("profile")),
+  )
+
+  // Run steer
+  const handleSteerRun = async (c: Context, profileName: string, runId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(runId)
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      const text =
+        typeof body.input === "string" ? body.input : typeof body.text === "string" ? body.text : ""
+      return c.json(await sup.steerRun(profileName, runId, text))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.post("/v1/runs/:id/steer", (c) => handleSteerRun(c, "default", c.req.param("id")))
+  app.post("/p/:profile/v1/runs/:id/steer", (c) =>
+    handleSteerRun(c, c.req.param("profile"), c.req.param("id")),
+  )
+
+  // Model options
+  const handleModelOptions = async (c: Context, profileName: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      return c.json(await sup.listModels(profileName))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.get("/api/model/options", (c) => handleModelOptions(c, "default"))
+  app.get("/p/:profile/api/model/options", (c) => handleModelOptions(c, c.req.param("profile")))
+
+  // Queue routes
+  const handleGetQueue = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(sessionId)
+      return c.json(await sup.getQueue(profileName, sessionId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleAddQueue = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(sessionId)
+      const body = await readBoundedJson(c, MAX_SYNC_DOC_BYTES)
+      const attachments = body.attachments ?? []
+      if (!Array.isArray(attachments)) {
+        return errorJson(c, "attachments must be a list", 400, { code: "invalid_request" })
+      }
+      if (attachments.length > 0) {
+        return errorJson(c, "Attachments are not supported by this host yet.", 400, {
+          code: "unsupported_attachments",
+        })
+      }
+      if (!isPlainObject(body.body)) {
+        return errorJson(c, "body must be the run request", 400, { code: "invalid_request" })
+      }
+      const text = typeof body.text === "string" ? body.text : ""
+      // Validate run body immediately so attachment markers are refused at queue time.
+      parseRunInput(body.body)
+      const item = await sup.enqueueMessage(profileName, sessionId, text, [], body.body)
+      return c.json({ object: "gots.queued", item })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleRemoveQueue = async (
+    c: Context,
+    profileName: string,
+    sessionId: string,
+    itemId: string,
+  ) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(sessionId)
+      const removed = await sup.removeQueued(profileName, sessionId, itemId)
+      return c.json({ object: "gots.queue.removed", removed })
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleSendQueue = async (
+    c: Context,
+    profileName: string,
+    sessionId: string,
+    itemId: string,
+  ) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(sessionId)
+      const promoted = await sup.promoteQueued(profileName, sessionId, itemId)
+      if (!promoted) {
+        return errorJson(c, "That message isn't waiting any more.", 404, { code: "not_found" })
+      }
+      return c.json(await sup.getQueue(profileName, sessionId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  const handleSteerQueue = async (
+    c: Context,
+    profileName: string,
+    sessionId: string,
+    itemId: string,
+  ) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(sessionId)
+      return c.json(await sup.steerQueued(profileName, sessionId, itemId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.get(`${PLUGIN_PREFIX}/sessions/:id/queue`, (c) =>
+    handleGetQueue(c, "default", c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/sessions/:id/queue`, (c) =>
+    handleAddQueue(c, "default", c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/sessions/:id/queue/:itemId/remove`, (c) =>
+    handleRemoveQueue(c, "default", c.req.param("id"), c.req.param("itemId")),
+  )
+  app.post(`${PLUGIN_PREFIX}/sessions/:id/queue/:itemId/send`, (c) =>
+    handleSendQueue(c, "default", c.req.param("id"), c.req.param("itemId")),
+  )
+  app.post(`${PLUGIN_PREFIX}/sessions/:id/queue/:itemId/steer`, (c) =>
+    handleSteerQueue(c, "default", c.req.param("id"), c.req.param("itemId")),
+  )
+  app.get(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/queue`, (c) =>
+    handleGetQueue(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/queue`, (c) =>
+    handleAddQueue(c, c.req.param("profile"), c.req.param("id")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/queue/:itemId/remove`, (c) =>
+    handleRemoveQueue(c, c.req.param("profile"), c.req.param("id"), c.req.param("itemId")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/queue/:itemId/send`, (c) =>
+    handleSendQueue(c, c.req.param("profile"), c.req.param("id"), c.req.param("itemId")),
+  )
+  app.post(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/queue/:itemId/steer`, (c) =>
+    handleSteerQueue(c, c.req.param("profile"), c.req.param("id"), c.req.param("itemId")),
+  )
+
+  // Session todos
+  const handleGetTodos = async (c: Context, profileName: string, sessionId: string) => {
+    const auth = await requireProfileKey(c, profileName)
+    if (!auth.ok) return auth.response
+    const sup = requireSupervisor(c)
+    if (sup instanceof Response) return sup
+    try {
+      validateSessionId(sessionId)
+      return c.json(await sup.getSessionTodos(profileName, sessionId))
+    } catch (err) {
+      return handleRunError(c, err)
+    }
+  }
+  app.get(`${PLUGIN_PREFIX}/sessions/:id/todos`, (c) =>
+    handleGetTodos(c, "default", c.req.param("id")),
+  )
+  app.get(`${PLUGIN_PREFIX}/p/:profile/sessions/:id/todos`, (c) =>
+    handleGetTodos(c, c.req.param("profile"), c.req.param("id")),
   )
 
   return app
