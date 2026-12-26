@@ -21,7 +21,7 @@ Paths below are relative to `cli/` unless prefixed with `app-next/` or `docs/`. 
 ## Contract and tests
 
 - `app-next/` parsers are the contract authority. Only `.mjs` tests under `cli/test/` import `app-next/src/` parsers directly (`cli/src/` must never import from `app-next/`).
-- Features advertised on `/api/plugins/gots/info`: `sync_host`, `profiles_list`, `chats`, `read_sync`, `draft_text`, `projects`, `closes`, `cron_runs`, `routine_edit`, and on a Claude profile only `skills` and `skills_view` (plus `runtime: "claude" | "codex"`). A Codex profile's skills routes answer 501.
+- Features advertised on `/api/plugins/gots/info`: `sync_host`, `profiles_list`, `chats`, `read_sync`, `draft_text`, `projects`, `sessions` (a session's workspace and mode routes; the app's Code draws its start composer only beside `projects` and it, `startsCode` in `app-next/src/lib/session-work.ts`), `closes`, `cron_runs`, `routine_edit`, and on a Claude profile only `skills` and `skills_view` (plus `runtime: "claude" | "codex"`). A Codex profile's skills routes answer 501.
 - Default-profile-only routes: `GET P/profiles` and all `P/sync/*` routes.
 - Run gates from `cli/`: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm format:check`. Always remove `cli/tsconfig.tsbuildinfo` before committing.
 

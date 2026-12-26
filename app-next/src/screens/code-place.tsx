@@ -50,6 +50,7 @@ import {
   DONE_PAGE,
   needWords,
   RESTING_MS,
+  startsCode,
   type CodeCard,
   type CodeSession,
 } from "@/lib/session-work"
@@ -533,7 +534,7 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
       },
     },
   })
-  const canStart = has("sessions") && has(F.list)
+  const canStart = startsCode(info?.features)
   const canClose = has("closes") || has("close")
   const pickedChats = sessions.filter((c) => sel.has(c.id))
   const archive = (ids: string[]) =>
@@ -583,10 +584,13 @@ export function useCodePlace(bot: Bot, options: CodePlaceOptions) {
     </>
   )
 
+  // A Gots CLI host names its runtime; Hermes runs the plugin.
+  const updating = info?.runtime ? "Update gots" : "Update the Gots plugin"
+  const updateWords = `${updating} on ${bot.host} to start a code session.`
   return {
     body: newSession
       ? info && !canStart
-        ? <p className="px-4 py-8 text-center text-muted-foreground">Update the Gots plugin on {bot.host} to start a code session.</p>
+        ? <p className="px-4 py-8 text-center text-muted-foreground">{updateWords}</p>
         : <StartEmpty bot={bot} repos={projectRepos} selected={selectedRepos} onToggle={toggleRepo} />
       : <SelectionScope value={sel}>{body}</SelectionScope>,
     dock, over, wide: newSession ? ("fill" as const) : ("scroll" as const),

@@ -8,7 +8,7 @@ import { promisify } from "node:util"
 
 import { followRun, postRun } from "../../app-next/src/chat-next/api.ts"
 import { projectsIn } from "../../app-next/src/lib/project-board.ts"
-import { workspaceIn } from "../../app-next/src/lib/session-work.ts"
+import { startsCode, workspaceIn } from "../../app-next/src/lib/session-work.ts"
 
 import { FakeAgent } from "../src/agents/fake.ts"
 import { startServer } from "../src/api/serve.ts"
@@ -100,6 +100,7 @@ test("W1: local project lists through projectsIn, first turn creates worktree, m
 
     const info = await apiJson(rt, "/api/plugins/gots/info")
     assert.ok(info.body.features.includes("projects"))
+    assert.ok(startsCode(info.body.features), "the app's Code offers to start a session here")
 
     const listRes = await apiJson(rt, "/api/plugins/gots/projects")
     assert.equal(listRes.status, 200)
