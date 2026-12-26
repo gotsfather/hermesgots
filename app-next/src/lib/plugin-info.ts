@@ -22,6 +22,15 @@ const KEPT_MS = 5 * 60_000
 
 export type HostRuntime = "claude" | "codex"
 
+/**
+ * Whether the host can speak a reply aloud. A Gots CLI host (it names its runtime) has no
+ * text-to-speech, so Read it aloud and a call, which speaks every reply, aren't offered there.
+ * Unknown while the answer is still on its way, which offers them as before.
+ */
+export function hostSpeaks(info: PluginInfo | null | undefined): boolean {
+  return !info?.runtime
+}
+
 /** What `/info` says: the features, and the host's own words for why it can't show a browser. */
 export interface PluginInfo {
   features: string[]
