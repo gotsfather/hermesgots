@@ -16,13 +16,9 @@ import {
 import type { DictationTestBridge } from "@/lib/dictation-test-bridge"
 import type { SmartEngineId } from "@/lib/local-model"
 import { randomId } from "@/lib/utils"
+import { spoken } from "@/lib/words"
 
-const why = (error: unknown) =>
-  error instanceof Error && error.message
-    ? error.message
-    : typeof error === "string" && error
-      ? error
-      : "The model couldn’t run."
+const why = (error: unknown) => spoken(error, "The model couldn’t run.")
 
 /** Hears a whole recording with one model, in the pieces a take would be cut into. */
 export async function hearRecording(
@@ -51,7 +47,8 @@ export async function startTest(
     state: "running",
     cleaners,
     hearers: samples.some((one) => one.said) ? hearers : [],
-    samples,
+    // With no cleanup model in the test, only a sample with sound has anything to run.
+    samples: cleaners.length ? samples : samples.filter((one) => one.said),
     cleaned: {},
     heard: {},
     broken: {},
@@ -101,15 +98,15 @@ async function carryOn(id: string, bridge: DictationTestBridge, signal: AbortSig
           continue
         }
       }
+      const sound = audio && samplesOf(audio.wav)
       const run = () =>
-        kind === "hear"
-          ? hearRecording(bridge, model, samplesOf(audio!.wav))
-          : bridge.clean(model, sample.heard)
+        kind === "hear" ? hearRecording(bridge, model, sound!) : bridge.clean(model, sample.heard)
       if (warm !== model) {
-        // A model reads its instructions once after it loads. That run isn't timed, and one that
-        // fails here fails for every sample.
+        // A model is slower on the first thing it reads after it loads. That run isn't timed, and one
+        // that fails here fails for every sample. A recording's first piece is enough for it.
         try {
-          await run()
+          if (kind === "hear") await hearRecording(bridge, model, piecesOf(sound!)[0] ?? sound!)
+          else await run()
           warm = model
         } catch (error) {
           await db.dictationTests.where({ id }).modify((row) => {

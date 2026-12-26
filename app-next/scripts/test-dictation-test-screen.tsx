@@ -207,3 +207,41 @@ test("the form tests the models on this device, and the page draws who won", asy
   assert.deepEqual(kept.cleaners, ["muesli"])
   assert.equal(kept.samples.length, 36)
 })
+
+test("a transcription model is warmed on one piece, not on the whole recording", async () => {
+  const { bridge, calls } = fake()
+  const sound = new Float32Array(25 * 16_000).fill(0.2)
+  const pieces = piecesOf(sound).length
+  assert.ok(pieces > 1, "the recording is longer than one piece")
+  const spoken = { ...SAMPLES[0], said: "heard" }
+  await keepSample({ ...spoken, createdAt: 1, audioMs: 25_000 }, sound)
+  await run(await startTest([spoken], [], ["lite"]), bridge)
+  assert.equal(calls.filter((one) => one === "lite hears").length, pieces + 1)
+})
+
+test("with no Smart model, the transcription models are compared on the recordings", async () => {
+  const { bridge } = fake()
+  const state = await bridge.state()
+  bridge.state = async () => ({
+    ...state!,
+    engines: state!.engines!.map((one) => ({ id: one.id, phase: "missing" as const })),
+  })
+  const sound = new Float32Array(16_000).fill(0.2)
+  await keepSample({ ...SAMPLES[0], said: "heard", createdAt: 1, audioMs: 1_000 }, sound)
+  await mount(<DictationTestSettings bridge={bridge} />, async () => {
+    await until(() => Boolean(button("Test 1 model")), "the recording is enough to test on")
+    await click(button("Test 1 model"))
+    await until(() => Boolean(button("New test")), "the test finishes")
+    assert.equal(
+      document.querySelector("[data-dictation-winner]")?.getAttribute("data-dictation-winner"),
+      "lite",
+    )
+    assert.doesNotMatch(document.body.textContent ?? "", /No model ran|As heard/)
+  })
+  const [kept] = await db.dictationTests.toArray()
+  assert.deepEqual(
+    kept.samples.map((one) => one.id),
+    ["a"],
+    "typed samples have nothing to run",
+  )
+})

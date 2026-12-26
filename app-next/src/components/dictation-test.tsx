@@ -108,6 +108,7 @@ function verdictLine(test: DictationTest, scores: CleanScore[]): string {
 
 /** The top of the card: the winner and how many it got right, or how far a running test has come. */
 function Headline({ test, scores }: { test: DictationTest; scores: CleanScore[] }) {
+  const heard = test.cleaners.length ? undefined : hearScores(test)[0]
   if (test.state === "running") {
     const total = stepsOf(test).length
     const left = stepsLeft(test)
@@ -131,6 +132,19 @@ function Headline({ test, scores }: { test: DictationTest; scores: CleanScore[] 
       </div>
     )
   }
+  // With no cleanup model in the test, the transcription models are what it compared.
+  if (heard)
+    return (
+      <div className="flex items-center gap-3 p-4" data-dictation-winner={heard.id}>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-xl font-semibold">{hearerName(heard.id)}</span>
+          <span className="block text-sm text-muted-foreground">Words right</span>
+        </span>
+        <span className="text-[44px] leading-none font-semibold tracking-tight text-success-ink tabular-nums">
+          {heard.accuracy === undefined ? "–" : percentWords(heard.accuracy)}
+        </span>
+      </div>
+    )
   const first = scores[0]
   // Only the words as heard scored, so no model ran.
   if (!first || scores.length === 1)
@@ -160,7 +174,7 @@ function Headline({ test, scores }: { test: DictationTest; scores: CleanScore[] 
 
 /** How many each got right, best first, the words as heard among them. */
 function Standings({ test, scores }: { test: DictationTest; scores: CleanScore[] }) {
-  if (scores.length < 2) return null
+  if (scores.length < 2 || !test.cleaners.length) return null
   const lead = test.state === "running" ? undefined : scores[0].id
   return (
     <ol className="flex flex-col gap-3 px-4 py-4">
@@ -288,7 +302,10 @@ function Hearing({ test }: { test: DictationTest }) {
   if (!scores.length) return null
   const total = test.samples.filter((one) => one.said).length
   return (
-    <SettingsSection title="Transcription" aside={plural(total, "recording", "recordings")}>
+    <SettingsSection
+      title={test.cleaners.length ? "Transcription" : "Figures"}
+      aside={plural(total, "recording", "recordings")}
+    >
       <ol className="flex flex-col gap-4 px-4 py-4">
         {scores.map((one, i) => {
           const best = i === 0 && scores.length > 1 && test.state !== "running"
@@ -447,22 +464,24 @@ export function SampleSheet({
           <Said title="Heard">{sample.heard}</Said>
           <Said title="Should be typed">{sample.wanted}</Said>
         </div>
-        <div className={group}>
-          {test.cleaners.map((id) => {
-            const reply = test.cleaned[id]?.[sample.id]
-            return (
-              reply && (
-                <Reply
-                  key={id}
-                  name={nameOf(id)}
-                  reply={reply}
-                  answer={sample.wanted}
-                  right={outcome(test, id, sample)}
-                />
+        {test.cleaners.length > 0 && (
+          <div className={group}>
+            {test.cleaners.map((id) => {
+              const reply = test.cleaned[id]?.[sample.id]
+              return (
+                reply && (
+                  <Reply
+                    key={id}
+                    name={nameOf(id)}
+                    reply={reply}
+                    answer={sample.wanted}
+                    right={outcome(test, id, sample)}
+                  />
+                )
               )
-            )
-          })}
-        </div>
+            })}
+          </div>
+        )}
         {sample.said && test.hearers.some((id) => test.heard[id]?.[sample.id]) && (
           <div className={group}>
             <Said title="Said">{sample.said}</Said>
@@ -520,7 +539,7 @@ export function DictationResults({
     <div className="flex flex-col gap-6" data-dictation-test={test.state}>
       <div className="flex flex-col gap-4">
         <SettingsSection
-          title="Smart cleanup"
+          title={test.cleaners.length ? "Smart cleanup" : "Transcription"}
           aside={test.state === "stopped" ? `Stopped · ${when(test)}` : when(test)}
         >
           <Headline test={test} scores={scores} />
@@ -700,6 +719,7 @@ export function DictationForm({
   const heard = source === "built-in" ? 0 : recordings
   const engine = (id: SmartEngineId) => state?.engines?.find((one) => one.id === id)
   const picked = pickedModels(draft, state)
+  const testing = picked.cleaners.length + (heard ? picked.hearers.length : 0)
   const downloading = [...(state?.engines ?? []), ...(state?.models ?? [])].some(
     (one) => one.phase === "downloading",
   )
@@ -777,13 +797,11 @@ export function DictationForm({
       )}
       <Button
         className="h-12 w-full rounded-full text-base"
-        disabled={busy || !samples || !picked.cleaners.length}
+        disabled={busy || !samples || !testing}
         onClick={onStart}
       >
         <FlaskConicalIcon aria-hidden />
-        {picked.cleaners.length
-          ? `Test ${plural(picked.cleaners.length, "model", "models")}`
-          : "Start test"}
+        {testing ? `Test ${plural(testing, "model", "models")}` : "Start test"}
       </Button>
     </div>
   )
@@ -798,6 +816,7 @@ function Earlier({ tests, onOpen }: { tests: DictationTest[]; onOpen: (id: strin
       {tests.map((test) => {
         const scores = cleanScores(test)
         const first = scores.length > 1 ? scores[0] : undefined
+        const heard = test.cleaners.length ? undefined : hearScores(test)[0]
         return (
           <button
             key={test.id}
@@ -807,12 +826,17 @@ function Earlier({ tests, onOpen }: { tests: DictationTest[]; onOpen: (id: strin
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate text-base">
-                {first ? nameOf(first.id) : "No model ran"}
+                {first ? nameOf(first.id) : heard ? hearerName(heard.id) : "No model ran"}
               </span>
               <span className="block truncate text-[13px] text-muted-foreground">
                 {test.state === "stopped" ? `Stopped · ${when(test)}` : when(test)}
               </span>
             </span>
+            {heard?.accuracy !== undefined && (
+              <span className="text-base font-semibold tabular-nums">
+                {percentWords(heard.accuracy)}
+              </span>
+            )}
             {first && (
               <span className="text-base font-semibold tabular-nums">
                 {first.right}

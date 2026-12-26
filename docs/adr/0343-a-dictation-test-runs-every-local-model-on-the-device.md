@@ -26,7 +26,8 @@ model runs all its samples before the next loads, after one untimed run.
   one that misses a slip.
 - The rest are made on the device from a recording, a sound file, a recent dictation or typed words. A
   model writes the first answer and the person corrects it. The models take turns at that, so none sets the answers it
-  is then scored on. A sample with sound also tests the transcription models, against what was said word for word.
+  is then scored on. A sample with sound also tests the transcription models, against what was said word for word. With no Smart model on the device, those are
+  all the test compares.
 - A sample may carry the speaker's country and first language, and has no field for a name.
 - **Samples stay on the device.** The owner chose to build it without a way to submit them. A voice
   can't be made anonymous or taken back once published, so that needs a decision of its own.

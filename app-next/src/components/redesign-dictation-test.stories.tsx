@@ -200,6 +200,11 @@ export const ModelBroken: Story = {
     }),
 }
 
+/** Only transcription models, with no Smart model on the device: they are what the test compares. */
+export const HearingOnly: Story = {
+  render: () => view({ ...FINISHED, cleaners: [], cleaned: {}, samples: [OWN[0]] }),
+}
+
 /** No model beat typing the words as they were heard. */
 export const NoneBetter: Story = {
   render: () =>

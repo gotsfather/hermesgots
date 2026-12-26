@@ -59,13 +59,9 @@ import { liveLocalModelBridge } from "@/lib/local-model-bridge"
 import { useAllProfiles } from "@/lib/shared-records"
 import { tell } from "@/lib/tell"
 import { randomId } from "@/lib/utils"
+import { spoken } from "@/lib/words"
 
-const words = (error: unknown) =>
-  error instanceof Error && error.message
-    ? error.message
-    : typeof error === "string" && error
-      ? error
-      : "Something went wrong."
+const words = (error: unknown) => spoken(error, "Something went wrong.")
 
 /** The state with a model just asked for drawn as downloading, unless the device says more. */
 function marked(state: LocalModelsState, model: TestModelId): LocalModelsState {

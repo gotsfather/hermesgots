@@ -83,9 +83,18 @@ object LocalSmartEngine {
     // Read once: Developer can pick another engine mid-take, and one take's weights and turn format have
     // to be the same engine's.
     fun clean(context: Context, words: String): String? =
-        cleanWith(context, BubbleConfig.smartEngine(context), words)?.text
+        try {
+            cleanWith(context, BubbleConfig.smartEngine(context), words)?.text
+        } catch (error: Throwable) {
+            // Nothing here may cost a take its words, so the failure is logged and they stand.
+            Log.w(TAG, "Smart cleanup failed; the take keeps its heard words.", error)
+            null
+        }
 
-    /** [clean] through the engine named, whichever one Smart is on: Developer's Dictation test. */
+    /**
+     * [clean] through the engine named, whichever one Smart is on. A model that can't run throws here,
+     * so Developer's Dictation test can tell it from one that answered nothing usable, which is `null`.
+     */
     @Synchronized
     fun cleanWith(context: Context, chosen: LocalSttModels.SmartEngine, words: String): Tidied? {
         if (words.isBlank()) return null
@@ -130,11 +139,9 @@ object LocalSmartEngine {
                 reply.promptEvalTimeMs + reply.generateTimeMs,
             )
         } catch (error: Throwable) {
-            // Nothing here may cost a take its words, so the failure is logged and the engine closed:
-            // the next take loads the model again rather than reusing one that just failed.
-            Log.w(TAG, "Smart cleanup failed; the take keeps its heard words.", error)
+            // The next run loads the model again rather than reusing one that just failed.
             close()
-            null
+            throw error
         }
     }
 
