@@ -90,7 +90,6 @@ export function createApp(options: CreateAppOptions): Hono {
       if (!matchedOrigin) {
         return errorJson(c, "Origin not allowed", 403, { code: "forbidden_origin" })
       }
-      applyCorsHeaders(c.res.headers, matchedOrigin)
     }
 
     if (c.req.method === "OPTIONS") {
@@ -106,7 +105,10 @@ export function createApp(options: CreateAppOptions): Hono {
   })
 
   app.notFound((c) => errorJson(c, "Not found", 404, { code: "not_found" }))
-  app.onError((err, c) => errorJson(c, err.message || "Internal server error", 500))
+  app.onError((err, c) => {
+    console.error("[gots] unhandled error:", err)
+    return errorJson(c, "Internal server error", 500, { code: "internal_error" })
+  })
 
   const requireProfileKey = async (
     c: Context,
@@ -114,13 +116,10 @@ export function createApp(options: CreateAppOptions): Hono {
   ): Promise<{ ok: true; profileName: string } | { ok: false; response: Response }> => {
     const config = await store.readConfig()
     const profile = config?.profiles.find((p) => p.name === profileName)
-    if (!profile) {
-      return { ok: false, response: errorJson(c, "Profile not found", 404, { code: "not_found" }) }
-    }
     const token = bearerTokenOf(c.req.header("authorization"))
     const keysFile = await store.readKeys()
-    const expected = keysFile.keys[profileName]
-    if (!token || !expected || !constantTimeEqual(token, expected)) {
+    const expected = profile ? keysFile.keys[profileName] : undefined
+    if (!profile || !token || !expected || !constantTimeEqual(token, expected)) {
       return {
         ok: false,
         response: errorJson(c, "Invalid or missing API key", 401, { code: "unauthorized" }),
@@ -453,63 +452,87 @@ export function createApp(options: CreateAppOptions): Hono {
     }
 
     const encoder = new TextEncoder()
+    const pendingReplay = [...opened.replay]
     let closed = false
     let keepaliveTimer: ReturnType<typeof setInterval> | undefined
+    let streamController: ReadableStreamDefaultController<Uint8Array> | undefined
 
-    const streamBody = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const send = (chunk: string) => {
-          if (closed) return
-          try {
-            controller.enqueue(encoder.encode(chunk))
-          } catch {
-            cleanup()
+    const cleanup = () => {
+      if (closed) return
+      closed = true
+      if (keepaliveTimer) {
+        clearInterval(keepaliveTimer)
+        keepaliveTimer = undefined
+      }
+      opened.close()
+      try {
+        streamController?.close()
+      } catch {
+        // Already closed or cancelled.
+      }
+    }
+
+    const formatEvent = (ev: (typeof pendingReplay)[number]) =>
+      `id: ${ev.seq}\nevent: ${ev.event}\ndata: ${JSON.stringify(ev)}\n\n`
+
+    const streamBody = new ReadableStream<Uint8Array>(
+      {
+        start(controller) {
+          streamController = controller
+          c.req.raw.signal.addEventListener("abort", cleanup, { once: true })
+          if (!opened.alreadyDone) {
+            keepaliveTimer = setInterval(() => {
+              if (closed || (controller.desiredSize ?? 0) <= 0) return
+              try {
+                controller.enqueue(encoder.encode(": keepalive\n\n"))
+              } catch {
+                cleanup()
+              }
+            }, keepaliveMs)
+            keepaliveTimer.unref?.()
           }
-        }
-        const cleanup = () => {
+        },
+        async pull(controller) {
           if (closed) return
-          closed = true
-          if (keepaliveTimer) clearInterval(keepaliveTimer)
-          opened.close()
-          try {
-            controller.close()
-          } catch {
-            // Already closed or cancelled.
-          }
-        }
-        c.req.raw.signal.addEventListener("abort", cleanup, { once: true })
-
-        for (const ev of opened.replay) {
-          send(`id: ${ev.seq}\nevent: ${ev.event}\ndata: ${JSON.stringify(ev)}\n\n`)
-        }
-        if (opened.alreadyDone) {
-          cleanup()
-          return
-        }
-        keepaliveTimer = setInterval(() => {
-          send(": keepalive\n\n")
-        }, keepaliveMs)
-        keepaliveTimer.unref?.()
-
-        void (async () => {
-          try {
-            while (!closed) {
-              const ev = await opened.next()
-              if (!ev) break
-              send(`id: ${ev.seq}\nevent: ${ev.event}\ndata: ${JSON.stringify(ev)}\n\n`)
-              if (isTerminalEventName(ev.event)) break
+          if (pendingReplay.length > 0) {
+            const ev = pendingReplay.shift()!
+            try {
+              controller.enqueue(encoder.encode(formatEvent(ev)))
+            } catch {
+              cleanup()
+              return
             }
-          } finally {
+            if (pendingReplay.length === 0 && opened.alreadyDone) {
+              cleanup()
+            }
+            return
+          }
+          if (opened.alreadyDone) {
+            cleanup()
+            return
+          }
+          const ev = await opened.next()
+          if (closed) return
+          if (!ev) {
+            cleanup()
+            return
+          }
+          try {
+            controller.enqueue(encoder.encode(formatEvent(ev)))
+          } catch {
+            cleanup()
+            return
+          }
+          if (isTerminalEventName(ev.event)) {
             cleanup()
           }
-        })()
+        },
+        cancel() {
+          cleanup()
+        },
       },
-      cancel() {
-        closed = true
-        if (keepaliveTimer) clearInterval(keepaliveTimer)
-        opened.close()
-      },
-    })
+      new CountQueuingStrategy({ highWaterMark: 1 }),
+    )
 
     const headers = new Headers({
       "Content-Type": "text/event-stream; charset=utf-8",

@@ -7,6 +7,9 @@
 //! ran away answers `None`, and the caller pastes the words as they were heard.
 
 use std::path::Path;
+use std::time::Duration;
+#[cfg(feature = "smart")]
+use std::time::Instant;
 
 #[cfg(feature = "smart")]
 use crate::catalogue::CLEANUP_CONTEXT_SIZE;
@@ -364,12 +367,14 @@ impl Smart {
 
     /// Tidies `words` with `chosen`, whose GGUF is at `path`. A failure closes the engine, so the next
     /// take loads it again rather than reusing one that just failed.
+    ///
+    /// Answers how long the model read and wrote for beside the words: loading it isn't counted.
     pub fn clean(
         &mut self,
         chosen: &'static SmartEngine,
         path: &Path,
         words: &str,
-    ) -> Result<Option<String>, String> {
+    ) -> Result<(Option<String>, Duration), String> {
         #[cfg(feature = "smart")]
         {
             if self.loaded() != Some(chosen.id) {
@@ -380,13 +385,14 @@ impl Smart {
                 self.loaded = Some((chosen.id, loaded));
             }
             let (_, loaded) = self.loaded.as_mut().unwrap();
+            let started = Instant::now();
             let result = clean_with(chosen.id, words, |turn, tokens| {
                 loaded.complete(turn, tokens)
             });
             if result.is_err() {
                 self.close();
             }
-            result
+            result.map(|text| (text, started.elapsed()))
         }
         #[cfg(not(feature = "smart"))]
         {

@@ -170,6 +170,12 @@ pub fn smart_engine(id: Option<&str>) -> &'static SmartEngine {
         .unwrap_or(&SMART_ENGINES[0])
 }
 
+/// The engine an id like `smart:coot` names, whichever engine Smart is on; `None` for any other id.
+pub fn engine_of(id: &str) -> Option<&'static SmartEngine> {
+    let name = id.strip_prefix(SMART_ID)?.strip_prefix(':')?;
+    SMART_ENGINES.iter().find(|one| one.id == name)
+}
+
 /// The rows of the Model sheet. Smart's carries the default engine's file; the store swaps in the
 /// picked one's (`Store::model`).
 pub static MODELS: [Model; 3] = [
@@ -206,6 +212,9 @@ pub static APPLE: Model = Model {
 pub fn model(id: &str) -> Option<&'static Model> {
     if id == APPLE_ID {
         return Some(&APPLE);
+    }
+    if let Some(engine) = engine_of(id) {
+        return Some(&engine.model);
     }
     MODELS.iter().find(|one| one.id == id)
 }

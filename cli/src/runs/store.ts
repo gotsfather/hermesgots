@@ -1,4 +1,4 @@
-import { appendFile, readdir, readFile } from "node:fs/promises"
+import { appendFile, readdir, readFile, rename } from "node:fs/promises"
 import path from "node:path"
 import {
   EVENT_RETENTION_MS,
@@ -15,6 +15,7 @@ import {
   ensurePrivateDir,
   readSchemaJson,
   repairTrailingJsonl,
+  StorageCorruptionError,
   writeJsonAtomic,
   WriteQueue,
 } from "../store/fs.ts"
@@ -83,6 +84,19 @@ export class RunStore {
       SCHEMA_VERSION,
     )
     return file?.keys[key]
+  }
+
+  async listIdempotencyKeys(profile: string): Promise<Record<string, string>> {
+    try {
+      const file = await readSchemaJson<IdempotencyFile>(
+        idempotencyPath(this.home, profile),
+        SCHEMA_VERSION,
+      )
+      return file?.keys ? { ...file.keys } : {}
+    } catch (err) {
+      console.warn(`[gots] ignoring unreadable idempotency file for ${profile}:`, err)
+      return {}
+    }
   }
 
   async setIdempotencyRun(profile: string, key: string, runId: string): Promise<void> {
@@ -221,14 +235,34 @@ export class RunStore {
   async repairAndListRuns(profile: string): Promise<RunMeta[]> {
     const sRoot = sessionsRoot(this.home, profile)
     for (const dir of await listDirs(sRoot)) {
-      await repairTrailingJsonl(path.join(sRoot, dir, "rows.jsonl"))
+      const rowsFile = path.join(sRoot, dir, "rows.jsonl")
+      try {
+        await repairTrailingJsonl(rowsFile)
+      } catch (err) {
+        if (err instanceof StorageCorruptionError) {
+          console.warn(`[gots] skipping corrupt session transcript ${rowsFile}:`, err.message)
+        } else {
+          console.warn(`[gots] could not repair session transcript ${rowsFile}:`, err)
+        }
+      }
     }
     const rRoot = runsRoot(this.home, profile)
     const metas: RunMeta[] = []
     for (const dir of await listDirs(rRoot)) {
-      await repairTrailingJsonl(path.join(rRoot, dir, "events.jsonl"))
-      const meta = await readSchemaJson<RunMeta>(path.join(rRoot, dir, "meta.json"), SCHEMA_VERSION)
-      if (meta) metas.push(meta)
+      const eventsFile = path.join(rRoot, dir, "events.jsonl")
+      const metaFile = path.join(rRoot, dir, "meta.json")
+      try {
+        await repairTrailingJsonl(eventsFile)
+      } catch (err) {
+        console.warn(`[gots] ignoring corrupt event log ${eventsFile}:`, err)
+      }
+      try {
+        const meta = await readSchemaJson<RunMeta>(metaFile, SCHEMA_VERSION)
+        if (meta) metas.push(meta)
+      } catch (err) {
+        console.warn(`[gots] quarantining corrupt run metadata ${metaFile}:`, err)
+        await rename(metaFile, `${metaFile}.corrupt`).catch(() => {})
+      }
     }
     return metas
   }
@@ -240,7 +274,13 @@ export class RunStore {
       const rRoot = runsRoot(this.home, profile)
       for (const dir of await listDirs(rRoot)) {
         const metaFile = path.join(rRoot, dir, "meta.json")
-        const meta = await readSchemaJson<RunMeta>(metaFile, SCHEMA_VERSION)
+        let meta: RunMeta | null
+        try {
+          meta = await readSchemaJson<RunMeta>(metaFile, SCHEMA_VERSION)
+        } catch (err) {
+          console.warn(`[gots] skipping corrupt run metadata during prune ${metaFile}:`, err)
+          continue
+        }
         if (!meta || !isTerminalRunStatus(meta.status) || !meta.endedAt || meta.endedAt > cutoff) {
           continue
         }

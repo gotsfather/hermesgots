@@ -17,8 +17,9 @@ import { liveLocalModelBridge, type LocalModelBridge } from "@/lib/local-model-b
 
 import {
   base64Of,
-  LOCAL_PIECE_SAMPLES,
+  joinSamples,
   LOCAL_RATE,
+  PieceCutter,
   resample,
   resamplerFor,
   wavBytes,
@@ -34,13 +35,6 @@ interface Piece {
 
 /** What a finishing local take is doing: hearing the tail, or running the Smart cleanup model. */
 export type LocalTakeStage = "writing" | "cleaning"
-
-/** The shortest piece a pause may cut: enough audio to be words. */
-const STREAM_MIN_SAMPLES = Math.round(1.0 * LOCAL_RATE)
-/** How long the signal must be quiet at the tail of a piece before the pause ends it. */
-const STREAM_GAP_SAMPLES = Math.round(0.22 * LOCAL_RATE)
-/** A chunk quieter than this counts as a pause; room hiss and a phone's own noise floor sit below. */
-const STREAM_QUIET_RMS = 0.015
 
 /**
  * Whether Settings' Local Transcription switch is on for this device: the phone's Bubble keeps it,
@@ -81,19 +75,16 @@ export class LocalTake {
   private readonly bridge: LocalModelBridge
   private readonly onLevels?: (levels: number[]) => void
   private stream?: MediaStream
-  private audio?: AudioContext
+  private context?: AudioContext
   private source?: MediaStreamAudioSourceNode
   private processor?: ScriptProcessorNode
   private resampler?: Resampler
   private pieces: Piece[] = []
-  private chunks: Float32Array[] = []
-  private held = 0
+  private readonly cutter = new PieceCutter()
   private stopMeter?: () => void
   private work: Promise<void> = Promise.resolve()
   private stopped = false
   private cancelled = false
-  /** Quiet samples sitting at the end of the open piece. */
-  private quiet = 0
   /** The words last handed to `onWords`, so an unchanged join is not sent twice. */
   private lastWords = ""
   /** The words heard so far, in order, each time a piece comes back. */
@@ -135,7 +126,7 @@ export class LocalTake {
       } catch {
         audio = new AudioContext()
       }
-      this.audio = audio
+      this.context = audio
       await audio.resume().catch(() => {})
       if (this.stopped || this.cancelled) {
         await this.stopCapture()
@@ -158,58 +149,26 @@ export class LocalTake {
     }
   }
 
-  /**
-   * One chunk of the mic: resampled to 16 kHz, cut at the 20 s window or
-   * after a pause so the words heard so far stream out while the reader is still talking.
-   */
+  /** One chunk of the mic: resampled to 16 kHz and cut into pieces (`PieceCutter`). */
   private take(chunk: Float32Array) {
     if (this.stopped || this.cancelled || !this.resampler) return
     const samples = resample(chunk, this.resampler)
     if (!samples.length) return
-    let sum = 0
-    for (const one of samples) sum += one * one
-    const rms = Math.sqrt(sum / samples.length)
-    this.chunks.push(samples)
-    this.held += samples.length
-    this.quiet = rms < STREAM_QUIET_RMS ? this.quiet + samples.length : 0
-    while (this.held >= LOCAL_PIECE_SAMPLES) this.cut(LOCAL_PIECE_SAMPLES)
-    if (
-      this.held >= STREAM_MIN_SAMPLES &&
-      this.quiet >= STREAM_GAP_SAMPLES &&
-      this.quiet < this.held
-    ) {
-      this.cut(this.held)
+    this.add(this.cutter.push(samples))
+  }
+
+  /** Starts transcribing the finished pieces in the background, one after the other. */
+  private add(finished: Float32Array[]) {
+    for (const samples of finished) {
+      const piece: Piece = { samples }
+      this.pieces.push(piece)
+      this.work = this.work.then(() => this.ask(piece).catch(() => {}))
     }
   }
 
-  /**
-   * Moves up to `limit` samples off the front of the chunks held into a piece and starts
-   * transcribing it in the background. A chunk that crosses the 20 s mark is split, so a piece is
-   * never longer than one 20 s model window.
-   */
-  private cut(limit = this.held) {
-    const length = Math.min(limit, this.held)
-    if (!length) return
-    const samples = new Float32Array(length)
-    let at = 0
-    while (at < length) {
-      const head = this.chunks[0]
-      const need = length - at
-      if (head.length <= need) {
-        samples.set(head, at)
-        at += head.length
-        this.chunks.shift()
-      } else {
-        samples.set(head.subarray(0, need), at)
-        this.chunks[0] = head.subarray(need)
-        at += need
-      }
-    }
-    this.held -= length
-    this.quiet = 0
-    const piece: Piece = { samples }
-    this.pieces.push(piece)
-    this.work = this.work.then(() => this.ask(piece).catch(() => {}))
+  /** Everything recorded so far, as the model hears it. */
+  audio(): Float32Array {
+    return joinSamples(this.pieces.map((piece) => piece.samples))
   }
 
   private async ask(piece: Piece) {
@@ -239,10 +198,10 @@ export class LocalTake {
     this.source?.disconnect()
     for (const track of this.stream?.getTracks() ?? []) track.stop()
     this.stream = undefined
-    void this.audio?.close().catch(() => {})
+    void this.context?.close().catch(() => {})
     this.processor = undefined
     this.source = undefined
-    this.audio = undefined
+    this.context = undefined
     this.stopped = true
   }
 
@@ -257,7 +216,7 @@ export class LocalTake {
     this.onStage?.("writing")
     if (!this.stopped) {
       await this.stopCapture()
-      this.cut()
+      this.add(this.cutter.flush())
     }
     await this.work
     if (this.cancelled) return NO_TAKE
@@ -317,9 +276,7 @@ export class LocalTake {
   async cancel() {
     this.cancelled = true
     await this.stopCapture()
-    this.chunks = []
-    this.held = 0
-    this.quiet = 0
+    this.cutter.clear()
     this.pieces = []
     // The device model may still have one request in flight. Never overlap it with a new take.
     await this.work

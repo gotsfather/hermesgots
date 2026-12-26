@@ -21,6 +21,7 @@ import {
   type TranscriptRow,
   type Usage,
 } from "../model/runs.ts"
+import { readProcessStartId } from "../store/fs.ts"
 import { HostStore } from "../store/host-store.ts"
 import { RunStore } from "./store.ts"
 
@@ -59,8 +60,8 @@ interface ActiveRun {
   pendingText: string
   pendingReasoning: string
   emittedAssistantRow: boolean
-  pendingApproval?: PendingWaiter<ApprovalChoice>
-  pendingClarify?: PendingWaiter<string | null>
+  pendingApprovals: Map<string, PendingWaiter<ApprovalChoice>>
+  pendingClarifies: Map<string, PendingWaiter<string | null>>
   stopping: boolean
   terminalEmitted: boolean
   terminalEventEmitted: boolean
@@ -138,6 +139,10 @@ export class RunSupervisor {
 
   #activeByRun = new Map<string, ActiveRun>()
   #activeBySession = new Map<string, ActiveRun>()
+  #startingByIdempotency = new Map<string, Promise<{ run_id: string }>>()
+  #idempotencyCache = new Map<string, string>()
+  #reservedSessions = new Set<string>()
+  #reservedSlots = 0
   #endedByProfile = new Map<string, Map<string, number>>()
   #openStreams = 0
 
@@ -170,18 +175,42 @@ export class RunSupervisor {
   async recoverOnStartup(): Promise<void> {
     const profiles = await this.#profiles()
     for (const profile of profiles) {
+      const savedKeys = await this.#runStore.listIdempotencyKeys(profile)
+      for (const [k, rid] of Object.entries(savedKeys)) {
+        this.#idempotencyCache.set(runKey(profile, k), rid)
+      }
       const metas = await this.#runStore.repairAndListRuns(profile)
       for (const meta of metas) {
         if (isTerminalRunStatus(meta.status)) {
           if (meta.endedAt) this.#recordEnded(profile, meta.sessionId, meta.endedAt)
           continue
         }
-        // In-flight run from a prior crashed/restarted service: kill any orphan child, mark interrupted.
-        if (meta.childPid) {
-          await killPidGracefully(meta.childPid)
+        // In-flight run from a prior crashed/restarted service: verify child PID identity before killing.
+        if (meta.childPid && meta.childPidStart) {
+          const currentStart = await readProcessStartId(meta.childPid)
+          if (currentStart !== null && currentStart === meta.childPidStart) {
+            await killPidGracefully(meta.childPid)
+          }
         }
         const now = this.#clock.now()
-        const existingEvents = await this.#runStore.readEvents(profile, meta.runId)
+        let existingEvents: GotsRunEvent[] = []
+        try {
+          existingEvents = await this.#runStore.readEvents(profile, meta.runId)
+        } catch (err) {
+          console.warn(`[gots] could not read events for interrupted run ${meta.runId}:`, err)
+        }
+        let totalOutput = ""
+        let tailText = ""
+        for (const ev of existingEvents) {
+          if (ev.event === "message.delta") {
+            totalOutput += ev.delta
+            tailText += ev.delta
+          } else if (ev.event === "tool.started") {
+            // Prior text was already flushed into rows.jsonl with the tool call row.
+            tailText = ""
+          }
+        }
+        const finalOutput = totalOutput || meta.output
         const nextSeq =
           existingEvents.length > 0 ? existingEvents[existingEvents.length - 1].seq + 1 : 0
         const interruptedEvent: GotsRunEvent = {
@@ -189,21 +218,23 @@ export class RunSupervisor {
           run_id: meta.runId,
           seq: nextSeq,
           timestamp: now / 1000,
-          output: meta.output,
+          output: finalOutput,
           error: "Service restarted while this turn was running.",
           interrupted: true,
         }
         await this.#runStore.appendEvents(profile, meta.runId, [interruptedEvent])
         await this.#runStore.appendRow(profile, meta.sessionId, {
           role: "assistant",
-          content: meta.output || "Turn interrupted by service restart.",
+          content: tailText || "Turn interrupted by service restart.",
           finish_reason: "interrupted",
         })
         const updated: RunMeta = {
           ...meta,
           status: "interrupted",
+          output: finalOutput,
           error: "Service restarted while this turn was running.",
           childPid: undefined,
+          childPidStart: undefined,
           endedAt: now,
           lastSeq: nextSeq,
         }
@@ -258,41 +289,45 @@ export class RunSupervisor {
 
   #pendingControlsOf(active: ActiveRun): PendingControl[] {
     const out: PendingControl[] = []
-    if (active.pendingApproval && !active.pendingApproval.settled) {
-      out.push(active.pendingApproval.control)
+    for (const waiter of active.pendingApprovals.values()) {
+      if (!waiter.settled) out.push(waiter.control)
     }
-    if (active.pendingClarify && !active.pendingClarify.settled) {
-      out.push(active.pendingClarify.control)
+    for (const waiter of active.pendingClarifies.values()) {
+      if (!waiter.settled) out.push(waiter.control)
     }
     return out
   }
 
   #settleWaitersOnStop(active: ActiveRun): Promise<void> {
     const tasks: Promise<unknown>[] = []
-    if (active.pendingApproval && !active.pendingApproval.settled) {
-      const waiter = active.pendingApproval
+    for (const waiter of [...active.pendingApprovals.values()]) {
+      if (waiter.settled) continue
       waiter.settled = true
-      active.pendingApproval = undefined
+      active.pendingApprovals.delete(waiter.promptId)
       tasks.push(
         this.#emit(active, {
           event: "approval.settled",
           prompt_id: waiter.promptId,
           execution_generation: waiter.generation,
           choice: "cancelled",
+        }).catch((err) => {
+          console.error("[gots] failed to emit approval.settled:", err)
         }),
       )
       waiter.resolve("deny")
     }
-    if (active.pendingClarify && !active.pendingClarify.settled) {
-      const waiter = active.pendingClarify
+    for (const waiter of [...active.pendingClarifies.values()]) {
+      if (waiter.settled) continue
       waiter.settled = true
-      active.pendingClarify = undefined
+      active.pendingClarifies.delete(waiter.promptId)
       tasks.push(
         this.#emit(active, {
           event: "clarify.settled",
           prompt_id: waiter.promptId,
           execution_generation: waiter.generation,
           cancelled: true,
+        }).catch((err) => {
+          console.error("[gots] failed to emit clarify.settled:", err)
         }),
       )
       waiter.resolve(null)
@@ -300,7 +335,7 @@ export class RunSupervisor {
     return Promise.all(tasks).then(() => undefined)
   }
 
-  async startRun(options: {
+  startRun(options: {
     profile: string
     sessionId: string
     prompt: string
@@ -308,357 +343,438 @@ export class RunSupervisor {
     model?: string
   }): Promise<{ run_id: string }> {
     const { profile, sessionId, prompt, idempotencyKey, model } = options
-    if (idempotencyKey) {
-      const existing = await this.#runStore.getIdempotencyRun(profile, idempotencyKey)
-      if (existing) return { run_id: existing }
+    const idemKey = idempotencyKey ? runKey(profile, idempotencyKey) : undefined
+
+    // Claim idempotency, session, and concurrency slot synchronously before any await.
+    if (idemKey) {
+      const inflight = this.#startingByIdempotency.get(idemKey)
+      if (inflight) return inflight
+      const cached = this.#idempotencyCache.get(idemKey)
+      if (cached) return Promise.resolve({ run_id: cached })
     }
 
     const sKey = sessionKey(profile, sessionId)
-    if (this.#activeBySession.has(sKey)) {
-      throw new RunError("A turn is already running for this session.", 409, "session_busy")
+    if (this.#activeBySession.has(sKey) || this.#reservedSessions.has(sKey)) {
+      return Promise.reject(
+        new RunError("A turn is already running for this session.", 409, "session_busy"),
+      )
     }
-    if (this.#activeByRun.size >= this.#maxRunningAgents) {
-      throw new RunError("Too many active runs on this host.", 429, "too_many_runs")
-    }
-
-    const profileCfg = await this.#hostStore.getProfile(profile)
-    if (!profileCfg) {
-      throw new RunError("Profile not found.", 404, "not_found")
-    }
-    const agent = this.#agents[profileCfg.agent]
-    if (!agent) {
-      throw new RunError(`Agent ${profileCfg.agent} is not available.`, 503, "agent_unavailable")
+    if (this.#activeByRun.size + this.#reservedSlots >= this.#maxRunningAgents) {
+      return Promise.reject(
+        new RunError("Too many active runs on this host.", 429, "too_many_runs"),
+      )
     }
 
-    const runId = `run_${randomBytes(16).toString("hex")}`
-    const cwd = await this.#runStore.ensureChatWorkDir(sessionId)
-    const sessionMeta = await this.#runStore.ensureSessionMeta(
-      profile,
-      sessionId,
-      titleFromOpener(prompt),
-    )
-
-    const now = this.#clock.now()
-    const meta: RunMeta = {
-      schema: 1,
-      runId,
-      profile,
-      sessionId,
-      status: "running",
-      output: "",
-      ...(idempotencyKey ? { idempotencyKey } : {}),
-      startedAt: now,
-      lastSeq: -1,
+    this.#reservedSessions.add(sKey)
+    this.#reservedSlots += 1
+    let reservationHeld = true
+    const releaseReservation = () => {
+      if (!reservationHeld) return
+      reservationHeld = false
+      this.#reservedSessions.delete(sKey)
+      this.#reservedSlots = Math.max(0, this.#reservedSlots - 1)
     }
 
-    const active: ActiveRun = {
-      meta,
-      events: [],
-      nextSeq: 0,
-      nextGeneration: 1,
-      pendingText: "",
-      pendingReasoning: "",
-      emittedAssistantRow: false,
-      stopping: false,
-      terminalEmitted: false,
-      terminalEventEmitted: false,
-      subscribers: new Set(),
-    }
-
-    this.#activeByRun.set(runKey(profile, runId), active)
-    this.#activeBySession.set(sKey, active)
-
-    try {
-      await this.#runStore.writeRunMeta(profile, meta)
-      if (idempotencyKey) {
-        await this.#runStore.setIdempotencyRun(profile, idempotencyKey, runId)
-      }
-      await this.#runStore.appendRow(profile, sessionId, { role: "user", content: prompt })
-    } catch (err) {
-      this.#activeByRun.delete(runKey(profile, runId))
-      this.#activeBySession.delete(sKey)
-      throw err
-    }
-
-    const finishTerminal = async (
-      status: "completed" | "failed" | "cancelled" | "interrupted",
-      eventName: "run.completed" | "run.failed" | "run.cancelled" | "run.interrupted",
-      extra: { output?: string; error?: string; usage?: Usage; agentSessionId?: string },
-    ) => {
-      if (active.terminalEmitted) return
-      active.terminalEmitted = true
-      await this.#settleWaitersOnStop(active)
-      if (extra.agentSessionId) {
-        await this.#runStore.setAgentSessionId(profile, sessionId, extra.agentSessionId)
-      }
-
-      const finalOutput = extra.output ?? active.meta.output
-      active.meta.output = finalOutput
-      active.meta.status = status
-      if (extra.error) active.meta.error = extra.error
-      if (extra.usage) active.meta.usage = extra.usage
-      active.meta.childPid = undefined
-      active.meta.endedAt = this.#clock.now()
-
-      if (status === "failed") {
-        await this.#runStore.appendRow(profile, sessionId, {
-          role: "assistant",
-          content: extra.error || "The agent failed to finish this reply.",
-          display_kind: "failed_turn",
-        })
-      } else {
-        const tailText =
-          active.pendingText ||
-          (!active.emittedAssistantRow && status !== "cancelled" ? finalOutput : "")
-        const shouldWriteAssistant =
-          tailText.length > 0 ||
-          active.pendingReasoning.length > 0 ||
-          active.emittedAssistantRow ||
-          status !== "completed"
-        if (shouldWriteAssistant) {
-          await this.#runStore.appendRow(profile, sessionId, {
-            role: "assistant",
-            content: tailText,
-            ...(active.pendingReasoning ? { reasoning: active.pendingReasoning } : {}),
-            finish_reason:
-              status === "completed"
-                ? "stop"
-                : status === "cancelled"
-                  ? "cancelled"
-                  : "interrupted",
-          })
-          active.pendingText = ""
-          active.pendingReasoning = ""
-        }
-      }
-
-      await this.#runStore.writeRunMeta(profile, active.meta)
-      await this.#emit(active, {
-        event: eventName,
-        output: finalOutput,
-        ...(extra.error ? { error: extra.error } : {}),
-        ...(extra.usage ? { usage: extra.usage } : {}),
-        completed: status === "completed",
-        interrupted: status === "interrupted",
-      })
-      this.#recordEnded(profile, sessionId, active.meta.endedAt)
-      this.#activeBySession.delete(sKey)
-      this.#activeByRun.delete(runKey(profile, runId))
-    }
-
-    const handleAgentEvent = async (ev: AgentEvent): Promise<void> => {
-      if (active.terminalEmitted) return
-      switch (ev.type) {
-        case "session_id":
-          await this.#runStore.setAgentSessionId(profile, sessionId, ev.sessionId)
-          return
-        case "child_pid":
-          active.meta.childPid = ev.pid
-          await this.#runStore.writeRunMeta(profile, active.meta)
-          return
-        case "reasoning":
-          active.pendingReasoning = active.pendingReasoning
-            ? `${active.pendingReasoning}\n\n${ev.text}`
-            : ev.text
-          await this.#emit(active, { event: "reasoning.available", text: ev.text })
-          return
-        case "delta":
-          active.pendingText += ev.text
-          active.meta.output += ev.text
-          await this.#emit(active, { event: "message.delta", delta: ev.text })
-          return
-        case "tool_started":
-          await this.#runStore.appendRow(profile, sessionId, {
-            role: "assistant",
-            content: active.pendingText,
-            tool_calls: [
-              {
-                id: ev.toolCallId,
-                function: {
-                  name: ev.tool,
-                  arguments: ev.argumentsJson,
-                },
-              },
-            ],
-            ...(active.pendingReasoning ? { reasoning: active.pendingReasoning } : {}),
-            finish_reason: "tool_calls",
-          })
-          active.emittedAssistantRow = true
-          active.pendingText = ""
-          active.pendingReasoning = ""
-          await this.#emit(active, {
-            event: "tool.started",
-            tool: ev.tool,
-            tool_call_id: ev.toolCallId,
-            ...(ev.preview !== undefined ? { preview: ev.preview } : {}),
-          })
-          return
-        case "tool_completed":
-          await this.#runStore.appendRow(profile, sessionId, {
-            role: "tool",
-            content: ev.result,
-            tool_call_id: ev.toolCallId,
-          })
-          await this.#emit(active, {
-            event: "tool.completed",
-            tool: ev.tool,
-            tool_call_id: ev.toolCallId,
-            error: Boolean(ev.error),
-            ...(ev.preview !== undefined ? { preview: ev.preview } : {}),
-          })
-          return
-        case "completed":
-          await finishTerminal(
-            active.stopping ? "cancelled" : "completed",
-            active.stopping ? "run.cancelled" : "run.completed",
-            { output: ev.output, usage: ev.usage, agentSessionId: ev.sessionId },
-          )
-          return
-        case "cancelled":
-          await finishTerminal("cancelled", "run.cancelled", {
-            output: ev.output,
-            usage: ev.usage,
-            agentSessionId: ev.sessionId,
-          })
-          return
-        case "failed":
-          if (active.stopping) {
-            await finishTerminal("cancelled", "run.cancelled", {
-              output: ev.output,
-              usage: ev.usage,
-              agentSessionId: ev.sessionId,
-            })
-          } else {
-            await finishTerminal("failed", "run.failed", {
-              output: ev.output,
-              error: ev.error,
-              usage: ev.usage,
-              agentSessionId: ev.sessionId,
-            })
+    const task = (async (): Promise<{ run_id: string }> => {
+      try {
+        if (idempotencyKey && idemKey) {
+          const existing = await this.#runStore.getIdempotencyRun(profile, idempotencyKey)
+          if (existing) {
+            this.#idempotencyCache.set(idemKey, existing)
+            return { run_id: existing }
           }
-      }
-    }
+        }
 
-    const handle = agent.startTurn(
-      {
-        profile,
-        sessionId,
-        runId,
-        cwd,
-        prompt,
-        resumeSessionId: sessionMeta.agentSessionId,
-        model,
-      },
-      {
-        emit: handleAgentEvent,
-        isStopping: () => active.stopping,
-        requestApproval: (approvalPrompt) =>
-          new Promise<ApprovalChoice>((resolve) => {
-            if (active.stopping || active.terminalEmitted) {
-              resolve("deny")
-              return
-            }
-            const promptId = randomUUID().replace(/-/g, "")
-            const generation = active.nextGeneration++
-            const control: PendingApproval = {
-              event: "approval.request",
-              kind: "approval",
-              run_id: runId,
-              prompt_id: promptId,
-              execution_generation: generation,
-              command: approvalPrompt.command,
-              ...(approvalPrompt.description ? { description: approvalPrompt.description } : {}),
-              choices: approvalPrompt.choices,
-            }
-            const waiter: PendingWaiter<ApprovalChoice> = {
-              promptId,
-              generation,
-              control,
-              settled: false,
-              resolve,
-            }
-            active.pendingApproval = waiter
-            active.meta.status = "waiting_for_approval"
-            void this.#runStore.writeRunMeta(profile, active.meta).then(() => {
-              if (!waiter.settled && !active.terminalEmitted) {
-                return this.#emit(active, control as unknown as Record<string, unknown>)
-              }
-              return undefined
-            })
-          }),
-        requestClarify: (clarifyPrompt) =>
-          new Promise<string | null>((resolve) => {
-            if (active.stopping || active.terminalEmitted) {
-              resolve(null)
-              return
-            }
-            const promptId = randomUUID().replace(/-/g, "")
-            const generation = active.nextGeneration++
-            const control: PendingClarify = {
-              event: "clarify.request",
-              kind: "clarify",
-              run_id: runId,
-              prompt_id: promptId,
-              execution_generation: generation,
-              question: clarifyPrompt.question,
-              choices: clarifyPrompt.choices,
-              multi_select: clarifyPrompt.multiSelect,
-            }
-            const waiter: PendingWaiter<string | null> = {
-              promptId,
-              generation,
-              control,
-              questionCount: clarifyPrompt.questionCount ?? 1,
-              settled: false,
-              resolve,
-            }
-            active.pendingClarify = waiter
-            active.meta.status = "waiting_for_approval"
-            void this.#runStore.writeRunMeta(profile, active.meta).then(() => {
-              if (!waiter.settled && !active.terminalEmitted) {
-                return this.#emit(active, control as unknown as Record<string, unknown>)
-              }
-              return undefined
-            })
-          }),
-      },
-    )
-    active.handle = handle
-    void handle.done
-      .catch(async (err) => {
-        await finishTerminal(
-          active.stopping ? "cancelled" : "failed",
-          active.stopping ? "run.cancelled" : "run.failed",
-          {
-            error: err instanceof Error ? err.message : String(err),
-          },
-        )
-      })
-      .finally(async () => {
-        if (!active.terminalEmitted) {
-          await finishTerminal(
-            active.stopping ? "cancelled" : "completed",
-            active.stopping ? "run.cancelled" : "run.completed",
-            {},
+        const profileCfg = await this.#hostStore.getProfile(profile)
+        if (!profileCfg) {
+          throw new RunError("Profile not found.", 404, "not_found")
+        }
+        const agent = this.#agents[profileCfg.agent]
+        if (!agent) {
+          throw new RunError(
+            `Agent ${profileCfg.agent} is not available.`,
+            503,
+            "agent_unavailable",
           )
         }
-      })
 
-    return { run_id: runId }
+        const runId = `run_${randomBytes(16).toString("hex")}`
+        const cwd = await this.#runStore.ensureChatWorkDir(sessionId)
+        const sessionMeta = await this.#runStore.ensureSessionMeta(
+          profile,
+          sessionId,
+          titleFromOpener(prompt),
+        )
+
+        const now = this.#clock.now()
+        const meta: RunMeta = {
+          schema: 1,
+          runId,
+          profile,
+          sessionId,
+          status: "running",
+          output: "",
+          ...(idempotencyKey ? { idempotencyKey } : {}),
+          startedAt: now,
+          lastSeq: -1,
+        }
+
+        const active: ActiveRun = {
+          meta,
+          events: [],
+          nextSeq: 0,
+          nextGeneration: 1,
+          pendingText: "",
+          pendingReasoning: "",
+          emittedAssistantRow: false,
+          pendingApprovals: new Map(),
+          pendingClarifies: new Map(),
+          stopping: false,
+          terminalEmitted: false,
+          terminalEventEmitted: false,
+          subscribers: new Set(),
+        }
+
+        // Transfer reservation to active maps synchronously without any intervening await.
+        this.#activeByRun.set(runKey(profile, runId), active)
+        this.#activeBySession.set(sKey, active)
+        releaseReservation()
+
+        try {
+          await this.#runStore.writeRunMeta(profile, meta)
+          if (idempotencyKey && idemKey) {
+            await this.#runStore.setIdempotencyRun(profile, idempotencyKey, runId)
+          }
+          await this.#runStore.appendRow(profile, sessionId, { role: "user", content: prompt })
+          if (idempotencyKey && idemKey) {
+            this.#idempotencyCache.set(idemKey, runId)
+          }
+        } catch (err) {
+          this.#activeByRun.delete(runKey(profile, runId))
+          this.#activeBySession.delete(sKey)
+          throw err
+        }
+
+        const finishTerminal = async (
+          status: "completed" | "failed" | "cancelled" | "interrupted",
+          eventName: "run.completed" | "run.failed" | "run.cancelled" | "run.interrupted",
+          extra: { output?: string; error?: string; usage?: Usage; agentSessionId?: string },
+        ) => {
+          if (active.terminalEmitted) return
+          active.terminalEmitted = true
+          const finalOutput = extra.output ?? active.meta.output
+          active.meta.output = finalOutput
+          active.meta.status = status
+          if (extra.error) active.meta.error = extra.error
+          if (extra.usage) active.meta.usage = extra.usage
+          active.meta.childPid = undefined
+          active.meta.childPidStart = undefined
+          active.meta.endedAt = this.#clock.now()
+          this.#recordEnded(profile, sessionId, active.meta.endedAt)
+          try {
+            await this.#settleWaitersOnStop(active)
+            if (extra.agentSessionId) {
+              await this.#runStore.setAgentSessionId(profile, sessionId, extra.agentSessionId)
+            }
+
+            if (status === "failed") {
+              await this.#runStore.appendRow(profile, sessionId, {
+                role: "assistant",
+                content: extra.error || "The agent failed to finish this reply.",
+                display_kind: "failed_turn",
+              })
+            } else {
+              const tailText =
+                active.pendingText ||
+                (!active.emittedAssistantRow && status !== "cancelled" ? finalOutput : "")
+              const shouldWriteAssistant =
+                tailText.length > 0 ||
+                active.pendingReasoning.length > 0 ||
+                active.emittedAssistantRow ||
+                status !== "completed"
+              if (shouldWriteAssistant) {
+                await this.#runStore.appendRow(profile, sessionId, {
+                  role: "assistant",
+                  content: tailText,
+                  ...(active.pendingReasoning ? { reasoning: active.pendingReasoning } : {}),
+                  finish_reason:
+                    status === "completed"
+                      ? "stop"
+                      : status === "cancelled"
+                        ? "cancelled"
+                        : "interrupted",
+                })
+                active.pendingText = ""
+                active.pendingReasoning = ""
+              }
+            }
+
+            await this.#runStore.writeRunMeta(profile, active.meta)
+            await this.#emit(active, {
+              event: eventName,
+              output: finalOutput,
+              ...(extra.error ? { error: extra.error } : {}),
+              ...(extra.usage ? { usage: extra.usage } : {}),
+              completed: status === "completed",
+              interrupted: status === "interrupted",
+            })
+          } catch (err) {
+            console.error("[gots] failed to finalize run:", err)
+          } finally {
+            active.terminalEventEmitted = true
+            for (const sub of [...active.subscribers]) {
+              sub.wake?.()
+            }
+            this.#activeBySession.delete(sKey)
+            this.#activeByRun.delete(runKey(profile, runId))
+          }
+        }
+
+        const handleAgentEvent = async (ev: AgentEvent): Promise<void> => {
+          if (active.terminalEmitted) return
+          switch (ev.type) {
+            case "session_id":
+              await this.#runStore.setAgentSessionId(profile, sessionId, ev.sessionId)
+              return
+            case "child_pid":
+              active.meta.childPid = ev.pid
+              active.meta.childPidStart = (await readProcessStartId(ev.pid)) ?? undefined
+              await this.#runStore.writeRunMeta(profile, active.meta)
+              return
+            case "reasoning":
+              active.pendingReasoning = active.pendingReasoning
+                ? `${active.pendingReasoning}\n\n${ev.text}`
+                : ev.text
+              await this.#emit(active, { event: "reasoning.available", text: ev.text })
+              return
+            case "delta":
+              active.pendingText += ev.text
+              active.meta.output += ev.text
+              await this.#emit(active, { event: "message.delta", delta: ev.text })
+              return
+            case "tool_started":
+              await this.#runStore.appendRow(profile, sessionId, {
+                role: "assistant",
+                content: active.pendingText,
+                tool_calls: [
+                  {
+                    id: ev.toolCallId,
+                    function: {
+                      name: ev.tool,
+                      arguments: ev.argumentsJson,
+                    },
+                  },
+                ],
+                ...(active.pendingReasoning ? { reasoning: active.pendingReasoning } : {}),
+                finish_reason: "tool_calls",
+              })
+              active.emittedAssistantRow = true
+              active.pendingText = ""
+              active.pendingReasoning = ""
+              await this.#emit(active, {
+                event: "tool.started",
+                tool: ev.tool,
+                tool_call_id: ev.toolCallId,
+                ...(ev.preview !== undefined ? { preview: ev.preview } : {}),
+              })
+              return
+            case "tool_completed":
+              await this.#runStore.appendRow(profile, sessionId, {
+                role: "tool",
+                content: ev.result,
+                tool_call_id: ev.toolCallId,
+              })
+              await this.#emit(active, {
+                event: "tool.completed",
+                tool: ev.tool,
+                tool_call_id: ev.toolCallId,
+                error: Boolean(ev.error),
+                ...(ev.preview !== undefined ? { preview: ev.preview } : {}),
+              })
+              return
+            case "completed":
+              await finishTerminal(
+                active.stopping ? "cancelled" : "completed",
+                active.stopping ? "run.cancelled" : "run.completed",
+                { output: ev.output, usage: ev.usage, agentSessionId: ev.sessionId },
+              )
+              return
+            case "cancelled":
+              await finishTerminal("cancelled", "run.cancelled", {
+                output: ev.output,
+                usage: ev.usage,
+                agentSessionId: ev.sessionId,
+              })
+              return
+            case "failed":
+              if (active.stopping) {
+                await finishTerminal("cancelled", "run.cancelled", {
+                  output: ev.output,
+                  usage: ev.usage,
+                  agentSessionId: ev.sessionId,
+                })
+              } else {
+                await finishTerminal("failed", "run.failed", {
+                  output: ev.output,
+                  error: ev.error,
+                  usage: ev.usage,
+                  agentSessionId: ev.sessionId,
+                })
+              }
+          }
+        }
+
+        let handle: AgentTurnHandle
+        try {
+          handle = agent.startTurn(
+            {
+              profile,
+              sessionId,
+              runId,
+              cwd,
+              prompt,
+              resumeSessionId: sessionMeta.agentSessionId,
+              model,
+            },
+            {
+              emit: handleAgentEvent,
+              isStopping: () => active.stopping,
+              requestApproval: (approvalPrompt) =>
+                new Promise<ApprovalChoice>((resolve) => {
+                  if (active.stopping || active.terminalEmitted) {
+                    resolve("deny")
+                    return
+                  }
+                  const promptId = randomUUID().replace(/-/g, "")
+                  const generation = active.nextGeneration++
+                  const control: PendingApproval = {
+                    event: "approval.request",
+                    kind: "approval",
+                    run_id: runId,
+                    prompt_id: promptId,
+                    execution_generation: generation,
+                    command: approvalPrompt.command,
+                    ...(approvalPrompt.description
+                      ? { description: approvalPrompt.description }
+                      : {}),
+                    choices: approvalPrompt.choices,
+                  }
+                  const waiter: PendingWaiter<ApprovalChoice> = {
+                    promptId,
+                    generation,
+                    control,
+                    settled: false,
+                    resolve,
+                  }
+                  active.pendingApprovals.set(promptId, waiter)
+                  active.meta.status = "waiting_for_approval"
+                  void this.#runStore
+                    .writeRunMeta(profile, active.meta)
+                    .then(() => {
+                      if (!waiter.settled && !active.terminalEmitted) {
+                        return this.#emit(active, control as unknown as Record<string, unknown>)
+                      }
+                      return undefined
+                    })
+                    .catch((err) => {
+                      console.error("[gots] prompt persistence failed:", err)
+                    })
+                }),
+              requestClarify: (clarifyPrompt) =>
+                new Promise<string | null>((resolve) => {
+                  if (active.stopping || active.terminalEmitted) {
+                    resolve(null)
+                    return
+                  }
+                  const promptId = randomUUID().replace(/-/g, "")
+                  const generation = active.nextGeneration++
+                  const control: PendingClarify = {
+                    event: "clarify.request",
+                    kind: "clarify",
+                    run_id: runId,
+                    prompt_id: promptId,
+                    execution_generation: generation,
+                    question: clarifyPrompt.question,
+                    choices: clarifyPrompt.choices,
+                    multi_select: clarifyPrompt.multiSelect,
+                  }
+                  const waiter: PendingWaiter<string | null> = {
+                    promptId,
+                    generation,
+                    control,
+                    questionCount: clarifyPrompt.questionCount ?? 1,
+                    settled: false,
+                    resolve,
+                  }
+                  active.pendingClarifies.set(promptId, waiter)
+                  active.meta.status = "waiting_for_approval"
+                  void this.#runStore
+                    .writeRunMeta(profile, active.meta)
+                    .then(() => {
+                      if (!waiter.settled && !active.terminalEmitted) {
+                        return this.#emit(active, control as unknown as Record<string, unknown>)
+                      }
+                      return undefined
+                    })
+                    .catch((err) => {
+                      console.error("[gots] prompt persistence failed:", err)
+                    })
+                }),
+            },
+          )
+        } catch (err) {
+          await finishTerminal("failed", "run.failed", {
+            error: err instanceof Error ? err.message : String(err),
+          })
+          return { run_id: runId }
+        }
+        active.handle = handle
+        void handle.done
+          .catch(async (err) => {
+            await finishTerminal(
+              active.stopping ? "cancelled" : "failed",
+              active.stopping ? "run.cancelled" : "run.failed",
+              {
+                error: err instanceof Error ? err.message : String(err),
+              },
+            )
+          })
+          .finally(async () => {
+            if (!active.terminalEmitted) {
+              await finishTerminal(
+                active.stopping ? "cancelled" : "completed",
+                active.stopping ? "run.cancelled" : "run.completed",
+                {},
+              )
+            }
+          })
+          .catch((err) => {
+            console.error("[gots] run completion handler failed:", err)
+          })
+
+        return { run_id: runId }
+      } finally {
+        releaseReservation()
+        if (idemKey) {
+          this.#startingByIdempotency.delete(idemKey)
+        }
+      }
+    })()
+
+    if (idemKey) {
+      this.#startingByIdempotency.set(idemKey, task)
+    }
+    return task
   }
 
   async getRunState(profile: string, runId: string): Promise<RunSnapshotResponse> {
     const active = this.#activeByRun.get(runKey(profile, runId))
     if (active) {
       const pending = this.#pendingControlsOf(active)
-      const approval =
-        active.pendingApproval && !active.pendingApproval.settled
-          ? (active.pendingApproval.control as PendingApproval)
-          : undefined
-      const clarify =
-        active.pendingClarify && !active.pendingClarify.settled
-          ? (active.pendingClarify.control as PendingClarify)
-          : undefined
+      const approval = [...active.pendingApprovals.values()].find((w) => !w.settled)?.control as
+        PendingApproval | undefined
+      const clarify = [...active.pendingClarifies.values()].find((w) => !w.settled)?.control as
+        PendingClarify | undefined
       return {
         run_id: active.meta.runId,
         session_id: active.meta.sessionId,
@@ -791,11 +907,12 @@ export class RunSupervisor {
       if (!stored) throw new RunError("Run not found.", 404, "run_not_found")
       throw new RunError("No approval is pending.", 409, "approval_not_pending")
     }
-    const waiter = active.pendingApproval
-    if (!waiter || waiter.settled) {
+    if (active.pendingApprovals.size === 0) {
       throw new RunError("No approval is pending.", 409, "approval_not_pending")
     }
-    if (body.request_id !== waiter.promptId || body.execution_generation !== waiter.generation) {
+    const waiter =
+      typeof body.request_id === "string" ? active.pendingApprovals.get(body.request_id) : undefined
+    if (!waiter || waiter.settled || body.execution_generation !== waiter.generation) {
       throw new RunError("Approval prompt is no longer active.", 409, "approval_not_active")
     }
     const offered = (waiter.control as PendingApproval).choices
@@ -804,8 +921,8 @@ export class RunSupervisor {
     }
 
     waiter.settled = true
-    active.pendingApproval = undefined
-    if (!active.pendingClarify) {
+    active.pendingApprovals.delete(waiter.promptId)
+    if (active.pendingApprovals.size === 0 && active.pendingClarifies.size === 0) {
       active.meta.status = "running"
       await this.#runStore.writeRunMeta(profile, active.meta)
     }
@@ -829,11 +946,12 @@ export class RunSupervisor {
       if (!stored) throw new RunError("Run not found.", 404, "run_not_found")
       throw new RunError("No clarifying question is pending.", 409, "clarify_not_pending")
     }
-    const waiter = active.pendingClarify
-    if (!waiter || waiter.settled) {
+    if (active.pendingClarifies.size === 0) {
       throw new RunError("No clarifying question is pending.", 409, "clarify_not_pending")
     }
-    if (body.request_id !== waiter.promptId || body.execution_generation !== waiter.generation) {
+    const waiter =
+      typeof body.request_id === "string" ? active.pendingClarifies.get(body.request_id) : undefined
+    if (!waiter || waiter.settled || body.execution_generation !== waiter.generation) {
       throw new RunError("Clarifying question is no longer active.", 409, "clarify_not_active")
     }
     if (typeof body.answer !== "string") {
@@ -841,8 +959,8 @@ export class RunSupervisor {
     }
 
     waiter.settled = true
-    active.pendingClarify = undefined
-    if (!active.pendingApproval) {
+    active.pendingClarifies.delete(waiter.promptId)
+    if (active.pendingApprovals.size === 0 && active.pendingClarifies.size === 0) {
       active.meta.status = "running"
       await this.#runStore.writeRunMeta(profile, active.meta)
     }
@@ -890,15 +1008,17 @@ export class RunSupervisor {
       sessions[sid] =
         active.meta.status === "waiting_for_approval" ? "waiting_for_approval" : "running"
       runIds[sid] = active.meta.runId
-      if (active.pendingClarify && !active.pendingClarify.settled) {
+      const clarify = [...active.pendingClarifies.values()].find((w) => !w.settled)
+      const approval = [...active.pendingApprovals.values()].find((w) => !w.settled)
+      if (clarify) {
         waiting[sid] = {
           kind: "question",
-          count: active.pendingClarify.questionCount ?? 1,
+          count: clarify.questionCount ?? 1,
         }
-      } else if (active.pendingApproval && !active.pendingApproval.settled) {
+      } else if (approval) {
         waiting[sid] = {
           kind: "approval",
-          command: (active.pendingApproval.control as PendingApproval).command,
+          command: (approval.control as PendingApproval).command,
         }
       }
     }
