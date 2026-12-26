@@ -15,6 +15,7 @@ import type { AgentKind } from "./model/types.ts"
 import { addProject, ProjectStore, removeProject } from "./projects/store.ts"
 import { runServiceCommand, type ServiceAction } from "./service/manager.ts"
 import { runUpdate } from "./update/update.ts"
+import { versionReport } from "./version/version.ts"
 import { HostStore } from "./store/host-store.ts"
 import { accessLogPath, defaultGotsHome } from "./store/paths.ts"
 
@@ -43,6 +44,10 @@ Commands:
       Replace all profile API keys. Linked devices must link again.
   update [--from npm|github] [--ref REF] [--force]
       Install the latest gots (from GitHub until it is on npm) and restart the service.
+
+Options:
+  --version, -v
+      Print the version and its commit, when it was built, and where it was installed from.
 `
 
 function flagValues(args: string[], flag: string): string[] {
@@ -335,6 +340,10 @@ async function main(): Promise<void> {
   const [command, ...rest] = process.argv.slice(2)
   if (!command || command === "--help" || command === "-h") {
     process.stdout.write(HELP)
+    return
+  }
+  if (command === "--version" || command === "-v") {
+    process.stdout.write(versionReport(fileURLToPath(import.meta.url)))
     return
   }
   if (command === "link") {
