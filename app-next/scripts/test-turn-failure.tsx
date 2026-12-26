@@ -4,6 +4,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { VoiceProvider } from "@/components/block-actions"
 import { Failed } from "@/components/chat-parts"
 import { chatRows } from "@/chat-next/rows"
 import { initial, reduce, threadTurns } from "@/chat-next/state"
@@ -48,6 +49,7 @@ test("a host failure's typed fields reach the failed turn and its row", () => {
     id: "t0-failed",
     t: "429 from the provider",
     request: "Check the backup",
+    at: 100_000,
     failureClass: "rate_limit",
     retryable: true,
     resetsAt: NOW + 12 * 60_000,
@@ -79,6 +81,51 @@ test("a host failure with words alone leaves the turn and row as an older host's
     id: "t0-failed",
     t: "You have used up this account's usage for now.",
     request: "Check the backup",
+    at: 100_000,
+  })
+})
+
+const strip = () =>
+  [...document.querySelectorAll('[data-slot="reply-actions"] > *')].map(
+    (one) => one.getAttribute("aria-label") ?? (one.tagName === "TIME" ? "time" : one.tagName),
+  )
+
+test("a failed turn ends on a reply's row, with Try again in the thread symbol's place", async () => {
+  let retried = 0
+  const voice = { speak: async () => new Blob() }
+  await mount(
+    <VoiceProvider host={voice}>
+      <Failed
+        text="The model refused the key."
+        at={NOW - 5 * 60_000}
+        now={NOW}
+        onRetry={() => {
+          retried += 1
+        }}
+      />
+    </VoiceProvider>,
+    async () => {
+      assert.deepEqual(strip(), ["Copy this text", "Read it aloud", "Try again", "time"])
+      assert.equal(find('button[aria-label="Make it a thread"]'), null, "nothing to quote")
+      assert.equal(
+        [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Try again"),
+        false,
+        "no big Try again button under the words",
+      )
+      assert.match(
+        find('button[aria-label="Try again"] svg')?.getAttribute("class") ?? "",
+        /lucide-play/,
+        "a play symbol",
+      )
+      await click(find('button[aria-label="Try again"]'))
+      assert.equal(retried, 1)
+    },
+  )
+})
+
+test("a failed turn on a host with no voice, or one still at work, leaves those symbols out", async () => {
+  await mount(<Failed text="The model refused the key." now={NOW} />, async () => {
+    assert.deepEqual(strip(), ["Copy this text"], "no Read it aloud, no Try again, no age")
   })
 })
 
@@ -104,7 +151,7 @@ test("the failed card draws a known class's reason, hint, raw words and Try agai
           "You have used up this account's usage for now.",
         ],
       )
-      await click(find("button"))
+      await click(find('button[aria-label="Try again"]'))
       assert.equal(retried, 1, "Try again asks the turn again")
     },
   )
@@ -127,7 +174,7 @@ test("the failed card falls back to the raw words alone when the class is unknow
         [...document.querySelectorAll("p")].map((p) => p.textContent),
         ["Provider said something new."],
       )
-      assert.equal(find("button"), null)
+      assert.equal(find('button[aria-label="Try again"]'), null)
     },
   )
   await mount(<Failed text="The model provider didn't respond." now={NOW} />, async () => {
@@ -135,6 +182,6 @@ test("the failed card falls back to the raw words alone when the class is unknow
       [...document.querySelectorAll("p")].map((p) => p.textContent),
       ["The model provider didn't respond."],
     )
-    assert.equal(find("button"), null)
+    assert.equal(find('button[aria-label="Try again"]'), null)
   })
 })

@@ -1744,7 +1744,12 @@ export function reduce(state: ThreadState, event: ThreadEvent): ThreadState {
       if (failed && moved)
         moved = {
           ...moved,
-          turn: { ...moved.turn, done: true, failed: { text: failed } },
+          turn: {
+            ...moved.turn,
+            done: true,
+            failed: { text: failed },
+            ...(event.at !== undefined ? { failedAt: event.at } : {}),
+          },
         }
       const row = failed ? moved?.turn.row : undefined
       const failures =

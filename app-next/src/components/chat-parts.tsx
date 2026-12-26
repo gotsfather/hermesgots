@@ -22,7 +22,7 @@ import { mediaImages } from "@/lib/media-parts"
 import type { HostConnection } from "@/lib/plugin-info"
 import { failureWords } from "@/lib/turn-failure"
 import { cn } from "@/lib/utils"
-import { BlockActions, MyActions } from "./block-actions"
+import { BlockActions, FailedActions, MyActions } from "./block-actions"
 import type { Bot } from "./bots"
 import { CoinFace } from "./coin-face"
 import { FloatButton } from "./float-button"
@@ -514,22 +514,29 @@ export const AnswerLine = memo(function AnswerLine({
 
 /**
  * The host gave up on a turn: its words, or a known failure class's short reason and hint with the
- * raw words underneath, and Try again in a tap. `now` pins the clock for a test or a story.
+ * raw words underneath, over a reply's own row of symbols with Try again, a play symbol, in its
+ * thread symbol's place. `now` pins the clock for a test or a story.
  */
 export function Failed({
+  id = "failed",
   text,
   failureClass,
   retryable,
   resetsAt,
   attempts,
+  at,
   onRetry,
   now,
 }: {
+  /** The row's id, which its Read it aloud speaks under. */
+  id?: string
   text: string
   failureClass?: string
   retryable?: boolean
   resetsAt?: number
   attempts?: number
+  /** When the host gave up, in ms: the age the row ends on. */
+  at?: number
   onRetry?: () => void
   now?: number
 }) {
@@ -550,15 +557,12 @@ export function Failed({
       {words.detail && (
         <p className="text-xs break-words text-muted-foreground">{words.detail}</p>
       )}
-      {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="h-11 rounded-full bg-muted px-3 text-xs font-medium whitespace-nowrap hover:bg-accent"
-        >
-          Try again
-        </button>
-      )}
+      <FailedActions
+        id={id}
+        text={words.detail ? `${words.line}\n\n${words.detail}` : words.line}
+        at={at}
+        onRetry={onRetry}
+      />
     </div>
   )
 }

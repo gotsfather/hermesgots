@@ -114,6 +114,8 @@ export type ChatRow =
       id: string
       t: string
       request: string
+      /** When the host gave up, in ms: the age the row's symbols end on. */
+      at?: number
       failureClass?: string
       retryable?: boolean
       resetsAt?: number
@@ -410,6 +412,7 @@ export function chatRows({
         id: `${id}-failed`,
         t: text,
         request: turn.user,
+        ...(turn.failedAt !== undefined ? { at: turn.failedAt } : {}),
         ...(failureClass !== undefined ? { failureClass } : {}),
         ...(retryable !== undefined ? { retryable } : {}),
         ...(resetsAt !== undefined ? { resetsAt } : {}),

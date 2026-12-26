@@ -170,6 +170,7 @@ export function ChatLog({
             return (
               <Failed
                 key={i}
+                id={`story-failed-${i}`}
                 text={x.t}
                 failureClass={x.failureClass}
                 retryable={x.retryable}

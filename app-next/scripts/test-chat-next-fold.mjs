@@ -336,6 +336,19 @@ test("a marked row folds to its words, its points and its mentions, and no row d
   assert.equal(drawn.includes("[MENTION"), false, "and no row draws the mention's")
 })
 
+test("a failed turn keeps when the host wrote its failed row", () => {
+  const [dated] = foldTurns([
+    row(1, "user", "Connect my office", { timestamp: 100 }),
+    row(2, "assistant", "no", { timestamp: 101, display_kind: "failed_turn" }),
+  ])
+  assert.equal(dated.failedAt, 101_000)
+  const [undated] = foldTurns([
+    row(1, "user", "Connect my office"),
+    row(2, "assistant", "no", { display_kind: "failed_turn" }),
+  ])
+  assert.equal(undated.failedAt, undefined, "a row with no time gives the turn none")
+})
+
 test("a retry row opens its own turn and draws no bubble for it", () => {
   const turns = foldTurns([
     row(1, "user", "Connect my office", { timestamp: 100 }),
