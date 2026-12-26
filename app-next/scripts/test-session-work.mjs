@@ -26,6 +26,7 @@ import {
   sessionProgress,
   shortPath,
   startReposOf,
+  startsCode,
   workspaceIn,
 } from "../src/lib/session-work.ts"
 
@@ -70,6 +71,16 @@ test("the mode words and the lines under the Mode switch are exact", () => {
     accept_edits: "Makes changes, and asks before running commands.",
     auto: "Makes changes and runs commands without asking.",
   })
+})
+
+test("Code starts a session only where the host lists its projects and session workspaces", () => {
+  // A Gots CLI host's list, which once left `sessions` out and so drew no composer at all.
+  const cli = ["sync_host", "chats", "draft_text", "projects", "sessions", "closes", "skills"]
+  assert.equal(startsCode(cli), true)
+  assert.equal(startsCode(["projects", "prs_batch", "sessions", "todos"]), true)
+  assert.equal(startsCode(["projects", "closes"]), false, "no workspace routes, no start")
+  assert.equal(startsCode(["sessions"]), false, "no projects, nothing to start in")
+  assert.equal(startsCode(undefined), false, "a host not yet read starts nothing")
 })
 
 test("a workspace answer: its repos and mode, and nothing for another session's record", () => {
