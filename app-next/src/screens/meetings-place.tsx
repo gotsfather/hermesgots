@@ -1,4 +1,4 @@
-import { usePlaceWriter } from "@/components/place-writer"
+import { placeRoute, usePlaceWriter, type PlaceStartOptions } from "@/components/place-writer"
 /**
  * Meetings, with a real bot: its host's meetings (`plugin/meetings.py`). The home opens on the
  * Record card, then what is still being written up (an unfinished recording on this device among
@@ -140,7 +140,7 @@ import { cn } from "@/lib/utils"
 import { useProfile } from "@/lib/shared-records"
 import { play } from "@/lib/sounds"
 
-export interface MeetingsPlaceOptions {
+export interface MeetingsPlaceOptions extends PlaceStartOptions {
   onScreen: boolean
   /** The meeting whose page is open, by its id. */
   open?: string
@@ -238,6 +238,15 @@ interface Sending {
 // oxlint-disable-next-line react/only-export-components
 export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const { onScreen, open, onOpen, onStart, backTo, onBack, onSearch, homeRow, lineup } = options
+  // A recording or an upload begun on the start page shows on the list while it is sent, and a
+  // transcript or a question opens its meeting, the coin flying into its header.
+  const startPage = useRef(options)
+  useEffect(() => {
+    startPage.current = options
+  })
+  const leaveStart = () => {
+    if (startPage.current.starting) startPage.current.onStarted?.()
+  }
   const tag = lineup ? `${bot.name} · ` : ""
   const device = useDevice()
   const phone = device === "phone"
@@ -335,6 +344,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     saved?: MeetingRecording["id"],
   ) => {
     if (!host) return
+    leaveStart()
     const key = saved ?? `${Date.now()}`
     const title = titleOf(name)
     setSending((all) => [...all, { key, title, projectId, share: 0, saved }])
@@ -373,7 +383,10 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
   const startRec = () => {
     if (!canHear)
       return tell(`${bot.name} can’t transcribe audio. Upload a transcript instead.`, "warning")
-    void recorder.start({ profileId: bot.id, projectId: recProj || undefined })
+    // Begun on the start page, the meeting records on the list, where every place stays in reach.
+    void recorder
+      .start({ profileId: bot.id, projectId: recProj || undefined })
+      .then((ok) => ok && leaveStart())
   }
 
   const recordInput = useRef<HTMLInputElement>(null)
@@ -400,6 +413,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
         lines,
       })
       read.put(made)
+      if (startPage.current.starting) startPage.current.onMade?.(made.id)
     } catch (error) {
       tell.error(said(error, `Couldn’t reach ${bot.host}`))
     }
@@ -468,7 +482,8 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     const t = text.trim()
     if (!host || !t || !m || isAsking(m)) return
     setStartText("")
-    if (open !== m.id) onOpen(m.id)
+    if (startPage.current.starting && startPage.current.onMade) startPage.current.onMade(m.id)
+    else if (open !== m.id) onOpen(m.id)
     setSheet("ask")
     void write(() => askMeeting(host, m.id, t)).then((ok) => {
       if (!ok) failed()
@@ -951,9 +966,11 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     ) : null
 
   const chat = x?.chat ?? []
+  const writer = usePlaceWriter({ enabled: Boolean(onScreen && !open && host && offered && !missing && !lineup && recorder.state === "idle"), scope: bot.id, title: "Meetings", bot, focus: startChoice === "ask", route: placeRoute(options) })
   const startBox =
     host && offered && !missing ? (
       <StartBox
+        launcher={writer.launcher}
         choices={startChoices.map((c) => (c.id === "record" ? { ...c, off: !canHear } : c))}
         targetAlways
         value={startChoice}
@@ -1042,7 +1059,7 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
             elapsed={recorder.elapsed}
             onStop={() => setSheet("end")}
           />
-        ) : startChoice === "record" && !canHear ? (
+        ) : startChoice === "record" && !canHear && !writer.launcher ? (
           <div className={COMPOSER_SINGLE_ROW}>
             <p role="alert" className="min-w-0 flex-1 text-sm leading-snug text-destructive-ink">
               {bot.name} can’t transcribe audio. Upload a transcript instead.
@@ -1445,11 +1462,9 @@ export function useMeetingsPlace(bot: Bot, options: MeetingsPlaceOptions) {
     over,
   })
 
-  const writer = usePlaceWriter({ enabled: Boolean(onScreen && !open && startBox && !picking.bar && !lineup && recorder.state === "idle"), scope: bot.id, title: "Meetings", text: startText, placeholder: startChoice === "ask" ? "Ask about this meeting" : startChoice === "upload" ? "A recording or a transcript" : "Record a meeting", bot, focus: startChoice === "ask" })
-  const presented = writer.present(dock, <>{over}{picking.over}</>)
+  const presented = writer.present(dock, <>{over}{picking.over}</>, body)
   return {
     board,
-    body,
     ...presented,
     wide: "scroll" as const,
   }

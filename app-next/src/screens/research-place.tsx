@@ -1,4 +1,4 @@
-import { usePlaceWriter } from "@/components/place-writer"
+import { placeRoute, usePlaceWriter, type PlaceStartOptions } from "@/components/place-writer"
 /**
  * Research, with a real bot: its host's missions (`plugin/research.py`). The home opens on the ask
  * box, then what needs you (a brief or an outline you can pass right on its card, or a mission that
@@ -119,7 +119,7 @@ import { cn } from "@/lib/utils"
 import { useProfile } from "@/lib/shared-records"
 import { play } from "@/lib/sounds"
 
-export interface ResearchPlaceOptions {
+export interface ResearchPlaceOptions extends PlaceStartOptions {
   onScreen: boolean
   /** The mission whose page is open, by its id. */
   open?: string
@@ -233,6 +233,7 @@ function feedFrom(m: HostMission): FeedItem[] {
 
 export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
   const { onScreen, open, onOpen, fill, backTo, onBack, onSearch, homeRow, lineup } = options
+  const { starting, onMade } = options
   const tag = lineup ? `${bot.name} · ` : ""
   const device = useDevice()
   const phone = device === "phone"
@@ -383,11 +384,15 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         `${bot.name}’s host doesn’t run ${KINDS[kind].short} research yet. Update its Gots plugin.`,
         "warning",
       )
+    let made: HostMission | undefined
     void write(async () => {
-      const made = await startMission(host, q, typeOf(kind))
+      made = await startMission(host, q, typeOf(kind))
       taken()
       setChip("all")
       return made
+    }).then((ok) => {
+      // Started from its own page, the mission opens and the coin flies into its header.
+      if (ok && made && starting) onMade?.(made.id)
     })
   }
   const confirmBrief = (m: HostMission, d: BriefDraft) => {
@@ -993,8 +998,10 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     </>
   )
 
+  const hasStart = Boolean(host && offered && !missing)
+  const writer = usePlaceWriter({ enabled: Boolean(onScreen && host && !x && !waiting && hasStart && ready && !picking.bar && !lineup), scope: bot.id, title: "Research", bot, route: placeRoute(options) })
   const startBox =
-    host && offered && !missing ? (
+    hasStart ? (
       <StartBox
         choices={KIND_CHOICES}
         value={kind}
@@ -1007,6 +1014,7 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
         placeholder={KINDS[kind].ex}
         label={`Start research: ${KINDS[kind].short}`}
         after={(typed) => <StartSend label="Start research" typed={typed} />}
+        launcher={writer.launcher}
       />
     ) : undefined
 
@@ -1028,11 +1036,9 @@ export function useResearchPlace(bot: Bot, options: ResearchPlaceOptions) {
     }
   }
 
-  const writer = usePlaceWriter({ enabled: Boolean(onScreen && host && !x && !waiting && startBox && ready && !picking.bar && !lineup), scope: bot.id, title: "Research", text: ask, placeholder: KINDS[kind].ex, bot })
-  const presented = writer.present(host && !x && !waiting ? (picking.bar ?? startBox) : undefined, <>{over}{picking.over}</>)
+  const presented = writer.present(host && !x && !waiting ? (picking.bar ?? startBox) : undefined, <>{over}{picking.over}</>, body)
   return {
     board,
-    body,
     ...presented,
     wide: "scroll" as const,
     /** Missions that wait on the person, for the sidebar's line. */

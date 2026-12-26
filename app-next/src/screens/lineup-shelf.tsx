@@ -213,10 +213,11 @@ function Page({
           />
         ))}
       />
-      <PlaceWriterSlots slots={slots} enabled={able.length > 0} scope="lineup-shelf" title="Shelf" text={text} placeholder={choice === "ask" ? "Ask what you saved…" : choice === "upload" ? "A file, up to 10 MB" : "Paste a link or some words"} focus={choice !== "upload"} dock={<>
+      <PlaceWriterSlots slots={slots} enabled={able.length > 0} scope="lineup-shelf" title="Shelf" bot={faces.bot} focus={choice !== "upload"} dock={(launcher) => <>
         {able.length > 0 && (
           <PlaceBox
             faces={faces}
+            launcher={launcher}
             choices={CHOICES}
             value={choice}
             onChoice={setChoice}

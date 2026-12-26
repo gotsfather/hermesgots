@@ -27,7 +27,13 @@ import { type Draft, useDraftWords } from "@/lib/draft"
 import { keyboardClick } from "@/lib/keyboard-click"
 import { cn } from "@/lib/utils"
 import { ComposerBox, PromptForm, type FieldMark } from "./composer"
-import { CompactComposerLauncher, type CompactComposerPlus } from "./compact-composer-launcher"
+import {
+  CompactComposerLauncher,
+  type CompactComposerPlus,
+  type PlaceLauncher,
+} from "./compact-composer-launcher"
+
+export type { PlaceLauncher }
 import { Layer, Presence } from "./presence"
 
 /** How a picked choice looks: the bot's hub colour, the red of Record, or a kind's own pair. */
@@ -164,6 +170,12 @@ export interface StartBoxProps {
   launcherPlus?: CompactComposerPlus
   /** Affirmatively ready selected STT route, never inferred from !micOff. */
   launcherMic?: boolean
+  /**
+   * A place's main screen on a phone: the box rests as one 52 px row holding the same leading and
+   * end controls as the full box, and its field opens the place's start page, where the choices,
+   * target and files show. Nothing is sent from the row.
+   */
+  launcher?: PlaceLauncher
   /** The mic, where this place can hear you: starts a new thread with the mic on. */
   onTalk?: () => void
   /** The mic under a finger or pointer: a tap starts a take, a hold talks until you let go. */
@@ -215,6 +227,7 @@ function StartBoxBase({
   before,
   launcherPlus,
   launcherMic,
+  launcher,
   after,
   onTalk,
   onTalkPress,
@@ -332,7 +345,7 @@ function StartBoxBase({
     e.preventDefault()
     pick(to)
   }
-  const launching = launcherPlus !== undefined
+  const launching = launcherPlus !== undefined || launcher !== undefined
   const controls = (typed: boolean) => (
     <>
       {onTalk && (
@@ -486,7 +499,25 @@ function StartBoxBase({
         </Presence>
         {children ??
           voice ??
-          (launcherPlus ? (
+          (launcher ? (
+            <div data-place-launcher="" className="contents">
+              <CompactComposerLauncher
+                text={text}
+                placeholder={
+                  files?.length && !text
+                    ? `${files.length} file${files.length === 1 ? "" : "s"} attached`
+                    : placeholder
+                }
+                fieldLabel={launcher.label}
+                files={files?.length}
+                ready={ready}
+                lead={before}
+                trail={controls(Boolean(text.trim()) || Boolean(ready))}
+                onOpen={launcher.onOpen}
+                opener={launcher.opener}
+              />
+            </div>
+          ) : launcherPlus ? (
             <CompactComposerLauncher
               text={text}
               placeholder={

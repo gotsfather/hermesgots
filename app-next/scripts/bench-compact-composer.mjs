@@ -11,11 +11,8 @@ const field = `${row}?.querySelector('[data-slot="composer-field"],textarea')`
 const same = (v, expected, message) =>
   assert.ok(Math.abs(v - expected) < 0.75, `${message}: ${v}; expected ${expected}`)
 const cases = [
-  [360, 740, "dark", "spotlight", "/bot/p1/chat", "off"],
-  [390, 844, "light", "spotlight", "/bot/p1/chat", "on"],
   [360, 740, "light", "spotlight", "/bot/p1/threads", "off"],
   [390, 844, "dark", "spotlight", "/bot/p1/code", "on"],
-  [390, 844, "dark", "lineup", "/bot/p1/chat", "on"],
 ]
 const metrics = `(() => {
   const row=${row}; if (!row) return null;
@@ -91,7 +88,7 @@ try {
     )
     const m = await cdp.evaluate(metrics)
     checkGeometry(m, title)
-    const expanded = path.endsWith("/chat") ? `${path}?compose=1` : `${path}/new`
+    const expanded = `${path}/new`
     await click(cdp, field)
     await until(
       cdp,
@@ -155,41 +152,39 @@ try {
   )
   report.push({ title: "Threads attachment", geometry: attachment })
   console.log("PASS attachment count, review, no upload or run")
-  await navigate(390, 844, "light", "spotlight", "/bot/p1/threads/thread1", "on", "on")
-  await until(
-    cdp,
-    `${row}?.querySelector('button[aria-label="Stop Hermes"]')`,
-    "working Stop button",
-  )
-  const working = await cdp.evaluate(metrics)
-  checkGeometry(working, "working conversation")
-  report.push({ title: "Working conversation", geometry: working })
-  console.log("PASS working conversation presents Stop")
+  // Inside a chat or a thread the box is always the full one, on a phone too.
+  for (const path of ["/bot/p1/chat", "/bot/p1/threads/thread1"]) {
+    await navigate(390, 844, "light", "spotlight", path, "on", "on")
+    await until(cdp, `document.querySelector('form textarea')`, `${path} full composer`)
+    assert.equal(await cdp.evaluate(select(row)), false, `${path} draws no single row`)
+    report.push({ title: `390px ${path}`, standard: true })
+    console.log(`PASS 390px ${path}: full composer`)
+  }
   await navigate(390, 844, "dark", "spotlight", "/bot/p1/research", "off")
   await until(cdp, row, "Research launcher")
   const research = await cdp.evaluate(metrics)
   checkGeometry(research, "Research")
+  assert.ok(
+    research.buttons.some((b) => b.label === "Start research"),
+    "the row carries the full box's own Start research",
+  )
+  assert.ok(
+    !research.buttons.some((b) => (b.label ?? "").startsWith("Add")),
+    "and no + the full box doesn't have",
+  )
   await click(cdp, field)
   await until(
     cdp,
-    `document.querySelector('[role="dialog"][aria-label="Research composer"]')`,
-    "Research's own full writer",
+    `location.pathname==='/bot/p1/research/new' && document.querySelector('[data-start-coin]')`,
+    "Research's start page, with the bot's coin",
   )
   await until(
     cdp,
     `document.activeElement?.tagName==='TEXTAREA'`,
     "Research textarea receives focus",
   )
-  assert.equal(
-    await cdp.evaluate(`location.pathname+location.search`),
-    "/bot/p1/research",
-    "Research stays on its existing place route",
-  )
   await cdp.send("Input.insertText", { text: "Retain this research draft" })
-  await click(
-    cdp,
-    `document.querySelector('[role="dialog"][aria-label="Research composer"] button[aria-label="Back to Research"]')`,
-  )
+  await click(cdp, `document.querySelector('button[aria-label="Back to Research"]')`)
   await until(
     cdp,
     `${row}?.textContent.includes('Retain this research draft')`,
@@ -202,12 +197,8 @@ try {
     0,
     "opening/typing/closing starts no mission",
   )
-  report.push({
-    title: "Research place",
-    geometry: research,
-    expanded: "same-route Research composer",
-  })
-  console.log("PASS Research own writer, same route, draft survives Back, no mission started")
+  report.push({ title: "Research place", geometry: research, expanded: "/bot/p1/research/new" })
+  console.log("PASS Research start page, coin, draft survives Back, no mission started")
   for (const w of [768, 1024, 1280, 1536]) {
     for (const path of ["/bot/p1/chat", "/bot/p1/code"]) {
       await navigate(w, 900, "light", "spotlight", path, "off")

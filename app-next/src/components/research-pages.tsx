@@ -25,6 +25,7 @@ import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { botById, type Bot } from "./bots"
 import { CoinFace } from "./coin-face"
+import { HeadCoin } from "./thread-bar"
 import { MoreButton, OptionsMenu } from "./options-menu"
 import { BackButton, HeadAction, INPUT, PageSheet, PillButton, SheetField } from "./page-frame"
 import { useDevice } from "./responsive"
@@ -317,6 +318,7 @@ export function MissionPage({
       ) : (
         <header className={cn("flex items-center gap-3", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
           <BackButton to={backTo ?? "Research"} onClick={onBack} />
+          <HeadCoin bot={bot} />
           <span className="flex-1" aria-hidden />
           {isDone && signedIn && (
             <HeadAction icon={Share2Icon} onClick={() => onSheet("share")}>

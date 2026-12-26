@@ -314,3 +314,15 @@ export function FaceBar({
     </div>
   )
 }
+
+/**
+ * A place's page header coin: where a start page's coin lands when its first send opens the page
+ * (`morphCoin`), as a new thread's lands in `ThreadBar`.
+ */
+export function HeadCoin({ bot, size = 36 }: { bot: Bot; size?: number }) {
+  return (
+    <span data-thread-coin className="inline-flex shrink-0">
+      <CoinFace coin={bot} size={size} />
+    </span>
+  )
+}

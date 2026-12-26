@@ -41,9 +41,7 @@ import { ThinkingPicker } from "@/components/thinking-chip"
 import { useThinking } from "@/lib/use-thinking"
 import { speak } from "@/chat-next/api"
 import { useFinding } from "@/screens/use-finding"
-import { useVoiceTake, useComposerDictationReady } from "@/screens/use-voice-take"
-import { CompactChatComposer } from "@/components/compact-chat-composer"
-import { useWide } from "@/lib/media"
+import { useVoiceTake } from "@/screens/use-voice-take"
 import { storedPick } from "@/lib/model-pick"
 import type { ThreadStartCarry } from "@/lib/thread-start-carry"
 import { stopSpeaking, type Speaker } from "@/lib/host-speak"
@@ -136,9 +134,7 @@ export interface ChatPlace {
 }
 
 export interface ChatPlaceOptions {
-  composeOpen?: boolean
-  onOpenCompose?: () => void
-  onCloseCompose?: () => void
+  /** The Threads launcher's carry: the blank new thread keeps its draft there for Back. */
   threadCarry?: RefObject<ThreadStartCarry | undefined>
   /** A thread by its id, `null` for a new one, or undefined for the bot's Chat (its Main). */
   opens?: string | null
@@ -669,13 +665,12 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
       }
     })
   }
-  // A real submission returns to the transcript. A refusal keeps the writer and its draft.
+  // A sent first message clears the Threads launcher's carried draft; a refusal keeps it.
   const sendFromComposer = (words: string) => {
     if (!driver || (!words.trim() && !staged.length && !quoted.length)) return false
     const accepted = send(words)
     if (accepted !== false) {
       if (carry?.current?.botId === bot.id) carry.current = { botId: bot.id, text: "", files: [], mentions: [] }
-      if (options.composeOpen) options.onCloseCompose?.()
     }
     return accepted
   }
@@ -815,10 +810,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
     if (!onScreen) stopSpeaking()
   }, [onScreen])
 
-  const wideCompose = useWide()
-  const compact = phone && !wideCompose && Boolean(options.onOpenCompose) &&
-    !options.composeOpen && opens !== null && !practising && onScreen
-  const micReady = useComposerDictationReady(connection, compact)
   const note = !online ? (
     <EdgeNote>You’re offline</EdgeNote>
   ) : away ? (
@@ -893,24 +884,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         onAnswer={(given) => void answer(given)}
         onOwnWords={() => setOwnFor(waiting.promptId)}
       />
-    ) : compact && !voiceTake.voice && !own && !finding.bar ? (
-      <CompactChatComposer
-        draft={draft}
-        botName={bot.name}
-        ready={staged.length > 0 || quoted.length > 0}
-        busy={busy}
-        files={staged.length + quoted.length}
-        mode={mode?.value}
-        micReady={micReady}
-        offline={away}
-        note={micSay}
-        onOpen={options.onOpenCompose!}
-        onPlus={() => setPlus((open) => !open)}
-        plusAnchor={plusAnchor}
-        plusOpen={plus}
-        onTalk={voiceTake.onTalk}
-        onStop={() => void stop()}
-      />
     ) : (
       <DraftComposer
         botName={bot.name}
@@ -933,7 +906,7 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
         fieldGuideAnchor={practising ? "host-stt-text" : undefined}
         voice={voiceTake.voice}
         placeholder={own ? `Answer ${bot.name} in your own words` : undefined}
-        autoFocus={onScreen && !practising && (opens === null || options.composeOpen)}
+        autoFocus={opens === null && onScreen && !practising}
         files={files}
         edge={
           <>
@@ -1123,7 +1096,6 @@ export function useChatPlace(bot: Bot, options: ChatPlaceOptions = {}): ChatPlac
               draft.set((text) =>
                 text && !/\s$/.test(text) ? `${text} ${sign}` : `${text}${sign}`,
               )
-              if (compact) options.onOpenCompose?.()
             }}
             mode={mode}
           />

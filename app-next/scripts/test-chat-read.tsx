@@ -94,7 +94,7 @@ const screen = (path: string, to?: string) => (
 )
 
 const openChat = () =>
-  until(() => Boolean(find('textarea[aria-label="Message Hermes"], [data-compact-chat] button[aria-label^="Message Hermes."]')), "the chat opens")
+  until(() => Boolean(find('textarea[aria-label="Message Hermes"]')), "the chat opens")
 
 test("an opened chat records its run's end", async () => {
   const ended = T - 60_000

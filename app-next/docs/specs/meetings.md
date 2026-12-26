@@ -9,7 +9,7 @@ The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file hol
 particular to this screen.
 
 
-Below 768px the resting Meetings start is the shared compact launcher. Its full-page writer retains the existing Record, Upload and Ask actions; mic recording is the original meeting control, not an assertion of message dictation readiness.
+Below 768px the Meetings home rests its box as one row with the full box's own end button: Record, Choose or Ask for the choice in hand (Record faded where the host can't transcribe). The field opens Meetings' start page at `meetings/new`: Back over the bot's coin and greeting, with the full box (Record, Upload, Ask and their targets) at its foot. A recording begun there records on the list, and an uploaded recording is sent from the list, where every place stays in reach; a transcript or a question opens its meeting, the coin flying into the meeting's header.
 
 ## Moments
 

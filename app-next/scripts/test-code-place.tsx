@@ -2071,9 +2071,7 @@ test("on a phone a side thread keeps its to-dos on the box, with nothing beside 
         await settle()
         await settle()
         absent('aside[aria-label="The work"]', "no panel beside it on a phone")
-        await until(() => Boolean(find('[data-compact-chat]')), "the compact writer draws")
-        await click(find('[data-compact-chat] [data-slot="composer-field"]'))
-        await until(() => /1 of 2 to-dos done/.test(document.body.textContent ?? ""), "the full composer keeps the to-do control")
+        await until(() => /1 of 2 to-dos done/.test(document.body.textContent ?? ""), "the box keeps the to-do control")
         assert.match(
           document.body.textContent ?? "",
           /1 of 2 to-dos done/,

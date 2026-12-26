@@ -370,7 +370,12 @@ export function ShelfPageHead({
     <header className={cn("flex items-center gap-2", phone ? "px-3 py-2" : "px-7 pt-5 pb-2")}>
       <BackButton to={backTo ?? "Shelf"} onClick={onBack} />
       <span className="flex-1" />
-      {phone && coin && <CoinFace coin={coin} size={32} />}
+      {phone && coin && (
+        // Where a start page's coin lands as what it saved or asked opens.
+        <span data-thread-coin className="inline-flex shrink-0">
+          <CoinFace coin={coin} size={32} />
+        </span>
+      )}
       <span className="flex-1" />
       {children}
     </header>

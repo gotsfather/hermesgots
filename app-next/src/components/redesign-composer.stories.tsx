@@ -20,13 +20,11 @@ import {
   UploadIcon,
   XIcon,
 } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
 import { BOTS, botById } from "./bots"
 import { ChangeBox } from "./canvas-parts"
 import { CoinFace } from "./coin-face"
-import { Draft } from "@/lib/draft"
-import { CompactChatComposer } from "./compact-chat-composer"
 import { COMPOSER_SINGLE_ROW, Composer, EdgeNote, MadeChip, SendChoice } from "./composer"
 import { ThinkingButton, ThinkingLevels, ThinkingPicker } from "./thinking-chip"
 import type { Thinking as ThinkingLevel } from "@/lib/thinking-level"
@@ -60,72 +58,42 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Production resting phone composer: the same shared box used in current conversations. */
+/** A place's main screen on a phone: its box rests as one row with the full box's own controls (no + where the full box has none, and its own end button), and the field opens the place's start page. */
 export const CompactPhone: Story = {
   render: () => <CompactPhoneDemo />,
 }
 function CompactPhoneDemo() {
-  const [draft] = useState(() => new Draft(""))
-  const [state, setState] = useState<"ready" | "unready" | "draft" | "working">("ready")
   const [open, setOpen] = useState(false)
   const [words, setWords] = useState("")
-  const anchor = useRef<HTMLButtonElement>(null)
-  function pick(next: typeof state) {
-    setState(next)
-    const text = next === "draft" ? "Could you check the failing tests?" : ""
-    draft.set(text)
-    setWords(text)
-    setOpen(false)
-  }
-  return (
+  return open ? (
     <>
-      <div className="flex flex-wrap gap-2">
-        {(["ready", "unready", "draft", "working"] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            aria-pressed={item === state}
-            className="min-h-11 rounded-full border border-border px-3 text-sm"
-            onClick={() => pick(item)}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
-      {open ? (
-        <>
-          <Composer
-            botName="Hermes"
-            value={words}
-            onChange={(value) => {
-              draft.set(value)
-              setWords(value)
-            }}
-          />
-          <button
-            className="min-h-11 rounded-full border border-border"
-            onClick={() => setOpen(false)}
-          >
-            Back
-          </button>
-        </>
-      ) : (
-        <CompactChatComposer
-          draft={draft}
-          botName="Hermes"
-          ready={Boolean(words)}
-          files={0}
-          busy={state === "working"}
-          micReady={state === "ready"}
-          onOpen={() => setOpen(true)}
-          onPlus={() => setOpen(true)}
-          plusAnchor={anchor}
-          plusOpen={false}
-          onTalk={() => setOpen(true)}
-          onStop={() => pick("ready")}
-        />
-      )}
+      <StartBox
+        choices={[
+          { id: "quick", label: "Quick", icon: SearchIcon },
+          { id: "deep", label: "Deep", icon: BookOpenTextIcon },
+        ]}
+        value="quick"
+        text={words}
+        onText={setWords}
+        placeholder="What should Hermes look into?"
+        after={(typed) => <StartSend label="Start research" typed={typed} />}
+      />
+      <button className="min-h-11 rounded-full border border-border" onClick={() => setOpen(false)}>
+        Back
+      </button>
     </>
+  ) : (
+    <StartBox
+      choices={[
+        { id: "quick", label: "Quick", icon: SearchIcon },
+        { id: "deep", label: "Deep", icon: BookOpenTextIcon },
+      ]}
+      value="quick"
+      text={words}
+      placeholder="What should Hermes look into?"
+      launcher={{ label: "Open Research composer", onOpen: () => setOpen(true) }}
+      after={(typed) => <StartSend label="Start research" typed={typed} />}
+    />
   )
 }
 

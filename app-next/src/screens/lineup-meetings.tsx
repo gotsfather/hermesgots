@@ -37,7 +37,7 @@ import { Presence } from "@/components/presence"
 import { useDevice } from "@/components/responsive"
 import { SelectionScope, useDeleteBar, useSelection, type Selection } from "@/components/selection"
 import { AskOnce } from "@/components/sheets"
-import { StartBox, StartButton, useStartChoice } from "@/components/start-box"
+import { StartBox, StartButton, useStartChoice, type PlaceLauncher } from "@/components/start-box"
 import { EmptyState, FilterChips, type Tone } from "@/components/work-marks"
 import { db, type MeetingRecording } from "@/lib/db"
 import { dayWords } from "@/lib/meeting-plan"
@@ -264,8 +264,9 @@ function Page({
     boardOf(boards, asked.bot)?.ask(asked.id, words, () => setText(words))
   }
   const recording = recorder.state !== "idle"
-  const box = (
+  const box = (launcher: PlaceLauncher | undefined) => (
     <StartBox
+      launcher={launcher}
       choices={CHOICES}
       targetAlways
       value={choice}
@@ -414,7 +415,7 @@ function Page({
           at the time it was said
         </EmptyState>
       )}
-      <PlaceWriterSlots slots={slots} enabled={!picking.bar && !recording} scope="lineup-meetings" title="Meetings" text={text} placeholder={choice === "record" ? "Record a meeting" : choice === "upload" ? "A recording or a transcript" : "Ask about this meeting"} focus={choice === "ask"} dock={<>{picking.bar ?? box}</>} over={<>
+      <PlaceWriterSlots slots={slots} enabled={!picking.bar && !recording} scope="lineup-meetings" title="Meetings" bot={faces.bot} focus={choice === "ask"} dock={(launcher) => <>{picking.bar ?? box(launcher)}</>} over={<>
         {picking.over}
         {chooser(audioInput, RECORDING_TYPES, "audio")}
         {chooser(transcriptInput, TRANSCRIPT_TYPES, "transcript")}

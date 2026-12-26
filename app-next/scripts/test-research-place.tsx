@@ -246,6 +246,54 @@ test("Research draws what needs you, what is being read and what is finished", a
   })
 })
 
+test("Research's row has the full box's controls and opens a start page; a start opens its mission", async () => {
+  await withHost("startpage", ["research"], async (wrote) => {
+    await on("/bot/p1/research", async () => {
+      await settled()
+      await until(() => Boolean(find("[data-place-launcher]")), "the row rests on the list")
+      assert.equal(find("[data-start-row]"), null, "the kinds wait on the start page")
+      assert.equal(
+        find('[data-place-launcher] button[aria-label*="Add"]'),
+        null,
+        "no + the full box doesn't have",
+      )
+      assert.ok(
+        find('[data-place-launcher] button[aria-label="Start research"]'),
+        "its own end button",
+      )
+      await openPlaceWriter()
+      // The blank new thread page's own parts: Back over the bot's coin and greeting.
+      assert.ok(find("[data-start-coin]"), "the bot's coin stands on the start page")
+      assert.ok(find('button[aria-label="Back to Research"]'))
+      assert.ok(find("[data-start-row]"), "the kinds show on the start page")
+      await typeInto(find('textarea[aria-label^="Start research"]'), "How do home servers work?")
+      await click(labelled("Start research"))
+      await settled()
+      assert.equal(wrote.at(-1)?.url, "/research")
+      await until(
+        () => Boolean(find("[data-thread-coin]")),
+        "the mission opens with the coin in its header",
+      )
+      assert.equal(find("[data-start-coin]"), null, "the start page is gone")
+      assert.match(main(), /Home server/)
+    })
+  })
+})
+
+test("Back from Research's start page is the list again, with nothing started", async () => {
+  await withHost("startback", ["research"], async (wrote) => {
+    await on("/bot/p1/research", async () => {
+      await settled()
+      await openPlaceWriter()
+      await click(find('button[aria-label="Back to Research"]'))
+      await settled()
+      await until(() => Boolean(find("[data-place-launcher]")), "the list's row is back")
+      assert.match(main(), /1 needs you/)
+      assert.deepEqual(wrote, [])
+    })
+  })
+})
+
 test("a host without Research says to update its plugin", async () => {
   await withHost("none", [], async () => {
     await on("/bot/p1/research", async () => {

@@ -1,4 +1,4 @@
-import { usePlaceWriter } from "@/components/place-writer"
+import { placeRoute, usePlaceWriter, type PlaceStartOptions } from "@/components/place-writer"
 /**
  * Routines, with a real bot: its host's cron jobs as a day plan. What keeps failing leads, then what
  * runs next, large, then the rest by when it runs, and what's paused. A routine's page shows what it
@@ -105,7 +105,7 @@ import { useMinute } from "@/lib/use-minute"
 import { cn } from "@/lib/utils"
 import { useProfile } from "@/lib/shared-records"
 
-export interface RoutinesPlaceOptions {
+export interface RoutinesPlaceOptions extends PlaceStartOptions {
   onScreen: boolean
   /** The routine whose page is open, by its id. */
   open?: string
@@ -351,7 +351,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
 
   /** Asks the bot for a routine in plain words, in a new chat of its own, and follows it. */
   const ask = async (words: string, failed = () => setText(words)) => {
-    if (!profile || !connection) return
+    if (!profile || !connection) return false
     const driver = new ChatDriver(bot.id, connection, null)
     const id = `${Date.now()}`
     const had = new Set((routines ?? []).map((r) => r.id))
@@ -363,9 +363,10 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       setAsking((all) => all.filter((a) => a.id !== id))
       failed()
       tell(`Couldn’t reach ${bot.host}`, "failure")
-      return
+      return false
     }
     setAsking((all) => all.map((a) => (a.id === id ? { ...a, sent: true } : a)))
+    return true
   }
   // Each ask's turn, as it ends: a new routine on the host takes its row's place.
   const asked = useAskings(asking)
@@ -917,6 +918,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     </>
   )
 
+  const writer = usePlaceWriter({ enabled: Boolean(onScreen && !current && !openRun && host && !lineup), scope: bot.id, title: "Routines", bot, route: placeRoute(options) })
   const dock = picking.bar ? (
     picking.bar
   ) : openRun && runFor && runRoutine ? (
@@ -925,6 +927,7 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
       <AskBox
         className={phone ? "px-4 pt-0 pb-0" : "p-0"}
         label={phone ? "What, and when?" : "Every weekday at 8, sum up my unread mail"}
+        launcher={writer.launcher}
         value={text}
         onChange={setText}
         after={
@@ -936,7 +939,10 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
           const words = text.trim()
           if (!words) return
           setText("")
-          void ask(words)
+          // Asked from its own page, the routine is set up on the list, where its row shows.
+          void ask(words).then((sent) => {
+            if (sent && options.starting) options.onStarted?.()
+          })
         }}
       />
     ) : undefined
@@ -968,12 +974,10 @@ export function useRoutinesPlace(bot: Bot, options: RoutinesPlaceOptions) {
     }
   }
 
-  const writer = usePlaceWriter({ enabled: Boolean(onScreen && !current && !openRun && dock && !picking.bar && !lineup), scope: bot.id, title: "Routines", text, placeholder: "What, and when?", bot, onPlus: () => setSheet("new") })
-  const presented = writer.present(dock, <>{over}{picking.over}</>)
+  const presented = writer.present(dock, <>{over}{picking.over}</>, body)
   return {
     board,
     head: runHead,
-    body,
     ...presented,
     aside: runAside,
     wide: "scroll" as const,

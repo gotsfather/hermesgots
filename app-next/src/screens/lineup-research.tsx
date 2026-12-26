@@ -185,11 +185,12 @@ function Page({
           )}
       </section>
 
-      <PlaceWriterSlots slots={slots} enabled={!picking.bar && able.length > 0} scope="lineup-research" title="Research" text={ask} placeholder={KINDS[kind].ex} dock={<>
+      <PlaceWriterSlots slots={slots} enabled={!picking.bar && able.length > 0} scope="lineup-research" title="Research" bot={faces.bot} dock={(launcher) => <>
         {picking.bar ??
           (able.length > 0 && (
             <PlaceBox
               faces={faces}
+              launcher={launcher}
               choices={KIND_CHOICES}
               value={kind}
               onChoice={setKind}

@@ -177,7 +177,7 @@ test("a bot switch from Roster survives a deferred view transition", async () =>
         await settle()
         assert.equal(address(), "/bot/second/chat", "a late overlay pop does not undo the switch")
         assert.equal(window.history.state?.gotsOverlay, undefined)
-        assert.ok(find('textarea[aria-label="Message Scout"], [data-compact-chat] button[aria-label^="Message Scout."]'), "Scout's chat is still open")
+        assert.ok(find('textarea[aria-label="Message Scout"]'), "Scout's chat is still open")
       },
     )
   } finally {

@@ -9,7 +9,7 @@ The rules every screen shares are in [DESIGN.md](../../DESIGN.md). This file hol
 particular to this screen.
 
 
-Below 768px the resting Routines start is the shared compact launcher. Its full-page writer retains the original routine composer and controller, with no routine started merely by opening.
+Below 768px the Routines home rests its box as one row with the full box's own Form and Send. The field opens Routines' start page at `routines/new`: Back over the bot's coin and greeting, with the full box at its foot. An ask sent there lands back on the list, where its row shows while the bot sets the routine up.
 
 ## Moments
 
