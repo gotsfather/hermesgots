@@ -13,6 +13,8 @@ export function buildCommit(cliDir, env = process.env) {
   try {
     return execFileSync("git", ["rev-parse", "--short", "HEAD"], {
       cwd: cliDir,
+      // An inherited GIT_DIR would name another repository's commit (cli/AGENTS.md, "Safe git").
+      env: Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("GIT_"))),
       stdio: ["ignore", "pipe", "ignore"],
     })
       .toString()

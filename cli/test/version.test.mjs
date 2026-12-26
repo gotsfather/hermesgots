@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
+import { promisify } from "node:util"
 
 import { CLI_VERSION } from "../src/model/types.ts"
 import {
@@ -54,7 +55,11 @@ test("--version names the version, when it was built and where it came from", as
     // A build that wrote no file (an older install) still names its version.
     const npm = path.join(root, "lib", "node_modules", "@hermesgots", "cli", "dist", "main.js")
     await builtCopy(npm)
-    assert.deepEqual(readBuildInfo(npm), { version: null, commit: null, builtAt: null })
+    assert.deepEqual(readBuildInfo(path.dirname(npm)), {
+      version: null,
+      commit: null,
+      builtAt: null,
+    })
     assert.equal(versionReport(npm), `Gots CLI v${CLI_VERSION} · dev\nInstalled from npm\n`)
   } finally {
     await rm(root, { recursive: true, force: true })
@@ -94,5 +99,39 @@ test("a build records CI's commit first, else git's, and when it ran", async () 
     )
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test("gots --version and -v print the report and exit 0", async () => {
+  const main = path.join(cliDir, "src", "main.ts")
+  for (const flag of ["--version", "-v"]) {
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      "--experimental-strip-types",
+      "--no-warnings",
+      main,
+      flag,
+    ])
+    assert.equal(
+      stdout,
+      `Gots CLI v${CLI_VERSION} · dev\nRuns from a checkout at ${path.resolve(cliDir, "..")}\n`,
+      flag,
+    )
+  }
+})
+
+test("a build ignores an inherited GIT_DIR naming another repository", async () => {
+  const other = await mkdtemp(path.join(os.tmpdir(), "gots-other-repo-"))
+  try {
+    const git = (...args) =>
+      execFileSync("git", args, { cwd: other, env: { ...process.env, GIT_DIR: undefined } })
+    git("init", "-q")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: cliDir }).toString().trim()
+    assert.equal(
+      buildCommit(cliDir, { ...process.env, GIT_DIR: path.join(other, ".git") }),
+      head.slice(0, 7),
+    )
+  } finally {
+    await rm(other, { recursive: true, force: true })
   }
 })

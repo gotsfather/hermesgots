@@ -19,12 +19,14 @@ export interface BuildInfo {
   builtAt: string | null
 }
 
-/** What `scripts/build-info.mjs` wrote beside a built entry file, or nothing where it wrote none. */
-export function readBuildInfo(entryPath: string): BuildInfo {
+/** What `scripts/build-info.mjs` wrote in a build's `dist` folder, or nothing where it wrote none. */
+export function readBuildInfo(distDir: string): BuildInfo {
   try {
-    const raw = JSON.parse(
-      readFileSync(path.join(path.dirname(entryPath), "build-info.json"), "utf8"),
-    ) as { version?: unknown; commit?: unknown; builtAt?: unknown }
+    const raw = JSON.parse(readFileSync(path.join(distDir, "build-info.json"), "utf8")) as {
+      version?: unknown
+      commit?: unknown
+      builtAt?: unknown
+    }
     return {
       version: typeof raw.version === "string" && raw.version ? raw.version : null,
       commit: typeof raw.commit === "string" && raw.commit ? raw.commit : null,
@@ -56,7 +58,7 @@ export function versionReport(
   entryPath: string,
   options: { locale?: string; timeZone?: string } = {},
 ): string {
-  const info = readBuildInfo(entryPath)
+  const info = readBuildInfo(path.dirname(entryPath))
   const lines = [`Gots CLI v${versionLabel(CLI_VERSION, info)}`]
   if (info.builtAt) {
     const built = new Date(info.builtAt)
